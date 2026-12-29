@@ -47,7 +47,10 @@ export default function (in: Input): Output {
             const is_list = cur.kind == NodeKind.List
             const is_sel = cur.kind == NodeKind.Selection
             const is_app_single =
-                cur.kind == NodeKind.Application && cur.count <= 1
+                (
+                    - cur.kind == NodeKind.Application
+                    - and cur.count <= 1
+                )
 
             const single_child = (
                 - is_opt

@@ -27,8 +27,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.state.diagnostic.message.is_empty &&
-            current.index < current.names.length,
+            (
+                - current.state.diagnostic.message.is_empty
+                - and current.index < current.names.length
+            ),
         next: current => {
             current.state = path({
                 state: current.state,

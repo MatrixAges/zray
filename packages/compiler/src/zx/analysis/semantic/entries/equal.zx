@@ -73,11 +73,15 @@ export default function (in: Input): Output {
                 index >= count => false,
                 _ => match kind {
                     Kind.Object =>
-                        in.left.field_names[a] == in.right.field_names[b] &&
-                        in.left.field_types[a] == in.right.field_types[b],
+                        (
+                            - in.left.field_names[a] == in.right.field_names[b]
+                            - and in.left.field_types[a] == in.right.field_types[b]
+                        ),
                     Kind.TaggedUnion =>
-                        in.left.field_names[a] == in.right.field_names[b] &&
-                        in.left.field_types[a] == in.right.field_types[b],
+                        (
+                            - in.left.field_names[a] == in.right.field_names[b]
+                            - and in.left.field_types[a] == in.right.field_types[b]
+                        ),
                     Kind.Tuple => in.left.children[a] == in.right.children[b],
                     _ => in.left.names[a] == in.right.names[b]
                 }

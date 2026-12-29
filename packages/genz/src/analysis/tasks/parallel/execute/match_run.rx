@@ -26,8 +26,10 @@
                 <Switch on={$in.resume.pending.Match.stage}>
                     <Case value={Parallel.MatchStage.Subject}>
                         <If
-                            on={$in.resume.receipt.expression.is_not_null &&
-                                $in.resume.pending.Match.subject_key.is_not_null}
+                            on={(
+                                - $in.resume.receipt.expression.is_not_null
+                                - and $in.resume.pending.Match.subject_key.is_not_null
+                            )}
                         >
                             <Call
                                 module="@/analysis/match/subject"
@@ -126,9 +128,11 @@
 
                     <Case value={Parallel.MatchStage.ArmLeft}>
                         <If
-                            on={$in.resume.receipt.expression.is_not_null &&
-                                $in.resume.pending.Match.pending.is_not_null &&
-                                $in.resume.pending.Match.fallback.is_not_null}
+                            on={(
+                                - $in.resume.receipt.expression.is_not_null
+                                - and $in.resume.pending.Match.pending.is_not_null
+                                - and $in.resume.pending.Match.fallback.is_not_null
+                            )}
                         >
                             <If
                                 on={$in.resume.pending.Match.pending.children
@@ -189,12 +193,16 @@
 
                     <Case value={Parallel.MatchStage.ArmRight}>
                         <If
-                            on={$in.resume.receipt.expression.is_not_null &&
-                                $in.resume.pending.Match.pending.is_not_null}
+                            on={(
+                                - $in.resume.receipt.expression.is_not_null
+                                - and $in.resume.pending.Match.pending.is_not_null
+                            )}
                         >
                             <If
-                                on={$in.resume.pending.Match.fallback.is_not_null &&
-                                    $in.resume.pending.Match.left.is_not_null}
+                                on={(
+                                    - $in.resume.pending.Match.fallback.is_not_null
+                                    - and $in.resume.pending.Match.left.is_not_null
+                                )}
                             >
                                 <Call
                                     module="@/analysis/match/arms"

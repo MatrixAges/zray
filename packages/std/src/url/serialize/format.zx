@@ -27,7 +27,11 @@ export default function (in: Input): Output {
 function authority(url: Url): string {
     if (url.host.is_null) {
         const escape =
-            url.opaque_path.is_null && url.path.length > 1 && url.path[0].is_empty
+            (
+                - url.opaque_path.is_null
+                - and url.path.length > 1
+                - and url.path[0].is_empty
+            )
 
         return escape ? "/." : ""
     }

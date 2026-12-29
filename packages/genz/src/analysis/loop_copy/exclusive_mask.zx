@@ -26,7 +26,11 @@ export default function (in: Input): Output {
     const root_i: u64 = in.root_block
 
     const invalid_input =
-        expr_count.is_zero || op_i >= expr_count || root_i >= block_count
+        (
+            - expr_count.is_zero
+            - or op_i >= expr_count
+            - or root_i >= block_count
+        )
 
     if (invalid_input) {
         return Array.filled(expr_count, false)
@@ -135,9 +139,11 @@ function collectExcludedSeeds(req: {
                 const idx: u64 = id_opt
 
                 const should_visit =
-                    idx < expr_count &&
-                    !s.expr_seen[idx] &&
-                    req.has_op_expr[idx]
+                    (
+                        - idx < expr_count
+                        - and !s.expr_seen[idx]
+                        - and req.has_op_expr[idx]
+                    )
 
                 if (should_visit) {
                     s.expr_seen[idx] = true
@@ -216,9 +222,11 @@ function drainExcluded(req: {
                 const idx: u64 = id_opt
 
                 const should_mark =
-                    idx < expr_count &&
-                    !s.excluded[idx] &&
-                    !has_op_expr[idx]
+                    (
+                        - idx < expr_count
+                        - and !s.excluded[idx]
+                        - and !has_op_expr[idx]
+                    )
 
                 if (should_mark) {
                     s.excluded[idx] = true

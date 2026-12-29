@@ -4,8 +4,11 @@
     <Args in={Fpga.PublishInput} out={string?} />
 
     <If
-        on={$in.verilog.is_not_null && $in.manifest.is_not_null &&
-            $in.publication.is_not_null}
+        on={(
+            - $in.verilog.is_not_null
+            - and $in.manifest.is_not_null
+            - and $in.publication.is_not_null
+        )}
     >
         <Task name="verilog">
             <Call

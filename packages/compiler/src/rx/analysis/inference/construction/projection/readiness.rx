@@ -45,8 +45,10 @@
 
     <If on={$in.reply_ready.is_not_null}>
         <If
-            on={$in.cursor.action == Spread.Action.ProveRequired &&
-                !$in.reply_ready}
+            on={(
+                - $in.cursor.action == Spread.Action.ProveRequired
+                - and !$in.reply_ready
+            )}
         >
             <Call fn="../diagnostic" in={Diagnostic.Issue.UnknownSpread} />
 
@@ -72,8 +74,10 @@
     </If>
 
     <If
-        on={$in.cursor.action == Spread.Action.ProveRequired &&
-            !$ctx.spread.ready}
+        on={(
+            - $in.cursor.action == Spread.Action.ProveRequired
+            - and !$ctx.spread.ready
+        )}
     >
         <Call fn="../diagnostic" in={Diagnostic.Issue.UnknownSpread} />
 

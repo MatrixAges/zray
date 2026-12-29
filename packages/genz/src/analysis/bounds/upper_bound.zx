@@ -107,13 +107,18 @@ export default function (in: Input): Output {
                         }).ca
                     }
 
-                    s.stack = s.stack.push({
-                        parent,
-                        minimum: parent.proj_field.is_null && minimumOperands({
+                    const has_min = match {
+                        parent.proj_field.is_null => minimumOperands({
                             expressions: in.expressions,
                             aliases: in.aliases,
                             id: parent.id
                         }).is_not_null,
+                        _ => false
+                    }
+
+                    s.stack = s.stack.push({
+                        parent,
+                        minimum: has_min,
                         cond,
                         cond_key: ck,
                         no: in.expressions.extra[first + 1],

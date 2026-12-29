@@ -29,8 +29,10 @@ export default function (in: Input): Output {
         (kind, row) => {
             const first: u64 = table.lhs[row]
 
-            return kind == ExpressionKind.Call &&
-                externals[table.extra[first]].is_not_null
+            return (
+                - kind == ExpressionKind.Call
+                - and externals[table.extra[first]].is_not_null
+            )
         }
     )
 
@@ -78,17 +80,21 @@ export default function (in: Input): Output {
 
                             switch (table.kinds[parent]) {
                                 case ExpressionKind.Call:
-                                    state.safe = observer({
+                                    const is_observer = observer({
                                         source: in.source,
-                                        payload:
-                                            parent,
+                                        payload: parent,
                                         slot
-                                    }) && !interference({
-                                        plan: in,
-                                        write_prefix,
-                                        first: row,
-                                        last: parent
                                     })
+
+                                    state.safe = match {
+                                        !is_observer => false,
+                                        _ => !interference({
+                                            plan: in,
+                                            write_prefix,
+                                            first: row,
+                                            last: parent
+                                        })
+                                    }
                                     state.complete = true
 
                                 case ExpressionKind.Reference:

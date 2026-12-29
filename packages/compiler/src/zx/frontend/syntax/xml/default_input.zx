@@ -15,7 +15,10 @@ export default function (in: Input): Output {
 
     const first = loop({ index: 0 }, {
         while: state =>
-            state.index < source.length && whitespace(source[state.index]),
+            (
+                - state.index < source.length
+                - and whitespace(source[state.index])
+            ),
         next: state => {
             state.index += 1
         },
@@ -40,7 +43,10 @@ export default function (in: Input): Output {
 
     return loop({ index: end }, {
         while: state =>
-            state.index < source.length && whitespace(source[state.index]),
+            (
+                - state.index < source.length
+                - and whitespace(source[state.index])
+            ),
         next: state => {
             state.index += 1
         },

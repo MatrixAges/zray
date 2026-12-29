@@ -14,9 +14,11 @@
     />
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.List ||
-            $ctx.header.kind == Parallel.ExpressionKind.Tuple ||
-            $ctx.header.kind == Parallel.ExpressionKind.Template}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.List
+            - or $ctx.header.kind == Parallel.ExpressionKind.Tuple
+            - or $ctx.header.kind == Parallel.ExpressionKind.Template
+        )}
     >
         <Call
             module="@/analysis/expressions/aggregate/execute/sequence_run"

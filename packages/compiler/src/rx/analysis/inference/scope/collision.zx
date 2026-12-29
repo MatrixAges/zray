@@ -17,7 +17,10 @@ export default function (in: Input): Output {
 
     return loop({ next: in.start, action: Collision.Ignore, left: no_binding }, {
         while: state =>
-            state.action == Collision.Ignore && state.next < in.end,
+            (
+                - state.action == Collision.Ignore
+                - and state.next < in.end
+            ),
         next: state => {
             const row = state.next
             state.next += 1

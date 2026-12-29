@@ -90,15 +90,14 @@ export default function (in: Input): Output {
                             .extra[expressions.lhs[payload]]
                     ).value
                 current.state.truths = current.state.truths.push(truth).value
-            } else if (
-                kind == ExpressionKind.Unary &&
-                    decodeUnaryOperator(expressions.rhs[payload]) == UnaryOperator.Not
-            ) {
-                current.state.conditions =
-                    current.state.conditions.push(
-                        expressions.lhs[payload]
-                    ).value
-                current.state.truths = current.state.truths.push(!truth).value
+            } else if (kind == ExpressionKind.Unary) {
+                if (decodeUnaryOperator(expressions.rhs[payload]) == UnaryOperator.Not) {
+                    current.state.conditions =
+                        current.state.conditions.push(
+                            expressions.lhs[payload]
+                        ).value
+                    current.state.truths = current.state.truths.push(!truth).value
+                }
             } else if (kind == ExpressionKind.Binary) {
                 const operator = decodeBinaryOperator(expressions.rhs[payload])
 

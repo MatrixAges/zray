@@ -155,7 +155,11 @@ function emitCmpFact(req: CmpInput, bound_spec: BoundSpec): Fact? {
             id: expressions.lhs[bound.value]
         })
 
-        if (!arr.valid || !hasMinimum(
+        if (!arr.valid) {
+            return null
+        }
+
+        if (!hasMinimum(
             req,
             arr,
             true,
@@ -179,15 +183,16 @@ function emitCmpFact(req: CmpInput, bound_spec: BoundSpec): Fact? {
         }
     }
 
-    const bad_var =
-        sum_bound || !bound.key.valid || !hasMinimum(
-            req,
-            bound.key,
-            false,
-            margin
-        )
+    if (sum_bound || !bound.key.valid) {
+        return null
+    }
 
-    if (bad_var) {
+    if (!hasMinimum(
+        req,
+        bound.key,
+        false,
+        margin
+    )) {
         return null
     }
 

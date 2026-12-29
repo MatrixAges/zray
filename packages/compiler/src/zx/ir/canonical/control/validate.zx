@@ -44,19 +44,22 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (
-        !segments({
-            first: in.block_first,
-            count: in.block_count,
-            length: in.statement_kinds.length
-        }) || !payloads(in)
-    ) {
+    const blocks_ok = segments({
+        first: in.block_first,
+        count: in.block_count,
+        length: in.statement_kinds.length
+    })
+
+    if (!blocks_ok || !payloads(in)) {
         return false
     }
 
     return loop({ control: in, block: 0, valid: true }, {
         while: current =>
-            current.valid && current.block < current.control.block_first.length,
+            (
+                - current.valid
+                - and current.block < current.control.block_first.length
+            ),
         next: current => {
             current.valid = blockValid({ control: current.control, block: current.block })
             current.block += 1

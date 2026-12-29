@@ -19,7 +19,10 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.modules.specifiers.length,
+            (
+                - current.valid
+                - and current.index < current.modules.specifiers.length
+            ),
         next: current => {
             const binding = loop({
                 ids: current.modules.type_ids[current.index],
@@ -37,7 +40,10 @@ export default function (in: Input): Output {
                     ) {
                         item.found = true
                         item.declared =
-                            item.declared || item.names[item.index] == item.name
+                            (
+                                - item.declared
+                                - or item.names[item.index] == item.name
+                            )
                     }
 
                     item.index += 1

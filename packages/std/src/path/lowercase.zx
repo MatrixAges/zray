@@ -257,7 +257,10 @@ function isFollowedByCased(bytes: u8[], offset: u64): bool {
 function findFinalSigma(code: u32): u64 {
     return loop({ index: 0, found: final_sigma_codes.length }, {
         while: s =>
-            s.index < final_sigma_codes.length && s.found == final_sigma_codes.length,
+            (
+                - s.index < final_sigma_codes.length
+                - and s.found == final_sigma_codes.length
+            ),
         next: s => {
             if (final_sigma_codes[s.index] == code) {
                 s.found = s.index

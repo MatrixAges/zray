@@ -11,8 +11,10 @@ export default function (in: Input): Output {
     const request = in.request
 
     return loop({ plan: in.state, index: request.scalar_count }, {
-        while: state => state.plan.status == Status.Ready &&
-            state.index < request.roots.length,
+        while: state => (
+            - state.plan.status == Status.Ready
+            - and state.index < request.roots.length
+        ),
         next: state => {
             if (request.roots[state.index]) {
                 state.plan = append({ request, state: state.plan, index: state.index })

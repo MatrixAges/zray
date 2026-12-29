@@ -42,13 +42,17 @@ export default function (in: Input): Output {
                 name: rule.primary
             })) {
                 state.primary = state.index
-            } else if (rule.fallback.is_not_empty && name({
-                source,
-                start,
-                end,
-                name: rule.fallback
-            })) {
-                state.fallback = state.index
+            } else if (rule.fallback.is_not_empty) {
+                const is_fallback = name({
+                    source,
+                    start,
+                    end,
+                    name: rule.fallback
+                })
+
+                if (is_fallback) {
+                    state.fallback = state.index
+                }
             }
 
             state.index += 1

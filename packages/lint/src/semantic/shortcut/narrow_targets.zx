@@ -14,10 +14,10 @@ export default function (in: Input): Output {
     const source = in
     const empty: NarrowTarget[] = []
 
-    if (
-        source.length < "std:integer".bytes.length + 2 ||
-            bytes.indexOfText(source, 0, "std:integer").is_null
-    ) {
+    if ((
+        - source.length < "std:integer".bytes.length + 2
+        - or bytes.indexOfText(source, 0, "std:integer").is_null
+    )) {
         return empty
     }
 
@@ -40,7 +40,11 @@ export default function (in: Input): Output {
                     s.at_stmt_start = false
                 } else {
                     const is_comment =
-                        ch == '/' && s.pos + 1 < source.length && source[s.pos + 1] == '/'
+                        (
+                            - ch == '/'
+                            - and s.pos + 1 < source.length
+                            - and source[s.pos + 1] == '/'
+                        )
 
                     if (is_comment) {
                         s.pos = skipLineComment(source, s.pos + 2)
@@ -120,35 +124,42 @@ function parseNamedNarrowImports(source: u8[], start: u64, end: u64): NarrowTarg
             const item_end = trimWsEnd(source, item_start, comma)
             const first = readIdent({ source, start: item_start, end: item_end })
 
-            if (
-                first.end > first.start && matchExactRange(
-                    source,
-                    { start: first.start, end: first.end },
-                    "narrow"
-                )
-            ) {
-                const after_first = skipWsRange(source, first.end, item_end)
-
-                if (after_first == item_end) {
-                    s.out = s.out.push({
-                        name: copyRange(source, first.start, first.end),
-                        is_ns: false
-                    }).value
-                } else if (
-                    matchKeywordRange(
+            if (first.end > first.start) {
+                if (
+                    matchExactRange(
                         source,
-                        { start: after_first, end: item_end },
-                        "as"
+                        { start: first.start, end: first.end },
+                        "narrow"
                     )
                 ) {
-                    const alias_start = skipWsRange(source, after_first + 2, item_end)
-                    const alias = readIdent({ source, start: alias_start, end: item_end })
+                    const after_first = skipWsRange(source, first.end, item_end)
 
-                    if (alias.end == item_end && alias.end > alias.start) {
+                    if (after_first == item_end) {
                         s.out = s.out.push({
-                            name: copyRange(source, alias.start, alias.end),
+                            name: copyRange(source, first.start, first.end),
                             is_ns: false
                         }).value
+                    } else if (
+                        matchKeywordRange(
+                            source,
+                            { start: after_first, end: item_end },
+                            "as"
+                        )
+                    ) {
+                        const alias_start =
+                            skipWsRange(source, after_first + 2, item_end)
+                        const alias = readIdent({
+                            source,
+                            start: alias_start,
+                            end: item_end
+                        })
+
+                        if (alias.end == item_end && alias.end > alias.start) {
+                            s.out = s.out.push({
+                                name: copyRange(source, alias.start, alias.end),
+                                is_ns: false
+                            }).value
+                        }
                     }
                 }
             }

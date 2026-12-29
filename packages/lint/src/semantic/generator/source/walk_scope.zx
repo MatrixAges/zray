@@ -1,8 +1,8 @@
-import { ExprKind, StatementKind } from "@/syntax/model"
+import { ExprKind, StatementKind } from "@/syntax"
 
 import directChildExprs from "./direct_children"
 
-import type { BlockTree, ExprTree } from "@/syntax/model"
+import type { BlockTree, ExprTree } from "@/syntax"
 import type { ScopeWalk as Output } from "./model"
 
 export type Input = { blocks: BlockTree, exprs: ExprTree, root_block: u64 }
@@ -124,10 +124,10 @@ function pushBlockStmts(arg: {
 
                     cur.block_work = pushed.block_work
                     cur.expr_work = pushed.expr_work
-                } else if (
-                    kind == StatementKind.StateUpdate ||
-                        kind == StatementKind.StoreSet
-                ) {
+                } else if ((
+                    - kind == StatementKind.StateUpdate
+                    - or kind == StatementKind.StoreSet
+                )) {
                     cur.expr_work =
                         cur.expr_work.push(stmt.first).value.push(stmt.second).value
                 } else if (kind == StatementKind.MutBind) {

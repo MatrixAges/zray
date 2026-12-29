@@ -1,5 +1,5 @@
 <Module>
-    <Type from="model" as="Flow" />
+    <Type from="argument_route" as="Route" />
     <Type from="run_model" as="Run" />
 
     <Args in={Run.ArgumentReceipt} out={Run.Outcome} />
@@ -14,87 +14,85 @@
         }}
     />
 
-    <If
-        on={$in.cursor.operation.kind == Flow.CollectionKind.Push ||
-            $in.cursor.operation.kind == Flow.CollectionKind.AppendAssumeCapacity ||
-            $in.cursor.operation.kind == Flow.CollectionKind.Append}
-    >
-        <Call
-            module="write_element"
-            in={{
-                emit: $ctx.bind_argument.emit,
-                ast: $in.cursor.operation.ast,
-                source_type: $in.cursor.operation.source_type,
-                value: $ctx.bind_argument.root,
-                spans: $ctx.bind_argument.spans
-            }}
-        />
+    <Call fn="argument_route" in={$in.cursor} />
 
-        <Call
-            fn="record_argument"
-            in={{
-                cursor: $in.cursor,
-                value: $ctx.write_element.root,
-                vec_lanes: 0,
-                spans: $ctx.write_element.spans
-            }}
-        />
+    <Switch on={$ctx.argument_route}>
+        <Case value={Route.Output.WriteElement}>
+            <Call
+                module="write_element"
+                in={{
+                    emit: $ctx.bind_argument.emit,
+                    ast: $in.cursor.operation.ast,
+                    source_type: $in.cursor.operation.source_type,
+                    value: $ctx.bind_argument.root,
+                    spans: $ctx.bind_argument.spans
+                }}
+            />
 
-        <Call
-            module="arguments_next"
-            in={{ emit: $ctx.write_element.emit, cursor: $ctx.record_argument }}
-        />
+            <Call
+                fn="record_argument"
+                in={{
+                    cursor: $in.cursor,
+                    value: $ctx.write_element.root,
+                    vec_lanes: 0,
+                    spans: $ctx.write_element.spans
+                }}
+            />
 
-        <Return value={$ctx.arguments_next} />
-    </If>
+            <Call
+                module="arguments_next"
+                in={{ emit: $ctx.write_element.emit, cursor: $ctx.record_argument }}
+            />
 
-    <If
-        on={$in.cursor.operation.kind == Flow.CollectionKind.Concat ||
-            $in.cursor.operation.kind == Flow.CollectionKind.AppendSliceAssumeCapacity ||
-            $in.cursor.index == 2}
-    >
-        <Call
-            fn="argument_items"
-            in={{
-                emit: $ctx.bind_argument.emit,
-                ast: $in.cursor.operation.ast,
-                expression_types: $in.cursor.operation.expression_types,
-                origin: $in.cursor.operation.arguments[$in.cursor.index],
-                value: $ctx.bind_argument.root
-            }}
-        />
+            <Return value={$ctx.arguments_next} />
+        </Case>
 
-        <Call
-            fn="record_argument"
-            in={{
-                cursor: $in.cursor,
-                ...$ctx.argument_items.omit("emit"),
-                spans: $ctx.bind_argument.spans
-            }}
-        />
+        <Case value={Route.Output.CollectItems}>
+            <Call
+                fn="argument_items"
+                in={{
+                    emit: $ctx.bind_argument.emit,
+                    ast: $in.cursor.operation.ast,
+                    expression_types: $in.cursor.operation.expression_types,
+                    origin: $in.cursor.operation.arguments[$in.cursor.index],
+                    value: $ctx.bind_argument.root
+                }}
+            />
 
-        <Call
-            module="arguments_next"
-            in={{ emit: $ctx.argument_items.emit, cursor: $ctx.record_argument }}
-        />
+            <Call
+                fn="record_argument"
+                in={{
+                    cursor: $in.cursor,
+                    ...$ctx.argument_items.omit("emit"),
+                    spans: $ctx.bind_argument.spans
+                }}
+            />
 
-        <Return value={$ctx.arguments_next} />
-    </If>
+            <Call
+                module="arguments_next"
+                in={{ emit: $ctx.argument_items.emit, cursor: $ctx.record_argument }}
+            />
 
-    <Call
-        fn="record_argument"
-        in={{
-            cursor: $in.cursor,
-            value: $ctx.bind_argument.root,
-            vec_lanes: 0,
-            spans: $ctx.bind_argument.spans
-        }}
-    />
+            <Return value={$ctx.arguments_next} />
+        </Case>
 
-    <Call
-        module="arguments_next"
-        in={{ emit: $ctx.bind_argument.emit, cursor: $ctx.record_argument }}
-    />
+        <Default>
+            <Call
+                fn="record_argument"
+                in={{
+                    cursor: $in.cursor,
+                    value: $ctx.bind_argument.root,
+                    vec_lanes: 0,
+                    spans: $ctx.bind_argument.spans
+                }}
+            />
 
-    <Return value={$ctx.arguments_next} />
+            <Call
+                module="arguments_next"
+                in={{ emit: $ctx.bind_argument.emit, cursor: $ctx.record_argument }}
+            />
+
+            <Return value={$ctx.arguments_next} />
+        </Default>
+    </Switch>
 </Module>

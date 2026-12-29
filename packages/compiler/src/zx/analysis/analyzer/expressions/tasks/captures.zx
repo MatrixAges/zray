@@ -31,8 +31,10 @@ export default function (in: Input): Output {
         span: in.span
     }, {
         while: current =>
-            current.index < current.state.local.expressions.kinds.length &&
-            current.state.diagnostic.message.is_empty,
+            (
+                - current.index < current.state.local.expressions.kinds.length
+                - and current.state.diagnostic.message.is_empty
+            ),
         next: current => {
             const expressions = current.state.local.expressions
             const kind = expressions.kinds[current.index]
@@ -54,13 +56,17 @@ export default function (in: Input): Output {
                     })
                     const target = row({ tables, id: type_id })
 
-                    const cursor = target.kind == Kind.TaggedUnion &&
-                        strings.startsWith(target.label, cursor_state_prefix)
+                    const cursor = (
+                        - target.kind == Kind.TaggedUnion
+                        - and strings.startsWith(target.label, cursor_state_prefix)
+                    )
 
                     const linear =
-                        cursor ||
-                        target.kind == Kind.Task ||
-                        target.kind == Kind.PageRegion
+                        (
+                            - cursor
+                            - or target.kind == Kind.Task
+                            - or target.kind == Kind.PageRegion
+                        )
 
                     const mut_symbols = current.state.local.mut_symbols
 
@@ -95,7 +101,10 @@ export default function (in: Input): Output {
                             found: false
                         }, {
                             while: item =>
-                                item.index < item.values.length && !item.found,
+                                (
+                                    - item.index < item.values.length
+                                    - and !item.found
+                                ),
                             next: item => {
                                 item.found =
                                     item.values[item.index] == item.symbol

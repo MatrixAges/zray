@@ -130,10 +130,15 @@ function checkBindAcrossYield(
                 kind: true,
                 index: stmts[st.pos]
             })
-            const is_y =
-                source.blocks.statements[stmts[st.pos]].kind == StatementKind.Yield ||
-                source.blocks.statements[stmts[st.pos]].kind == StatementKind.YieldAll ||
-                containsYield({ source, exprs: sk.exprs, blocks: sk.blocks })
+            const stmt_kind = source.blocks.statements[stmts[st.pos]].kind
+            const is_yield_stmt = (
+                - stmt_kind == StatementKind.Yield
+                - or stmt_kind == StatementKind.YieldAll
+            )
+            const is_y = match {
+                is_yield_stmt => true,
+                _ => containsYield({ source, exprs: sk.exprs, blocks: sk.blocks })
+            }
 
             if (is_y) {
                 st.hit = st.pos
@@ -151,7 +156,10 @@ function checkBindAcrossYield(
     const y_kind = source.blocks.statements[stmts[first_yield_pos]].kind
 
     const direct_yield =
-        y_kind == StatementKind.Yield || y_kind == StatementKind.YieldAll
+        (
+            - y_kind == StatementKind.Yield
+            - or y_kind == StatementKind.YieldAll
+        )
 
     const scan_start = match direct_yield {
         true => first_yield_pos + 1,

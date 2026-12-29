@@ -63,7 +63,10 @@ export default function (in: Input): Output {
         diagnostic: no_diag
     }, {
         while: cur =>
-            cur.pos < extracted.effect_hooks.length && cur.diagnostic.is_null,
+            (
+                - cur.pos < extracted.effect_hooks.length
+                - and cur.diagnostic.is_null
+            ),
         next: cur => {
             const eff = extracted.effect_hooks[cur.pos]
 

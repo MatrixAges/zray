@@ -33,8 +33,10 @@ export default function (in: Input): Output {
         index: 0,
         status: Status.Valid
     }, {
-        while: current => current.status == Status.Valid &&
-            current.index < current.modules.specifiers.length,
+        while: current => (
+            - current.status == Status.Valid
+            - and current.index < current.modules.specifiers.length
+        ),
         next: current => {
             if (current.modules.identities[current.index].is_null) {
                 const name = current.modules.specifiers[current.index]
@@ -45,8 +47,11 @@ export default function (in: Input): Output {
                     found: false,
                     status: Status.Valid
                 }, {
-                    while: other => !other.found && other.status == Status.Valid &&
-                        other.index < other.aliases.length,
+                    while: other => (
+                        - !other.found
+                        - and other.status == Status.Valid
+                        - and other.index < other.aliases.length
+                    ),
                     next: other => {
                         const alias = other.aliases[other.index]
 

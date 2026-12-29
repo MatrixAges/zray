@@ -41,25 +41,33 @@ export default function (in: Input): Output {
     const { context, op, root } = in
 
     const aw = match {
-        !context.include_non_loop && root.has_root && op.loop_body.is_not_null =>
-            aliasWitness({
-                symbols: context.symbols,
-                expressions: context.expressions,
-                scope_expr: op.loop_body,
-                root_symbol: root.root_symbol,
-                root_field: root.root_field,
-                op_expr_id: op.expr_id
-            }),
+        (
+            - !context.include_non_loop
+            - and root.has_root
+            - and op.loop_body.is_not_null
+        ) => aliasWitness({
+            symbols: context.symbols,
+            expressions: context.expressions,
+            scope_expr: op.loop_body,
+            root_symbol: root.root_symbol,
+            root_field: root.root_field,
+            op_expr_id: op.expr_id
+        }),
         _ => ({ found: false, name: "", span_start: 0 })
     }
 
+    const has_local_bindings =
+        context.bindings.is_local.length == context.symbols.names.length
+
     const no_root_reason = match {
-        context.include_non_loop && !root.has_root => classifyReadonly({
+        (
+            - context.include_non_loop
+            - and !root.has_root
+        ) => classifyReadonly({
             mut_symbols: context.mut_symbols,
             expressions: context.expressions,
-            bindings: match {
-                context.bindings.is_local.length == context.symbols.names.length =>
-                    context.bindings,
+            bindings: match has_local_bindings {
+                true => context.bindings,
                 _ => localBindings({
                     control: context.control,
                     expressions: context.expressions,

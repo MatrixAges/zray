@@ -117,53 +117,74 @@ export default function (in: Input): Output {
             5 => bytes.equals(in, keyword_align.bytes),
             7 => bytes.equals(in, token_anytype.bytes),
             8 =>
-                bytes.equals(in, token_anyerror.bytes) ||
-                bytes.equals(in, keyword_anyframe.bytes),
+                (
+                    - bytes.equals(in, token_anyerror.bytes)
+                    - or bytes.equals(in, keyword_anyframe.bytes)
+                ),
             9 =>
-                bytes.equals(in, keyword_addrspace.bytes) ||
-                bytes.equals(in, keyword_allowzero.bytes) ||
-                bytes.equals(in, token_anyopaque.bytes),
+                (
+                    - bytes.equals(in, keyword_addrspace.bytes)
+                    - or bytes.equals(in, keyword_allowzero.bytes)
+                    - or bytes.equals(in, token_anyopaque.bytes)
+                ),
             _ => false
         },
         ascii_lower_b =>
-            bytes.equals(in, token_bool.bytes) || bytes.equals(in, keyword_break.bytes),
+            (
+                - bytes.equals(in, token_bool.bytes)
+                - or bytes.equals(in, keyword_break.bytes)
+            ),
         ascii_lower_c => match in.length {
             5 =>
-                bytes.equals(in, keyword_catch.bytes) ||
-                bytes.equals(in, keyword_const.bytes) ||
-                bytes.equals(in, token_c_int.bytes),
+                (
+                    - bytes.equals(in, keyword_catch.bytes)
+                    - or bytes.equals(in, keyword_const.bytes)
+                    - or bytes.equals(in, token_c_int.bytes)
+                ),
             6 =>
-                bytes.equals(in, primitive_c_char.bytes) ||
-                bytes.equals(in, primitive_c_long.bytes) ||
-                bytes.equals(in, primitive_c_uint.bytes),
+                (
+                    - bytes.equals(in, primitive_c_char.bytes)
+                    - or bytes.equals(in, primitive_c_long.bytes)
+                    - or bytes.equals(in, primitive_c_uint.bytes)
+                ),
             7 =>
-                bytes.equals(in, primitive_c_short.bytes) ||
-                bytes.equals(in, primitive_c_ulong.bytes),
+                (
+                    - bytes.equals(in, primitive_c_short.bytes)
+                    - or bytes.equals(in, primitive_c_ulong.bytes)
+                ),
             8 => match in[1] {
                 ascii_lower_first => bytes.equals(in, keyword_callconv.bytes),
                 ascii_lower_o =>
-                    bytes.equals(in, keyword_comptime.bytes) ||
-                    bytes.equals(in, keyword_continue.bytes),
+                    (
+                        - bytes.equals(in, keyword_comptime.bytes)
+                        - or bytes.equals(in, keyword_continue.bytes)
+                    ),
                 ascii_underscore => bytes.equals(in, primitive_c_ushort.bytes),
                 _ => false
             },
             10 => bytes.equals(in, primitive_c_longlong.bytes),
             11 => bytes.equals(in, primitive_c_ulonglong.bytes),
             12 =>
-                bytes.equals(in, primitive_comptime_int.bytes) ||
-                bytes.equals(in, primitive_c_longdouble.bytes),
+                (
+                    - bytes.equals(in, primitive_comptime_int.bytes)
+                    - or bytes.equals(in, primitive_c_longdouble.bytes)
+                ),
             14 => bytes.equals(in, primitive_comptime_float.bytes),
             _ => false
         },
         ascii_lower_d => bytes.equals(in, keyword_defer.bytes),
         ascii_lower_e => match in.length {
             4 =>
-                bytes.equals(in, token_else.bytes) ||
-                bytes.equals(in, keyword_enum.bytes),
+                (
+                    - bytes.equals(in, token_else.bytes)
+                    - or bytes.equals(in, keyword_enum.bytes)
+                ),
             5 => bytes.equals(in, keyword_error.bytes),
             6 =>
-                bytes.equals(in, token_export.bytes) ||
-                bytes.equals(in, keyword_extern.bytes),
+                (
+                    - bytes.equals(in, token_export.bytes)
+                    - or bytes.equals(in, keyword_extern.bytes)
+                ),
             8 => bytes.equals(in, keyword_errdefer.bytes),
             _ => false
         },
@@ -192,41 +213,56 @@ export default function (in: Input): Output {
             4 => bytes.equals(in, token_null.bytes),
             7 => bytes.equals(in, keyword_noalias.bytes),
             8 =>
-                bytes.equals(in, keyword_noinline.bytes) ||
-                bytes.equals(in, primitive_noreturn.bytes),
+                (
+                    - bytes.equals(in, keyword_noinline.bytes)
+                    - or bytes.equals(in, primitive_noreturn.bytes)
+                ),
             9 => bytes.equals(in, keyword_nosuspend.bytes),
             _ => false
         },
         ascii_lower_o => match in.length {
             2 => bytes.equals(in, token_or.bytes),
             6 =>
-                bytes.equals(in, keyword_opaque.bytes) ||
-                bytes.equals(in, token_orelse.bytes),
+                (
+                    - bytes.equals(in, keyword_opaque.bytes)
+                    - or bytes.equals(in, token_orelse.bytes)
+                ),
             _ => false
         },
         ascii_lower_p =>
-            bytes.equals(in, keyword_packed.bytes) || bytes.equals(in, keyword_pub.bytes),
+            (
+                - bytes.equals(in, keyword_packed.bytes)
+                - or bytes.equals(in, keyword_pub.bytes)
+            ),
         ascii_lower_r =>
-            bytes.equals(in, keyword_resume.bytes) ||
-            bytes.equals(in, token_return.bytes),
+            (
+                - bytes.equals(in, keyword_resume.bytes)
+                - or bytes.equals(in, token_return.bytes)
+            ),
         ascii_lower_s =>
-            bytes.equals(in, keyword_struct.bytes) ||
-            bytes.equals(in, keyword_suspend.bytes) ||
-            bytes.equals(in, keyword_switch.bytes),
+            (
+                - bytes.equals(in, keyword_struct.bytes)
+                - or bytes.equals(in, keyword_suspend.bytes)
+                - or bytes.equals(in, keyword_switch.bytes)
+            ),
         ascii_lower_t => match in.length {
             3 => bytes.equals(in, keyword_try.bytes),
             4 =>
-                bytes.equals(in, keyword_test.bytes) ||
-                bytes.equals(in, token_true.bytes) ||
-                bytes.equals(in, token_type.bytes),
+                (
+                    - bytes.equals(in, keyword_test.bytes)
+                    - or bytes.equals(in, token_true.bytes)
+                    - or bytes.equals(in, token_type.bytes)
+                ),
             11 => bytes.equals(in, keyword_threadlocal.bytes),
             _ => false
         },
         ascii_lower_u => match in.length {
             5 =>
-                bytes.equals(in, keyword_union.bytes) ||
-                bytes.equals(in, token_usize.bytes) ||
-                isIntegerPrimitive(in),
+                (
+                    - bytes.equals(in, keyword_union.bytes)
+                    - or bytes.equals(in, token_usize.bytes)
+                    - or isIntegerPrimitive(in)
+                ),
             9 => bytes.equals(in, token_undefined.bytes) || isIntegerPrimitive(in),
             11 => bytes.equals(in, token_unreachable.bytes) || isIntegerPrimitive(in),
             _ => isIntegerPrimitive(in)

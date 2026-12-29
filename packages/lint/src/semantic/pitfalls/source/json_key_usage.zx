@@ -1,11 +1,11 @@
 import bytes from "std:bytes"
 
-import { ExprKind, Operator, StatementKind } from "@/syntax/model"
+import { ExprKind, Operator, StatementKind } from "@/syntax"
 
 import { sameText } from "../../generator/source"
 
 import type { Span } from "@/source"
-import type { BlockTree, ExprNode, ExprTree, Statement } from "@/syntax/model"
+import type { BlockTree, ExprNode, ExprTree, Statement } from "@/syntax"
 import type { Context } from "./model"
 
 export type Input = { ctx: Context, scope: Span, mem: Span }
@@ -18,7 +18,11 @@ export default function (in: Input): Output {
     const ns = ex.nodes
     const in_expr = ns.some(n => isStaticKeyExpr(in, ex, n))
 
-    return in_expr || bl.statements.some(st => isStaticSwitch(
+    if (in_expr) {
+        return true
+    }
+
+    return bl.statements.some(st => isStaticSwitch(
         in,
         bl,
         ns,
@@ -67,8 +71,10 @@ function isStaticSwitch(
     }
 
     return bl.extra_data.slice(st.head, st.head + st.count).some(
-        cid => bl.cases[cid].value.is_positive &&
-            ns[bl.cases[cid].value - 1].kind == ExprKind.String
+        cid => (
+            - bl.cases[cid].value.is_positive
+            - and ns[bl.cases[cid].value - 1].kind == ExprKind.String
+        )
     )
 }
 
@@ -95,8 +101,10 @@ function isKeyFor(req: Input, row: u64): bool {
     if (b.kind == ExprKind.Index) {
         const target = ns[b.first]
 
-        return target.kind == ExprKind.Identifier &&
-            sameText({ source: src, a: target.span, b: req.mem })
+        return (
+            - target.kind == ExprKind.Identifier
+            - and sameText({ source: src, a: target.span, b: req.mem })
+        )
     }
 
     if (b.kind != ExprKind.Identifier) {
@@ -112,7 +120,11 @@ function isKeyFor(req: Input, row: u64): bool {
         )
     )
 
-    return from_st || ns.some(c => isLambdaMemberKey(
+    if (from_st) {
+        return true
+    }
+
+    return ns.some(c => isLambdaMemberKey(
         req,
         ex,
         n.span,
@@ -138,20 +150,19 @@ function isBoundMemberKey(
 
     const rhs = ns[st.first]
 
-    if (
-        rhs.kind != ExprKind.Index || !sameText({
-            source: src,
-            a: st.name,
-            b: id_span
-        })
-    ) {
+    if ((
+        - rhs.kind != ExprKind.Index
+        - or !sameText({ source: src, a: st.name, b: id_span })
+    )) {
         return false
     }
 
     const target = ns[rhs.first]
 
-    return target.kind == ExprKind.Identifier &&
-        sameText({ source: src, a: target.span, b: req.mem })
+    return (
+        - target.kind == ExprKind.Identifier
+        - and sameText({ source: src, a: target.span, b: req.mem })
+    )
 }
 
 function isLambdaMemberKey(
@@ -177,7 +188,11 @@ function isLambdaMemberKey(
     const a0 = ns[ex.extra_data[c.head]]
 
     const bad_lam =
-        ce.kind != ExprKind.Field || a0.kind != ExprKind.Lambda || !a0.count.is_positive
+        (
+            - ce.kind != ExprKind.Field
+            - or a0.kind != ExprKind.Lambda
+            - or !a0.count.is_positive
+        )
 
     if (bad_lam) {
         return false
@@ -186,8 +201,10 @@ function isLambdaMemberKey(
     const recv = ns[ce.first]
     const param = ex.parameters[ex.extra_data[a0.head]]
 
-    const same_mem = recv.kind == ExprKind.Identifier &&
-        sameText({ source: src, a: recv.span, b: req.mem })
+    const same_mem = (
+        - recv.kind == ExprKind.Identifier
+        - and sameText({ source: src, a: recv.span, b: req.mem })
+    )
 
     return same_mem && sameText({ source: src, a: param.name, b: id_span })
 }

@@ -74,10 +74,10 @@ function stepCollectionTarget(table: Expressions, idx: u64, k: ExpressionKind): 
             }
         }
 
-        if (
-            op == CollectionKind.AppendAssumeCapacity ||
-                op == CollectionKind.AppendSliceAssumeCapacity
-        ) {
+        if ((
+            - op == CollectionKind.AppendAssumeCapacity
+            - or op == CollectionKind.AppendSliceAssumeCapacity
+        )) {
             return {
                 ok: true,
                 next: [table.extra[base + 1]],
@@ -96,10 +96,10 @@ function stepCollectionTarget(table: Expressions, idx: u64, k: ExpressionKind): 
 
     const src: u64 = table.lhs[idx]
 
-    if (
-        src >= table.kinds.length ||
-            table.kinds[src] != ExpressionKind.ListOperation
-    ) {
+    if ((
+        - src >= table.kinds.length
+        - or table.kinds[src] != ExpressionKind.ListOperation
+    )) {
         return fail
     }
 

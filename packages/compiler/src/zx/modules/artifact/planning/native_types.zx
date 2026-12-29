@@ -28,24 +28,26 @@ export default function (in: Input): Output {
         member: 0
     }, {
         while: current =>
-            current.plan.status == Status.Ready &&
-            current.index < current.modules.specifiers.length,
+            (
+                - current.plan.status == Status.Ready
+                - and current.index < current.modules.specifiers.length
+            ),
         next: current => {
             const values = current.modules.type_ids[current.index]
 
-            if (
-                current.natives.mapping[current.index].is_not_zero ||
-                    current.member >= values.length
-            ) {
+            if ((
+                - current.natives.mapping[current.index].is_not_zero
+                - or current.member >= values.length
+            )) {
                 current.index += 1
                 current.member = 0
             } else {
                 const id: u64 = values[current.member]
+                const is_native_ref =
+                    kind(current.request.table.kinds[id]) == Kind.NativeReference
+                const is_mapped = current.plan.mapping[id].is_not_zero
 
-                if (
-                    kind(current.request.table.kinds[id]) == Kind.NativeReference &&
-                        current.plan.mapping[id].is_not_zero
-                ) {
+                if (is_native_ref && is_mapped) {
                     const included = includeNative({
                         request: current.request,
                         state: current.plan,

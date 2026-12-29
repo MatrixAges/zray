@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Delivery" />
-    <Type from="../../target/model" as="Target" />
+    <Type from="../../target" as="Target" />
 
     <Args in={Delivery.Input} out={Delivery.Outcome} />
 
@@ -75,8 +75,11 @@
 
             <Case value={Delivery.ProjectImportRoute.Legacy}>
                 <If
-                    on={$in.legacy.is_not_null && $ctx.route.interface.is_not_null &&
-                        $ctx.route.interface.external.is_not_null}
+                    on={(
+                        - $in.legacy.is_not_null
+                        - and $ctx.route.interface.is_not_null
+                        - and $ctx.route.interface.external.is_not_null
+                    )}
                 >
                     <Call
                         fn="legacy_binding"

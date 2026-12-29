@@ -31,16 +31,20 @@ export default function (in: Input): Output {
         return { static_list: false, raw_bytes_element: false }
     }
 
-    if (src.state_active && stateStored({
-        ...in.conversion.pick(
-            "types",
-            "selected",
-            "element_storage",
-            "state_elements"
-        ),
-        list: src.type_id
-    })) {
-        return { static_list: false, raw_bytes_element: false }
+    if (src.state_active) {
+        const stored = stateStored({
+            ...in.conversion.pick(
+                "types",
+                "selected",
+                "element_storage",
+                "state_elements"
+            ),
+            list: src.type_id
+        })
+
+        if (stored) {
+            return { static_list: false, raw_bytes_element: false }
+        }
     }
 
     const element = src.types.first[src.type_id]

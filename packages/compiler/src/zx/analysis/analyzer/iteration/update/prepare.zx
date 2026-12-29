@@ -45,7 +45,10 @@ export default function (in: Input): Output {
         places
     }, {
         while: current =>
-            current.index.is_positive && current.state.diagnostic.message.is_empty,
+            (
+                - current.index.is_positive
+                - and current.state.diagnostic.message.is_empty
+            ),
         next: current => {
             current.index -= 1
 
@@ -94,10 +97,10 @@ export default function (in: Input): Output {
                         { value: value.id, kind, index: saved.value }
                     )
                 }
-            } else if (
-                kind == ExpressionKind.Field ||
-                    kind == ExpressionKind.TupleField
-            ) {
+            } else if ((
+                - kind == ExpressionKind.Field
+                - or kind == ExpressionKind.TupleField
+            )) {
                 const index =
                     expressions.rhs[row]
                 const value = project({

@@ -74,8 +74,11 @@ export default function (in: Input): Output {
         })
     }
 
-    const resume = layout.has_reply && !in.constructor &&
-        layout.arms[index].op == Op.Resume
+    const resume = (
+        - layout.has_reply
+        - and !in.constructor
+        - and layout.arms[index].op == Op.Resume
+    )
 
     const type_id = match {
         in.constructor && layout.has_reply => layout.init_cursor.or_zero,

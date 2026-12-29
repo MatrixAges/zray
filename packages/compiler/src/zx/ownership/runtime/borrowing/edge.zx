@@ -111,9 +111,11 @@ export default function (in: Input): Output {
         const operation = decodeTransformKind(extra[first])
         const initial = decodeOptional(extra[first + 3])
 
-        const valid_operation = operation == TransformKind.Map ||
-            operation == TransformKind.Reduce ||
-            operation == TransformKind.ParallelMap
+        const valid_operation = (
+            - operation == TransformKind.Map
+            - or operation == TransformKind.Reduce
+            - or operation == TransformKind.ParallelMap
+        )
 
         const found = (
             - index == 1

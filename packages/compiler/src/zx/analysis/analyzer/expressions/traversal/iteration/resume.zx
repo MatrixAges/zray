@@ -98,9 +98,11 @@ export default function (in: Input): Output {
     const generators_after = popLoopCapture({
         generators: work.frames.generators,
         should_pop:
-            in.action == Action.IterationStep &&
-            frame.gen_wrapped &&
-            frame.context.capture_frame.is_not_null
+            (
+                - in.action == Action.IterationStep
+                - and frame.gen_wrapped
+                - and frame.context.capture_frame.is_not_null
+            )
     })
 
     const pending_step = in.action == Action.IterationStep && frame.pending.is_not_empty

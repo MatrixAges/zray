@@ -92,17 +92,16 @@ export default function (in: Input): Output {
 
                         const fresh_rhs = !already && rhs_id != in.op_expr_id
 
-                        if (
-                            fresh_rhs &&
-                                aliasesRelated({
-                                    expressions: in.expressions,
-                                    expr_id: rhs_id,
-                                    related: s.related,
-                                    root_field: in.root_field
-                                })
-                        ) {
-                            s.related = s.related.push(sym_u32).value
-                            s.changed = true
+                        if (fresh_rhs) {
+                            if (aliasesRelated({
+                                expressions: in.expressions,
+                                expr_id: rhs_id,
+                                related: s.related,
+                                root_field: in.root_field
+                            })) {
+                                s.related = s.related.push(sym_u32).value
+                                s.changed = true
+                            }
                         }
                     }
 

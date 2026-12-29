@@ -19,10 +19,10 @@ export default function (in: Input): Output {
         return parsed
     }
 
-    const valid = (!entry || extension(value)) && relative({
-        text: value,
-        kind: Kind.Relative
-    })
+    const valid = (
+        - (!entry || extension(value))
+        - and relative({ text: value, kind: Kind.Relative })
+    )
 
     if (!valid) {
         return [value, issue([node, entry ? bad_entry : bad_library])]

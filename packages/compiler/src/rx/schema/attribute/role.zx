@@ -23,10 +23,10 @@ export default function (in: Input): Output {
         case "Dispatch":
             return in.attribute == "payload" ? Role.Value : Role.Static
         case "Provider":
-            return match {
-                in.attribute == "value" ||
-                    in.attribute == "args" ||
-                    in.attribute == "state" => Role.Value,
+            return match in.attribute {
+                "value" => Role.Value,
+                "args" => Role.Value,
+                "state" => Role.Value,
                 _ => Role.Static
             }
         case "Task":
@@ -37,10 +37,10 @@ export default function (in: Input): Output {
                 _ => Role.Static
             }
         case "Gateway":
-            return match {
-                in.attribute == "max_header_bytes" ||
-                    in.attribute == "max_body_bytes" ||
-                    in.attribute == "timeout_ms" => Role.Expression,
+            return match in.attribute {
+                "max_header_bytes" => Role.Expression,
+                "max_body_bytes" => Role.Expression,
+                "timeout_ms" => Role.Expression,
                 _ => Role.Static
             }
         case "Route":

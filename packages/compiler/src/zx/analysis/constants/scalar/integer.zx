@@ -32,14 +32,19 @@ export default function (in: Input): Output {
         magnitude: in.right.magnitude,
         negative:
             match {
-                in.operator == BinaryOperator.Subtract &&
-                    in.right.magnitude.is_not_zero => !in.right.negative,
+                (
+                    - in.operator == BinaryOperator.Subtract
+                    - and in.right.magnitude.is_not_zero
+                ) => !in.right.negative,
                 _ => in.right.negative
             }
     }
 
     const addition =
-        in.operator == BinaryOperator.Add || in.operator == BinaryOperator.Subtract
+        (
+            - in.operator == BinaryOperator.Add
+            - or in.operator == BinaryOperator.Subtract
+        )
 
     const negative = addition ? left.negative : left.negative != right.negative
 
@@ -82,8 +87,11 @@ export default function (in: Input): Output {
             value: { magnitude, negative: magnitude.is_not_zero && sign },
             message:
                 match {
-                    magnitude.is_not_zero && sign &&
-                        !in.target.signed => message_arithmetic_overflow,
+                    (
+                        - magnitude.is_not_zero
+                        - and sign
+                        - and !in.target.signed
+                    ) => message_arithmetic_overflow,
                     _ => ""
                 }
         }
@@ -125,6 +133,11 @@ export default function (in: Input): Output {
         _ => left.magnitude / right.magnitude
     }
 
+    const out_of_range = (
+        - invalid_sign
+        - or magnitude > limit
+    )
+
     return {
         value: {
             magnitude,
@@ -132,8 +145,10 @@ export default function (in: Input): Output {
         },
         message:
             match {
-                !remainder &&
-                    (invalid_sign || magnitude > limit) => message_arithmetic_overflow,
+                (
+                    - !remainder
+                    - and out_of_range
+                ) => message_arithmetic_overflow,
                 _ => ""
             }
     }

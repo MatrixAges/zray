@@ -31,8 +31,10 @@ export default function (in: Input): Output {
             }
 
             if (child.is_null) {
-                state.valid = operation == ExpressionKind.Reference &&
-                    table.lhs[index] == in.symbol
+                state.valid = (
+                    - operation == ExpressionKind.Reference
+                    - and table.lhs[index] == in.symbol
+                )
                 state.done = true
             } else {
                 const type_id = table.types[index]

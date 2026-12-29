@@ -57,8 +57,10 @@ export default function inflateBlock(in: Input): Output {
             } else {
                 const root = litlen_table[s.bitbuf & litlen_root_mask]
                 const is_sub =
-                    (root & huffdec_exceptional).is_not_zero &&
-                    (root & huffdec_subtable_pointer).is_not_zero
+                    (
+                        - (root & huffdec_exceptional).is_not_zero
+                        - and (root & huffdec_subtable_pointer).is_not_zero
+                    )
                 const entry = match {
                     is_sub => subLookup({
                         table: litlen_table,
@@ -140,8 +142,10 @@ export default function inflateBlock(in: Input): Output {
                         } else {
                             const d_root = dist_table[s.bitbuf & offset_root_mask]
                             const d_is_sub =
-                                (d_root & offset_exceptional).is_not_zero &&
-                                (d_root & huffdec_subtable_pointer).is_not_zero
+                                (
+                                    - (d_root & offset_exceptional).is_not_zero
+                                    - and (d_root & huffdec_subtable_pointer).is_not_zero
+                                )
                             const d_entry = match {
                                 d_is_sub => subLookup({
                                     table: dist_table,

@@ -41,10 +41,13 @@ export default function (in: Input): Output {
         while: state => state.row < n,
         next: state => {
             const row = state.row
-            const active = time[row] != max_u32 && !storageFree([
-                types,
-                expressions.types[row]
-            ])
+            const active = match {
+                time[row] == max_u32 => false,
+                _ => !storageFree([
+                    types,
+                    expressions.types[row]
+                ])
+            }
 
             state.has_storage[row] = active
 
@@ -62,10 +65,12 @@ export default function (in: Input): Output {
                     state.live[row] = func_escape
                 }
 
-                if (state.live[row] == func_escape &&
-                    isOwnedSeed(expressions, definitions, row)) {
-                        state.owned[row] = true
-                    }
+                if ((
+                    - state.live[row] == func_escape
+                    - and isOwnedSeed(expressions, definitions, row)
+                )) {
+                    state.owned[row] = true
+                }
             }
 
             state.row += 1
@@ -101,9 +106,11 @@ export default function (in: Input): Output {
                             const alias_u64: u64 = alias
 
                             const propagate_owned =
-                                has_storage[row] &&
-                                cur.owned[alias_u64] &&
-                                !cur.owned[row]
+                                (
+                                    - has_storage[row]
+                                    - and cur.owned[alias_u64]
+                                    - and !cur.owned[row]
+                                )
 
                             if (propagate_owned) {
                                 cur.owned[row] = true
@@ -116,16 +123,17 @@ export default function (in: Input): Output {
                                     cur.changed = true
                                 }
 
-                                if (
-                                    !cur.owned[alias_u64] &&
+                                if (!cur.owned[alias_u64]) {
+                                    if (
                                         isOwnedSeed(
                                             expressions,
                                             definitions,
                                             alias_u64
                                         )
-                                ) {
-                                    cur.owned[alias_u64] = true
-                                    cur.changed = true
+                                    ) {
+                                        cur.owned[alias_u64] = true
+                                        cur.changed = true
+                                    }
                                 }
                             }
                         }
@@ -146,7 +154,10 @@ export default function (in: Input): Output {
                                 const call_needs_block = has_storage[p] || use != Use.Read
 
                                 const safe_str_call =
-                                    is_call && isScalarStringSafeCall({ source, row: p })
+                                    (
+                                        - is_call
+                                        - and isScalarStringSafeCall({ source, row: p })
+                                    )
 
                                 const call_blocks = (
                                     - is_call
@@ -154,8 +165,10 @@ export default function (in: Input): Output {
                                     - and !safe_str_call
                                 )
                                 const list_blocks =
-                                    pkind == ExpressionKind.ListOperation &&
-                                    use == Use.Borrow
+                                    (
+                                        - pkind == ExpressionKind.ListOperation
+                                        - and use == Use.Borrow
+                                    )
                                 const blocks_parent = call_blocks || list_blocks
 
                                 if (blocks_parent) {
@@ -181,10 +194,10 @@ export default function (in: Input): Output {
                                         cur.changed = true
                                     }
 
-                                    if (
-                                        pkind == ExpressionKind.Iteration &&
-                                            cur.live[p] != func_escape
-                                    ) {
+                                    if ((
+                                        - pkind == ExpressionKind.Iteration
+                                        - and cur.live[p] != func_escape
+                                    )) {
                                         cur.live[p] = func_escape
                                         cur.changed = true
                                     }
@@ -192,9 +205,11 @@ export default function (in: Input): Output {
                             }
 
                             const borrow_escapes =
-                                cur.live[p] == func_escape &&
-                                use == Use.Borrow &&
-                                has_storage[c]
+                                (
+                                    - cur.live[p] == func_escape
+                                    - and use == Use.Borrow
+                                    - and has_storage[c]
+                                )
 
                             if (borrow_escapes) {
                                 if (cur.live[c] != func_escape) {
@@ -202,11 +217,13 @@ export default function (in: Input): Output {
                                     cur.changed = true
                                 }
 
-                                if (!cur.owned[c] &&
-                                    isOwnedSeed(expressions, definitions, c)) {
-                                        cur.owned[c] = true
-                                        cur.changed = true
-                                    }
+                                if ((
+                                    - !cur.owned[c]
+                                    - and isOwnedSeed(expressions, definitions, c)
+                                )) {
+                                    cur.owned[c] = true
+                                    cur.changed = true
+                                }
                             }
                         }
 

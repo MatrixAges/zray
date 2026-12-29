@@ -80,17 +80,22 @@ export default function (in: Input): Output {
                     })
 
                     const has_value =
-                        form == FunctionForm.RegularAndValue ||
-                        form == FunctionForm.Value
+                        (
+                            - form == FunctionForm.RegularAndValue
+                            - or form == FunctionForm.Value
+                        )
 
-                    const thread = has_value && threadNeeded({
-                        id,
-                        thread_needed: in.thread_needed,
-                        value_function: in.value_functions[index],
-                        input_types: in.input_types,
-                        output_types: in.output_types,
-                        type_kinds: in.type_kinds
-                    })
+                    const thread = match {
+                        !has_value => false,
+                        _ => threadNeeded({
+                            id,
+                            thread_needed: in.thread_needed,
+                            value_function: in.value_functions[index],
+                            input_types: in.input_types,
+                            output_types: in.output_types,
+                            type_kinds: in.type_kinds
+                        })
+                    }
 
                     state.signatures = state.signatures.push({
                         id,

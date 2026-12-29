@@ -144,9 +144,9 @@ function collectUsedHelpers(analyzed: Analyzed): string[] {
         next: st => {
             const h = analyzed.helpers[st.pos]
 
-            const used =
-                !h.is_selector &&
-                loop({ wi: 0, hit: false }, {
+            const used = match h.is_selector {
+                true => false,
+                _ => loop({ wi: 0, hit: false }, {
                     while: c => c.wi < analyzed.write_calls.length && !c.hit,
                     next: c => {
                         const wc = analyzed.write_calls[c.wi]
@@ -156,6 +156,7 @@ function collectUsedHelpers(analyzed: Analyzed): string[] {
                     },
                     return: c => c.hit
                 })
+            }
 
             const next_out = match {
                 used => st.out.push(h.alias).value,

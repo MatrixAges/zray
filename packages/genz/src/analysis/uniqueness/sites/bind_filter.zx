@@ -52,7 +52,10 @@ export default function (in: Input): Output {
     }
 
     const is_field =
-        kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
+        (
+            - kind == ExpressionKind.Field
+            - or kind == ExpressionKind.TupleField
+        )
 
     if (is_field && source.expressions.lhs[parent_idx] == in.target) {
         const pf = in.walk.consumers.first[parent_idx]

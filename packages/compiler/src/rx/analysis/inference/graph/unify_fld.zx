@@ -86,8 +86,10 @@ export default function (in: Input): Output {
     const parent_storage = core.fields[parent_idx]
     const child_storage = core.fields[child_idx]
 
-    const use_parent = parent_storage.is_not_null &&
-        core.members[parent_idx].length == publish.members.length
+    const use_parent = (
+        - parent_storage.is_not_null
+        - and core.members[parent_idx].length == publish.members.length
+    )
 
     const chosen = use_parent ? parent_storage : child_storage
 

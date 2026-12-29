@@ -54,8 +54,10 @@
                     id: $in.plan.operand,
                     layout: false,
                     object:
-                        $in.plan.tuple.is_null &&
-                        $in.plan.argument == Call.CallArgument.Stack,
+                        (
+                            - $in.plan.tuple.is_null
+                            - and $in.plan.argument == Call.CallArgument.Stack
+                        ),
                     tuple: $in.plan.tuple.is_not_null,
                     allow_pointer: $in.plan.already_pointer
                 }

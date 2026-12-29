@@ -35,10 +35,11 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (
-        expressions.kinds[id] != ExpressionKind.Binary ||
-            decodeBinaryOperator(expressions.rhs[id]) != BinaryOperator.Subtract
-    ) {
+    if (expressions.kinds[id] != ExpressionKind.Binary) {
+        return false
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[id]) != BinaryOperator.Subtract) {
         return false
     }
 
@@ -46,10 +47,12 @@ export default function (in: Input): Output {
     const lhs_id = expressions.extra[first]
     const rhs_id = expressions.extra[first + 1]
 
-    if (!isUnsigned(expressions.types[lhs_id]) ||
-        !isUnsigned(expressions.types[rhs_id])) {
-            return false
-        }
+    if ((
+        - !isUnsigned(expressions.types[lhs_id])
+        - or !isUnsigned(expressions.types[rhs_id])
+    )) {
+        return false
+    }
 
     const a = source({ expressions, aliases, id: lhs_id })
     const b = source({ expressions, aliases, id: rhs_id })
@@ -153,7 +156,10 @@ export default function (in: Input): Output {
             const fb = facts[witness.fact_b]
 
             const arr_min =
-                fb.kind == FactKind.NonEmpty || fb.kind == FactKind.StaticLength
+                (
+                    - fb.kind == FactKind.NonEmpty
+                    - or fb.kind == FactKind.StaticLength
+                )
 
             return arr_min && sameKey({ a: fb.arr, b: fa.arr }) && fb.len >= lb
         }
@@ -218,10 +224,16 @@ function checkArrSub(
         }
 
         const forward =
-            sameKey({ a: fa.arr, b: arr }) && sameKey({ a: fa.idx, b: barr })
+            (
+                - sameKey({ a: fa.arr, b: arr })
+                - and sameKey({ a: fa.idx, b: barr })
+            )
 
         const backward =
-            sameKey({ a: fa.arr, b: barr }) && sameKey({ a: fa.idx, b: arr })
+            (
+                - sameKey({ a: fa.arr, b: barr })
+                - and sameKey({ a: fa.idx, b: arr })
+            )
 
         return forward || backward
     }
@@ -231,9 +243,11 @@ function checkArrSub(
     }
 
     const bound =
-        fa.kind == FactKind.UpperBound ||
-        fa.kind == FactKind.LessEqLen ||
-        fa.kind == FactKind.LengthEqVar
+        (
+            - fa.kind == FactKind.UpperBound
+            - or fa.kind == FactKind.LessEqLen
+            - or fa.kind == FactKind.LengthEqVar
+        )
 
     return bound && sameKey({ a: fa.idx, b: rhs.b_key }) && sameKey({ a: fa.arr, b: arr })
 }

@@ -69,15 +69,16 @@ export default function (in: Input): Output {
     }
 
     if (stores.types.is_not_empty) {
-        const allow_internal =
-            stores.handles.is_not_empty && (
-                isEffectDeferHandle(stores.handles[0]) ||
-                    strings.startsWith(stores.handles[0], "__zx_listener_")
-            )
+        const allow_internal = match {
+            stores.handles.is_empty => false,
+            isEffectDeferHandle(stores.handles[0]) => true,
+            _ => strings.startsWith(stores.handles[0], "__zx_listener_")
+        }
 
-        const all_bound =
-            allow_internal &&
-            allStorePathsBound(stores.paths, work.state.local.stores.paths)
+        const all_bound = match {
+            !allow_internal => false,
+            _ => allStorePathsBound(stores.paths, work.state.local.stores.paths)
+        }
 
         if (!all_bound) {
             return fail(work, {
@@ -96,8 +97,10 @@ export default function (in: Input): Output {
     }
 
     const native_tuple =
-        external_slot.is_not_null &&
-        work.functions.external.tuples[external_slot]
+        (
+            - external_slot.is_not_null
+            - and work.functions.external.tuples[external_slot]
+        )
 
     const target = row({
         tables: { base: work.state.types.context.base, delta: work.state.types.delta },
@@ -105,24 +108,30 @@ export default function (in: Input): Output {
     })
 
     const is_local =
-        work.imports.columns.is_null || in.index < work.imports.locals.length
+        (
+            - work.imports.columns.is_null
+            - or in.index < work.imports.locals.length
+        )
 
     const local_tuples = work.imports.local_tuples
 
     const is_local_private =
-        is_local &&
-        local_tuples.is_not_null &&
-        in.index < local_tuples.length
+        (
+            - is_local
+            - and local_tuples.is_not_null
+            - and in.index < local_tuples.length
+        )
 
-    const returns_capability =
-        imported.output_type.is_not_null &&
-        containsCapability({
+    const returns_capability = match {
+        imported.output_type.is_null => false,
+        _ => containsCapability({
             tables: {
                 base: work.state.types.context.base,
                 delta: work.state.types.delta
             },
             id: imported.output_type
         }).has_capability
+    }
 
     if (returns_capability && !isHookName(imported.name)) {
         return fail(work, {
@@ -144,16 +153,19 @@ export default function (in: Input): Output {
     }
 
     const in_draft =
-        work.frames.drafts.is_not_empty || work.state.local.draft_symbol.is_not_null
+        (
+            - work.frames.drafts.is_not_empty
+            - or work.state.local.draft_symbol.is_not_null
+        )
 
     if (in_draft && !is_hook_call) {
         const raw_self = work.state.local.self_function
         const self_none: u64? = null
         const self_u64: u64? = raw_self.is_null ? self_none : raw_self
 
-        const has_eff =
-            !self_call &&
-            hasEffect({
+        const has_eff = match {
+            self_call => false,
+            _ => hasEffect({
                 functions: work.functions,
                 fn_files: work.fn_files,
                 extra: work.extra_functions,
@@ -166,6 +178,7 @@ export default function (in: Input): Output {
                 body_stores: null,
                 self_fn: self_u64
             })
+        }
 
         if (has_eff) {
             return fail(work, {

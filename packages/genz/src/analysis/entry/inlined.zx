@@ -45,8 +45,10 @@ export default function (in: Input): Output {
 
     const aggregate = input_kind == Kind.Object || input_kind == Kind.Tuple
 
-    const wide = input_kind == Kind.Object &&
-        in.types.second[input] >= minimum_record_fields
+    const wide = (
+        - input_kind == Kind.Object
+        - and in.types.second[input] >= minimum_record_fields
+    )
 
     const input_leaf = leafType({
         types: in.types,
@@ -65,19 +67,17 @@ export default function (in: Input): Output {
             return false
         }
 
-        if (
-            !output_leaf.supported && !recordResult({
-                types: in.types,
-                type_id: in.output_type
-            })
-        ) {
+        if ((
+            - !output_leaf.supported
+            - and !recordResult({ types: in.types, type_id: in.output_type })
+        )) {
             return false
         }
     } else if (output_leaf.supported) {
-        if (
-            in.types.second[input] > maximum_scalar_input_fields ||
-                in.expressions.kinds.length > maximum_scalar_expressions
-        ) {
+        if ((
+            - in.types.second[input] > maximum_scalar_input_fields
+            - or in.expressions.kinds.length > maximum_scalar_expressions
+        )) {
             return false
         }
     } else if (wide) {
@@ -94,12 +94,10 @@ export default function (in: Input): Output {
         if (fields > maximum_result_fields) {
             return false
         }
-    } else if (
-        in.types.second[input] > maximum_routing_fields || !recordResult({
-            types: in.types,
-            type_id: in.output_type
-        })
-    ) {
+    } else if ((
+        - in.types.second[input] > maximum_routing_fields
+        - or !recordResult({ types: in.types, type_id: in.output_type })
+    )) {
         return false
     }
 
@@ -110,17 +108,20 @@ export default function (in: Input): Output {
         has_vector: input_leaf.vector || output_leaf.vector,
         has_alloc: false
     }, {
-        while: state => state.bounded &&
-            state.index < in.expressions.kinds.length,
+        while: state => (
+            - state.bounded
+            - and state.index < in.expressions.kinds.length
+        ),
         next: state => {
             const expression = in.expressions.kinds[state.index]
             const tag = in.types.kinds[in.expressions.types[state.index]]
 
             state.has_vector = state.has_vector || tag == kind_vector
 
-            const allocates =
-                expressionAllocates(in.types, in.expressions, state.index) ||
-                callAllocates(in.callee_allocates, in.expressions, state.index)
+            const allocates = match {
+                expressionAllocates(in.types, in.expressions, state.index) => true,
+                _ => callAllocates(in.callee_allocates, in.expressions, state.index)
+            }
 
             state.has_alloc = state.has_alloc || allocates
 
@@ -165,7 +166,11 @@ export default function (in: Input): Output {
 
     const size_allowed = aggregate || vector_allowed || small
 
-    return size_allowed && body({
+    if (!size_allowed) {
+        return false
+    }
+
+    return body({
         expressions: in.expressions,
         contracts: in.contracts,
         allowed: in.local,

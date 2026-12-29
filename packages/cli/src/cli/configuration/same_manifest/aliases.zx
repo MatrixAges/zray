@@ -11,11 +11,13 @@ export default function (in: Input): Output {
         return left.is_null && right.is_null
     }
 
-    return left.length == right.length && left.every(
-        (item, index) => {
-            const other = right[index]
+    if (left.length != right.length) {
+        return false
+    }
 
-            return item.name == other.name && item.specifier == other.specifier
-        }
-    )
+    return left.every((item, index) => {
+        const other = right[index]
+
+        return item.name == other.name && item.specifier == other.specifier
+    })
 }

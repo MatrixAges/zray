@@ -54,16 +54,27 @@ export default function parseQuoted(in: Input): Output {
             const pos = entry & offset_mask
             const f_start = s.field_start
             const has_cr =
-                is_row_end && pos > f_start && pos < in.source.length
+                (
+                    - is_row_end
+                    - and pos > f_start
+                    - and pos < in.source.length
+                )
             const is_crlf =
-                has_cr && in.source[pos] == lf_byte && in.source[pos - 1] == cr_byte
+                (
+                    - has_cr
+                    - and in.source[pos] == lf_byte
+                    - and in.source[pos - 1] == cr_byte
+                )
             const f_end: u32 = is_crlf ? pos -% 1 : pos
 
             if (f_start < f_end && f_start < in.source.length) {
                 if (in.source[f_start] == quote) {
                     const wrapped =
-                        f_end >= f_start +% 2 && f_end <= in.source.length &&
-                        in.source[f_end - 1] == quote
+                        (
+                            - f_end >= f_start +% 2
+                            - and f_end <= in.source.length
+                            - and in.source[f_end - 1] == quote
+                        )
 
                     if (!wrapped) {
                         if (strict) {
@@ -257,9 +268,10 @@ function unescapeField(
         while: s => s.p < span.end && !s.invalid,
         next: s => {
             if (source[s.p] == span.options.quote) {
-                if (
-                    s.p + 1 < span.end && source[s.p + 1] == span.options.quote
-                ) {
+                if ((
+                    - s.p + 1 < span.end
+                    - and source[s.p + 1] == span.options.quote
+                )) {
                     s.buf = s.buf.appendAssumeCapacity(span.options.quote)
                     s.p += 2
                 } else if (span.options.strict_quotes) {

@@ -30,14 +30,12 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        length >= template_extension.length && bytes.startsWithText(
-            name,
-            length - template_extension.length,
-            template_extension
-        )
-    ) {
-        return Kind.Template
+    if (length >= template_extension.length) {
+        const start = length - template_extension.length
+
+        if (bytes.startsWithText(name, start, template_extension)) {
+            return Kind.Template
+        }
     }
 
     return Kind.Ignored

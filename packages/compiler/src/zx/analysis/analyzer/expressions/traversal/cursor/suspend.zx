@@ -33,12 +33,11 @@ export default function (in: Input): Output {
     const first = findYield({source, root: node, resolved})
 
     const found = match {
-        stmt.kind == StatementKind.StateUpdate && !first.found &&
-            first.diagnostic.message.is_empty => findYield({
-                source,
-                root: stmt.second,
-                resolved
-            }),
+        (
+            - stmt.kind == StatementKind.StateUpdate
+            - and !first.found
+            - and first.diagnostic.message.is_empty
+        ) => findYield({ source, root: stmt.second, resolved }),
         _ => first
     }
 

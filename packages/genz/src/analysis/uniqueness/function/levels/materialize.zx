@@ -53,14 +53,17 @@ export default function (in: Input): Output {
 
     const node: u64 = in.node
 
-    const linear =
-        in.environment.context.body.expressions.kinds[node] != ExpressionKind.Reference &&
-        usage({
+    const kind = in.environment.context.body.expressions.kinds[node]
+
+    const linear = match {
+        kind == ExpressionKind.Reference => false,
+        _ => usage({
             body: in.environment.context.body,
             root: integers.narrow(in.environment.context.body.symbols + node),
             slot: in.slot,
             observe: false
         })
+    }
 
     return knowledge(evaluate({
         operation: Operation.Materialized,

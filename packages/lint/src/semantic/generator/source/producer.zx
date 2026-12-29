@@ -1,4 +1,4 @@
-import { ExprKind, TypeKind } from "@/syntax/model"
+import { ExprKind, TypeKind } from "@/syntax"
 
 import collectIds from "./collect_ids"
 import directCall from "./direct_call"
@@ -8,7 +8,7 @@ import sameText from "./same_text"
 import walkScope from "./walk_scope"
 
 import type { Span } from "@/source"
-import type { ExprTree, Program } from "@/syntax/model"
+import type { ExprTree, Program } from "@/syntax"
 import type { ShortcutIssue } from "@syntax/style/shortcut/model"
 
 export type Input = { source: u8[], header: Program, parents: u64?[] }
@@ -27,35 +27,37 @@ export default function (in: Input): Output {
             const rt = priv.return_type
 
             const returns_list =
-                !priv.generator &&
-                rt < header.types.nodes.length &&
-                header.types.nodes[rt].kind == TypeKind.List
+                (
+                    - !priv.generator
+                    - and rt < header.types.nodes.length
+                    - and header.types.nodes[rt].kind == TypeKind.List
+                )
 
-            const valid_producer =
-                returns_list &&
-                producerBuild({ source, header, body_block: priv.body }) &&
-                !containsNameRef({
+            if (returns_list) {
+                const built = producerBuild({ source, header, body_block: priv.body })
+                const self_ref = containsNameRef({
                     source,
                     header,
                     body_block: priv.body,
                     name_span: priv.name
                 })
 
-            const streamed =
-                valid_producer &&
-                allCallsConsumedStreaming({
-                    source,
-                    header,
-                    parents,
-                    name_span: priv.name
-                })
+                if (built && !self_ref) {
+                    const streamed = allCallsConsumedStreaming({
+                        source,
+                        header,
+                        parents,
+                        name_span: priv.name
+                    })
 
-            if (streamed) {
-                cur.issues = cur.issues.push({
-                    span: priv.name,
-                    message:
-                        "[prefer-generator-producer] private function returns push-built list consumed solely in single-pass streaming calls; consider returning Seq<T> with yield"
-                }).value
+                    if (streamed) {
+                        cur.issues = cur.issues.push({
+                            span: priv.name,
+                            message:
+                                "[prefer-generator-producer] private function returns push-built list consumed solely in single-pass streaming calls; consider returning Seq<T> with yield"
+                        }).value
+                    }
+                }
             }
 
             cur.idx += 1
@@ -80,10 +82,10 @@ function containsNameRef(arg: {
         next: st => {
             const node = exprs.nodes[walked.exprs[st.i]]
 
-            if (
-                node.kind == ExprKind.Identifier &&
-                    sameText({ source, a: node.span, b: name_span })
-            ) {
+            if ((
+                - node.kind == ExprKind.Identifier
+                - and sameText({ source, a: node.span, b: name_span })
+            )) {
                 st.found = true
             }
 

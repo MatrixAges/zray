@@ -13,7 +13,10 @@ export default function (in: Input): Output {
 
     return loop({ context, index: first, valid: true }, {
         while: current =>
-            current.valid && current.index < current.context.table.kinds.length,
+            (
+                - current.valid
+                - and current.index < current.context.table.kinds.length
+            ),
         next: current => {
             if (
                 current.context.table.kinds[current.index] == kind_native_reference

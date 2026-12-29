@@ -28,19 +28,25 @@ export default function (in: Input): Output {
 
     return loop({ pos: 0, diag: ok }, {
         while: st =>
-            st.diag.message.is_empty && st.pos < ctx.active_borrows.length,
+            (
+                - st.diag.message.is_empty
+                - and st.pos < ctx.active_borrows.length
+            ),
         next: st => {
             const ab = ctx.active_borrows[st.pos]
             const word = ab.sym >> 6
             const bit: u64 = 1 << (ab.sym & 63)
             const live = word < live_after.length && (live_after[word] & bit).is_not_zero
 
-            const conflict = live && pathsOverlap({
-                expressions,
-                a: read_path,
-                b: ab.path,
-                borrow: { sym: ab.sym, parents: ctx.sym_info.mut_direct_sym }
-            })
+            const conflict = match {
+                !live => false,
+                _ => pathsOverlap({
+                    expressions,
+                    a: read_path,
+                    b: ab.path,
+                    borrow: { sym: ab.sym, parents: ctx.sym_info.mut_direct_sym }
+                })
+            }
 
             if (conflict) {
                 st.diag = e3Diagnostic({

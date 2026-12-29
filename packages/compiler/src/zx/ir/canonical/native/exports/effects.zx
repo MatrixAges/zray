@@ -16,6 +16,8 @@ export default function (in: Input): Output {
     const ext: u64 = ext_id
     const members = in.functions.external.errors[ext]
 
-    return members.is_null ||
-        (in.functions.external.fallible[ext] && errors(members))
+    return (
+        - members.is_null
+        - or (in.functions.external.fallible[ext] && errors(members))
+    )
 }

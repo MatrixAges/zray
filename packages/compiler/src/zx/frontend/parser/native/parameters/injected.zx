@@ -40,13 +40,20 @@ export default function (in: Input): Output {
         error_count: in.control.current.error_count,
         concurrent: in.control.current.concurrent,
         allocator_argument:
-            in.control.current.allocator_argument ||
-            (injected && in.control.injected.is_zero),
+            (
+                - in.control.current.allocator_argument
+                - or (injected && in.control.injected.is_zero)
+            ),
         io_argument:
-            in.control.current.io_argument || (injected && in.control.injected == 1),
+            (
+                - in.control.current.io_argument
+                - or (injected && in.control.injected == 1)
+            ),
         process_argument:
-            in.control.current.process_argument ||
-            (injected && in.control.injected == 2)
+            (
+                - in.control.current.process_argument
+                - or (injected && in.control.injected == 2)
+            )
     }
 
     const stage = in.control.injected + 1

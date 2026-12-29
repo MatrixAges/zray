@@ -85,9 +85,11 @@ export default function (in: Input): Output {
         }
 
         const grow_in_place =
-            integers.andBits(in.raw_flags, frontier_flag).is_not_zero ||
-            integers.andBits(in.raw_flags, buffered_flag).is_not_zero ||
-            integers.andBits(in.raw_flags, in_place_flag).is_not_zero
+            (
+                - integers.andBits(in.raw_flags, frontier_flag).is_not_zero
+                - or integers.andBits(in.raw_flags, buffered_flag).is_not_zero
+                - or integers.andBits(in.raw_flags, in_place_flag).is_not_zero
+            )
 
         const in_place = match op {
             CollectionKind.AssumeCapacitySlice =>
@@ -100,8 +102,10 @@ export default function (in: Input): Output {
             CollectionKind.Append => grow_in_place,
             CollectionKind.Concat => grow_in_place,
             CollectionKind.Pop =>
-                integers.andBits(in.raw_flags, retract_flag).is_not_zero ||
-                integers.andBits(in.raw_flags, buffered_flag).is_not_zero,
+                (
+                    - integers.andBits(in.raw_flags, retract_flag).is_not_zero
+                    - or integers.andBits(in.raw_flags, buffered_flag).is_not_zero
+                ),
             _ => integers.andBits(in.raw_flags, in_place_flag).is_not_zero
         }
 
@@ -186,9 +190,9 @@ export default function (in: Input): Output {
 
         const is_aligned = target_kind == Kind.AlignedSlice
 
-        const in_place =
-            integers.andBits(in.raw_flags, in_place_flag).is_not_zero ||
-            (!is_aligned && integers.andBits(in.raw_flags, buffered_flag).is_not_zero)
+        const raw_in_place = integers.andBits(in.raw_flags, in_place_flag).is_not_zero
+        const raw_buffered = integers.andBits(in.raw_flags, buffered_flag).is_not_zero
+        const in_place = raw_in_place || (!is_aligned && raw_buffered)
 
         return {
             ...empty,

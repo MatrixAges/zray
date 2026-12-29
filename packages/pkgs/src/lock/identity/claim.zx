@@ -60,8 +60,10 @@ export default function (in: Input): Output {
                 if (flags[previous] == kind) {
                     if (readText([keys, previous]) == key) {
                         s.done =
-                            !compound ||
-                            readText([versions, previous]) == version
+                            (
+                                - !compound
+                                - or readText([versions, previous]) == version
+                            )
                     }
                 }
 

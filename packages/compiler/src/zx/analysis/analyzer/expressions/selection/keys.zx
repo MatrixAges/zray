@@ -56,7 +56,10 @@ export default function (in: Input): Output {
         diagnostic
     }, {
         while: current =>
-            current.index < current.values.length && current.diagnostic.message.is_empty,
+            (
+                - current.index < current.values.length
+                - and current.diagnostic.message.is_empty
+            ),
         next: current => {
             const id = current.values[current.index]
             const value = current.source.tree.nodes[id]

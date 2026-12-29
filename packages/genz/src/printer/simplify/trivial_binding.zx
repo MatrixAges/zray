@@ -44,11 +44,10 @@ export default function (in: Input): Output {
         return literal(tree, args[1])
     }
 
-    if (
-        annotation.is_not_null &&
-            !booleanType(tree, unwrapExpr(tree, input.breaks, annotation))
-    ) {
-        return false
+    if (annotation.is_not_null) {
+        if (!booleanType(tree, unwrapExpr(tree, input.breaks, annotation))) {
+            return false
+        }
     }
 
     const receiver = viewReceiver(tree, id)
@@ -57,11 +56,13 @@ export default function (in: Input): Output {
         const root = fieldRoot(tree, receiver)
         const local = root == receiver
 
-        return (local || count <= 2) && stableIdentifier(
-            input,
-            item,
-            { root, local, allow_tail_mut: false }
-        )
+        const simple_receiver = local || count <= 2
+
+        if (!simple_receiver) {
+            return false
+        }
+
+        return stableIdentifier(input, item, { root, local, allow_tail_mut: false })
     }
 
     if (tree.tags[id] != E.Unary && literal(tree, id)) {
@@ -75,7 +76,11 @@ export default function (in: Input): Output {
     const root = fieldRoot(tree, id)
 
     const allow_tail_mut =
-        annotation.is_null && tree.tags[id] == E.Identifier && root == id
+        (
+            - annotation.is_null
+            - and tree.tags[id] == E.Identifier
+            - and root == id
+        )
 
     return stableIdentifier(input, item, { root, local: false, allow_tail_mut })
 }

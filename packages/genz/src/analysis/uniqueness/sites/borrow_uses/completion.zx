@@ -44,12 +44,12 @@ export default function (in: Input): Output {
                     _ => max_u32
                 }
 
-                state.latest = match {
-                    resolved == max_u32 => max_u32,
-                    source.nodes.finish[resolved] >
-                        source.nodes.finish[state.latest] =>
-                        resolved,
-                    _ => state.latest
+                if (resolved == max_u32) {
+                    state.latest = max_u32
+                } else if (
+                    source.nodes.finish[resolved] > source.nodes.finish[state.latest]
+                ) {
+                    state.latest = resolved
                 }
             } else {
                 state.latest = max_u32

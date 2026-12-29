@@ -46,21 +46,25 @@ export default function (in: Input): Output {
                 const tgt_first: u64 = tbl.first[local]
                 const tgt_count: u64 = tbl.second[local]
 
-                const ok = tgt_count == count && loop({ k: 0, same: true }, {
-                    while: s => s.same && s.k < count,
-                    next: s => {
-                        const mapped =
-                            in
-                            .mapping[in.source.field_types[src_first + s.k]]
+                const ok = match {
+                    tgt_count != count => false,
+                    _ => loop({ k: 0, same: true }, {
+                        while: s => s.same && s.k < count,
+                        next: s => {
+                            const mapped =
+                                in
+                                .mapping[in.source.field_types[src_first + s.k]]
+                            const same_name =
+                                tbl.field_names[tgt_first + s.k] ==
+                                in.source.field_names[src_first + s.k]
+                            const same_type = tbl.field_types[tgt_first + s.k] == mapped
 
-                        s.same =
-                            tbl.field_names[tgt_first + s.k] ==
-                            in.source.field_names[src_first + s.k] &&
-                            tbl.field_types[tgt_first + s.k] == mapped
-                        s.k += 1
-                    },
-                    return: s => s.same
-                })
+                            s.same = same_name && same_type
+                            s.k += 1
+                        },
+                        return: s => s.same
+                    })
+                }
 
                 if (!ok) {
                     cur.conflict = true

@@ -67,6 +67,9 @@ export default function (in: Input): Output {
         }
     })
 
+    const missing_state = in.states.some(row => flat.index.get(row.identity).is_null)
+    const missing_sel = in.selectors.some(row => flat.index.get(row.identity).is_null)
+
     return {
         all_slices: flat.slices,
         all_reducers: flat.reducers,
@@ -82,8 +85,7 @@ export default function (in: Input): Output {
             selector_index: pos,
             has_arg: row.has_arg
         })).value,
-        missing_slice: in.states.some(row => flat.index.get(row.identity).is_null) ||
-            in.selectors.some(row => flat.index.get(row.identity).is_null),
+        missing_slice: missing_state || missing_sel,
         state_source_edges: in.starts.map((start, pos) => {
             const slot: u64? = match {
                 start.is_not_zero => in.edges.findIndex(edge => edge.offset == start),

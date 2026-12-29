@@ -69,8 +69,10 @@ export default function (in: Input): Output {
                             isPeelableUnary(current) =>
                                 hasOpaque(st.opaque, in.first[idx]),
                             current == Kind.Map =>
-                                hasOpaque(st.opaque, in.first[idx]) ||
-                                hasOpaque(st.opaque, in.second[idx]),
+                                (
+                                    - hasOpaque(st.opaque, in.first[idx])
+                                    - or hasOpaque(st.opaque, in.second[idx])
+                                ),
                             aggregate(current) && in.second[idx].is_not_zero =>
                                 anyOpaqueChild(in, st.opaque, idx),
                             _ => false

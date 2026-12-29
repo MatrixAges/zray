@@ -87,9 +87,9 @@ function findSymbolOrigin(q: {
         const iter_row = src.iter_row
         const base: u64 = table.lhs[iter_row]
 
-        const valid =
-            ref_node < table.kinds.length &&
-            !dropOriginHelper(
+        const valid = match {
+            ref_node >= table.kinds.length => false,
+            _ => !dropOriginHelper(
                 OriginHelperQuery.HasCopy({
                     table,
                     root: table.extra[base + 5],
@@ -97,6 +97,7 @@ function findSymbolOrigin(q: {
                     field_id: null
                 })
             )
+        }
 
         if (valid) {
             return {

@@ -47,7 +47,10 @@ export default function (in: Input): Output {
     }
 
     const synthetic_return =
-        kind == StatementsKind.Expression && in.frame.flags.is_not_zero
+        (
+            - kind == StatementsKind.Expression
+            - and in.frame.flags.is_not_zero
+        )
 
     const expression = kind == StatementsKind.Expression && !synthetic_return
 
@@ -59,8 +62,10 @@ export default function (in: Input): Output {
         }
 
         const block =
-            kind == StatementsKind.Expression &&
-            isBlockTerminated(in, value)
+            (
+                - kind == StatementsKind.Expression
+                - and isBlockTerminated(in, value)
+            )
 
         const prefix: Frame[] = match {
             kind == StatementsKind.Discard => [{ ...frame, token: Token.Discard }],

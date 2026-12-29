@@ -34,8 +34,10 @@ export default function (in: Input): Output {
     }
 
     const assume_cap =
-        in.operation == CollectionKind.AppendAssumeCapacity ||
-        in.operation == CollectionKind.AppendSliceAssumeCapacity
+        (
+            - in.operation == CollectionKind.AppendAssumeCapacity
+            - or in.operation == CollectionKind.AppendSliceAssumeCapacity
+        )
 
     if (assume_cap) {
         return match {

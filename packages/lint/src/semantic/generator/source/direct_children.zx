@@ -1,6 +1,6 @@
-import { ExprKind } from "@/syntax/model"
+import { ExprKind } from "@/syntax"
 
-import type { ExprTree } from "@/syntax/model"
+import type { ExprTree } from "@/syntax"
 
 export type Input = { exprs: ExprTree, row: u64 }
 
@@ -49,8 +49,13 @@ export default function (in: Input): Output {
         _ => empty_u64
     }
 
+    const map_ok = (
+        - kind == ExprKind.Map
+        - and node.head + node.count * 2 <= exprs.extra_data.length
+    )
+
     const with_map = match {
-        kind == ExprKind.Map && node.head + node.count * 2 <= exprs.extra_data.length =>
+        map_ok =>
             loop({ k: 0, arr: with_edges }, {
                 while: st => st.k < node.count * 2,
                 next: st => {
@@ -63,31 +68,41 @@ export default function (in: Input): Output {
     }
 
     const nf1 =
-        kind == ExprKind.Field ||
-        kind == ExprKind.Unary ||
-        kind == ExprKind.Capture
+        (
+            - kind == ExprKind.Field
+            - or kind == ExprKind.Unary
+            - or kind == ExprKind.Capture
+        )
 
     const nf2 =
-        kind == ExprKind.Propagate ||
-        kind == ExprKind.Async ||
-        kind == ExprKind.Await
+        (
+            - kind == ExprKind.Propagate
+            - or kind == ExprKind.Async
+            - or kind == ExprKind.Await
+        )
 
     const nf3 =
-        kind == ExprKind.Cancel ||
-        kind == ExprKind.Call ||
-        kind == ExprKind.Lambda
+        (
+            - kind == ExprKind.Cancel
+            - or kind == ExprKind.Call
+            - or kind == ExprKind.Lambda
+        )
 
     const nf4 =
-        kind == ExprKind.Index ||
-        kind == ExprKind.Range ||
-        kind == ExprKind.Binary
+        (
+            - kind == ExprKind.Index
+            - or kind == ExprKind.Range
+            - or kind == ExprKind.Binary
+        )
 
     const nf5 = kind == ExprKind.Conditional || kind == ExprKind.Pipeline
 
     const yielding =
-        kind == ExprKind.Yield ||
-        kind == ExprKind.YieldAll ||
-        kind == ExprKind.Throw
+        (
+            - kind == ExprKind.Yield
+            - or kind == ExprKind.YieldAll
+            - or kind == ExprKind.Throw
+        )
 
     const nf_front = nf1 || nf2 || yielding
     const nf_mid = nf3 || nf4 || kind == ExprKind.Mut
@@ -101,9 +116,11 @@ export default function (in: Input): Output {
     }
 
     const ns1 =
-        kind == ExprKind.Index ||
-        kind == ExprKind.Range ||
-        kind == ExprKind.Binary
+        (
+            - kind == ExprKind.Index
+            - or kind == ExprKind.Range
+            - or kind == ExprKind.Binary
+        )
 
     const match_cond = kind == ExprKind.Match && node.flag
     const ns2 = kind == ExprKind.Conditional || kind == ExprKind.Pipeline || match_cond

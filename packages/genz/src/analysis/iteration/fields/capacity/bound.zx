@@ -198,7 +198,10 @@ export default function (in: Input): Output {
         if (source.is_not_null) {
             const stable = match {
                 in.mutable.is_not_empty =>
-                    source < in.mutable.length && !in.mutable[source],
+                    (
+                        - source < in.mutable.length
+                        - and !in.mutable[source]
+                    ),
                 _ => invariant({
                     expressions,
                     body: in.input.body,

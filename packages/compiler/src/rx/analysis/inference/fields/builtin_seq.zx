@@ -24,14 +24,18 @@ export default function (in: Input): Output {
         return null
     }
 
-    const is_map_or_set = in.kind == Kind.Known &&
-        (in.type_kind == kind_map || in.type_kind == kind_set)
+    const is_map_or_set = (
+        - in.kind == Kind.Known
+        - and (in.type_kind == kind_map || in.type_kind == kind_set)
+    )
 
     const is_known_list = in.kind == Kind.Known && in.type_kind == kind_list
 
-    const is_known_string = in.kind == Kind.Known &&
-        in.type_kind == kind_scalar &&
-        in.type_argument == scalar_string
+    const is_known_string = (
+        - in.kind == Kind.Known
+        - and in.type_kind == kind_scalar
+        - and in.type_argument == scalar_string
+    )
 
     const is_list_node = in.kind == Kind.List
 

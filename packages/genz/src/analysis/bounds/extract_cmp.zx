@@ -132,10 +132,11 @@ function extractSumBound(
     const { expressions, aliases } = condition
     const { sum_id, upper, strict } = ctx
 
-    if (
-        expressions.kinds[sum_id] != ExpressionKind.Binary ||
-            decodeBinaryOperator(expressions.rhs[sum_id]) != BinaryOperator.Add
-    ) {
+    if (expressions.kinds[sum_id] != ExpressionKind.Binary) {
+        return null
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[sum_id]) != BinaryOperator.Add) {
         return null
     }
 

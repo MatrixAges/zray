@@ -34,19 +34,20 @@ export default function (in: Input): Output {
             span: node.span
         })
 
+        const is_bool = value_type == scalar_bool
+
         const state = match {
-            value_type ==
-                scalar_bool => {
-                    ...binding.state,
-                    local.refinement.facts: bindPredicate({
-                        facts: binding.state.local.refinement.facts,
-                        expressions: binding.state.local.expressions,
-                        value: work.value,
-                        count: 1,
-                        err: binding.symbol,
-                        result: null
-                    })
-                },
+            is_bool => {
+                ...binding.state,
+                local.refinement.facts: bindPredicate({
+                    facts: binding.state.local.refinement.facts,
+                    expressions: binding.state.local.expressions,
+                    value: work.value,
+                    count: 1,
+                    err: binding.symbol,
+                    result: null
+                })
+            },
             _ => binding.state
         }
 

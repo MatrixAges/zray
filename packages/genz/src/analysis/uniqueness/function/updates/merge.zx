@@ -55,9 +55,11 @@ export default function (in: Input): Output {
             const incoming = levels[slot]
             const before_low = integers.andBits(previous.before, packed_mask)
             const same_settled =
-                previous.before == incoming &&
-                before_low != 5 &&
-                before_low != 7
+                (
+                    - previous.before == incoming
+                    - and before_low != 5
+                    - and before_low != 7
+                )
             const before_aliased = integers.andBits(previous.before, alias_bits)
             const incoming_aliased = integers.andBits(incoming, alias_bits)
             const alias_settled =

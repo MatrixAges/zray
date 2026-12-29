@@ -102,37 +102,38 @@ function isUntypedLiteralExpr(source_in: Source, root: u32): bool {
             } else {
                 const kind = source_in.expr_kinds[top]
 
-                if (
-                    kind == ExpressionKind.Integer ||
-                        kind == ExpressionKind.NegativeInteger
-                ) {
+                if ((
+                    - kind == ExpressionKind.Integer
+                    - or kind == ExpressionKind.NegativeInteger
+                )) {
                     state.untyped = true
-                } else if (
-                    kind == ExpressionKind.Unary &&
-                        decodeUnaryOperator(source_in.expr_rhs[top]) ==
-                        UnaryOperator.Negate
-                ) {
-                    state.pending = state.pending.push(source_in.expr_lhs[top]).value
-                } else if (
-                    kind == ExpressionKind.Binary &&
-                        isArithmeticBinary(
-                            decodeBinaryOperator(
-                                source_in.expr_rhs[top]
-                            )
-                        )
-                ) {
-                    const first: u64 = source_in.expr_lhs[top]
+                } else if (kind == ExpressionKind.Unary) {
+                    if (decodeUnaryOperator(source_in.expr_rhs[top]) ==
+                        UnaryOperator.Negate) {
+                            state.pending =
+                                state.pending.push(source_in.expr_lhs[top]).value
+                        } else {
+                            state.untyped = false
+                        }
+                } else if (kind == ExpressionKind.Binary) {
+                    const op = decodeBinaryOperator(source_in.expr_rhs[top])
 
-                    if (first + 1 >= source_in.expr_extra.length) {
-                        state.untyped = false
+                    if (isArithmeticBinary(op)) {
+                        const first: u64 = source_in.expr_lhs[top]
+
+                        if (first + 1 >= source_in.expr_extra.length) {
+                            state.untyped = false
+                        } else {
+                            state.pending = state.pending.push(
+                                source_in.expr_extra[first]
+                            ).value
+
+                            state.pending = state.pending.push(
+                                source_in.expr_extra[first + 1]
+                            ).value
+                        }
                     } else {
-                        state.pending = state.pending.push(
-                            source_in.expr_extra[first]
-                        ).value
-
-                        state.pending = state.pending.push(
-                            source_in.expr_extra[first + 1]
-                        ).value
+                        state.untyped = false
                     }
                 } else {
                     state.untyped = false

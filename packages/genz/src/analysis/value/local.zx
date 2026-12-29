@@ -26,23 +26,35 @@ export default function (in: Input): Output {
                     position: index,
                     borrowed: true
                 }),
-                _ => functions.stores[index].paths.is_empty &&
-                    !parallel({
-                        control: functions.control[index],
-                        root: functions.roots[index]
-                    }) &&
-                    body({
-                        expressions: functions.expressions[index],
-                        contracts: functions.contracts[index],
-                        allowed: current.local,
-                        self_function: index,
-                        limit: index
-                    })
+                _ => isSupportedLocal(current.program, current.local, index)
             }
 
             current.local = current.local.push(supported).value
             current.index += 1
         },
         return: current => current.local
+    })
+}
+
+function isSupportedLocal(program: Program, local: bool[], index: u64): bool {
+    const functions = program.functions
+
+    if (!functions.stores[index].paths.is_empty) {
+        return false
+    }
+
+    if (parallel({
+        control: functions.control[index],
+        root: functions.roots[index]
+    })) {
+        return false
+    }
+
+    return body({
+        expressions: functions.expressions[index],
+        contracts: functions.contracts[index],
+        allowed: local,
+        self_function: index,
+        limit: index
     })
 }

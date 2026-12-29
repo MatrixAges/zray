@@ -15,7 +15,10 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.modules.specifiers.length,
+            (
+                - current.valid
+                - and current.index < current.modules.specifiers.length
+            ),
         next: current => {
             if (
                 key({ modules: current.modules, index: current.index }) ==
@@ -28,7 +31,10 @@ export default function (in: Input): Output {
                     found: false
                 }, {
                     while: other =>
-                        !other.found && other.index < other.names.length,
+                        (
+                            - !other.found
+                            - and other.index < other.names.length
+                        ),
                     next: other => {
                         other.found = other.names[other.index] == other.name
                         other.index += 1

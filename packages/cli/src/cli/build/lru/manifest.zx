@@ -17,16 +17,20 @@ export default function (in: Input): Output {
     const data = in.existing ?? empty_bytes
     const seeded: string[] = [in.active_digest]
 
-    const has_header = data.length >= header_len &&
-        bytes.startsWith(data, 0, magic_bytes)
+    const has_header = (
+        - data.length >= header_len
+        - and bytes.startsWith(data, 0, magic_bytes)
+    )
 
     const raw_count: u64 = match {
         has_header => bytes.readU32Le(data, magic_bytes.length),
         _ => 0
     }
 
+    const has_all_entries = data.length >= header_len + raw_count * digest_hex_len
+
     const stored = match {
-        has_header && data.length >= header_len + raw_count * digest_hex_len => raw_count,
+        has_header && has_all_entries => raw_count,
         _ => 0
     }
 

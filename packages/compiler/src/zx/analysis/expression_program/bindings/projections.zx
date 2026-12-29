@@ -10,8 +10,10 @@ export type Output = Analysis
 export default function (in: Input): Output {
     return loop({ analysis: in.analysis, types: in.types, index: 0 }, {
         while: current =>
-            current.analysis.state.diagnostic.message.is_empty &&
-            current.index < current.types.length,
+            (
+                - current.analysis.state.diagnostic.message.is_empty
+                - and current.index < current.types.length
+            ),
         next: current => {
             const span = current.analysis.span
             const value = projection({

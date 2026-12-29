@@ -22,8 +22,10 @@
 
             <Else>
                 <If
-                    on={$in.receipt.work.consumer_pending.is_not_null &&
-                        $in.consumer.is_not_null}
+                    on={(
+                        - $in.receipt.work.consumer_pending.is_not_null
+                        - and $in.consumer.is_not_null
+                    )}
                 >
                     <Call
                         module="../../consumer/execute/run"
@@ -56,9 +58,11 @@
                 <Call module="../../consumer/execute/run" in={$in.consumer} />
 
                 <If
-                    on={$ctx.run.pending.is_not_null &&
-                        $ctx.run.pending.attempt.simd &&
-                        $in.host.is_not_null}
+                    on={(
+                        - $ctx.run.pending.is_not_null
+                        - and $ctx.run.pending.attempt.simd
+                        - and $in.host.is_not_null
+                    )}
                 >
                     <Call
                         fn="from_consumer"

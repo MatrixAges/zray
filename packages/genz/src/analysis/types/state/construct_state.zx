@@ -12,8 +12,11 @@ export type Output = Types
 
 export default function (in: Input): Output {
     return loop(initial(in), {
-        while: current => current.build.valid &&
-            current.build.index < current.build.source.source.types.kinds.length,
+        while: current => match current.build.valid {
+            true =>
+                current.build.index < current.build.source.source.types.kinds.length,
+            _ => false
+        },
         next: current => {
             const index = current.build.index
             const source = current.build.source.source
@@ -31,7 +34,11 @@ export default function (in: Input): Output {
             const aggregate = target == Kind.Object || target == Kind.Tuple
             const fresh = selected_type && !current.state_claimed[slot]
             const fresh_view =
-                selected_type && aggregate && !current.view_claimed[slot]
+                (
+                    - selected_type
+                    - and aggregate
+                    - and !current.view_claimed[slot]
+                )
 
             current.build = step({ state: current.build, fresh, fresh_view })
 

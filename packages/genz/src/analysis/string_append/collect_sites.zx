@@ -60,8 +60,10 @@ export default function (in: Input): Output {
             const val: u64 =
                 in.expressions.extra[scope_first + 1 + binding_count + state.b_idx]
             const is_obj =
-                in.expressions.types[val] == state_type &&
-                in.expressions.kinds[val] == ExpressionKind.Object
+                (
+                    - in.expressions.types[val] == state_type
+                    - and in.expressions.kinds[val] == ExpressionKind.Object
+                )
 
             if (is_obj) {
                 state.sites = collectObjectSites({
@@ -92,8 +94,10 @@ export default function (in: Input): Output {
     const sr_idx: u64 = scope_result
 
     const sr_is_obj =
-        in.expressions.kinds[sr_idx] == ExpressionKind.Object &&
-        in.expressions.types[sr_idx] == state_type
+        (
+            - in.expressions.kinds[sr_idx] == ExpressionKind.Object
+            - and in.expressions.types[sr_idx] == state_type
+        )
 
     if (!sr_is_obj) {
         return scanned.sites
@@ -144,8 +148,10 @@ function collectObjectSites(
             if (f_idx < req.field_count) {
                 const ft_idx: u64 = req.types.field_types[req.field_base + f_idx]
                 const is_str =
-                    kind(req.types.kinds[ft_idx]) == Kind.Scalar &&
-                    req.types.first[ft_idx] == scalar_string
+                    (
+                        - kind(req.types.kinds[ft_idx]) == Kind.Scalar
+                        - and req.types.first[ft_idx] == scalar_string
+                    )
 
                 if (is_str) {
                     const resolved_val = resolveFieldValue({

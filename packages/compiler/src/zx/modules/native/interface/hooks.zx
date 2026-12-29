@@ -23,8 +23,10 @@ export default function (in: Input): Output {
         hooks
     }, {
         while: current =>
-            current.index < current.source_hooks.length &&
-            current.resolution.diagnostic.message.is_empty,
+            (
+                - current.index < current.source_hooks.length
+                - and current.resolution.diagnostic.message.is_empty
+            ),
         next: current => {
             const declaration = current.source_hooks[current.index]
             const resolved = node({

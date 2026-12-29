@@ -115,7 +115,11 @@ export default function (in: Input): Output {
                     const prior = r.flags.is_empty ? Alias.None : r.flags[r.slot]
 
                     const upgrade =
-                        alias != Alias.None && prior != Alias.Direct && prior != alias
+                        (
+                            - alias != Alias.None
+                            - and prior != Alias.Direct
+                            - and prior != alias
+                        )
 
                     if (upgrade) {
                         if (r.flags.is_empty) {
@@ -174,7 +178,12 @@ function unbound(body: Input, node: u32): bool {
     const sym = body.expressions.lhs[node]
     const kinds = body.definitions.kind
 
-    return sym >= kinds.length ||
-        kinds[sym] != Definition.Value && kinds[sym] != Definition.Part
+    if (sym >= kinds.length) {
+        return true
+    }
+
+    const kind = kinds[sym]
+
+    return kind != Definition.Value && kind != Definition.Part
 }
 

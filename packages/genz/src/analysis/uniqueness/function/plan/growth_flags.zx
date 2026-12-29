@@ -52,10 +52,10 @@ export default function (in: Input): Output {
                             }
                         })
 
-                        const active = want.unique && lacks({
-                            left: value(result.value),
-                            right: want
-                        })
+                        const active = (
+                            - want.unique
+                            - and lacks({ left: value(result.value), right: want })
+                        )
 
                         const flag = in.normalized ? normalize_flag : renew_flag
                         const previous = state.working.flags[node]

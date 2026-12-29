@@ -32,13 +32,11 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const first = comparable && sameExpression({
-        body,
-        left: left.first,
-        right: right.first
-    })
+    if (!comparable) {
+        return false
+    }
 
-    if (!first) {
+    if (!sameExpression({ body, left: left.first, right: right.first })) {
         return false
     }
 

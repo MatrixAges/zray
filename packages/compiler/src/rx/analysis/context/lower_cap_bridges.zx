@@ -1,28 +1,22 @@
 import integers from "std:integer"
 import strings from "std:string"
-import { type_id_void } from "core/const"
-import { ExpressionKind } from "core/expression_table"
 import { pctx_prefix } from "core/store_table/const"
-import isEffectDeferHandle from "core/store_table/is_effect_defer_handle"
 
+import lookupFn from "./cap_fn_lookup"
 import emitPctxBridge from "./emit_pctx_bridge"
+import stepClone from "./step_cap_clone"
 
-import type { Stores } from "core/store_table/model"
 import type { Table } from "core/type_table/model"
 import type {
-    CapClone,
     CapEmitEntry,
     Input as PlanInput,
     Output as PlanOutput,
     PlanStageOutput
 } from "./cap_rewrite_model"
-import type { EmitState, FnInfo } from "./emit_pctx_bridge"
 
 export type Input = { src: PlanInput, planned: PlanStageOutput }
 
 export type Output = PlanOutput
-
-export type LowerState = { emit: EmitState, id_map_old: u32[], id_map_new: u32[] }
 
 export default function (in: Input): Output {
     const { src, planned } = in
@@ -56,7 +50,11 @@ export default function (in: Input): Output {
     }, {
         while: c => c.st.emit.ok && c.pos < planned.clones.length,
         next: c => {
-            c.st = stepClone(src, c.st, planned.clones[c.pos])
+            c.st = stepClone({
+                src,
+                st: c.st,
+                cl: planned.clones[c.pos]
+            })
             c.pos += 1
         },
         return: c => c.st
@@ -71,16 +69,14 @@ export default function (in: Input): Output {
         )
     }
 
-    const init_rewrites = planned.rewrites.map(
-        rw => ({
+    const init_rewrites = planned.rewrites.map(rw => {
+        const pos = after_clones.id_map_old.indexOf(rw.new_fn_id)
+
+        return {
             call_idx: rw.call_idx,
-            new_fn_id: lookupMap(
-                after_clones.id_map_old,
-                after_clones.id_map_new,
-                rw.new_fn_id
-            ) ?? rw.new_fn_id
-        })
-    ).value
+            new_fn_id: pos.is_not_null ? after_clones.id_map_new[pos] : rw.new_fn_id
+        }
+    }).value
 
     const init_call_ids = loop({ pos: 0, out: copy(src.call_fn_ids) }, {
         while: c => c.pos < init_rewrites.length,
@@ -104,7 +100,7 @@ export default function (in: Input): Output {
 
             if (src.call_rewritable[idx]) {
                 const fn_id = init_call_ids[idx]
-                const info = lookupFn(src, c.emit_st.entries, fn_id)
+                const info = lookupFn({ src, entries: c.emit_st.entries, fn_id })
 
                 if (info.stores.paths.some(p => strings.startsWith(p, pctx_prefix))) {
                     const resolved = emitPctxBridge({
@@ -161,199 +157,4 @@ function failLower(
         binding_events: [],
         pctx_providers: []
     }
-}
-
-function stepClone(src: PlanInput, st: LowerState, cl: CapClone): LowerState {
-    const kinds = match {
-        cl.inlined.is_not_null => cl.inlined.kinds,
-        _ => src.fn_expressions[cl.orig_fn_id].kinds
-    }
-
-    const is_defer = cl.stores.handles.is_not_empty &&
-        isEffectDeferHandle(cl.stores.handles[0])
-
-    if (is_defer) {
-        const call_row = kinds.findIndex(k => k == ExpressionKind.Call)
-
-        if (call_row.is_not_null) {
-            const raw_eff = cl.extra[cl.lhs[call_row]]
-            const eff_fn_id = lookupMap(st.id_map_old, st.id_map_new, raw_eff) ?? raw_eff
-            const eff_info = lookupFn(src, st.emit.entries, eff_fn_id)
-
-            const has_pctx = eff_info.stores.paths.some(
-                p => strings.startsWith(p, pctx_prefix)
-            )
-
-            const mismatch = eff_info.stores.paths.length > cl.stores.paths.length ||
-                !eff_info.stores.paths.every((p, idx) => cl.stores.paths[idx] == p)
-
-            if (has_pctx || mismatch) {
-                const eff_has_non_pctx = eff_info.stores.paths.some(
-                    p => !strings.startsWith(p, pctx_prefix)
-                )
-
-                const fallback_idx = cl.stores.paths.findIndex(
-                    p => !strings.startsWith(p, pctx_prefix)
-                )
-
-                if (eff_has_non_pctx || fallback_idx.is_not_null) {
-                    const eff_res = match {
-                        has_pctx => emitPctxBridge({
-                            src,
-                            st: st.emit,
-                            entry: {
-                                fn_id: eff_fn_id,
-                                info: eff_info,
-                                register_context: false
-                            }
-                        }),
-                        _ => { id: eff_fn_id, st: st.emit }
-                    }
-
-                    const et_info = lookupFn(src, eff_res.st.entries, eff_res.id)
-
-                    const clean_spec =
-                        buildCleanStores(cl.stores, et_info.stores, fallback_idx)
-
-                    const out = emitPctxBridge({
-                        src,
-                        st: eff_res.st,
-                        defer: {
-                            cl,
-                            eff_target_id: eff_res.id,
-                            eff_in_type: et_info.input_type,
-                            orig_eff_stores: eff_info.stores,
-                            clean_stores: clean_spec.stores,
-                            clean_slots: clean_spec.slots
-                        }
-                    })
-
-                    return {
-                        emit: out.st,
-                        id_map_old: copy(st.id_map_old).push(cl.new_fn_id).value,
-                        id_map_new: copy(st.id_map_new).push(out.id).value
-                    }
-                }
-            }
-        }
-    }
-
-    const final_id: u32 = integers.narrow(src.fn_files.length + st.emit.entries.length)
-    const next_old = copy(st.id_map_old).push(cl.new_fn_id).value
-    const next_new = copy(st.id_map_new).push(final_id).value
-
-    const extra = remapCloneExtra(cl, kinds, { old_ids: next_old, new_ids: next_new })
-
-    const next_entries = copy(st.emit.entries).push({
-        clone: { ...cl, new_fn_id: final_id, extra },
-        synth: null
-    }).value
-
-    return {
-        emit: { ...st.emit, entries: next_entries },
-        id_map_old: next_old,
-        id_map_new: next_new
-    }
-}
-
-function buildCleanStores(
-    cl_stores: Stores,
-    et_stores: Stores,
-    fallback_idx: u64?
-): { stores: Stores, slots: u32[] } {
-    if (et_stores.paths.is_empty && fallback_idx.is_not_null) {
-        const fb = fallback_idx
-
-        return {
-            stores: {
-                paths: [cl_stores.paths[fb]],
-                handles: [cl_stores.handles[0]],
-                types: [cl_stores.types[fb]],
-                readable: [false],
-                writable: [false]
-            },
-            slots: []
-        }
-    }
-
-    return {
-        stores: {
-            ...et_stores,
-            handles: copy(et_stores.handles).with(0, cl_stores.handles[0])
-        },
-        slots: et_stores.paths.map((unused, idx) => integers.narrow(idx)).value
-    }
-}
-
-function remapCloneExtra(
-    cl: CapClone,
-    kinds: ExpressionKind[],
-    id_map: { old_ids: u32[], new_ids: u32[] }
-): u32[] {
-    const needs_remap = kinds.some((k, idx) =>
-        k == ExpressionKind.Call &&
-        lookupMap(id_map.old_ids, id_map.new_ids, cl.extra[cl.lhs[idx]]).is_not_null
-    )
-
-    if (!needs_remap) {
-        return cl.extra
-    }
-
-    return loop({ pos: 0, out: copy(cl.extra) }, {
-        while: c => c.pos < kinds.length,
-        next: c => {
-            if (kinds[c.pos] == ExpressionKind.Call) {
-                const slot = cl.lhs[c.pos]
-                const mapped = lookupMap(id_map.old_ids, id_map.new_ids, c.out[slot])
-
-                if (mapped.is_not_null) {
-                    c.out[slot] = mapped
-                }
-            }
-
-            c.pos += 1
-        },
-        return: c => c.out
-    })
-}
-
-function lookupFn(src: PlanInput, entries: CapEmitEntry[], fn_id: u32): FnInfo {
-    const base_len = src.fn_files.length
-
-    if (fn_id < base_len) {
-        return {
-            stores: src.fn_stores[fn_id],
-            input_type: src.fn_inputs[fn_id],
-            output_type: src.fn_outputs[fn_id],
-            file_name: src.fn_files[fn_id]
-        }
-    }
-
-    const entry = entries[fn_id - base_len]
-
-    if (entry.clone.is_not_null) {
-        const cl = entry.clone
-
-        return {
-            stores: cl.stores,
-            input_type: src.fn_inputs[cl.orig_fn_id],
-            output_type: src.fn_outputs[cl.orig_fn_id],
-            file_name: `${src.fn_files[cl.orig_fn_id]}::__cap_${cl.new_fn_id}`
-        }
-    }
-
-    const syn = entry.synth
-
-    return {
-        stores: syn.is_not_null ? syn.stores : src.fn_stores[0],
-        input_type: syn.is_not_null ? syn.input_type : type_id_void,
-        output_type: syn.is_not_null ? syn.output_type : type_id_void,
-        file_name: syn.is_not_null ? syn.file_name : ""
-    }
-}
-
-function lookupMap(keys: u32[], vals: u32[], needle: u32): u32? {
-    const pos = keys.indexOf(needle)
-
-    return pos.is_not_null ? vals[pos] : null
 }

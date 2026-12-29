@@ -33,8 +33,10 @@ export default function (in: Input): Output {
         const length = end - dot
 
         const recognized = match length {
-            short_suffix_length => bytes.startsWithText(source, dot, module_extension) ||
-                bytes.startsWithText(source, dot, rx_extension),
+            short_suffix_length => (
+                - bytes.startsWithText(source, dot, module_extension)
+                - or bytes.startsWithText(source, dot, rx_extension)
+            ),
             native_suffix_length => bytes.startsWithText(source, dot, native_extension),
             _ => false
         }

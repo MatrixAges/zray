@@ -38,12 +38,10 @@ export default function (in: Input): Output {
                 const ext_idx: u64 = ext
                 const exp = in.ext_exports[ext_idx]
 
-                if (
-                    exp.is_not_null && strings.startsWith(
-                        exp,
-                        capability_method_prefix
-                    )
-                ) {
+                if ((
+                    - exp.is_not_null
+                    - and strings.startsWith(exp, capability_method_prefix)
+                )) {
                     const sep = bytes.indexOfText(exp.bytes, prefix_len, "__")
 
                     if (sep.is_not_null && sep > prefix_len) {

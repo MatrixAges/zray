@@ -17,14 +17,16 @@ export default function (in: Input): Output {
             const row = state.row
             const done = finish[row]
 
-            if (
-                done != max_u32 && expressions.kinds[row] == ExpressionKind.Call
-            ) {
+            if ((
+                - done != max_u32
+                - and expressions.kinds[row] == ExpressionKind.Call
+            )) {
                 const callee: u64 = expressions.extra[expressions.lhs[row]]
 
-                if (
-                    expressions.rhs[row].is_not_zero || externals[callee].is_not_null
-                ) {
+                if ((
+                    - expressions.rhs[row].is_not_zero
+                    - or externals[callee].is_not_null
+                )) {
                     const value: u64 = done
 
                     if (!state.has_blocking || value > state.max_finish) {
@@ -54,14 +56,16 @@ export default function (in: Input): Output {
             const row = state.row
             const done = finish[row]
 
-            if (
-                done != max_u32 && expressions.kinds[row] == ExpressionKind.Call
-            ) {
+            if ((
+                - done != max_u32
+                - and expressions.kinds[row] == ExpressionKind.Call
+            )) {
                 const callee: u64 = expressions.extra[expressions.lhs[row]]
 
-                if (
-                    expressions.rhs[row].is_not_zero || externals[callee].is_not_null
-                ) {
+                if ((
+                    - expressions.rhs[row].is_not_zero
+                    - or externals[callee].is_not_null
+                )) {
                     const bucket: u64 = done
 
                     state.counts[bucket + 1] += 1

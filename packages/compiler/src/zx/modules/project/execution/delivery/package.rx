@@ -6,11 +6,14 @@
 
     <If on={$in.selected_package.is_not_null}>
         <Call
-            fn="../../target/package/admit"
+            fn="../../target.admitPackage"
             in={{
                 present: true,
                 missing_owner:
-                    $in.file.roots.length.is_positive && $in.file.owner.is_null,
+                    (
+                        - $in.file.roots.length.is_positive
+                        - and $in.file.owner.is_null
+                    ),
                 entry: $in.selected_package.entry,
                 members: $in.selected_package.compiled,
                 duplicate: false,
@@ -19,20 +22,20 @@
             }}
         />
 
-        <If on={$ctx.admit.issue.is_not_null}>
+        <If on={$ctx.admitPackage.issue.is_not_null}>
             <Return
                 value={{
                     reject: {
                         code: "module",
                         location: Effect.Location.Import,
-                        message: $ctx.admit.issue
+                        message: $ctx.admitPackage.issue
                     },
                     native: false
                 }}
             />
         </If>
 
-        <If on={$ctx.admit.compiled.is_null}>
+        <If on={$ctx.admitPackage.compiled.is_null}>
             <Call
                 module="source"
                 in={{
@@ -43,7 +46,7 @@
                         "depth",
                         "sources"
                     ),
-                    path: $ctx.admit.path
+                    path: $ctx.admitPackage.path
                 }}
             />
 
@@ -56,7 +59,7 @@
                 ...$in.pick("signature", "exported"),
                 target: {
                     kind: Delivery.ProjectImportKind.Compiled,
-                    compiled: $ctx.admit.compiled
+                    compiled: $ctx.admitPackage.compiled
                 }
             }}
         />
@@ -64,14 +67,14 @@
         <Return
             value={{
                 ...$ctx.binding_publication,
-                load_library: $ctx.admit.compiled,
+                load_library: $ctx.admitPackage.compiled,
                 native: false
             }}
         />
     </If>
 
     <Call
-        fn="../../target/select"
+        fn="../../target.select"
         in={{ specifiers: $in.packages, name: $in.file.path, check_duplicates: true }}
     />
 
@@ -86,7 +89,7 @@
             on={$in.file.roots.length.is_zero && $in.package_prefixes.length.is_positive}
         >
             <Call
-                fn="../../target/package/convention"
+                fn="../../target.packageConvention"
                 in={{
                     name: $in.file.path,
                     root: $in.package_root,
@@ -99,7 +102,7 @@
                 }}
             />
 
-            <If on={$ctx.convention.is_not_null}>
+            <If on={$ctx.packageConvention.is_not_null}>
                 <Call
                     module="source"
                     in={{
@@ -110,7 +113,7 @@
                             "depth",
                             "sources"
                         ),
-                        path: $ctx.convention
+                        path: $ctx.packageConvention
                     }}
                 />
 
@@ -120,7 +123,7 @@
     </If>
 
     <Call
-        fn="../../target/package/admit"
+        fn="../../target.admitPackage"
         in={{
             present: $ctx.select.first.is_not_null,
             missing_owner: $in.file.roots.length.is_positive && $in.file.owner.is_null,
@@ -137,7 +140,7 @@
             reject: {
                 code: "module",
                 location: Effect.Location.Import,
-                message: $ctx.admit.issue.or_empty
+                message: $ctx.admitPackage.issue.or_empty
             },
             native: false
         }}

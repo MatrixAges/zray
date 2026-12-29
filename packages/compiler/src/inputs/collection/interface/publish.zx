@@ -34,10 +34,11 @@ export default function (in: Input): Output {
                 return: state => state.first
             })
 
-            const source: string? = match {
-                position < in.sources.length &&
-                    in.sources[position].path == declaration.path =>
-                    in.sources[position].source,
+            const source: string? = match position < in.sources.length {
+                true => match in.sources[position].path == declaration.path {
+                    true => in.sources[position].source,
+                    _ => null
+                },
                 _ => null
             }
 

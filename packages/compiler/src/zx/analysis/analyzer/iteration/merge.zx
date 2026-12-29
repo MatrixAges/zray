@@ -27,13 +27,17 @@ export default function (in: Input): Output {
 
             const index = loop(index_initial, {
                 while: search =>
-                    !search.found && search.index < index_scope.shared.sources.length,
+                    (
+                        - !search.found
+                        - and search.index < index_scope.shared.sources.length
+                    ),
                 next: search => {
                     const candidate = index_scope.shared.values[search.index]
-                    const matching =
-                        index_scope.shared.sources[search.index] == index_scope.symbol &&
-                        index_scope.expressions.types[candidate] ==
-                        index_scope.type_id
+                    const same_symbol =
+                        index_scope.shared.sources[search.index] == index_scope.symbol
+                    const same_type =
+                        index_scope.expressions.types[candidate] == index_scope.type_id
+                    const matching = same_symbol && same_type
 
                     search.found = matching
 

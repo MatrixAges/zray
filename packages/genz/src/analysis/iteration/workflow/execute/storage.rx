@@ -53,8 +53,10 @@
     </If>
 
     <If
-        on={$in.initial_plan.storage == Initial.Storage.State ||
-            $in.initial_plan.storage == Initial.Storage.StateValue}
+        on={(
+            - $in.initial_plan.storage == Initial.Storage.State
+            - or $in.initial_plan.storage == Initial.Storage.StateValue
+        )}
     >
         <Call fn="state_input" in={$in} />
 
@@ -102,8 +104,10 @@
     />
 
     <If
-        on={$ctx.storage_value.value.parts.is_not_empty ||
-            $ctx.storage_value.value.last.is_not_zero}
+        on={(
+            - $ctx.storage_value.value.parts.is_not_empty
+            - or $ctx.storage_value.value.last.is_not_zero
+        )}
     >
         <Call
             fn="@lower_state/emit.emitPublish"

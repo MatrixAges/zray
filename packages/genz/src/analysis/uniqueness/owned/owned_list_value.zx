@@ -99,8 +99,10 @@ export default function (in: Input): Output {
                     } else if (k == ExpressionKind.Unary) {
                         const op = decodeUnaryOperator(table.rhs[idx])
 
-                        s.ok = op == UnaryOperator.Copy ||
-                            op == UnaryOperator.ArrayWithCapacity
+                        s.ok = (
+                            - op == UnaryOperator.Copy
+                            - or op == UnaryOperator.ArrayWithCapacity
+                        )
                     } else if (k == ExpressionKind.Binary) {
                         s.ok = decodeBinaryOperator(table.rhs[idx]) ==
                             BinaryOperator.ArrayFilled
@@ -147,12 +149,16 @@ export default function (in: Input): Output {
                             const sym = table.lhs[idx]
 
                             const is_iter_direct =
-                                iter_state_syms.is_not_null &&
-                                iter_field.is_null &&
-                                iter_state_syms.includes(sym)
+                                (
+                                    - iter_state_syms.is_not_null
+                                    - and iter_field.is_null
+                                    - and iter_state_syms.includes(sym)
+                                )
                             const is_iter_list =
-                                iter_list_syms.is_not_null &&
-                                iter_list_syms.includes(sym)
+                                (
+                                    - iter_list_syms.is_not_null
+                                    - and iter_list_syms.includes(sym)
+                                )
 
                             if (!is_iter_direct && !is_iter_list) {
                                 const bound = checkRefBinding({
@@ -240,8 +246,10 @@ function isIterFieldSource(
     const same_field = table.rhs[idx] == iter_field
 
     const is_ref =
-        target < table.kinds.length &&
-        table.kinds[target] == ExpressionKind.Reference
+        (
+            - target < table.kinds.length
+            - and table.kinds[target] == ExpressionKind.Reference
+        )
 
     return same_field && is_ref && iter_state_syms.includes(table.lhs[target])
 }
@@ -292,18 +300,19 @@ function checkRefBinding(arg: {
             })
         ).expr
 
-        if (
-            outer.is_not_null &&
-                irObject(
-                    ObjectQuery.IsEmptyList({
-                        table,
-                        control,
-                        start: outer,
-                        cross_iteration: true
-                    })
-                ).ok
-        ) {
-            return outer
+        if (outer.is_not_null) {
+            const empty_outer = irObject(
+                ObjectQuery.IsEmptyList({
+                    table,
+                    control,
+                    start: outer,
+                    cross_iteration: true
+                })
+            ).ok
+
+            if (empty_outer) {
+                return outer
+            }
         }
     }
 

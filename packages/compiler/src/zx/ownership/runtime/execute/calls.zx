@@ -126,11 +126,16 @@ export default function (in: Input): Output {
                     slots: functions.stores[row],
                     index: 0,
                     found:
-                        container &&
-                        ownership == Ownership.Borrowed
+                        (
+                            - container
+                            - and ownership == Ownership.Borrowed
+                        )
                 }, {
                     while: slot =>
-                        slot.index < slot.slots.writable.length && !slot.found,
+                        (
+                            - slot.index < slot.slots.writable.length
+                            - and !slot.found
+                        ),
                     next: slot => {
                         slot.found = slot.slots.writable[slot.index]
                         slot.index += 1

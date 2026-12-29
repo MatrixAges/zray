@@ -107,9 +107,10 @@ export default function (in: Input): Output {
 
                             if (sym != none_id && val < n) {
                                 if (sym < input.symbol_span_end.length) {
-                                    const state_update =
-                                        exp &&
-                                        input.expr_kinds[val] == ExpressionKind.Object
+                                    const is_obj =
+                                        input.expr_kinds[val] ==
+                                        ExpressionKind.Object
+                                    const state_update = exp && is_obj
 
                                     if (hasAnnotation({
                                         source: input.source,
@@ -137,15 +138,15 @@ export default function (in: Input): Output {
                     }
                 }
             } else if (kind == ExpressionKind.Transform) {
-                if (
-                    first + 2 < extra_len &&
-                        decodeTransformKind(input.expr_extra[first]) ==
-                        TransformKind.Reduce
-                ) {
-                    const body = input.expr_extra[first + 2]
+                if (first + 2 < extra_len) {
+                    const tk = decodeTransformKind(input.expr_extra[first])
 
-                    if (body < n) {
-                        state.expected = state.expected.with(body, true)
+                    if (tk == TransformKind.Reduce) {
+                        const body = input.expr_extra[first + 2]
+
+                        if (body < n) {
+                            state.expected = state.expected.with(body, true)
+                        }
                     }
                 }
             } else if (kind == ExpressionKind.Unary) {

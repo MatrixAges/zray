@@ -22,9 +22,10 @@ export default function (in: Input): Output {
     const work = in.work
     const expr = work.source.tree.nodes[in.node]
 
-    const is_ident_call =
-        expr.kind == ExprKind.Call &&
-        work.source.tree.nodes[expr.first].kind == ExprKind.Identifier
+    const is_ident_call = match {
+        expr.kind != ExprKind.Call => false,
+        _ => work.source.tree.nodes[expr.first].kind == ExprKind.Identifier
+    }
 
     if (!is_ident_call) {
         return {

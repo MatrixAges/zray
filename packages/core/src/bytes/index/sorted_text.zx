@@ -25,10 +25,11 @@ export default function (in: Input): Output {
         return: state => state.first
     })
 
-    if (
-        row == in.count ||
-            in.path != (memory.readTextColumn(in.paths, row, false).or_empty)
-    ) {
+    if (row == in.count) {
+        return null
+    }
+
+    if (in.path != memory.readTextColumn(in.paths, row, false).or_empty) {
         return null
     }
 

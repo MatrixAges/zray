@@ -30,14 +30,16 @@
             }}
         />
 
-        <Call fn="outcome/root" />
+        <Call fn="outcome.root" />
 
         <Return value={$ctx.root} />
     </If>
 
     <If
-        on={$in.source.kind == Transform.TransformKind.Reduce &&
-            $in.cursor.layout.is_not_null}
+        on={(
+            - $in.source.kind == Transform.TransformKind.Reduce
+            - and $in.cursor.layout.is_not_null
+        )}
     >
         <Call fn="../../expressions/require_row" in={$in.initial} />
 
@@ -64,7 +66,7 @@
             }}
         />
 
-        <Call fn="outcome/root" />
+        <Call fn="outcome.root" />
 
         <Return value={$ctx.root} />
     </If>
@@ -74,7 +76,7 @@
         in={[$in.source.ast.elements, $in.cursor.scope.result_type]}
     />
 
-    <Call fn="../../state/list/selected" />
+    <Call fn="../../state/list.selected" />
 
     <Call
         fn="in_place_eligible"
@@ -109,14 +111,14 @@
     />
 
     <If on={!$ctx.collect.tail.map}>
-        <Call fn="outcome/collection" in={$ctx.collect} />
+        <Call fn="outcome.collection" in={$ctx.collect} />
 
         <Return value={$ctx.collection} />
     </If>
 
     <Call module="finish_collect" in={$ctx.collect} />
 
-    <Call fn="outcome/root" />
+    <Call fn="outcome.root" />
 
     <Return value={$ctx.root} />
 </Module>

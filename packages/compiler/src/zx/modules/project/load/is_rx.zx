@@ -10,9 +10,10 @@ export default function (in: Input): Output {
     const source = in.bytes
     const width = rx_extension.length
 
-    return source.length >= width && bytes.startsWithText(
-        source,
-        source.length - width,
-        rx_extension
-    )
+    const has_width = source.length >= width
+
+    return match {
+        has_width => bytes.startsWithText(source, source.length - width, rx_extension),
+        _ => false
+    }
 }

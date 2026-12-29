@@ -33,8 +33,10 @@ export default function (in: Input): Output {
                 pos: 0
             }, {
                 while: cur =>
-                    cur.pos < cur.count &&
-                    cur.indices[cur.first + cur.pos] != cur.target,
+                    (
+                        - cur.pos < cur.count
+                        - and cur.indices[cur.first + cur.pos] != cur.target
+                    ),
                 next: cur => { cur.pos += 1 }
             })
 

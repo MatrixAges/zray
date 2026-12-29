@@ -85,9 +85,11 @@
 
                     <Else>
                         <If
-                            on={$ctx.select.signature.is_not_null &&
-                                $in.cursor.exports.is_not_null &&
-                                $in.hit.second.is_not_null}
+                            on={(
+                                - $ctx.select.signature.is_not_null
+                                - and $in.cursor.exports.is_not_null
+                                - and $in.hit.second.is_not_null
+                            )}
                         >
                             <Call
                                 fn="import_group"

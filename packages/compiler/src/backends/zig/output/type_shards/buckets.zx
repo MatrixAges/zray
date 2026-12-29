@@ -163,7 +163,10 @@ export default function (in: Input): Output {
             } else {
                 const target = dep_targets[state.edge]
                 const cross_bucket =
-                    dense[row] < dead_dense && dense[row] != dense[target]
+                    (
+                        - dense[row] < dead_dense
+                        - and dense[row] != dense[target]
+                    )
 
                 if (!exported[target] && cross_bucket) {
                     state.marked[target] = true

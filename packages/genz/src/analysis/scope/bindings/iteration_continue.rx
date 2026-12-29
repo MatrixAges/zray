@@ -10,7 +10,7 @@
 
     <If on={$ctx.iteration_binding.cursor.binding.is_not_null}>
         <Call
-            fn="outcome/iteration_work"
+            fn="outcome.iterationWork"
             in={{
                 emit: $ctx.iteration_binding.emit,
                 iteration: $ctx.iteration_binding.cursor,
@@ -23,7 +23,7 @@
             }}
         />
 
-        <Return value={$ctx.iteration_work} />
+        <Return value={$ctx.iterationWork} />
     </If>
 
     <Call fn="workflow.emitOrigin" in={$ctx.iteration_binding.emit} />
@@ -41,7 +41,7 @@
     <Call module="../../iteration/scope/build" />
 
     <Call
-        fn="outcome/expression"
+        fn="outcome.expression"
         in={{ emit: $ctx.build.emit, value: $ctx.build.value }}
     />
 

@@ -25,9 +25,11 @@ export default function (in: Input): Output {
     const { functions, fn_pos, param_field, fn_depth } = in
 
     const missing =
-        fn_depth.is_zero ||
-        fn_pos >= functions.expressions.length ||
-        functions.externals[fn_pos].is_not_null
+        (
+            - fn_depth.is_zero
+            - or fn_pos >= functions.expressions.length
+            - or functions.externals[fn_pos].is_not_null
+        )
 
     if (missing) {
         return { ok: false, exprs: no_exprs, goals: empty }
@@ -36,8 +38,10 @@ export default function (in: Input): Output {
     const root_opt = functions.roots[fn_pos]
 
     const ineligible =
-        root_opt.is_null ||
-        functions.mut_masks[fn_pos].is_not_zero
+        (
+            - root_opt.is_null
+            - or functions.mut_masks[fn_pos].is_not_zero
+        )
 
     if (ineligible) {
         return { ok: false, exprs: no_exprs, goals: empty }
@@ -45,10 +49,10 @@ export default function (in: Input): Output {
 
     const exprs = functions.expressions[fn_pos]
 
-    if (
-        exprs.kinds.includes(ExpressionKind.MutWrite) ||
-            exprs.kinds.includes(ExpressionKind.MutRef)
-    ) {
+    if ((
+        - exprs.kinds.includes(ExpressionKind.MutWrite)
+        - or exprs.kinds.includes(ExpressionKind.MutRef)
+    )) {
         return { ok: false, exprs, goals: empty }
     }
 

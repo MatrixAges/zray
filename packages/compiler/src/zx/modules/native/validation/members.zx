@@ -25,7 +25,10 @@ export default function (in: Input): Output {
         end: 0
     }, {
         while: current =>
-            current.message.is_empty && current.index < current.input.count,
+            (
+                - current.message.is_empty
+                - and current.index < current.input.count
+            ),
         next: current => {
             const position = current.input.first + current.index
             const span = match {

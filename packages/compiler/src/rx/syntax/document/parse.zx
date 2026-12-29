@@ -18,8 +18,10 @@ export default function (in: Input): Output {
 
     const started = loop(initial({ source, message, expressions }), {
         while: state =>
-            state.control.phase == Phase.Prelude ||
-            state.control.phase == Phase.BeforeRoot,
+            (
+                - state.control.phase == Phase.Prelude
+                - or state.control.phase == Phase.BeforeRoot
+            ),
         next: state => {
             state = match state.control.phase {
                 Phase.Prelude => prelude(state),

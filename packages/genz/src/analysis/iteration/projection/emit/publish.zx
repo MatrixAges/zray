@@ -12,7 +12,10 @@ export default function (in: Input): Output {
         fields: state.fields,
         root: state.value,
         serial,
-        valid: state.valid && state.context.valid &&
-            state.context.serial == serial
+        valid: (
+            - state.valid
+            - and state.context.valid
+            - and state.context.serial == serial
+        )
     }
 }

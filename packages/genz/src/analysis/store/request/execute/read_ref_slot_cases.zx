@@ -44,7 +44,10 @@ export default function (in: Input): Output {
 
     return loop({ ctx: yes.state, stmts: in.stmts, i: 0 }, {
         while: c =>
-            c.i < in.objects.count && c.i < in.objects.ref_kinds.length,
+            (
+                - c.i < in.objects.count
+                - and c.i < in.objects.ref_kinds.length
+            ),
         next: c => {
             const step = emitSlotCase({
                 ctx: c.ctx,
@@ -97,7 +100,10 @@ function emitSlotCase(req: {
     const sc_slot = open(req.stmts)
 
     const sync =
-        req.index < req.objects.ref_sync.length && req.objects.ref_sync[req.index]
+        (
+            - req.index < req.objects.ref_sync.length
+            - and req.objects.ref_sync[req.index]
+        )
 
     const locked = acquireUnsync({
         ctx: ct_slot.state,
@@ -109,12 +115,16 @@ function emitSlotCase(req: {
     })
 
     const has_io =
-        req.index < req.objects.ref_init_io.length &&
-        req.objects.ref_init_io[req.index]
+        (
+            - req.index < req.objects.ref_init_io.length
+            - and req.objects.ref_init_io[req.index]
+        )
 
     const has_proc =
-        req.index < req.objects.ref_init_process.length &&
-        req.objects.ref_init_process[req.index]
+        (
+            - req.index < req.objects.ref_init_process.length
+            - and req.objects.ref_init_process[req.index]
+        )
 
     const ret_expr = refValue({
         ctx: locked.ctx,

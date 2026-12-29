@@ -51,8 +51,10 @@ export default function (in: Input): Output {
                 const top = s.pending[s.pending.length - 1]
                 const first = top.first
                 const cast =
-                    tag == E.Builtin &&
-                    tree.builtin_name[row] == ExpressionsBuiltinName.As
+                    (
+                        - tag == E.Builtin
+                        - and tree.builtin_name[row] == ExpressionsBuiltinName.As
+                    )
 
                 if (first.is_not_null) {
                     s.pending = s.pending.pop().value

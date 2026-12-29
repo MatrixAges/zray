@@ -37,8 +37,10 @@ export default function (in: Input): Output {
 
     const is_internal = target_idx < internal_fns.length && internal_fns[target_idx]
 
-    const has_body = target_idx < functions.externals.length &&
-        functions.externals[target_idx].is_null
+    const has_body = (
+        - target_idx < functions.externals.length
+        - and functions.externals[target_idx].is_null
+    )
 
     if (!is_internal || !has_body) {
         return empty
@@ -58,8 +60,10 @@ export default function (in: Input): Output {
         }
     } else {
         const out_of_range =
-            target_idx >= c_idx.entry_calls.length ||
-            target_idx + 1 >= c_idx.offsets.length
+            (
+                - target_idx >= c_idx.entry_calls.length
+                - or target_idx + 1 >= c_idx.offsets.length
+            )
 
         if (out_of_range) {
             return empty

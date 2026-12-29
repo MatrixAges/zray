@@ -68,12 +68,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const has_prior =
-        in.draft_target.base_name.is_not_empty ||
-        (
-            in.cur_expr.base_name.is_not_empty &&
-                in.cur_expr.base_name != `__snap_${in.wc.used_idx}`
-        )
+    const cur_base = in.cur_expr.base_name
+    const non_snap = cur_base.is_not_empty && cur_base != `__snap_${in.wc.used_idx}`
+    const has_prior = in.draft_target.base_name.is_not_empty || non_snap
 
     const refs = match {
         in.override_arg.is_not_null => no_refs,
@@ -101,8 +98,10 @@ export default function (in: Input): Output {
     const prep_arg_id = prep_arg.id
 
     const orig_is_lambda =
-        in.override_arg.is_null &&
-        in.orig_expressions.nodes[arg_idx].kind == ExprKind.Lambda
+        (
+            - in.override_arg.is_null
+            - and in.orig_expressions.nodes[arg_idx].kind == ExprKind.Lambda
+        )
 
     const is_lambda = match {
         in.override_arg.is_not_null => in.override_is_lambda,

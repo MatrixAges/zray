@@ -39,8 +39,10 @@ export default function (in: Input): Output {
         calls.identity_free[index] ? 1 : 0
     ]
 
-    const bounded = calls.store_modes[index] == StoreMode.transaction &&
-        boundedStoreRead(calls.expressions[index].pick("kinds"))
+    const bounded = (
+        - calls.store_modes[index] == StoreMode.transaction
+        - and boundedStoreRead(calls.expressions[index].pick("kinds"))
+    )
 
     const closed = bounded && !calls.externals.some(id => id.is_not_null)
 

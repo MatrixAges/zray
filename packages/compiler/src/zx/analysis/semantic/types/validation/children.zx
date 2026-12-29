@@ -40,8 +40,10 @@ export default function (in: Input): Output {
 
             const valid_index = match {
                 current.object || current.tagged_union =>
-                    child < current.table.kinds.length &&
-                    child_kind != Kind.ErrorSet,
+                    (
+                        - child < current.table.kinds.length
+                        - and child_kind != Kind.ErrorSet
+                    ),
                 _ => child < current.owner
             }
 

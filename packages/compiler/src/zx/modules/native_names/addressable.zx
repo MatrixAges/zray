@@ -17,8 +17,10 @@ export default function (in: Input): Output {
             const selected = node({ source: current.source, reference: ref })
 
             const single =
-                selected.kind == NodeKind.Optional ||
-                selected.kind == NodeKind.List
+                (
+                    - selected.kind == NodeKind.Optional
+                    - or selected.kind == NodeKind.List
+                )
 
             if (single) {
                 current.stack = current.stack.push(selected.child).value

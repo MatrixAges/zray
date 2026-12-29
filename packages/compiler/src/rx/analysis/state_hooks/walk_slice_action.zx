@@ -48,11 +48,13 @@ export default function (in: Input): Output {
 
     const mid = expressions.nodes[act_callee.first]
 
-    if (
-        mid.kind != ExprKind.Field ||
-            encoding.sliceBytes(hooks.source, mid.name.start, mid.name.end) !=
-            "actions"
-    ) {
+    const is_actions = match mid.kind == ExprKind.Field {
+        true =>
+            encoding.sliceBytes(hooks.source, mid.name.start, mid.name.end) == "actions",
+        _ => false
+    }
+
+    if (!is_actions) {
         return fail(
             in,
             act_call.span.start,

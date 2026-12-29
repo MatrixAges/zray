@@ -40,12 +40,16 @@ export default function (in: Input): Output {
         _ => { table: in.main, valid: true }
     }
 
-    const allocates = !(in.source.in_place.or_false) ||
-        (in.source.selected_in_place.or_false)
+    const allocates = (
+        - !(in.source.in_place.or_false)
+        - or (in.source.selected_in_place.or_false)
+    )
 
-    const uses_allocator = in.source.reduce.is_null &&
-        allocates &&
-        in.source.scratch.is_null
+    const uses_allocator = (
+        - in.source.reduce.is_null
+        - and allocates
+        - and in.source.scratch.is_null
+    )
 
     const total = guard.table.tags.length
 

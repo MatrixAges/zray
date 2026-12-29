@@ -175,8 +175,10 @@
     </If>
 
     <If
-        on={$ctx.materialize.optionals.is_not_null &&
-            $ctx.materialize.optionals.is_not_empty}
+        on={(
+            - $ctx.materialize.optionals.is_not_null
+            - and $ctx.materialize.optionals.is_not_empty
+        )}
     >
         <Call
             fn="normalize_optional"

@@ -16,7 +16,10 @@ export default function (in: Input): Output {
     const opening = token.kind == JsonKind.OpenObject || token.kind == JsonKind.OpenArray
 
     const closing =
-        token.kind == JsonKind.CloseObject || token.kind == JsonKind.CloseArray
+        (
+            - token.kind == JsonKind.CloseObject
+            - or token.kind == JsonKind.CloseArray
+        )
 
     if (closing) {
         const { parts, frames } = render

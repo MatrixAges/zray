@@ -34,9 +34,11 @@ export default function clearSlots(in: Input): Output {
 
     const borrowed_types = in.borrowed_types
 
-    const read_only_type = borrowed_types.is_not_null &&
-        type_id < borrowed_types.length &&
-        borrowed_types[type_id]
+    const read_only_type = (
+        - borrowed_types.is_not_null
+        - and type_id < borrowed_types.length
+        - and borrowed_types[type_id]
+    )
 
     if (read_only_type) {
         return state

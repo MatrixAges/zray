@@ -13,7 +13,7 @@ import eligible from "./eligible"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
-import type { Source } from "@/analysis/iteration/deferred/model"
+import type { Source } from "@/analysis/iteration/deferred"
 import type { Facts } from "./model"
 
 export type Input = {
@@ -57,8 +57,10 @@ export default function (in: Input): Output {
                     if (in.entry) {
                         const origin = { ...plan, node: in.origin, slot }
                         const shared = eligible({ ...query, plane: shared_entry_plane })
-                        const reusable = eligible({ ...origin, plane: null }) ||
-                            eligible({ ...origin, plane: loop_reuse_plane })
+                        const reusable = (
+                            - eligible({ ...origin, plane: null })
+                            - or eligible({ ...origin, plane: loop_reuse_plane })
+                        )
 
                         s.slots[s.i] = shared || !reusable
                     } else {
@@ -85,8 +87,10 @@ export default function (in: Input): Output {
             const path = records.paths[s.i]
             const zero: u32 = 0
             const leaf = loop({ i: 0, row: in.type_id, slot: zero }, {
-                while: p => p.i < path.length &&
-                    facts.selected[unwrap(facts.types, p.row)],
+                while: p => (
+                    - p.i < path.length
+                    - and facts.selected[unwrap(facts.types, p.row)]
+                ),
                 next: p => {
                     const part = member(facts, p.row, path[p.i])
 
@@ -99,25 +103,27 @@ export default function (in: Input): Output {
 
             const complete = leaf.i == path.length && represented(facts, leaf.row)
 
-            if (
-                complete && !eligible({
+            if (complete) {
+                const is_eligible = eligible({
                     ...facts.pick("first", "transfers"),
                     node: in.origin,
                     slot: leaf.slot
                 })
-            ) {
-                const written = match {
-                    owner.is_not_null => eligible({
-                        ...plan,
-                        node: owner,
-                        slot: leaf.slot,
-                        plane: loop_write_plane
-                    }),
-                    _ => false
-                }
 
-                if (!written) {
-                    s.slots[leaf.slot] = true
+                if (!is_eligible) {
+                    const written = match {
+                        owner.is_not_null => eligible({
+                            ...plan,
+                            node: owner,
+                            slot: leaf.slot,
+                            plane: loop_write_plane
+                        }),
+                        _ => false
+                    }
+
+                    if (!written) {
+                        s.slots[leaf.slot] = true
+                    }
                 }
             }
 

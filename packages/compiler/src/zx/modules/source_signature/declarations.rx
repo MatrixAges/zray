@@ -53,8 +53,10 @@
                                 constant_first: $ctx.analyze.first
                             },
                             type_only:
-                                $in.declarations.syntax.body.is_null ||
-                                $in.declarations.syntax.generator,
+                                (
+                                    - $in.declarations.syntax.body.is_null
+                                    - or $in.declarations.syntax.generator
+                                ),
                             has_store: false,
                             diagnostic: $ctx.analyze.diagnostic
                         }}
@@ -76,8 +78,10 @@
                             constant_first: 0
                         },
                         type_only:
-                            $in.declarations.syntax.body.is_null ||
-                            $in.declarations.syntax.generator,
+                            (
+                                - $in.declarations.syntax.body.is_null
+                                - or $in.declarations.syntax.generator
+                            ),
                         has_store: false,
                         diagnostic: $ctx.exports.state.diagnostic
                     }}
@@ -99,8 +103,10 @@
                         constant_first: 0
                     },
                     type_only:
-                        $in.declarations.syntax.body.is_null ||
-                        $in.declarations.syntax.generator,
+                        (
+                            - $in.declarations.syntax.body.is_null
+                            - or $in.declarations.syntax.generator
+                        ),
                     has_store: false,
                     diagnostic: $ctx.default_mut.diagnostic
                 }}
@@ -145,9 +151,11 @@
 
                 <If on={$ctx.analyze.diagnostic.message.is_empty}>
                     <If
-                        on={$in.declarations.syntax.generator_return_type.is_not_null &&
-                            $in.declarations.syntax.body.is_not_null &&
-                            !$in.declarations.syntax.generator}
+                        on={(
+                            - $in.declarations.syntax.generator_return_type.is_not_null
+                            - and $in.declarations.syntax.body.is_not_null
+                            - and !$in.declarations.syntax.generator
+                        )}
                     >
                         <Call
                             module="cursor/execute"
@@ -196,8 +204,10 @@
                             constant_first: $ctx.analyze.first
                         },
                         type_only:
-                            $in.declarations.syntax.body.is_null ||
-                            $in.declarations.syntax.generator,
+                            (
+                                - $in.declarations.syntax.body.is_null
+                                - or $in.declarations.syntax.generator
+                            ),
                         has_store: false,
                         diagnostic: $ctx.analyze.diagnostic
                     }}
@@ -219,8 +229,10 @@
                         constant_first: 0
                     },
                     type_only:
-                        $in.declarations.syntax.body.is_null ||
-                        $in.declarations.syntax.generator,
+                        (
+                            - $in.declarations.syntax.body.is_null
+                            - or $in.declarations.syntax.generator
+                        ),
                     has_store: false,
                     diagnostic: $ctx.exports.state.diagnostic
                 }}
@@ -242,8 +254,10 @@
                             constant_first: 0
                         },
                         type_only:
-                            $in.declarations.syntax.body.is_null ||
-                            $in.declarations.syntax.generator,
+                            (
+                                - $in.declarations.syntax.body.is_null
+                                - or $in.declarations.syntax.generator
+                            ),
                         has_store: false,
                         diagnostic: $ctx.signature.diagnostic
                     }}

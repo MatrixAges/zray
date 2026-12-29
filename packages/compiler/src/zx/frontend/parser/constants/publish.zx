@@ -33,8 +33,11 @@ export default function (in: Input): Output {
 
     const is_semicolon = token.symbol == Symbol.Semicolon
 
-    const valid_token = token.kind != Kind.Eof && token.symbol != Symbol.CloseBrace &&
-        !token.line_break
+    const valid_token = (
+        - token.kind != Kind.Eof
+        - and token.symbol != Symbol.CloseBrace
+        - and !token.line_break
+    )
 
     const condition = (
         - is_semicolon
@@ -49,12 +52,10 @@ export default function (in: Input): Output {
                 code: "syntax",
                 start: token.span.start,
                 end: token.span.end,
-                message:
-                    match {
-                        token.symbol ==
-                            Symbol.Semicolon => "semicolons are not allowed in ZX",
-                        _ => "expected a newline, closing block or end of source"
-                    }
+                message: match {
+                    is_semicolon => "semicolons are not allowed in ZX",
+                    _ => "expected a newline, closing block or end of source"
+                }
             }
         }
     }

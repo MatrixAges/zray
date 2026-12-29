@@ -47,7 +47,10 @@ export default function (in: Input): Output {
         conflict: false
     }, {
         while: current =>
-            !current.conflict && current.index < current.input.delta.kinds.length,
+            (
+                - !current.conflict
+                - and current.index < current.input.delta.kinds.length
+            ),
         next: current => {
             const source = row({ table: current.input.delta, index: current.index })
             const mapping = {

@@ -42,14 +42,18 @@ export default function (in: Input): Output {
     }
 
     const num_lit =
-        kind == ExpressionKind.Integer ||
-        kind == ExpressionKind.NegativeInteger ||
-        kind == ExpressionKind.Float
+        (
+            - kind == ExpressionKind.Integer
+            - or kind == ExpressionKind.NegativeInteger
+            - or kind == ExpressionKind.Float
+        )
 
     const other_lit =
-        kind == ExpressionKind.String ||
-        kind == ExpressionKind.Boolean ||
-        kind == ExpressionKind.None
+        (
+            - kind == ExpressionKind.String
+            - or kind == ExpressionKind.Boolean
+            - or kind == ExpressionKind.None
+        )
 
     const is_literal = num_lit || other_lit || kind == ExpressionKind.Unit
 

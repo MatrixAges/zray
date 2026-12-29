@@ -20,7 +20,10 @@ export default function (in: Input): Output {
         end: 0
     }, {
         while: current =>
-            current.message.is_empty && current.index < current.input.functions.length,
+            (
+                - current.message.is_empty
+                - and current.index < current.input.functions.length
+            ),
         next: current => {
             const declaration = current.input.functions[current.index]
             const name = text({ source: current.input.source, span: declaration.name })
@@ -99,7 +102,10 @@ export default function (in: Input): Output {
         end: 0
     }, {
         while: current =>
-            current.message.is_empty && current.index < current.input.intrinsics.length,
+            (
+                - current.message.is_empty
+                - and current.index < current.input.intrinsics.length
+            ),
         next: current => {
             const span = current.input.intrinsics[current.index]
             const name = text({ source: current.input.source, span })

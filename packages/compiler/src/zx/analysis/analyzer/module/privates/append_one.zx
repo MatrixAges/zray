@@ -38,9 +38,9 @@ export default function (in: Input): Output {
         - and !isHookName(sig.name)
     )
 
-    const impure_private =
-        check_pure &&
-        hasEffect({
+    const impure_private = match {
+        !check_pure => false,
+        _ => hasEffect({
             functions: loop_state.base_functions,
             fn_files: loop_state.base_fn_files,
             extra: loop_state.privates,
@@ -50,6 +50,7 @@ export default function (in: Input): Output {
             body_stores: state.local.stores,
             self_fn: loop_state.base_count + loop_state.privates.files.length
         })
+    }
 
     const empty_contracts: Contracts = {
         kinds: [],
@@ -88,7 +89,10 @@ export default function (in: Input): Output {
     }
 
     const c_err_bad =
-        c_error_check && (c_has_unhandled.is_null || c_has_unhandled.is_not_empty)
+        (
+            - c_error_check
+            - and (c_has_unhandled.is_null || c_has_unhandled.is_not_empty)
+        )
 
     const fail_diag = match {
         state.diagnostic.message.is_not_empty => state.diagnostic,

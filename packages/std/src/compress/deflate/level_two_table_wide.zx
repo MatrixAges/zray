@@ -127,9 +127,11 @@ export default function compressTwoTableWide(in: Input): Output {
 
                             const dl32 = nli -% old_li
                             const dl: u64 = dl32
-                            const dl_ok = old_li.is_not_zero &&
-                                dl + 1 < window_size &&
-                                dl < m.i
+                            const dl_ok = (
+                                - old_li.is_not_zero
+                                - and dl + 1 < window_size
+                                - and dl < m.i
+                            )
 
                             m.prev[m.i & 32767] = dl_ok ? (dl + 1).trunc_u16 : z16
                             m.i += 1
@@ -189,8 +191,10 @@ function walkLong(
         while: s => s.steps < 20 && s.best.len < 64,
         next: s => {
             const tail_in = s.cur + s.best.len < n && at + s.best.len < n
-            const tail_ok = s.best.len.is_zero ||
-                (tail_in && src[s.cur + s.best.len] == src[at + s.best.len])
+            const tail_ok = (
+                - s.best.len.is_zero
+                - or (tail_in && src[s.cur + s.best.len] == src[at + s.best.len])
+            )
             const can_check = tail_ok && s.cur + 8 <= n
 
             if (can_check && simd.loadU64Le(src, s.cur) == info.word) {

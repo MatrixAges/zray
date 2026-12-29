@@ -45,8 +45,10 @@ export default function (in: Input): Output {
                 _ => ExpressionKind.Unit
             }
 
-            const store_candidate = expression == ExpressionKind.StoreGet ||
-                expression == ExpressionKind.Call
+            const store_candidate = (
+                - expression == ExpressionKind.StoreGet
+                - or expression == ExpressionKind.Call
+            )
             const begin = stores && !state.previous_store && store_candidate
             const type_id: u32? = match {
                 statement == StatementKind.Constant && node.is_not_null =>
@@ -54,20 +56,26 @@ export default function (in: Input): Output {
                 _ => null
             }
 
-            const task = type_id.is_not_null &&
-                values.type_kinds[type_id] == kind_task
+            const task = (
+                - type_id.is_not_null
+                - and values.type_kinds[type_id] == kind_task
+            )
 
-            const tail = statement == StatementKind.Result &&
-                state.index + 1 == in.count
+            const tail = (
+                - statement == StatementKind.Result
+                - and state.index + 1 == in.count
+            )
 
             const result: u32? = match {
                 tail && state.index.is_not_zero => control.results[payload],
                 _ => null
             }
 
-            const fuse = result.is_not_null &&
-                control.statement_kinds[row - 1] == StatementKind.Constant &&
-                values.type_kinds[values.types[result]] != kind_error_set
+            const fuse = (
+                - result.is_not_null
+                - and control.statement_kinds[row - 1] == StatementKind.Constant
+                - and values.type_kinds[values.types[result]] != kind_error_set
+            )
 
             const stacked = match {
                 statement == StatementKind.Constant && !task => lookup({

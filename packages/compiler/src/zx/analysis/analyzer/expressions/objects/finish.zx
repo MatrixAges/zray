@@ -59,15 +59,16 @@ export default function (in: Input): Output {
     const hint_id = in.hint
     const spread_hint = in.spread_hint
 
-    const use_spread_hint =
-        hint_id.is_null &&
-        spread_hint.is_not_null &&
-        matchesSpreadHint({
+    const use_spread_hint = match {
+        hint_id.is_not_null => false,
+        spread_hint.is_null => false,
+        _ => matchesSpreadHint({
             tables: checked_tables,
             hint_id: spread_hint,
             names: checked.entries.names,
             types: fields.output
         })
+    }
 
     const effective_hint: u32? = match {
         hint_id.is_not_null => hint_id,
@@ -137,8 +138,10 @@ export default function (in: Input): Output {
             const name = current.names[current.index]
             const found = match {
                 current.linear_lookup => loop(0, {
-                    while: index => index < current.count &&
-                        current.fields[current.first + index] != name,
+                    while: index => (
+                        - index < current.count
+                        - and current.fields[current.first + index] != name
+                    ),
                     next: index => { index += 1 }
                 }),
                 _ => loop({ left: 0, right: current.count }, {
@@ -167,7 +170,10 @@ export default function (in: Input): Output {
 
     const has_fused = evaluation.some(
         value =>
-            canFuse({ expressions, value }) && !ordered.values.includes(value)
+            (
+                - canFuse({ expressions, value })
+                - and !ordered.values.includes(value)
+            )
     )
 
     const result = append({
@@ -182,8 +188,9 @@ export default function (in: Input): Output {
         evaluation: match {
             has_fused => evaluation.filter(
                 value =>
-                    !canFuse({ expressions, value }) || ordered.values.includes(
-                        value
+                    (
+                        - !canFuse({ expressions, value })
+                        - or ordered.values.includes(value)
                     )
             ).value,
             _ => evaluation

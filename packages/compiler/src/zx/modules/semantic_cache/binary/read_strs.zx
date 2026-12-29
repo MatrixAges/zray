@@ -11,11 +11,10 @@ export default function (in: Input): Output {
     const count_res = readU32(in)
     const count: u64 = count_res.value
 
-    if (
-        !count_res.stream.valid ||
-            count > count_res.stream.strings.length - count_res.stream.str_pos
-    ) {
-        return { stream: { ...count_res.stream, valid: false }, values: empty }
+    const s = count_res.stream
+
+    if (!s.valid || count > s.strings.length - s.str_pos) {
+        return { stream: { ...s, valid: false }, values: empty }
     }
 
     const base = count_res.stream.str_pos

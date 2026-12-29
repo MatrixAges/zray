@@ -17,15 +17,17 @@ export type Output = { status: Status, module_name?: string, row?: u64 }
 export default function (in: Input): Output {
     const { initializers, path } = in
 
-    const row = match {
+    const row: u64? = match {
         initializers.buckets.is_not_empty => probe({
             keys: initializers.keys,
             buckets: initializers.buckets,
             key: path
         }).row,
         initializers.count.is_zero => null,
-        (memory.readTextColumn(initializers.keys, 0, false).or_empty) == path => 0,
-        _ => null
+        _ => match memory.readTextColumn(initializers.keys, 0, false).or_empty == path {
+            true => 0,
+            _ => null
+        }
     }
 
     if (row.is_null) {

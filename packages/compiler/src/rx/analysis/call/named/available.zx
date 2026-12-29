@@ -25,8 +25,11 @@ export default function (in: Input): Output {
             name
         })
 
-        return selected.row.is_not_null && !selected.has_store &&
-            selected.mut_mask.is_zero
+        return (
+            - selected.row.is_not_null
+            - and !selected.has_store
+            - and selected.mut_mask.is_zero
+        )
     }
 
     if (ids.is_null) {

@@ -10,8 +10,10 @@ export type Output = Cursor
 export default function (in: Input): Output {
     return loop({ input: in.input, cursor: in.cursor }, {
         while: current =>
-            current.cursor.frames.is_not_empty &&
-            current.cursor.diagnostic.message.is_empty,
+            (
+                - current.cursor.frames.is_not_empty
+                - and current.cursor.diagnostic.message.is_empty
+            ),
         next: current => {
             const last = current.cursor.frames.length - 1
             const frame = current.cursor.frames[last]

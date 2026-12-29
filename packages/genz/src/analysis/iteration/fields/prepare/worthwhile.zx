@@ -21,15 +21,17 @@ export default function worthwhile(in: Input): Output {
             id: in.types.first[id]
         }),
         Kind.Object =>
-            in.selected[id] && in.types.second[id].is_not_zero && scalarWrapper({
-                types: in.types,
-                id: in.id
-            }).is_null,
+            (
+                - in.selected[id]
+                - and in.types.second[id].is_not_zero
+                - and scalarWrapper({ types: in.types, id: in.id }).is_null
+            ),
         Kind.Tuple =>
-            in.selected[id] && in.types.second[id].is_not_zero && scalarWrapper({
-                types: in.types,
-                id: in.id
-            }).is_null,
+            (
+                - in.selected[id]
+                - and in.types.second[id].is_not_zero
+                - and scalarWrapper({ types: in.types, id: in.id }).is_null
+            ),
         _ => false
     }
 }

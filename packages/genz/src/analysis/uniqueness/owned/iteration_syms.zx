@@ -106,9 +106,11 @@ function collectLocalSyms(arg: Input): Output {
 
                                 if (sym.is_not_null && rhs < table.types.length) {
                                     const is_state_bind =
-                                        field_idx.is_not_null &&
-                                        table.types[rhs] == state_type &&
-                                        !b.state_syms.includes(sym)
+                                        (
+                                            - field_idx.is_not_null
+                                            - and table.types[rhs] == state_type
+                                            - and !b.state_syms.includes(sym)
+                                        )
 
                                     if (is_state_bind) {
                                         const ok_state = checkStateBinding(
@@ -315,13 +317,16 @@ function checkBodyReturns(
                         })
                     ).expr
 
-                    s.ok = fval.is_not_null &&
-                        checkOwnedList(
+                    if (fval.is_null) {
+                        s.ok = false
+                    } else {
+                        s.ok = checkOwnedList(
                             arg,
                             fval,
                             state_syms,
                             list_syms
                         )
+                    }
                 } else {
                     s.ok = false
                 }

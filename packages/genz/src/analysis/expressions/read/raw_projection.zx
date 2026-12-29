@@ -78,6 +78,8 @@ function isMutSymbol(symbols: SymbolTables, sym: u32): bool {
         return true
     }
 
-    return sym < symbols.mutated_const_symbols.length &&
-        symbols.mutated_const_symbols[sym]
+    return (
+        - sym < symbols.mutated_const_symbols.length
+        - and symbols.mutated_const_symbols[sym]
+    )
 }

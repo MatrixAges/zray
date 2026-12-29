@@ -121,9 +121,11 @@ export default function (in: Input): Output {
 
                         const is_pair = tag == Kind.Map || tag == Kind.Task
                         const is_comp =
-                            tag == Kind.Object ||
-                            tag == Kind.TaggedUnion ||
-                            tag == Kind.Tuple
+                            (
+                                - tag == Kind.Object
+                                - or tag == Kind.TaggedUnion
+                                - or tag == Kind.Tuple
+                            )
 
                         const child_count: u64 = match {
                             is_single => 1,
@@ -134,7 +136,11 @@ export default function (in: Input): Output {
 
                         if (child_count.is_not_zero) {
                             const wrapped =
-                                is_single || is_pair || tag == Kind.TaggedUnion
+                                (
+                                    - is_single
+                                    - or is_pair
+                                    - or tag == Kind.TaggedUnion
+                                )
                             const child_invalid = item.in_invalid || wrapped
                             const start: u64 = tbl.first[local]
                             const is_tuple = tag == Kind.Tuple
@@ -150,7 +156,10 @@ export default function (in: Input): Output {
                             }, {
                                 while: cur => {
                                     const more =
-                                        !cur.has_capability || !cur.invalid_container
+                                        (
+                                            - !cur.has_capability
+                                            - or !cur.invalid_container
+                                        )
                                     const fits = cur.stack.length <= remaining
 
                                     return more && cur.k < child_count && fits
@@ -176,10 +185,10 @@ export default function (in: Input): Output {
                                                     cur.invalid_container = true
                                                 }
                                             }
-                                        } else if (
-                                            !isLeaf(ctag) &&
-                                                !cur.seen_invalid.includes(child)
-                                        ) {
+                                        } else if ((
+                                            - !isLeaf(ctag)
+                                            - and !cur.seen_invalid.includes(child)
+                                        )) {
                                             if (child_invalid) {
                                                 cur.stack = cur.stack.push({
                                                     id: child,

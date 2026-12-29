@@ -63,22 +63,31 @@ export default function (in: Input): Output {
 
     const reachable = scan.reachable_functions
 
-    const stores = in.has_stores || scan.functions.stores.some((store, i) =>
-        (reachable.is_null || reachable[i]) && store.paths.is_not_empty
-    )
+    const store_uses = scan.functions.stores.some((store, i) => {
+        const used = reachable.is_null || reachable[i]
+
+        return used && store.paths.is_not_empty
+    })
+
+    const stores = in.has_stores || store_uses
 
     const mask = in.reachable_types
 
-    const mutate = stores || in.kinds.some((tag, i) => {
+    const kind_mutates = in.kinds.some((tag, i) => {
         const used = mask.is_null || mask[i]
 
-        return used && match kind(tag) {
-            Kind.Map => true,
-            Kind.Set => true,
-            Kind.Task => true,
-            _ => false
+        return match {
+            !used => false,
+            _ => match kind(tag) {
+                Kind.Map => true,
+                Kind.Set => true,
+                Kind.Task => true,
+                _ => false
+            }
         }
     })
+
+    const mutate = stores || kind_mutates
 
     const needs = scanExpressions(scan.types, scan.body_expressions, {
         mutate,
@@ -150,8 +159,10 @@ function needsConversion(types: Input): bool {
                         const reachable = mask.is_null || mask[s.i]
                         const selected = reachable && types.selected[s.i]
                         const nodes = large ? minimum_nodes : row.nodes
-                        const changed = nodes != previous.nodes ||
-                            row.has_list != previous.has_list
+                        const changed = (
+                            - nodes != previous.nodes
+                            - or row.has_list != previous.has_list
+                        )
 
                         s.rows[s.i] = { nodes, has_list: row.has_list }
                         s.changed = s.changed || changed
@@ -240,9 +251,7 @@ function scanExpressions(
                     ExpressionKind.MutProject => true,
                     ExpressionKind.MutWrite => true,
                     ExpressionKind.Binary =>
-                        kind(types.kinds[ty]) == Kind.Scalar &&
-                        types.first[ty] == scalar_string &&
-                        decodeBinaryOperator(exprs.rhs[s.pos]) == BinaryOperator.Add,
+                        isStringAdd(types, ty, exprs.rhs[s.pos]),
                     ExpressionKind.ListOperation => match decodeCollectionKind(
                         exprs.extra[exprs.lhs[s.pos]]
                     ) {
@@ -263,4 +272,12 @@ function scanExpressions(
         },
         return: s => s.needs
     })
+}
+
+function isStringAdd(types: TypeTable, ty: u32, rhs: u32): bool {
+    if (kind(types.kinds[ty]) != Kind.Scalar || types.first[ty] != scalar_string) {
+        return false
+    }
+
+    return decodeBinaryOperator(rhs) == BinaryOperator.Add
 }

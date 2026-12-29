@@ -14,12 +14,15 @@ export default function (in: Input): Output {
     const frame = in.frames.templates[position]
     const type_id = in.state.local.expressions.types[in.value]
 
-    if (
-        type_id.is_zero || row({
+    const not_scalar = match {
+        type_id.is_zero => true,
+        _ => row({
             tables: { base: in.state.types.context.base, delta: in.state.types.delta },
             id: type_id
         }).kind != Kind.Scalar
-    ) {
+    }
+
+    if (type_id.is_zero || not_scalar) {
         const span = in.source.tree.nodes[frame.node].span
 
         return {

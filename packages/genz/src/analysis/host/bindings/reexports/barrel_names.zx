@@ -37,7 +37,10 @@ export default function (in: Input): Output {
 
             if (name_start.is_not_null) {
                 const has_at =
-                    name_start + 2 < raw.length && raw[name_start] == byte_at
+                    (
+                        - name_start + 2 < raw.length
+                        - and raw[name_start] == byte_at
+                    )
                 const has_quote = has_at && raw[name_start + 1] == byte_quote
 
                 if (has_quote) {
@@ -55,8 +58,10 @@ export default function (in: Input): Output {
                     }
                 } else {
                     const end = loop({ position: name_start }, {
-                        while: cursor => cursor.position < raw.length &&
-                            identifierByte(raw[cursor.position]),
+                        while: cursor => (
+                            - cursor.position < raw.length
+                            - and identifierByte(raw[cursor.position])
+                        ),
                         next: cursor => {
                             cursor.position += 1
                         },

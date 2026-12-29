@@ -24,7 +24,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.index < current.count && current.state.diagnostic.message.is_empty,
+            (
+                - current.index < current.count
+                - and current.state.diagnostic.message.is_empty
+            ),
         next: current => {
             const source = current.state.types.context.source
             const entry = declaration({
@@ -39,7 +42,11 @@ export default function (in: Input): Output {
             }
 
             const output =
-                source.native.is_null && !entry.value.enumeration && name.text == "Output"
+                (
+                    - source.native.is_null
+                    - and !entry.value.enumeration
+                    - and name.text == "Output"
+                )
             const skip_output = output && (cursorArgs(args).is_not_zero || isSeq(args))
             const skip = entry.hook || skip_output
 

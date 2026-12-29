@@ -6,8 +6,10 @@
     <Call fn="../classify" in={$in} />
 
     <If
-        on={$ctx.classify.mode == Operator.Mode.Equal ||
-            $ctx.classify.mode == Operator.Mode.NotEqual}
+        on={(
+            - $ctx.classify.mode == Operator.Mode.Equal
+            - or $ctx.classify.mode == Operator.Mode.NotEqual
+        )}
     >
         <Call
             fn="equality_input"

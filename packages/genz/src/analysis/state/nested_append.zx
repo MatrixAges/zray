@@ -39,18 +39,20 @@ export default function (in: Input): Output {
                 state.value = expressions.extra[base + 1]
             } else if (kind == ExpressionKind.TupleField) {
                 const target: u64 = expressions.lhs[index]
-                if (
-                    expressions.rhs[index].is_not_zero ||
-                        expressions.kinds[target] != ExpressionKind.ListOperation
-                ) {
+                if ((
+                    - expressions.rhs[index].is_not_zero
+                    - or expressions.kinds[target] != ExpressionKind.ListOperation
+                )) {
                     state.active = false
                 } else {
                     const target_lhs: u64 = expressions.lhs[target]
                     const operation =
                         decodeCollectionKind(expressions.extra[target_lhs])
                     const is_push =
-                        operation == CollectionKind.Push ||
-                        operation == CollectionKind.Append
+                        (
+                            - operation == CollectionKind.Push
+                            - or operation == CollectionKind.Append
+                        )
                     const is_concat = operation == CollectionKind.Concat
 
                     state.active = is_push || is_concat

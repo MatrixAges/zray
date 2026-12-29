@@ -168,9 +168,11 @@ function stepProbeStmt(
 
     const stmt = req.orig_program.blocks.statements[req.stmt_idx]
 
-    const keep_binding =
-        !req.facts.stmt_has_write[req.stmt_idx] &&
-        (stmt.kind == StatementKind.Constant || stmt.kind == StatementKind.Destructure)
+    const is_const = stmt.kind == StatementKind.Constant
+    const is_destr = stmt.kind == StatementKind.Destructure
+    const is_const_or_destr = is_const || is_destr
+
+    const keep_binding = !req.facts.stmt_has_write[req.stmt_idx] && is_const_or_destr
 
     const empty_u: u64[] = []
 

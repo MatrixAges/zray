@@ -1,0 +1,71 @@
+import { Symbol } from "../token_model"
+
+export type Input = {
+    source: u8[],
+    length: u64,
+    pos: u64,
+    byte: u8
+}
+
+export type Output = { symbol: Symbol, length: u64 }
+
+export default function (in: Input): Output {
+    const { source, length, pos, byte } = in
+
+    const nxt: u8 = pos + 1 < length ? source[pos + 1] : 0
+    const aft: u8 = pos + 2 < length ? source[pos + 2] : 0
+    const dot3 = byte == '.' && nxt == '.' && aft == '.'
+
+    const symbol = match byte {
+        '.' => match {
+            dot3 => Symbol.Spread,
+            nxt == '.' => Symbol.Range,
+            _ => Symbol.Dot
+        },
+        '=' => match nxt {
+            '=' => Symbol.Equal,
+            '>' => Symbol.Arrow,
+            _ => Symbol.Assign
+        },
+        '!' => nxt == '=' ? Symbol.NotEqual : Symbol.Not,
+        '<' => match nxt {
+            '<' => Symbol.ShiftLeft,
+            '=' => Symbol.LessEqual,
+            _ => Symbol.Less
+        },
+        '>' => match nxt {
+            '>' => Symbol.ShiftRight,
+            '=' => Symbol.GreaterEqual,
+            _ => Symbol.Greater
+        },
+        '+' => nxt == '%' ? Symbol.WrapAdd : Symbol.Plus,
+        '-' => match nxt {
+            '>' => Symbol.Pipeline,
+            '%' => Symbol.WrapSub,
+            '|' => Symbol.SatSub,
+            _ => Symbol.Minus
+        },
+        '*' => nxt == '%' ? Symbol.WrapMul : Symbol.Star,
+        '?' => nxt == '?' ? Symbol.Coalesce : Symbol.Question,
+        '&' => nxt == '&' ? Symbol.And : Symbol.Ampersand,
+        _ => nxt == '|' ? Symbol.Or : Symbol.Pipe
+    }
+
+    const op_len: u64 = match {
+        dot3 => 3,
+        symbol == Symbol.Dot => 1,
+        symbol == Symbol.Assign => 1,
+        symbol == Symbol.Not => 1,
+        symbol == Symbol.Less => 1,
+        symbol == Symbol.Greater => 1,
+        symbol == Symbol.Plus => 1,
+        symbol == Symbol.Minus => 1,
+        symbol == Symbol.Star => 1,
+        symbol == Symbol.Question => 1,
+        symbol == Symbol.Ampersand => 1,
+        symbol == Symbol.Pipe => 1,
+        _ => 2
+    }
+
+    return { symbol, length: op_len }
+}

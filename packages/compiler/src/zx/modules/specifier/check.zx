@@ -38,8 +38,10 @@ export default function (in: Input): Output {
 
             if (byte == ':') {
                 value.valid =
-                    value.separator == value.source.length &&
-                    value.offset + 1 < value.source.length
+                    (
+                        - value.separator == value.source.length
+                        - and value.offset + 1 < value.source.length
+                    )
                 value.separator = value.offset
             }
 
@@ -113,7 +115,11 @@ export default function (in: Input): Output {
         })
 
         const valid_at_prefix =
-            at_scan.valid && at_scan.slash >= 2 && at_scan.slash + 1 < in.length
+            (
+                - at_scan.valid
+                - and at_scan.slash >= 2
+                - and at_scan.slash + 1 < in.length
+            )
 
         return valid_at_prefix ? Kind.File : Kind.Invalid
     }

@@ -29,8 +29,11 @@ export default function (in: Input): Output {
         next: s => {
             if (s.i == text.length || text[s.i] == ascii_slash) {
                 const pair = s.i - s.first == 2
-                const parent = pair && text[s.first] == ascii_dot &&
-                    text[s.first + 1] == ascii_dot
+                const parent = (
+                    - pair
+                    - and text[s.first] == ascii_dot
+                    - and text[s.first + 1] == ascii_dot
+                )
 
                 s.valid = !parent
                 s.first = s.i + 1

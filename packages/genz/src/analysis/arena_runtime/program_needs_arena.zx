@@ -110,7 +110,10 @@ function needsArena(exprs: Expressions, externals: u32?[], entry: bool): bool {
             _ => true
         },
         ExpressionKind.Call =>
-            entry || externalCall(exprs.extra[exprs.lhs[pos]], externals),
+            (
+                - entry
+                - or externalCall(exprs.extra[exprs.lhs[pos]], externals)
+            ),
         _ => true
     })
 }

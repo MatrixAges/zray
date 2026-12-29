@@ -254,10 +254,11 @@ export default function (in: Input): Output {
                     })
 
                     if (ref_res.local_hook.is_not_null) {
-                        if (
-                            cur.shadows.includes(vname) ||
-                                cur.local_ref_hooks.some(lr => lr.value_name == vname)
-                        ) {
+                        const dup_local = cur.local_ref_hooks.some(
+                            lr => lr.value_name == vname
+                        )
+
+                        if (cur.shadows.includes(vname) || dup_local) {
                             return {
                                 ...cur,
                                 diagnostic: {

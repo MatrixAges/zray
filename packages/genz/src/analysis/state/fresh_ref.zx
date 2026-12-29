@@ -126,8 +126,10 @@ function collectUses(expressions: Expressions, sym: u32): u32[] {
         while: s => s.items.length <= 8 && s.r < expressions.kinds.length,
         next: s => {
             const matches =
-                expressions.kinds[s.r] == ExpressionKind.Reference &&
-                expressions.lhs[s.r] == sym
+                (
+                    - expressions.kinds[s.r] == ExpressionKind.Reference
+                    - and expressions.lhs[s.r] == sym
+                )
 
             if (matches) {
                 s.items = s.items.push(integers.narrow(s.r)).value

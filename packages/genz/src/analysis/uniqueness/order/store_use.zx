@@ -23,8 +23,11 @@ export default function (in: Input): Output {
         edge: 0,
         reference: 0
     }, {
-        while: state => state.count < 2 &&
-            (state.edge < edges.child.length || state.reference < in.references.length),
+        while: state => match {
+            state.count >= 2 => false,
+            state.edge < edges.child.length => true,
+            _ => state.reference < in.references.length
+        },
         next: state => {
             if (state.edge < edges.child.length) {
                 const edge = state.edge

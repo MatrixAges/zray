@@ -28,7 +28,10 @@ export default function (in: Input): Output {
             const is_declared = frame.operation == Operation.Declared
 
             const valid_operation =
-                frame.operation == Operation.Fallback && current.result.is_null
+                (
+                    - frame.operation == Operation.Fallback
+                    - and current.result.is_null
+                )
 
             const should_enter = is_probe || is_declared || valid_operation
 

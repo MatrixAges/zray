@@ -15,7 +15,10 @@ export default function (in: Input): Output {
     const { definitions, edges } = order.graph
 
     const reachable = expressions.types.map((type_id, row) =>
-        order.nodes.time[row] != max_u32 && !storageFree([types, type_id])
+        (
+            - order.nodes.time[row] != max_u32
+            - and !storageFree([types, type_id])
+        )
     ).value
 
     const reference = expressions.kinds.map(
@@ -55,8 +58,10 @@ export default function (in: Input): Output {
                 edge: 0,
                 row: 0
             }, {
-                while: pass => pass.edge < edges.child.length || pass.row <
-                    reference.length,
+                while: pass => (
+                    - pass.edge < edges.child.length
+                    - or pass.row < reference.length
+                ),
                 next: pass => {
                     if (pass.edge < edges.child.length) {
                         const parent = edges.parent[pass.edge]
@@ -82,10 +87,10 @@ export default function (in: Input): Output {
                         if (binding != max_u32 && unknown) {
                             const value = definitions.value[binding]
 
-                            if (
-                                value != max_u32 &&
-                                    pass.values[value]
-                            ) {
+                            if ((
+                                - value != max_u32
+                                - and pass.values[value]
+                            )) {
                                 pass.values[row] = true
                                 pass.changed = true
                             }

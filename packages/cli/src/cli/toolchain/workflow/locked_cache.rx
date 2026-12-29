@@ -24,8 +24,10 @@
     </If>
 
     <If
-        on={$in.phase == Toolchain.CachePhase.ProbeRoot ||
-            $in.phase == Toolchain.CachePhase.ProbeStaging}
+        on={(
+            - $in.phase == Toolchain.CachePhase.ProbeRoot
+            - or $in.phase == Toolchain.CachePhase.ProbeStaging
+        )}
     >
         <Call module="probe" in={$in} />
 

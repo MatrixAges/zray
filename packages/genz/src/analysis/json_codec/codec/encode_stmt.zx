@@ -114,7 +114,11 @@ function emitEncodeScalarExpr(
     }
 
     const is_small_u =
-        scalar == scalar_u8 || scalar == scalar_u16 || scalar == scalar_u32
+        (
+            - scalar == scalar_u8
+            - or scalar == scalar_u16
+            - or scalar == scalar_u32
+        )
 
     if (is_small_u) {
         return tryValue(

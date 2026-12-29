@@ -43,16 +43,22 @@ export default function (in: Input): Output {
         const header_ok = count == 1 && flags.is_zero
         const kinds_ok = target_kind == Kind.AlignedSlice && target == Kind.List
 
-        return header_ok && kinds_ok &&
-            table.first[type_id] == table.first[target_type]
+        return (
+            - header_ok
+            - and kinds_ok
+            - and table.first[type_id] == table.first[target_type]
+        )
     }
 
     if (op == SystemOpKind.FixedArrayToArray) {
         const header_ok = count == 1 && flags.is_zero
         const kinds_ok = target_kind == Kind.FixedArray && target == Kind.List
 
-        return header_ok && kinds_ok &&
-            table.first[type_id] == table.first[target_type]
+        return (
+            - header_ok
+            - and kinds_ok
+            - and table.first[type_id] == table.first[target_type]
+        )
     }
 
     if (op == SystemOpKind.AlignedSliceWrite) {
@@ -65,19 +71,25 @@ export default function (in: Input): Output {
             want_kind: Kind.AlignedSlice
         })
 
-        return header_ok &&
-            typed({
-                expressions,
-                index,
-                id: expressions.extra[first + 1],
-                type_id: scalar_u64
-            }) &&
-            typed({
-                expressions,
-                index,
-                id: expressions.extra[first + 2],
-                type_id: table.first[target_type]
-            })
+        if (!header_ok) {
+            return false
+        }
+
+        const arg1_ok = typed({
+            expressions,
+            index,
+            id: expressions.extra[first + 1],
+            type_id: scalar_u64
+        })
+
+        const arg2_ok = typed({
+            expressions,
+            index,
+            id: expressions.extra[first + 2],
+            type_id: table.first[target_type]
+        })
+
+        return arg1_ok && arg2_ok
     }
 
     if (op == SystemOpKind.AlignedSliceCopyFrom) {
@@ -90,20 +102,26 @@ export default function (in: Input): Output {
             want_kind: Kind.AlignedSlice
         })
 
-        return header_ok &&
-            typed({
-                expressions,
-                index,
-                id: expressions.extra[first + 1],
-                type_id: scalar_u64
-            }) &&
-            typedListOf({
-                expressions,
-                table,
-                index,
-                id: expressions.extra[first + 2],
-                elem_type: table.first[target_type]
-            })
+        if (!header_ok) {
+            return false
+        }
+
+        const arg1_ok = typed({
+            expressions,
+            index,
+            id: expressions.extra[first + 1],
+            type_id: scalar_u64
+        })
+
+        const arg2_ok = typedListOf({
+            expressions,
+            table,
+            index,
+            id: expressions.extra[first + 2],
+            elem_type: table.first[target_type]
+        })
+
+        return arg1_ok && arg2_ok
     }
 
     if (op == SystemOpKind.AlignedSliceFill) {
@@ -116,13 +134,16 @@ export default function (in: Input): Output {
             want_kind: Kind.AlignedSlice
         })
 
-        return header_ok &&
-            typed({
-                expressions,
-                index,
-                id: expressions.extra[first + 1],
-                type_id: table.first[target_type]
-            })
+        if (!header_ok) {
+            return false
+        }
+
+        return typed({
+            expressions,
+            index,
+            id: expressions.extra[first + 1],
+            type_id: table.first[target_type]
+        })
     }
 
     if (op == SystemOpKind.PageRegionRelease) {
@@ -136,18 +157,23 @@ export default function (in: Input): Output {
         })
     }
 
-    if (
-        op == SystemOpKind.PageRegionAsAlignedSlice ||
-            op == SystemOpKind.PageRegionIntoAlignedSlice
-    ) {
+    if ((
+        - op == SystemOpKind.PageRegionAsAlignedSlice
+        - or op == SystemOpKind.PageRegionIntoAlignedSlice
+    )) {
         const header_ok = count == 1 && flags.is_zero
 
         const kinds_ok =
-            target_kind == Kind.PageRegion && target == Kind.AlignedSlice
+            (
+                - target_kind == Kind.PageRegion
+                - and target == Kind.AlignedSlice
+            )
 
         const shape_ok =
-            table.first[type_id] == scalar_u8 &&
-            table.second[type_id] == 4096
+            (
+                - table.first[type_id] == scalar_u8
+                - and table.second[type_id] == 4096
+            )
 
         return header_ok && kinds_ok && shape_ok
     }
@@ -162,19 +188,25 @@ export default function (in: Input): Output {
             want_kind: Kind.PageRegion
         })
 
-        return header_ok &&
-            typed({
-                expressions,
-                index,
-                id: expressions.extra[first + 1],
-                type_id: scalar_u64
-            }) &&
-            typed({
-                expressions,
-                index,
-                id: expressions.extra[first + 2],
-                type_id: scalar_u64
-            })
+        if (!header_ok) {
+            return false
+        }
+
+        const arg1_ok = typed({
+            expressions,
+            index,
+            id: expressions.extra[first + 1],
+            type_id: scalar_u64
+        })
+
+        const arg2_ok = typed({
+            expressions,
+            index,
+            id: expressions.extra[first + 2],
+            type_id: scalar_u64
+        })
+
+        return arg1_ok && arg2_ok
     }
 
     if (op == SystemOpKind.PageRegionWrite) {
@@ -187,20 +219,26 @@ export default function (in: Input): Output {
             want_kind: Kind.PageRegion
         })
 
-        return header_ok &&
-            typed({
-                expressions,
-                index,
-                id: expressions.extra[first + 1],
-                type_id: scalar_u64
-            }) &&
-            typedListOf({
-                expressions,
-                table,
-                index,
-                id: expressions.extra[first + 2],
-                elem_type: scalar_u8
-            })
+        if (!header_ok) {
+            return false
+        }
+
+        const arg1_ok = typed({
+            expressions,
+            index,
+            id: expressions.extra[first + 1],
+            type_id: scalar_u64
+        })
+
+        const arg2_ok = typedListOf({
+            expressions,
+            table,
+            index,
+            id: expressions.extra[first + 2],
+            elem_type: scalar_u8
+        })
+
+        return arg1_ok && arg2_ok
     }
 
     if (op == SystemOpKind.PageRegionSetByte) {
@@ -213,19 +251,25 @@ export default function (in: Input): Output {
             want_kind: Kind.PageRegion
         })
 
-        return header_ok &&
-            typed({
-                expressions,
-                index,
-                id: expressions.extra[first + 1],
-                type_id: scalar_u64
-            }) &&
-            typed({
-                expressions,
-                index,
-                id: expressions.extra[first + 2],
-                type_id: scalar_u8
-            })
+        if (!header_ok) {
+            return false
+        }
+
+        const arg1_ok = typed({
+            expressions,
+            index,
+            id: expressions.extra[first + 1],
+            type_id: scalar_u64
+        })
+
+        const arg2_ok = typed({
+            expressions,
+            index,
+            id: expressions.extra[first + 2],
+            type_id: scalar_u8
+        })
+
+        return arg1_ok && arg2_ok
     }
 
     return null
@@ -271,6 +315,8 @@ function typedListOf(req: {
         return false
     }
 
-    return kind(req.table.kinds[type_id]) == Kind.List &&
-        req.table.first[type_id] == req.elem_type
+    return (
+        - kind(req.table.kinds[type_id]) == Kind.List
+        - and req.table.first[type_id] == req.elem_type
+    )
 }

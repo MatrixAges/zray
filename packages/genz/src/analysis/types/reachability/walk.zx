@@ -42,7 +42,10 @@ export default function (in: Input): Output {
         found: false
     }, {
         while: state =>
-            !state.found && (state.depth.is_not_zero || state.next < state.end),
+            (
+                - !state.found
+                - and (state.depth.is_not_zero || state.next < state.end)
+            ),
         next: state => {
             if (state.next < state.end) {
                 const child = state.items[state.next]

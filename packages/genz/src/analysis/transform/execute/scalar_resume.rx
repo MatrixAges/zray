@@ -61,7 +61,7 @@
         in={[$in.source.ast.elements, $in.cursor.scope.source_type]}
     />
 
-    <Call fn="../../state/list/selected" />
+    <Call fn="../../state/list.selected" />
 
     <Call
         fn="in_place_eligible"
@@ -84,8 +84,10 @@
     />
 
     <If
-        on={$in.source.kind == Transform.TransformKind.Every ||
-            $in.source.kind == Transform.TransformKind.Some}
+        on={(
+            - $in.source.kind == Transform.TransformKind.Every
+            - or $in.source.kind == Transform.TransformKind.Some
+        )}
     >
         <Call
             fn="block_name"

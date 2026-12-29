@@ -53,9 +53,14 @@ export default function (in: Input): Output {
                 const end = (table.lhs[id] + 1) + count
 
                 const bound =
-                    count.is_not_zero && table.kinds[position] == ExpressionKind.Reference
-                const same = bound && decodeOptional(table.extra[end - 1]) ==
-                    table.lhs[position]
+                    (
+                        - count.is_not_zero
+                        - and table.kinds[position] == ExpressionKind.Reference
+                    )
+                const same = (
+                    - bound
+                    - and decodeOptional(table.extra[end - 1]) == table.lhs[position]
+                )
                 const value = same ? table.extra[end - 1 + count] : result
 
                 current.pending = current.pending.push(value).value
@@ -119,9 +124,11 @@ export default function (in: Input): Output {
                 })
             } else {
                 current.valid =
-                    kind == ExpressionKind.Object ||
-                    kind == ExpressionKind.Tuple ||
-                    kind == ExpressionKind.UnionValue
+                    (
+                        - kind == ExpressionKind.Object
+                        - or kind == ExpressionKind.Tuple
+                        - or kind == ExpressionKind.UnionValue
+                    )
             }
         },
         return: state => state.valid

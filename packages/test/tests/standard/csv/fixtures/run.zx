@@ -130,9 +130,11 @@ export default function (in: Input): Output {
         }
 
         const defaults_ok =
-            default_opts.delimiter == ',' &&
-            default_opts.quote == '"' &&
-            !default_opts.strict_quotes
+            (
+                - default_opts.delimiter == ','
+                - and default_opts.quote == '"'
+                - and !default_opts.strict_quotes
+            )
 
         return {
             indexes: [

@@ -23,10 +23,12 @@ export type Output = { handled: bool, result: Result }
 export default function (in: Input): Output {
     const expected = payload({ types: in.state.types, expected: in.expected })
 
-    if (
-        expected.is_null || row({ tables: in.tables, id: expected }).kind !=
-            Kind.ErrorSet
-    ) {
+    const bad_kind = match {
+        expected.is_null => true,
+        _ => row({ tables: in.tables, id: expected }).kind != Kind.ErrorSet
+    }
+
+    if (expected.is_null || bad_kind) {
         return {
             handled: true,
             result: {

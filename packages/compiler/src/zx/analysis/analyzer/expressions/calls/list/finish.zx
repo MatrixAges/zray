@@ -89,7 +89,10 @@ export default function (in: Input): Output {
     }
 
     const boolean_op =
-        in.kind == CollectionKind.MapHas || in.kind == CollectionKind.SetHas
+        (
+            - in.kind == CollectionKind.MapHas
+            - or in.kind == CollectionKind.SetHas
+        )
 
     const direct = match in.kind {
         CollectionKind.Slice => true,
@@ -143,8 +146,10 @@ export default function (in: Input): Output {
     const payload_type = match {
         in.kind == CollectionKind.Splice => list,
         in.kind == CollectionKind.Append => type_id_u32,
-        in.kind == CollectionKind.SetAdd || in.kind == CollectionKind.SetDelete =>
-            type_id_bool,
+        (
+            - in.kind == CollectionKind.SetAdd
+            - or in.kind == CollectionKind.SetDelete
+        ) => type_id_bool,
         _ => type_id_void
     }
 

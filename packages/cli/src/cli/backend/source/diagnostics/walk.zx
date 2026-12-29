@@ -38,8 +38,10 @@ export default function (in: Input): Output {
         next_root: end,
         status: Status.Valid
     }, {
-        while: state => state.status == Status.Valid &&
-            (state.next_root > first || state.pending.is_not_empty),
+        while: state => (
+            - state.status == Status.Valid
+            - and (state.next_root > first || state.pending.is_not_empty)
+        ),
         next: state => {
             const [remaining, queued] = state.pending.pop()
 

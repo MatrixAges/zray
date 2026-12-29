@@ -61,7 +61,10 @@ export default function (in: Input): Output {
                     fact: current.value
                 })
                 const borrowed =
-                    shares && (state == State.Borrowed || state == State.Loaned)
+                    (
+                        - shares
+                        - and (state == State.Borrowed || state == State.Loaned)
+                    )
 
                 current.values =
                     current.values.push(
@@ -167,14 +170,15 @@ export default function (in: Input): Output {
                     _ => false
                 }
 
+                const value_state = summary({
+                    forest: current.memory.forest,
+                    fact: current.value
+                })
                 const borrowed = match {
-                    referenced => summary({
-                        forest: current.memory.forest,
-                        fact: current.value
-                    }) == State.Borrowed || summary({
-                        forest: current.memory.forest,
-                        fact: current.value
-                    }) == State.Loaned,
+                    referenced => (
+                        - value_state == State.Borrowed
+                        - or value_state == State.Loaned
+                    ),
                     _ => false
                 }
 

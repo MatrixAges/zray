@@ -23,7 +23,9 @@ export default function (in: Input): Output {
         return true
     }
 
-    return kind(kinds[child]) == Kind.List &&
-        list < in.element_storage.length &&
-        in.element_storage[list]
+    return (
+        - kind(kinds[child]) == Kind.List
+        - and list < in.element_storage.length
+        - and in.element_storage[list]
+    )
 }

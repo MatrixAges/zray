@@ -83,8 +83,11 @@ function lookup(table: Table, row: Candidate): u64? {
         while: s => !s.found && s.pos < table.kinds.length,
         next: s => {
             const pos = s.pos
-            const same = table.kinds[pos] == row.code &&
-                table.second[pos] == row.second && table.labels[pos] == row.label
+            const same = (
+                - table.kinds[pos] == row.code
+                - and table.second[pos] == row.second
+                - and table.labels[pos] == row.label
+            )
 
             s.found = same && equalPayload(table, table.first[pos], row)
 

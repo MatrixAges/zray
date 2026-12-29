@@ -36,11 +36,10 @@ export default function (in: Input): Output {
                     _ => none_err
                 },
                 OptionRule.Requires(req) => match {
-                    isSlotPresent({ opts, slots, name: req.option }) && !isSlotPresent({
-                        opts,
-                        slots,
-                        name: req.dependency
-                    }) => ({
+                    (
+                        - isSlotPresent({ opts, slots, name: req.option })
+                        - and !isSlotPresent({ opts, slots, name: req.dependency })
+                    ) => ({
                         kind: ParseErrorKind.MissingDependency,
                         command_id: cmd_id,
                         option: req.dependency,
@@ -56,11 +55,10 @@ export default function (in: Input): Output {
                     _ => none_err
                 },
                 OptionRule.Conflicts(conf) => match {
-                    isSlotPresent({ opts, slots, name: conf.left }) && isSlotPresent({
-                        opts,
-                        slots,
-                        name: conf.right
-                    }) => ({
+                    (
+                        - isSlotPresent({ opts, slots, name: conf.left })
+                        - and isSlotPresent({ opts, slots, name: conf.right })
+                    ) => ({
                         kind: ParseErrorKind.Conflict,
                         command_id: cmd_id,
                         option: conf.right,

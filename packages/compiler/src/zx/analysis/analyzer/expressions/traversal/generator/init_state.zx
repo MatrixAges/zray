@@ -28,18 +28,18 @@ export default function (in: Input): Output {
     const cur_mod = in.current_module
 
     const need_swap =
-        target_mod.is_not_null && (cur_mod.is_null || cur_mod != target_mod)
+        (
+            - target_mod.is_not_null
+            - and (cur_mod.is_null || cur_mod != target_mod)
+        )
 
-    const consumer_mod: u32? = match need_swap {
-        true => match cur_mod.is_not_null {
-            true => cur_mod,
-            _ => max_u32
-        },
-        _ => null
-    }
+    const consumer_mod: u32? = need_swap ? (cur_mod ?? max_u32) : null
 
-    const w0 = match need_swap {
-        true => switchModule({ work: in, target: target_mod }),
+    const w0 = match {
+        (
+            - target_mod.is_not_null
+            - and (cur_mod.is_null || cur_mod != target_mod)
+        ) => switchModule({ work: in, target: target_mod }),
         _ => in
     }
 

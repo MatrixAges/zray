@@ -15,15 +15,12 @@ export default function (in: Input): Output {
 
     const root_bytes = root.bytes
 
-    if (
-        root_bytes.is_not_empty &&
-            bytes.startsWithText(
-                root_bytes,
-                root_bytes.length - 1,
-                directory_separator
-            )
-    ) {
-        return `${root}${relative}`
+    if (root_bytes.is_not_empty) {
+        const tail_pos = root_bytes.length - 1
+
+        if (bytes.startsWithText(root_bytes, tail_pos, directory_separator)) {
+            return `${root}${relative}`
+        }
     }
 
     return `${root}${directory_separator}${relative}`

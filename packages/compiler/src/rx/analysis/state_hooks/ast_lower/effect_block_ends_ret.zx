@@ -43,9 +43,10 @@ export default function (in: Input): Output {
 
                     if (s.kind == StatementKind.Branch && s.third.is_not_zero) {
                         st.work = st.work.push(s.second).value.push(s.third - 1).value
-                    } else if (
-                        s.kind != StatementKind.Result && s.kind != StatementKind.Throw
-                    ) {
+                    } else if ((
+                        - s.kind != StatementKind.Result
+                        - and s.kind != StatementKind.Throw
+                    )) {
                         st.all_ret = false
                     }
                 }

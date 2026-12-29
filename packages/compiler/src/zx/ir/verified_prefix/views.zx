@@ -12,8 +12,10 @@ export default function (in: Input): Output {
     const { left, right } = in.pair
 
     return loop({ index: in.first }, {
-        while: state => state.index < in.end &&
-            strings.sameStorage(left[state.index], right[state.index]),
+        while: state => (
+            - state.index < in.end
+            - and strings.sameStorage(left[state.index], right[state.index])
+        ),
         next: state => {
             state.index += 1
         },

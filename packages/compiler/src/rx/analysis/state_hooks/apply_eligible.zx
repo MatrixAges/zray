@@ -33,7 +33,10 @@ export default function (in: Input): Output {
         analyzed.local_state_hooks.some(h => h.is_keyed || h.is_reducer || h.is_memo)
 
     const has_lst =
-        analyzed.used_listeners.is_not_empty || analyzed.emit_calls.is_not_empty
+        (
+            - analyzed.used_listeners.is_not_empty
+            - or analyzed.emit_calls.is_not_empty
+        )
 
     const blocked_env = (
         - has_ctx
@@ -44,7 +47,11 @@ export default function (in: Input): Output {
     )
 
     const blocked =
-        analyzed.write_calls.is_empty || blocked_env || program.body.is_null
+        (
+            - analyzed.write_calls.is_empty
+            - or blocked_env
+            - or program.body.is_null
+        )
 
     if (blocked) {
         return { eligible: false, last_write_pos: 0, written_slices: empty_u64 }
@@ -70,7 +77,11 @@ export default function (in: Input): Output {
             const is_eval = program.blocks.statements[si].kind == StatementKind.Evaluate
 
             const is_direct =
-                has_w && is_eval && analyzed.write_calls.some(w => w.stmt_idx == si)
+                (
+                    - has_w
+                    - and is_eval
+                    - and analyzed.write_calls.some(w => w.stmt_idx == si)
+                )
 
             const next_last = match {
                 is_direct => c.pos,
@@ -90,9 +101,11 @@ export default function (in: Input): Output {
         }
     })
 
-    const all_top =
-        top_scan.ok && top_scan.saw_w &&
-        !analyzed.write_calls.some(w => !top_scan.top_write_stmts.includes(w.stmt_idx))
+    const has_untracked = analyzed.write_calls.some(
+        w => !top_scan.top_write_stmts.includes(w.stmt_idx)
+    )
+
+    const all_top = top_scan.ok && top_scan.saw_w && !has_untracked
 
     if (!all_top) {
         return { eligible: false, last_write_pos: 0, written_slices: empty_u64 }

@@ -29,11 +29,15 @@ export default function (in: Input): Output {
             const id = state.link - 1
             const index: u64 = id
 
-            if (in.index.hashes[index] == in.hash && equal({
-                left: row({ table: in.table, index }),
-                right: in.expected
-            })) {
-                state.found = id
+            if (in.index.hashes[index] == in.hash) {
+                if (
+                    equal({
+                        left: row({ table: in.table, index }),
+                        right: in.expected
+                    })
+                ) {
+                    state.found = id
+                }
             }
 
             state.link = in.index.next_in_bucket[index]

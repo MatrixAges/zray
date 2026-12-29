@@ -80,14 +80,13 @@ export default function (in: Input): Output {
             _ => table.extra[table.lhs[in.index]]
         }
 
-        if (
-            subject.is_not_null &&
-                kindOf(
-                    in.source.source.types
-                        .kinds[table.types[subject]]
-                ) == Kind.List
-        ) {
-            return false
+        if (subject.is_not_null) {
+            const sub_type_kind =
+                kindOf(in.source.source.types.kinds[table.types[subject]])
+
+            if (sub_type_kind == Kind.List) {
+                return false
+            }
         }
     }
 
@@ -98,7 +97,11 @@ export default function (in: Input): Output {
             types: in.source.source.types,
             id: in.source.source.function_inputs[callee],
             products: false
-        }) || contains({
+        })) {
+            return false
+        }
+
+        if (contains({
             types: in.source.source.types,
             id: in.source.source.function_outputs[callee],
             products: false

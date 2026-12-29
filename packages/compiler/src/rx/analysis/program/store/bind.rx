@@ -6,8 +6,11 @@
     <Call fn="bind" in={$in} />
 
     <If
-        on={$ctx.bind.compatible && $in.getters.is_not_null &&
-            $in.source.getters.is_not_null}
+        on={(
+            - $ctx.bind.compatible
+            - and $in.getters.is_not_null
+            - and $in.source.getters.is_not_null
+        )}
     >
         <Call
             fn="getter_input"

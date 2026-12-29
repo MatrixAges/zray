@@ -43,7 +43,10 @@ export default function (in: Input): Output {
         diagnostic: empty_diag
     }, {
         while: cur =>
-            cur.index < cur.fields.length && cur.diagnostic.message.is_empty,
+            (
+                - cur.index < cur.fields.length
+                - and cur.diagnostic.message.is_empty
+            ),
         next: cur => {
             const field = cur.source.tree.fields[cur.fields[cur.index]]
             const name = readName({

@@ -54,9 +54,11 @@ export default function (in: Input): Output {
     const no_diag: DiagnosticOut? = null
 
     const take_direct =
-        info.already_in_draft ||
-        !info.overlap ||
-        facts.stmt_all_writing_return[stmt_idx]
+        (
+            - info.already_in_draft
+            - or !info.overlap
+            - or facts.stmt_all_writing_return[stmt_idx]
+        )
 
     if (take_direct) {
         return {

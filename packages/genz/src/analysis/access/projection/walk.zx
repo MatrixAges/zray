@@ -72,8 +72,10 @@ export default function (in: Input): Output {
                     const elem_kind = kind(in.type_kinds[type_id])
 
                     const has_state =
-                        list_type < in.state_elements.length &&
-                        in.state_elements[list_type]
+                        (
+                            - list_type < in.state_elements.length
+                            - and in.state_elements[list_type]
+                        )
                     const elem_repr = query({
                         value: in.queries[type_id],
                         property: Property.Represented

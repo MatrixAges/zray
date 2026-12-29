@@ -23,8 +23,10 @@ export default function (in: Input): Output {
 
     const prepared = body.facts.return_aliases
 
-    const calls_aliased = prepared.complex_nodes.is_not_empty &&
-        hasAnyAliasedCall(body, prepared.body_calls)
+    const calls_aliased = (
+        - prepared.complex_nodes.is_not_empty
+        - and hasAnyAliasedCall(body, prepared.body_calls)
+    )
 
     if (prepared.direct_calls.is_empty && !calls_aliased) {
         return prepared.direct

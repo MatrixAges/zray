@@ -25,19 +25,7 @@ export default function (in: Input): Output {
                 _ => hasSparseId(current.source.sparse_ids, top.id)
             }
 
-            const already_ordered = in_cache || loop({
-                items: current.order,
-                target: top.id,
-                pos: 0,
-                found: false
-            }, {
-                while: scan => !scan.found && scan.pos < scan.items.length,
-                next: scan => {
-                    scan.found = scan.items[scan.pos] == scan.target
-                    scan.pos += 1
-                },
-                return: scan => scan.found
-            })
+            const already_ordered = in_cache || current.order.includes(top.id)
 
             if (already_ordered) {
                 current.stack = current.stack.pop().value

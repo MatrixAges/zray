@@ -49,7 +49,10 @@ export default function (in: Input): Output {
                     })
 
                     const sequence =
-                        plan.route == IndexRoute.List || plan.route == IndexRoute.Tuple
+                        (
+                            - plan.route == IndexRoute.List
+                            - or plan.route == IndexRoute.Tuple
+                        )
                     const type_id: u32? = match {
                         plan.route == IndexRoute.String => scalar_u8,
                         sequence && plan.declared => plan.child,
@@ -64,13 +67,14 @@ export default function (in: Input): Output {
                         _ => null
                     }
 
-                    const same = node.is_not_null && representative({
-                        parents: request.parents,
-                        value: node
-                    }) == representative({
-                        parents: request.parents,
-                        value: request.values[row]
-                    })
+                    const same = match {
+                        node.is_null => false,
+                        _ => representative({ parents: request.parents, value: node }) ==
+                            representative({
+                                parents: request.parents,
+                                value: request.values[row]
+                            })
+                    }
 
                     if (same) {
                         state.action = Action.Resolved

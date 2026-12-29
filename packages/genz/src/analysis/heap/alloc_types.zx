@@ -35,10 +35,10 @@ export default function (in: Input): Output {
             const inner = loop({ flags: us.flags, any_alloc: us.any_alloc, i: 0 }, {
                 while: s => s.i < exprs.kinds.length,
                 next: s => {
-                    if (
-                        s.i < exprs.types.length &&
-                            isAllocExpr(program.types, exprs, s.i)
-                    ) {
+                    if ((
+                        - s.i < exprs.types.length
+                        - and isAllocExpr(program.types, exprs, s.i)
+                    )) {
                         const tid: u64 = exprs.types[s.i]
 
                         if (tid < s.flags.length) {
@@ -102,7 +102,11 @@ function isAllocExpr(types: Table, exprs: Expressions, idx: u64): bool {
     if (k == ExpressionKind.List) {
         const count: u64 = exprs.rhs[idx]
 
-        return count.is_positive && !staticCandidate({
+        if (count.is_zero) {
+            return false
+        }
+
+        return !staticCandidate({
             types,
             kinds: exprs.kinds,
             lhs: exprs.lhs,

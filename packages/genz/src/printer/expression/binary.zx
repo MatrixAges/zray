@@ -225,10 +225,12 @@ function indexOperand(input: Step, frame: Frame, right: u32): u32 {
     const cast = elideAs({ ...context, frame: { ...frame, id: right } })
     const row = tree.offsets[cast.id]
 
-    if (tree.tags[cast.id] != ExpressionsKind.Builtin ||
-        tree.builtin_name[row] != B.IntCast) {
-            return right
-        }
+    if ((
+        - tree.tags[cast.id] != ExpressionsKind.Builtin
+        - or tree.builtin_name[row] != B.IntCast
+    )) {
+        return right
+    }
 
     const args = tree.builtin_arguments[row]
 

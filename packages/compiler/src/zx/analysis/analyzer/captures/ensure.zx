@@ -70,8 +70,10 @@ export default function (in: Input): Output {
         id: type_id
     })
 
-    const cursor = target.kind == Kind.TaggedUnion &&
-        strings.startsWith(target.label, cursor_state_prefix)
+    const cursor = (
+        - target.kind == Kind.TaggedUnion
+        - and strings.startsWith(target.label, cursor_state_prefix)
+    )
 
     const affine_capture = match target.kind {
         Kind.Task => true,

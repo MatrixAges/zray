@@ -33,8 +33,10 @@
                 hits: $ctx.remember_hit,
                 replacements: $ctx.consume.replacements,
                 running:
-                    $ctx.advance.cursor.phase != Trace.Phase.Done &&
-                    $ctx.advance.cursor.phase != Trace.Phase.Reject
+                    (
+                        - $ctx.advance.cursor.phase != Trace.Phase.Done
+                        - and $ctx.advance.cursor.phase != Trace.Phase.Reject
+                    )
             }}
         />
     </If>

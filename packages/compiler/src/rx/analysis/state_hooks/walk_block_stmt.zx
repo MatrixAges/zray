@@ -185,12 +185,13 @@ export default function (in: Input): Output {
             idx: stmt.first
         })
 
-        const bad_ref =
-            target_name.is_not_null &&
-            !state.shadows.includes(target_name) &&
-            extracted.ref_hooks.some(
+        const bad_ref = match {
+            target_name.is_null => false,
+            state.shadows.includes(target_name) => false,
+            _ => extracted.ref_hooks.some(
                 rh => rh.value_name.is_not_null && rh.value_name == target_name
             )
+        }
 
         if (bad_ref) {
             return {
@@ -204,19 +205,28 @@ export default function (in: Input): Output {
         }
 
         const lref = match {
-            target_name.is_not_null && !state.shadows.includes(target_name) =>
-                extracted.local_ref_hooks.find(lr => lr.value_name == target_name),
+            (
+                - target_name.is_not_null
+                - and !state.shadows.includes(target_name)
+            ) => extracted.local_ref_hooks.find(lr => lr.value_name == target_name),
             _ => null
         }
 
         if (lref.is_not_null) {
             const lhs = program.expressions.nodes[stmt.first]
 
-            const lhs_valid =
-                lhs.kind == ExprKind.Field &&
-                program.expressions.nodes[lhs.first].kind == ExprKind.Identifier &&
-                encoding.sliceBytes(hooks.source, lhs.name.start, lhs.name.end) ==
-                "current"
+            const is_ident = match lhs.kind == ExprKind.Field {
+                true =>
+                    program.expressions.nodes[lhs.first].kind == ExprKind.Identifier,
+                _ => false
+            }
+
+            const lhs_name = match is_ident {
+                true => encoding.sliceBytes(hooks.source, lhs.name.start, lhs.name.end),
+                _ => ""
+            }
+
+            const lhs_valid = is_ident && lhs_name == "current"
 
             if (!lhs_valid) {
                 return {

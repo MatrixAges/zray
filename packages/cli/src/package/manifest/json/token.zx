@@ -52,8 +52,10 @@ export default function (in: Input): Output {
 
         if (available < literal.length) {
             const prefix = loop(0, {
-                while: index => index < available &&
-                    source[offset + index] == literal[index],
+                while: index => (
+                    - index < available
+                    - and source[offset + index] == literal[index]
+                ),
                 next: index => {
                     index += 1
                 }

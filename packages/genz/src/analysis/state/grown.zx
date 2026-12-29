@@ -70,20 +70,17 @@ export default function (in: Input): Output {
             const out_row: u64 = output_id
             const uses_cap = match state.index {
                 0 => cap_calls.root,
-                _ => match {
-                    state.exported[state.index - 1] < cap_calls.fn_flags.length =>
-                        cap_calls.fn_flags[state.exported[state.index - 1]],
-                    _ => false
-                }
+                _ => hasExportedFlag(
+                    cap_calls.fn_flags,
+                    state.exported[state.index - 1]
+                )
             }
             const mutates = match state.index {
                 0 => mut_calls.root,
-                _ => match {
-                    state.exported[state.index - 1] <
-                        mut_calls.fn_flags.length =>
-                        mut_calls.fn_flags[state.exported[state.index - 1]],
-                    _ => false
-                }
+                _ => hasExportedFlag(
+                    mut_calls.fn_flags,
+                    state.exported[state.index - 1]
+                )
             }
             const in_object = kind(in.program.types.kinds[in_row]) == Kind.Object
             const out_object = kind(in.program.types.kinds[out_row]) == Kind.Object
@@ -109,10 +106,10 @@ export default function (in: Input): Output {
                 state.grown[out_row] = true
             }
 
-            if (
-                kind(in.program.types.kinds[in_row]) == Kind.Object &&
-                    kind(in.program.types.kinds[out_row]) == Kind.Object
-            ) {
+            if ((
+                - kind(in.program.types.kinds[in_row]) == Kind.Object
+                - and kind(in.program.types.kinds[out_row]) == Kind.Object
+            )) {
                 const in_first: u64 = in.program.types.first[in_row]
                 const in_end =
                     in_first + in.program.types.second[in_row]
@@ -167,9 +164,15 @@ export default function (in: Input): Output {
             const is_object = kind(in.program.types.kinds[row]) == Kind.Object
             const out_object = kind(in.program.types.kinds[out_row]) == Kind.Object
             const fn_cap =
-                pos < cap_calls.fn_flags.length && cap_calls.fn_flags[pos]
+                (
+                    - pos < cap_calls.fn_flags.length
+                    - and cap_calls.fn_flags[pos]
+                )
             const fn_mut =
-                pos < mut_calls.fn_flags.length && mut_calls.fn_flags[pos]
+                (
+                    - pos < mut_calls.fn_flags.length
+                    - and mut_calls.fn_flags[pos]
+                )
             const mut_threaded = fn_mut && in.has_list[out_row]
             const in_active = fn_cap || mut_threaded
             const out_active = fn_cap || fn_mut
@@ -180,9 +183,14 @@ export default function (in: Input): Output {
                 - and is_object
             )
 
-            const needs_state =
-                in_active ||
-                shared({ types: in.program.types, input: input_id, output: output_id })
+            const needs_state = match in_active {
+                true => true,
+                _ => shared({
+                    types: in.program.types,
+                    input: input_id,
+                    output: output_id
+                })
+            }
 
             if (threaded && needs_state) {
                 state.grown[row] = true
@@ -219,4 +227,14 @@ export default function (in: Input): Output {
         },
         return: state => state.grown
     })
+}
+
+function hasExportedFlag(flags: bool[], fn_id: u32): bool {
+    const idx: u64 = fn_id
+
+    if (idx < flags.length) {
+        return flags[idx]
+    }
+
+    return false
 }

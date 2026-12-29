@@ -36,10 +36,12 @@ export default function (in: Input): Output {
 
     const capacity = resolve(in, args[1])
 
-    if (tree.tags[capacity] != E.Integer ||
-        tree.integer[tree.offsets[capacity]].is_not_zero) {
-            return in.target
-        }
+    if ((
+        - tree.tags[capacity] != E.Integer
+        - or tree.integer[tree.offsets[capacity]].is_not_zero
+    )) {
+        return in.target
+    }
 
     const slice = resolve(in, args[0])
 

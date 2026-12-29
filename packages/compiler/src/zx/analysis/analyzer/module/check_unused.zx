@@ -17,9 +17,11 @@ export default function (in: Input): Output {
     const skip_for_type_only = analysis.type_only && analysis.c_exports.is_empty
 
     const skip =
-        analysis.state.diagnostic.message.is_not_empty ||
-        skip_for_type_only ||
-        privates.is_null
+        (
+            - analysis.state.diagnostic.message.is_not_empty
+            - or skip_for_type_only
+            - or privates.is_null
+        )
 
     if (skip) {
         return analysis
@@ -99,11 +101,13 @@ export default function (in: Input): Output {
     }, {
         while: cur => cur.idx < count,
         next: cur => {
-            if (strings.startsWith(privates.files[cur.idx], cursor_prefix) &&
-                !cur.visited[cur.idx]) {
-                    cur.visited[cur.idx] = true
-                    cur.work = cur.work.push(cur.idx).value
-                }
+            if ((
+                - strings.startsWith(privates.files[cur.idx], cursor_prefix)
+                - and !cur.visited[cur.idx]
+            )) {
+                cur.visited[cur.idx] = true
+                cur.work = cur.work.push(cur.idx).value
+            }
 
             cur.idx += 1
         },

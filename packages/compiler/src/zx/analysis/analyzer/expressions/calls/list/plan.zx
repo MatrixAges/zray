@@ -81,8 +81,10 @@ export default function (in: Input): Output {
             - or in.name == method_push
         )
 
-    const slice_range = kind == CollectionKind.Slice &&
-        (in.count == 2 || in.list == type_id_string)
+    const slice_range = (
+        - kind == CollectionKind.Slice
+        - and (in.count == 2 || in.list == type_id_string)
+    )
 
     const push_like = kind == CollectionKind.Push || kind == CollectionKind.Append
 
@@ -91,7 +93,10 @@ export default function (in: Input): Output {
         last_nth => [type_id_u64],
         search => [in.element],
         same_storage => [in.list],
-        push_like || kind == CollectionKind.AppendAssumeCapacity => [in.element],
+        (
+            - push_like
+            - or kind == CollectionKind.AppendAssumeCapacity
+        ) => [in.element],
         kind == CollectionKind.AppendSliceAssumeCapacity => [in.list],
         kind == CollectionKind.AssumeCapacitySlice => [type_id_u64],
         kind == CollectionKind.Concat => [text ? type_id_string : in.list],
@@ -101,7 +106,15 @@ export default function (in: Input): Output {
     }
 
     const same_storage_valid =
-        in.list == type_id_string || in.element == type_id_u8
+        (
+            - in.list == type_id_string
+            - or in.element == type_id_u8
+        )
+
+    const invalid_sort = (
+        - in.element < type_id_u8
+        - or in.element > type_id_string
+    )
 
     const message = match {
         !known => unknown_method,
@@ -112,9 +125,10 @@ export default function (in: Input): Output {
                 replacement => with_arity,
                 _ => method_arity
             },
-        kind == CollectionKind.Sort &&
-            (in.element < type_id_u8 || in.element > type_id_string) =>
-            sort_element,
+        (
+            - kind == CollectionKind.Sort
+            - and invalid_sort
+        ) => sort_element,
         _ => no_diagnostic,
     }
 

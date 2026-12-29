@@ -37,7 +37,7 @@ export default function (in: Input, { prefix }: Context): Output {
 | Branch     | `if`, early `return`, conditional expression                                                                                             |
 | Binding    | `const`, tuple destructuring, `_` discard                                                                                                |
 | Mutable    | `mut name = place`, `mut bucket = m.get(k) ?? init`, `mut param: T`, `step(mut x)`                                                       |
-| Boolean    | Short-circuit `&&` and `\|\|`                                                                                                            |
+| Boolean    | Short-circuit `&&` and `\|\|` (parenthesize when mixing); vertical `condition` lists `( - a - and/or b )`                                |
 | String     | Byte equality; template interpolation of supported scalar values                                                                         |
 | Copy       | `copy(value)`                                                                                                                            |
 | Transform  | Lexically captured expression callbacks with value, index, and source array                                                              |
@@ -61,6 +61,49 @@ Numeric widths remain explicit. Invalid arithmetic and invalid indexing can fail
 
 Read [types and values](/docs/types-and-values), [collections and ownership](/docs/collections-and-ownership), and the [current compiler contract](https://github.com/MatrixAges/zray/blob/master/packages/compiler/README.md) for the detailed boundaries.
 
+### Boolean grouping and condition lists
+
+Do not mix `&&` and `||` without explicit parentheses (the same grouping rule applies to `??`, bitwise, and arithmetic operators). Write `a || (b && c)` or `(a && b) || c`, extract named `const` bindings, or place separate terms in a `condition` list.
+
+Keep inline `&&` and `||` expressions on a single line (`<= 3` logical terms normally, `<= 2` directly inside `if (...)`). Whenever a multi-term logical expression wraps across lines—including wrapping after `=`, `:`, `=>`, `return`, or `if (`—rewrite it as a vertical `condition` list `( - a - and/or b )` (`and`, `or`, `xor`, `nand`, `nor`, or `&&`/`||` aliases; evaluated top-to-bottom left-associatively, short-circuiting except `xor`, and never nested). Keep each list item on one line within **60 columns** (and `<= 3` logical terms), flattening longer items into separate named `const` bindings. Single-term comparisons or calls that wrap and single-line items inside multiline array or call arguments remain valid.
+
+In `match { ... }` expressions, inline `condition` lists `( - a - and/or b ) => result` are allowed and recommended directly in arms whenever a multi-term condition wraps or exceeds **60 columns**. Flatten wrapped or > 60-column single-term arms and > 60-column list items into outer `const` bindings.
+
+```zx
+export type Input = {
+    enabled: bool,
+    cancelled: bool,
+    override: bool,
+    amount: u64,
+    minimum: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const can_ship = in.override || (in.enabled && !in.cancelled)
+
+    const eligible = (
+        - in.enabled
+        - and !in.cancelled
+        - or in.override
+    )
+
+    if (!can_ship || !eligible) {
+        return "blocked"
+    }
+
+    return match {
+        (
+            - in.amount >= in.minimum
+            - and !in.cancelled
+            - and in.enabled
+        ) => "approved",
+        _ => "override"
+    }
+}
+```
+
 ### match expressions
 
 The match expression has two forms: `match { ... }` selects a result using complete boolean conditions; `match value { ... }` selects by a target value. The expression after `=>` is the result, and `_` is the default branch.
@@ -78,7 +121,7 @@ const label = match status {
 }
 ```
 
-Conditions are checked in source order and only the selected result is evaluated. In value mode, the target is evaluated once and must be a non-void scalar or enum. A single final `_` branch is required; trailing commas are allowed. Result types must agree. Use `&&` for conjunction. Ranges, destructuring, and chained comparisons are unsupported.
+Conditions are checked in source order and only the selected result is evaluated. In value mode, the target is evaluated once and must be a non-void scalar or enum. A single final `_` branch is required; trailing commas are allowed. Result types must agree. Do not mix `&&` and `||` without parentheses, and use an inline `condition` list `( - a - and/or b ) => result` whenever a multi-term arm condition wraps or exceeds 60 columns (flattening wrapped or > 60-column single-term arms and > 60-column list items into outer `const` bindings). Chained comparisons and object/tuple destructuring patterns are unsupported.
 
 ### Typed JSON (std:json)
 

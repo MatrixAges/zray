@@ -71,8 +71,10 @@ export default function (in: Input): Output {
             })
         },
         ExpressionKind.ListUpdate =>
-            types.kinds[exprs.types[row]] != kind_fixed_array &&
-            types.kinds[exprs.types[row]] != kind_aligned_slice,
+            (
+                - types.kinds[exprs.types[row]] != kind_fixed_array
+                - and types.kinds[exprs.types[row]] != kind_aligned_slice
+            ),
         ExpressionKind.Map => exprs.rhs[row].is_positive,
         ExpressionKind.MutProject => exprs.rhs[row].is_not_zero,
         ExpressionKind.StoreGet => true,

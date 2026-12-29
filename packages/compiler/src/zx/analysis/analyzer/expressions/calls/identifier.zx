@@ -23,24 +23,28 @@ export type Input = {
 export type Output = Dispatch
 
 export default function (in: Input): Output {
-    if (in.constants.is_not_null && constant({
-        active: in.state.local.active,
-        names: in.state.local.symbols.names,
-        constants: in.constants,
-        name: in.name.text
-    }).is_not_null) {
-        return {
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "a constant value is not a callable function",
-                    start: in.name.start,
-                    end: in.name.end
-                }
-            },
-            route: Route.Failed,
-            index: 0
+    if (in.constants.is_not_null) {
+        const is_constant = constant({
+            active: in.state.local.active,
+            names: in.state.local.symbols.names,
+            constants: in.constants,
+            name: in.name.text
+        }).is_not_null
+
+        if (is_constant) {
+            return {
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "a constant value is not a callable function",
+                        start: in.name.start,
+                        end: in.name.end
+                    }
+                },
+                route: Route.Failed,
+                index: 0
+            }
         }
     }
 

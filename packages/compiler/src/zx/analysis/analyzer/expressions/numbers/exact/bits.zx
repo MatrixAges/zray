@@ -20,8 +20,10 @@ export default function (in: Input): Output {
 
     const low = loop({ limbs: in, index: 0 }, {
         while: current =>
-            current.index < current.limbs.length &&
-            current.limbs[current.index].is_zero,
+            (
+                - current.index < current.limbs.length
+                - and current.limbs[current.index].is_zero
+            ),
         next: current => {
             current.index += 1
         }

@@ -15,8 +15,10 @@
     </If>
 
     <If
-        on={$in.operation == Intrinsic.Operation.IsNil ||
-            $in.operation == Intrinsic.Operation.IsNotNil}
+        on={(
+            - $in.operation == Intrinsic.Operation.IsNil
+            - or $in.operation == Intrinsic.Operation.IsNotNil
+        )}
     >
         <Call fn="predicate" in={$in} />
 
@@ -24,8 +26,10 @@
     </If>
 
     <If
-        on={$in.operation == Intrinsic.Operation.Clamp ||
-            $in.operation == Intrinsic.Operation.InRange}
+        on={(
+            - $in.operation == Intrinsic.Operation.Clamp
+            - or $in.operation == Intrinsic.Operation.InRange
+        )}
     >
         <Call fn="numeric" in={$in} />
 

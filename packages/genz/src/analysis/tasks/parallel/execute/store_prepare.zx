@@ -15,9 +15,11 @@ export type Output = StoreContext
 export default function (in: Input): Output {
     const base = effectiveMode(in.pick("raw_mode", "paths", "writable"))
 
-    const apply_mode = base == StoreMode.transaction &&
-        in.handles.is_not_empty &&
-        bytes.startsWithText(in.handles[0], 0, "__zx_apply:")
+    const apply_mode = (
+        - base == StoreMode.transaction
+        - and in.handles.is_not_empty
+        - and bytes.startsWithText(in.handles[0], 0, "__zx_apply:")
+    )
 
     const mode = apply_mode ? StoreMode.orchestration : base
 

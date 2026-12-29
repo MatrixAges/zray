@@ -9,8 +9,10 @@ export default function (in: Input): Output {
         while: state => state.partition < in.length,
         next: state => {
             const next = state.next
-            const invalidate = next < in.pending.length &&
-                in.pending[next] == state.partition
+            const invalidate = (
+                - next < in.pending.length
+                - and in.pending[next] == state.partition
+            )
 
             state.valid = state.valid.push(!invalidate).value
 

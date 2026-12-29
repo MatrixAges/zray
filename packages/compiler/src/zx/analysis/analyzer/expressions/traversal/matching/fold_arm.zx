@@ -24,8 +24,10 @@ export default function (in: Input): Output {
         folded.state.local.expressions.kinds[folded.value]
 
     const is_int =
-        fkind == ExpressionKind.Integer ||
-        fkind == ExpressionKind.NegativeInteger
+        (
+            - fkind == ExpressionKind.Integer
+            - or fkind == ExpressionKind.NegativeInteger
+        )
 
     if (!folded.folded || !is_int) {
         return { state: folded.state, value: folded.value, intervals }

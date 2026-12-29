@@ -6,9 +6,11 @@
 
     <If
         on={
-        $in.body.is_null &&
-            $in.contracts.is_empty &&
-            $in.private_functions.is_empty
+        (
+            - $in.body.is_null
+            - and $in.contracts.is_empty
+            - and $in.private_functions.is_empty
+        )
     }
     >
         <Return value={null} />

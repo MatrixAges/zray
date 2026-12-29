@@ -38,9 +38,9 @@ export default function (in: Input): Output {
         _ => in.l3
     }
 
-    const sign_bit =
-        w.is_not_zero &&
-        integers.andBits(sign_limb, integers.bitMask(sign_idx % 64)).is_not_zero
+    const sign_mask = integers.bitMask(sign_idx % 64)
+    const sign_masked = integers.andBits(sign_limb, sign_mask)
+    const sign_bit = w.is_not_zero && sign_masked.is_not_zero
 
     const c0 = in.l0.is_not_zero ? 1 : 0
     const c1 = in.l1.is_not_zero ? 1 : 0
@@ -62,7 +62,10 @@ export default function (in: Input): Output {
     }
 
     const is_pow2 =
-        c0 + c1 + c2 + c3 == 1 && integers.andBits(nz_limb, nz_limb - 1).is_zero
+        (
+            - c0 + c1 + c2 + c3 == 1
+            - and integers.andBits(nz_limb, nz_limb - 1).is_zero
+        )
 
     const trailing_zeros = match is_zero {
         true => w,

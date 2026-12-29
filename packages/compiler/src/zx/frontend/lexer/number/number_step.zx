@@ -67,7 +67,10 @@ export default function (in: Input): Output {
                 end: in.state.end + 1,
                 last_byte: in.byte,
                 separators_valid:
-                    in.state.separators_valid && in.state.last_byte != ascii_underscore
+                    (
+                        - in.state.separators_valid
+                        - and in.state.last_byte != ascii_underscore
+                    )
             }
         }
 
@@ -108,7 +111,10 @@ export default function (in: Input): Output {
                 end: in.state.end + 1,
                 last_byte: in.byte,
                 separators_valid:
-                    in.state.separators_valid && in.state.last_byte != ascii_underscore
+                    (
+                        - in.state.separators_valid
+                        - and in.state.last_byte != ascii_underscore
+                    )
             }
         }
 
@@ -149,7 +155,10 @@ export default function (in: Input): Output {
                 end: in.state.end + 1,
                 last_byte: in.byte,
                 separators_valid:
-                    in.state.separators_valid && in.state.last_byte != ascii_underscore
+                    (
+                        - in.state.separators_valid
+                        - and in.state.last_byte != ascii_underscore
+                    )
             }
         }
 
@@ -164,7 +173,10 @@ export default function (in: Input): Output {
                 phase: Phase.Fraction,
                 last_byte: in.byte,
                 separators_valid:
-                    in.state.separators_valid && in.state.last_byte != ascii_underscore
+                    (
+                        - in.state.separators_valid
+                        - and in.state.last_byte != ascii_underscore
+                    )
             }
         }
 
@@ -172,9 +184,11 @@ export default function (in: Input): Output {
     }
 
     const is_zero_prefix =
-        in.state.phase == Phase.Integer &&
-        in.state.end == 1 &&
-        in.state.last_byte == ascii_digit_first
+        (
+            - in.state.phase == Phase.Integer
+            - and in.state.end == 1
+            - and in.state.last_byte == ascii_digit_first
+        )
 
     if (is_zero_prefix) {
         const marker = in.byte | 32
@@ -254,7 +268,10 @@ export default function (in: Input): Output {
             phase: Phase.ExponentStart,
             last_byte: in.byte,
             separators_valid:
-                in.state.separators_valid && in.state.last_byte != ascii_underscore
+                (
+                    - in.state.separators_valid
+                    - and in.state.last_byte != ascii_underscore
+                )
         }
     }
 

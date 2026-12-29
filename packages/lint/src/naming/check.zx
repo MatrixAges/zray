@@ -31,8 +31,10 @@ export default function (in: Input): Output {
 
     const valid_first =
         match {
-            kind == NameKind.TypeDecl => first >= ascii_upper_first &&
-                first <= ascii_upper_last,
+            kind == NameKind.TypeDecl => (
+                - first >= ascii_upper_first
+                - and first <= ascii_upper_last
+            ),
             _ => first >= ascii_lower_first && first <= ascii_lower_last
         }
 

@@ -62,10 +62,10 @@ export default function (in: Input): Output {
                 const id: u64 = value
                 const expressions = current.program.body.expressions
 
-                if (
-                    id >= expressions.kinds.length ||
-                        expressions.types[id] != current.type_id
-                ) {
+                if ((
+                    - id >= expressions.kinds.length
+                    - or expressions.types[id] != current.type_id
+                )) {
                     current.valid = false
                 } else {
                     const allowed = match expressions.kinds[id] {
@@ -87,7 +87,10 @@ export default function (in: Input): Output {
                         found: false
                     }, {
                         while: previous =>
-                            !previous.found && previous.index < previous.count,
+                            (
+                                - !previous.found
+                                - and previous.index < previous.count
+                            ),
                         next: previous => {
                             const slot = previous.first + previous.index
                             const other = previous.program.body.control.case_values[slot]
@@ -114,9 +117,11 @@ export default function (in: Input): Output {
     })
 
     const finite_type =
-        target == Kind.Enumeration ||
-        target == Kind.TaggedUnion ||
-        target == Kind.ErrorSet
+        (
+            - target == Kind.Enumeration
+            - or target == Kind.TaggedUnion
+            - or target == Kind.ErrorSet
+        )
 
     const bool_complete = type_id == scalar_bool && count == 2
 

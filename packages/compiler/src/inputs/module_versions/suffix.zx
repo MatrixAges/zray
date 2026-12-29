@@ -38,15 +38,17 @@ export default function (in: Input): Output {
             state.first = start({ prior, first: state.first, path })
 
             const index = state.first
-            const position = match {
-                index == prior.count => 0,
-                sameRow({
+            const position = match index == prior.count {
+                true => 0,
+                _ => match sameRow({
                     prior,
                     current,
                     index,
                     row
-                }) => index + 1,
-                _ => 0
+                }) {
+                    true => index + 1,
+                    _ => 0
+                }
             }
 
             state.tail = state.tail.push(position).value

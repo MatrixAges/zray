@@ -11,7 +11,10 @@ export default function (in: Input): Output {
     const origin = emitOrigin(in.state)
 
     const has_context =
-        in.state.lower.flags.uses_context || hasContextParameter(in.inner.parameters.name)
+        (
+            - in.state.lower.flags.uses_context
+            - or hasContextParameter(in.inner.parameters.name)
+        )
 
     const reclaim = !has_context && storageFree([in.types, in.output_type])
 

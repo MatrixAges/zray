@@ -184,9 +184,13 @@ export default function (in: Input): Output {
     if (condition_2) {
         const child: u64 = in.machine.program.expressions.lhs[in.payload]
 
-        const array = in.kind == ExpressionKind.Unary &&
-            decodeUnary(in.machine.program.expressions.rhs[in.payload]) ==
-            UnaryOperator.ArrayWithCapacity
+        const array = match in.kind {
+            ExpressionKind.Unary =>
+                decodeUnary(
+                    in.machine.program.expressions.rhs[in.payload]
+                ) == UnaryOperator.ArrayWithCapacity,
+            _ => false
+        }
 
         const work = push({
             work: in.machine.work,
@@ -210,8 +214,10 @@ export default function (in: Input): Output {
                     action: WorkAction.Value,
                     subject: child,
                     moving:
-                        in.kind == ExpressionKind.AwaitTask ||
-                        in.kind == ExpressionKind.CancelTask,
+                        (
+                            - in.kind == ExpressionKind.AwaitTask
+                            - or in.kind == ExpressionKind.CancelTask
+                        ),
                     index: 0
                 }
             })

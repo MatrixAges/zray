@@ -75,7 +75,10 @@ export default function (in: Input): Output {
         const outside_scope = !in.thread && top_level && !in.has_top_scope
 
         const skip_site =
-            outside_scope || (storage_free && kind != ExpressionKind.Call)
+            (
+                - outside_scope
+                - or (storage_free && kind != ExpressionKind.Call)
+            )
 
         if (skip_site) {
             return null
@@ -84,14 +87,20 @@ export default function (in: Input): Output {
 
     const in_scope = !top_level || in.thread || in.has_top_scope
 
+    if (kind == ExpressionKind.Call) {
+        if (type_id == scalar_void) {
+            return null
+        }
+
+        const callee = expressions.extra[expressions.lhs[row]]
+
+        if (callHasMut(in.source, callee) || !callEligible([in.source, callee])) {
+            return null
+        }
+    }
+
     const possible = match kind {
-        ExpressionKind.Call =>
-            type_id != scalar_void &&
-            !callHasMut(in.source, expressions.extra[expressions.lhs[row]]) &&
-            callEligible([
-                in.source,
-                expressions.extra[expressions.lhs[row]]
-            ]),
+        ExpressionKind.Call => true,
         ExpressionKind.Transform => match decodeTransformKind(
             expressions.extra[expressions.lhs[row]]
         ) {
@@ -154,16 +163,19 @@ export default function (in: Input): Output {
                 rhs: expressions.rhs
             })
         },
-        ExpressionKind.Unary => in_scope && match decodeUnaryOperator(
-            expressions.rhs[row]
-        ) {
-            UnaryOperator.Copy => true,
-            UnaryOperator.ArrayWithCapacity => true,
-            _ => false
+        ExpressionKind.Unary => match {
+            !in_scope => false,
+            _ => match decodeUnaryOperator(expressions.rhs[row]) {
+                UnaryOperator.Copy => true,
+                UnaryOperator.ArrayWithCapacity => true,
+                _ => false
+            }
         },
-        ExpressionKind.Binary =>
-            in_scope &&
-            decodeBinaryOperator(expressions.rhs[row]) == BinaryOperator.ArrayFilled,
+        ExpressionKind.Binary => match {
+            !in_scope => false,
+            _ => decodeBinaryOperator(expressions.rhs[row]) ==
+                BinaryOperator.ArrayFilled
+        },
         _ => false
     }
 
@@ -172,25 +184,26 @@ export default function (in: Input): Output {
     }
 
     if (top_level) {
-        if (
-            repetition != max_u32 &&
-                insideConcurrent(repetition, repeats.parent, repeats.concurrent)
-        ) {
-            return null
+        if (repetition != max_u32) {
+            if (insideConcurrent(repetition, repeats.parent, repeats.concurrent)) {
+                return null
+            }
         }
 
         return target_region
     }
 
-    if (
-        repetition != max_u32 && hasConcurrentPath({
+    if (repetition != max_u32) {
+        const blocked = hasConcurrentPath({
             inner: repetition,
             outer: target_region,
             parents: repeats.parent,
             concurrent: repeats.concurrent
         })
-    ) {
-        return null
+
+        if (blocked) {
+            return null
+        }
     }
 
     const region: u64 = target_region
@@ -198,9 +211,11 @@ export default function (in: Input): Output {
 
     const { kinds, extra, lhs } = expressions
 
-    const is_pm =
-        kinds[owner] == ExpressionKind.Transform &&
-        decodeTransformKind(extra[lhs[owner]]) == TransformKind.ParallelMap
+    const is_pm = match kinds[owner] {
+        ExpressionKind.Transform =>
+            decodeTransformKind(extra[lhs[owner]]) == TransformKind.ParallelMap,
+        _ => false
+    }
 
     const unsupported = kinds[owner] != ExpressionKind.Iteration && !is_pm
 
@@ -257,8 +272,8 @@ function hasConcurrentPath(
 }
 
 function callHasMut(source: Source, callee: u32): bool {
-    return (
-        callee < source.functions.mut_masks.length &&
-            source.functions.mut_masks[callee].is_not_zero
-    )
+    return ((
+        - callee < source.functions.mut_masks.length
+        - and source.functions.mut_masks[callee].is_not_zero
+    ))
 }

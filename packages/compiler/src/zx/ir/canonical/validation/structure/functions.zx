@@ -20,9 +20,11 @@ export default function (in: Input): Output {
     const different_expressions = table.expressions.length != count
 
     const different_ext_names =
-        ext.inputs.length != ext_count ||
-        ext.members.length != ext_count ||
-        ext.exports.length != ext_count
+        (
+            - ext.inputs.length != ext_count
+            - or ext.members.length != ext_count
+            - or ext.exports.length != ext_count
+        )
 
     const bad_ext_count = ext_count > in.maximum_count
     const bad_alloc = ext.allocators.length != ext_count

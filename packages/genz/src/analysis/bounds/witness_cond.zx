@@ -87,9 +87,10 @@ function unwrapCondNot(
 
             s.id = r.value
 
-            const is_not =
-                expressions.kinds[s.id] == ExpressionKind.Unary &&
+            const is_unary = expressions.kinds[s.id] == ExpressionKind.Unary
+            const is_not_op =
                 decodeUnaryOperator(expressions.rhs[s.id]) == UnaryOperator.Not
+            const is_not = is_unary && is_not_op
 
             if (is_not) {
                 s.id = expressions.lhs[s.id]

@@ -29,7 +29,10 @@ export default function (in: Input): Output {
         has_forward: false
     }, {
         while: current =>
-            current.valid && current.index < current.source.types.kinds.length,
+            (
+                - current.valid
+                - and current.index < current.source.types.kinds.length
+            ),
         next: current => {
             const tag = kind(current.source.types.kinds[current.index])
             const position = current.positions[current.index]
@@ -64,11 +67,12 @@ export default function (in: Input): Output {
     })
 
     if (!result.valid || !result.has_forward) {
-        return {
-            valid: result.valid &&
-                collisionFree({ names: result.names, digests: result.digests }),
-            names: result.names
+        const valid = match {
+            !result.valid => false,
+            _ => collisionFree({ names: result.names, digests: result.digests })
         }
+
+        return { valid, names: result.names }
     }
 
     const refined = loop({

@@ -117,8 +117,10 @@ export default function (in: Input): Output {
 
     const step_index: u32? = match {
         pending.is_null => null,
-        cursor.is_not_null && cursor.remaining < source.index_rows.length =>
-            source.index_rows[cursor.remaining],
+        (
+            - cursor.is_not_null
+            - and cursor.remaining < source.index_rows.length
+        ) => source.index_rows[cursor.remaining],
         _ => source.first_index
     }
 

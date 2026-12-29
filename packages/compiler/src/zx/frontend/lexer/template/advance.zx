@@ -109,8 +109,10 @@ export default function (in: Input): Output {
         return {
             ...in.state,
             mode: match {
-                in.byte == ascii_line_feed || in.byte == ascii_carriage_return =>
-                    Mode.Interpolation,
+                (
+                    - in.byte == ascii_line_feed
+                    - or in.byte == ascii_carriage_return
+                ) => Mode.Interpolation,
                 _ => Mode.InterpolationLineComment
             }
         }

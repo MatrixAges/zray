@@ -45,13 +45,10 @@ export default function (in: Input): Output {
                 _ => null
             }
 
-            if (
-                receiver.is_not_null && exclusivePlace({
-                    expressions,
-                    symbols,
-                    node: receiver
-                })
-            ) {
+            if ((
+                - receiver.is_not_null
+                - and exclusivePlace({ expressions, symbols, node: receiver })
+            )) {
                 s.items[receiver] = true
             }
 
@@ -82,8 +79,10 @@ export default function (in: Input): Output {
 }
 
 function updatedValue(expressions: Expressions, value: u32, targets: bool[]): bool {
-    const pair = expressions.kinds[value] == ExpressionKind.TupleField &&
-        expressions.rhs[value].is_zero
+    const pair = (
+        - expressions.kinds[value] == ExpressionKind.TupleField
+        - and expressions.rhs[value].is_zero
+    )
 
     const node = pair ? expressions.lhs[value] : value
     const lhs: u64 = expressions.lhs[node]

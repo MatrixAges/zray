@@ -28,9 +28,11 @@ export default function (in: Input): Output {
         elem_type: base_frame.elem_type
     }, {
         while: cur =>
-            cur.idx < base_frame.stages.length &&
-            base_frame.stages[cur.idx].kind != StageKind.Map &&
-            cur.state.diagnostic.message.is_empty,
+            (
+                - cur.idx < base_frame.stages.length
+                - and base_frame.stages[cur.idx].kind != StageKind.Map
+                - and cur.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const st = base_frame.stages[cur.idx]
 

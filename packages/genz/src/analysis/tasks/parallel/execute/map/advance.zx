@@ -63,9 +63,11 @@ export default function (in: Input): Output {
 
     const val_t: u64 = needs_elem ? type_second[target_type] : 0
 
-    const is_list_elem = needs_elem &&
-        val_t < type_kinds.length &&
-        decodeKind(type_kinds[val_t]) == Kind.List
+    const is_list_elem = (
+        - needs_elem
+        - and val_t < type_kinds.length
+        - and decodeKind(type_kinds[val_t]) == Kind.List
+    )
 
     return {
         cursor: updated,

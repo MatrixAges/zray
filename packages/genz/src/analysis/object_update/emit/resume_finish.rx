@@ -26,16 +26,17 @@
                 }}
             />
 
-            <If
-                on={
-                $ctx.in_place_candidate ||
-                    (
-                        !$ctx.candidate.all_changed &&
-                            $ctx.object_input.field_indices.length >
-                            $ctx.candidate.extra_fields.length + 2
-                    )
-                }
-            >
+            <Call
+                fn="update_policy"
+                in={{
+                    in_place: $ctx.in_place_candidate,
+                    all_changed: $ctx.candidate.all_changed,
+                    total_fields: $ctx.object_input.field_indices.length,
+                    extra_fields: $ctx.candidate.extra_fields.length
+                }}
+            />
+
+            <If on={$ctx.update_policy}>
                 <Call
                     module="update"
                     in={{

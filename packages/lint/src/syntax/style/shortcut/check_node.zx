@@ -1,6 +1,9 @@
 import emptyCheck from "./empty_check"
+import matchArmCondition from "./match_arm_condition"
 import matchRedundant from "./match_redundant"
+import mixedLogical from "./mixed_logical"
 import multilineBinary from "./multiline_binary"
+import multilineLogical from "./multiline_logical"
 import nullCheck from "./null_check"
 import numericCheck from "./numeric_check"
 import ordinalSlice from "./ordinal_slice"
@@ -12,10 +15,30 @@ import type { CheckInput as Input, CheckResult as Output } from "./model"
 export type { CheckInput as Input, CheckResult as Output } from "./model"
 
 export default function (in: Input): Output {
+    if (in.match_arm_cond == true) {
+        const arm_issue = matchArmCondition(in)
+
+        if (arm_issue.is_not_null) {
+            return { issue: arm_issue, skip_children: false }
+        }
+    }
+
     const match_issue = matchRedundant(in)
 
     if (match_issue.is_not_null) {
         return { issue: match_issue, skip_children: false }
+    }
+
+    const mixed_issue = mixedLogical(in)
+
+    if (mixed_issue.is_not_null) {
+        return { issue: mixed_issue, skip_children: false }
+    }
+
+    const logical_issue = multilineLogical(in)
+
+    if (logical_issue.is_not_null) {
+        return { issue: logical_issue, skip_children: false }
     }
 
     const binary_issue = multilineBinary(in)

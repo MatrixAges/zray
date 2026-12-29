@@ -112,10 +112,10 @@ function isPrefixUsed(source: u8[], header: Header, name: u8[]): bool {
     return header.imports.some(imp => {
         const span = imp.path
 
-        return span.end > span.start + 2 && prefixMatch({
-            path: source.slice(span.start + 1, span.end - 1),
-            name
-        })
+        return match {
+            span.end <= span.start + 2 => false,
+            _ => prefixMatch({ path: source.slice(span.start + 1, span.end - 1), name })
+        }
     })
 }
 

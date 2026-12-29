@@ -56,7 +56,10 @@ export default function (in: Input): Output {
 
     return loop({ index: 0, diagnostic: empty }, {
         while: cur =>
-            cur.index < in.refs.length && cur.diagnostic.message.is_empty,
+            (
+                - cur.index < in.refs.length
+                - and cur.diagnostic.message.is_empty
+            ),
         next: cur => {
             const err = validateRef(ctx, in.refs[cur.index])
 
@@ -91,10 +94,17 @@ function checkDeclOpaque(owner: string, src: Source, index: u64): Diagnostic? {
     const val = node({ source: src, reference: decl.value })
 
     const is_opaque_name =
-        val.name.text == "opaque" || val.name.text == "mutable_opaque"
+        (
+            - val.name.text == "opaque"
+            - or val.name.text == "mutable_opaque"
+        )
 
     const is_legacy =
-        val.kind == NodeKind.Named && val.count.is_zero && is_opaque_name
+        (
+            - val.kind == NodeKind.Named
+            - and val.count.is_zero
+            - and is_opaque_name
+        )
 
     if (!is_legacy || isBootstrapOpaque(owner, decl.name.text)) {
         return null

@@ -1,0 +1,20 @@
+export type Input = {
+    in_place: bool,
+    all_changed: bool,
+    total_fields: u64,
+    extra_fields: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.in_place) {
+        return true
+    }
+
+    if (in.all_changed) {
+        return false
+    }
+
+    return in.total_fields > in.extra_fields + 2
+}

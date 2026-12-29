@@ -21,7 +21,9 @@ export default function (in: Input): Output {
 
     const { lowered_functions } = in
 
-    return lowered_functions.is_null ||
-        lowered_functions == in.original_functions ||
-        in.functions == in.original_functions
+    return (
+        - lowered_functions.is_null
+        - or lowered_functions == in.original_functions
+        - or in.functions == in.original_functions
+    )
 }

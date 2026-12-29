@@ -15,7 +15,10 @@ export default function (in: Input): Output {
     const kind = expressions.kinds[index]
 
     const integer =
-        kind == ExpressionKind.Integer || kind == ExpressionKind.NegativeInteger
+        (
+            - kind == ExpressionKind.Integer
+            - or kind == ExpressionKind.NegativeInteger
+        )
 
     const words = {
         lo: expressions.lhs[index],

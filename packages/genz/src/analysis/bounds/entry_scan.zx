@@ -98,7 +98,10 @@ export default function (in: Input): Output {
         rels: acc.rels
     }, {
         while: s =>
-            s.steps < 32768 && (s.delta_pos < s.delta.length || s.frames.is_not_empty),
+            (
+                - s.steps < 32768
+                - and (s.delta_pos < s.delta.length || s.frames.is_not_empty)
+            ),
         next: s => {
             s.steps += 1
 
@@ -202,10 +205,10 @@ export default function (in: Input): Output {
                         }
                     }
 
-                    if (
-                        kind == ExpressionKind.MutWrite ||
-                            kind == ExpressionKind.MutRef
-                    ) {
+                    if ((
+                        - kind == ExpressionKind.MutWrite
+                        - or kind == ExpressionKind.MutRef
+                    )) {
                         const target = mutationTarget({
                             expressions: exprs,
                             id: exprs.lhs[top.a]

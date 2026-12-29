@@ -127,9 +127,11 @@ export default function (in: Input): Output {
             }
 
             const is_system_app =
-                name == "Atomic" ||
-                name == "AlignedSlice" ||
-                name == "FixedArray"
+                (
+                    - name == "Atomic"
+                    - or name == "AlignedSlice"
+                    - or name == "FixedArray"
+                )
 
             if (is_system_app) {
                 return systemNode({ state: in, value })

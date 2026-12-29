@@ -155,8 +155,11 @@ export default function apply(in: Input): Output {
             const symbol = current.field_symbols[current.pos]
             const table = current.state.tables.expressions
             const kind = table.kinds[val]
-            const aggregate = kind == ExpressionKind.Object ||
-                kind == ExpressionKind.Tuple || kind == ExpressionKind.Scope
+            const aggregate = (
+                - kind == ExpressionKind.Object
+                - or kind == ExpressionKind.Tuple
+                - or kind == ExpressionKind.Scope
+            )
 
             if (symbol.is_not_null && aggregate) {
                 const nested = apply({

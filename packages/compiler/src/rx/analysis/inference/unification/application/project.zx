@@ -34,8 +34,10 @@ export default function (in: Input): Output {
         const first = members[left]
         const second = members[right]
 
-        const empty_object = route == Route.Object &&
-            (first.is_empty || second.is_empty)
+        const empty_object = (
+            - route == Route.Object
+            - and (first.is_empty || second.is_empty)
+        )
 
         if (empty_object) {
             return {

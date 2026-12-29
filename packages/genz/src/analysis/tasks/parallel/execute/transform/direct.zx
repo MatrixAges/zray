@@ -4,7 +4,7 @@ import { TransformKind } from "core/expression_table/kinds"
 
 import { sourceFlags } from "@/analysis/collections/workflow"
 
-import type { Source as RenewalSource } from "@/analysis/iteration/deferred/model"
+import type { Source as RenewalSource } from "@/analysis/iteration/deferred"
 import type { Evaluation, TransformInput } from "../model"
 
 export type Input = Evaluation.Omit("emit")
@@ -23,8 +23,10 @@ export default function (in: Input): Output {
 
     const flags = sourceFlags({ id: in.id, flags: in.projection.flags })
 
-    const has_renewals = kind == TransformKind.Reduce &&
-        in.renewals.keys.is_not_empty
+    const has_renewals = (
+        - kind == TransformKind.Reduce
+        - and in.renewals.keys.is_not_empty
+    )
 
     const body_expr = in.expressions.extra[first + 2]
     const empty_roots: u32[] = []

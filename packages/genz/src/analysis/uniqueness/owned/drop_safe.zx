@@ -36,10 +36,10 @@ export type Output = bool
 export default function (in: Input): Output {
     const src_idx: u64 = in.source_type
 
-    if (
-        src_idx >= in.types.kinds.length ||
-            kind(in.types.kinds[src_idx]) != Kind.List
-    ) {
+    if ((
+        - src_idx >= in.types.kinds.length
+        - or kind(in.types.kinds[src_idx]) != Kind.List
+    )) {
         return false
     }
 
@@ -53,12 +53,19 @@ export default function (in: Input): Output {
     const elem_form = kind(in.types.kinds[elem_idx])
 
     const is_str =
-        elem_form == Kind.Scalar && in.types.first[elem_idx] == scalar_string
+        (
+            - elem_form == Kind.Scalar
+            - and in.types.first[elem_idx] == scalar_string
+        )
 
     const non_str_scalar = elem_form == Kind.Scalar && !is_str
 
     const leaf_free =
-        non_str_scalar || elem_form == Kind.Enumeration || elem_form == Kind.ErrorSet
+        (
+            - non_str_scalar
+            - or elem_form == Kind.Enumeration
+            - or elem_form == Kind.ErrorSet
+        )
 
     if (leaf_free) {
         return false
@@ -71,13 +78,14 @@ export default function (in: Input): Output {
         - or elem_form == Kind.Set
     )
 
-    if (
-        !leaf_heap &&
+    if (!leaf_heap) {
+        if (
             !storageFree(
                 StorageQuery.HeapStorage({ types: in.types, root: elem_type })
             )
-    ) {
-        return false
+        ) {
+            return false
+        }
     }
 
     const tgt_idx: u64 = in.target
@@ -166,8 +174,10 @@ function containsTargetOrLoopSym(
                 s.seen = s.seen.with(top, true)
 
                 const is_loop_ref =
-                    table.kinds[top] == ExpressionKind.Reference &&
-                    s.loop_syms.includes(table.lhs[top])
+                    (
+                        - table.kinds[top] == ExpressionKind.Reference
+                        - and s.loop_syms.includes(table.lhs[top])
+                    )
 
                 if (is_loop_ref) {
                     s.hit = true
@@ -208,12 +218,16 @@ function collectScopeBindings(
             const sym_k = decodeOptional(table.extra[first + 1 + b.k])
             const rhs_k = table.extra[first + 1 + count + b.k]
             const is_ref =
-                rhs_k < table.kinds.length &&
-                table.kinds[rhs_k] == ExpressionKind.Reference
+                (
+                    - rhs_k < table.kinds.length
+                    - and table.kinds[rhs_k] == ExpressionKind.Reference
+                )
             const ref_sym = is_ref ? table.lhs[rhs_k] : 0
             const in_loop =
-                is_ref &&
-                (loop_syms.includes(ref_sym) || b.syms.includes(ref_sym))
+                (
+                    - is_ref
+                    - and (loop_syms.includes(ref_sym) || b.syms.includes(ref_sym))
+                )
 
             if (sym_k.is_not_null && in_loop) {
                 if (!loop_syms.includes(sym_k) && !b.syms.includes(sym_k)) {
@@ -245,9 +259,11 @@ function isStorageFreeLoopField(
     const base = table.lhs[id]
 
     const invalid_base =
-        base >= table.kinds.length ||
-        table.kinds[base] != ExpressionKind.Reference ||
-        !loop_syms.includes(table.lhs[base])
+        (
+            - base >= table.kinds.length
+            - or table.kinds[base] != ExpressionKind.Reference
+            - or !loop_syms.includes(table.lhs[base])
+        )
 
     if (invalid_base) {
         return false
@@ -255,9 +271,11 @@ function isStorageFreeLoopField(
 
     const ty: u64 = table.types[id]
 
-    return ty < types.kinds.length &&
-        kind(types.kinds[ty]) == Kind.Scalar &&
-        types.first[ty] != scalar_string
+    return (
+        - ty < types.kinds.length
+        - and kind(types.kinds[ty]) == Kind.Scalar
+        - and types.first[ty] != scalar_string
+    )
 }
 
 function getChildren(table: FullExpressions, id: u32): u32[] {

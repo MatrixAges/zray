@@ -87,8 +87,11 @@ export default function (in: Input): Output {
     })
 
     const dup_bindings =
-        res.first_name.is_not_null && res.second_name.is_not_null &&
-        res.first_name == res.second_name
+        (
+            - res.first_name.is_not_null
+            - and res.second_name.is_not_null
+            - and res.first_name == res.second_name
+        )
 
     if (dup_bindings) {
         return {
@@ -158,8 +161,11 @@ function collectSeqBindings(req: {
     }
 
     const dup_bindings =
-        res.first_name.is_not_null && res.second_name.is_not_null &&
-        res.first_name == res.second_name
+        (
+            - res.first_name.is_not_null
+            - and res.second_name.is_not_null
+            - and res.first_name == res.second_name
+        )
 
     if (dup_bindings) {
         return {

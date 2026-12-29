@@ -57,17 +57,28 @@ export default function (in: Input): Output {
     const count: u64 = expressions.rhs[in.id]
 
     const vector =
-        in.kind == ExpressionKind.Tuple && in.types.kinds[in.type_id] == kind_vector
+        (
+            - in.kind == ExpressionKind.Tuple
+            - and in.types.kinds[in.type_id] == kind_vector
+        )
 
     const fixed_array =
-        in.kind == ExpressionKind.List &&
-        in.types.kinds[in.type_id] == kind_fixed_array
+        (
+            - in.kind == ExpressionKind.List
+            - and in.types.kinds[in.type_id] == kind_fixed_array
+        )
 
-    const selected = in.kind == ExpressionKind.Tuple &&
-        in.active && in.selected[in.type_id]
+    const selected = (
+        - in.kind == ExpressionKind.Tuple
+        - and in.active
+        - and in.selected[in.type_id]
+    )
 
-    const unboxed = in.kind == ExpressionKind.Tuple &&
-        in.active && in.unboxed[in.type_id]
+    const unboxed = (
+        - in.kind == ExpressionKind.Tuple
+        - and in.active
+        - and in.unboxed[in.type_id]
+    )
 
     return {
         ...in.pick(

@@ -13,8 +13,11 @@
     />
 
     <If
-        on={$ctx.register.valid && !$ctx.register.existing &&
-            $ctx.register.id.is_not_null}
+        on={(
+            - $ctx.register.valid
+            - and !$ctx.register.existing
+            - and $ctx.register.id.is_not_null
+        )}
     >
         <Call
             fn="^modules/native_context/copy_binding"

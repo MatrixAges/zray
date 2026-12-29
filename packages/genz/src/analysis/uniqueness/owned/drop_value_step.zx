@@ -59,8 +59,10 @@ export default function (in: Input): Output {
         const str_idx: u64 = table.lhs[idx]
 
         const empty =
-            str_idx < table.strings.length &&
-            table.strings[str_idx].bytes.is_empty
+            (
+                - str_idx < table.strings.length
+                - and table.strings[str_idx].bytes.is_empty
+            )
 
         return { ok: empty, work, iter_work }
     }
@@ -133,10 +135,10 @@ export default function (in: Input): Output {
         if (table.rhs[idx] == 1) {
             const part = table.extra[table.lhs[idx]]
 
-            if (
-                part < table.kinds.length &&
-                    table.kinds[part] == ExpressionKind.String
-            ) {
+            if ((
+                - part < table.kinds.length
+                - and table.kinds[part] == ExpressionKind.String
+            )) {
                 return { ok: true, work: work.push(part).value, iter_work }
             }
         }
@@ -150,15 +152,20 @@ export default function (in: Input): Output {
         if (op == UnaryOperator.Copy) {
             const ty: u64 = table.types[idx]
 
-            const flat_list_copy =
-                ty < types.kinds.length &&
-                kind(types.kinds[ty]) == Kind.List &&
-                storageFree(
+            const is_list = (
+                - ty < types.kinds.length
+                - and kind(types.kinds[ty]) == Kind.List
+            )
+
+            const flat_list_copy = match {
+                !is_list => false,
+                _ => storageFree(
                     StorageQuery.StorageFree({
                         types,
                         root: types.first[ty]
                     })
                 )
+            }
 
             if (flat_list_copy) {
                 return { ok: true, work, iter_work }
@@ -181,16 +188,19 @@ export default function (in: Input): Output {
         if (op == BinaryOperator.ArrayFilled) {
             const fill = table.extra[base + 1]
 
-            const fill_ok =
-                dropOriginHelper(
-                    OriginHelperQuery.HeapEmpty({ table, control, expr: fill })
-                ) ||
-                storageFree(
+            const is_heap_empty = dropOriginHelper(
+                OriginHelperQuery.HeapEmpty({ table, control, expr: fill })
+            )
+
+            const fill_ok = match {
+                is_heap_empty => true,
+                _ => storageFree(
                     StorageQuery.StorageFree({
                         types,
                         root: table.types[fill]
                     })
                 )
+            }
 
             return { ok: fill_ok, work, iter_work }
         }
@@ -215,9 +225,11 @@ export default function (in: Input): Output {
     }
 
     const step_expr =
-        k == ExpressionKind.ListOperation ||
-        k == ExpressionKind.TupleField ||
-        k == ExpressionKind.Field
+        (
+            - k == ExpressionKind.ListOperation
+            - or k == ExpressionKind.TupleField
+            - or k == ExpressionKind.Field
+        )
 
     if (step_expr) {
         return stepValueExpr({
@@ -262,15 +274,20 @@ export default function (in: Input): Output {
                 OriginHelperQuery.HeapEmpty({ table, control, expr: c_rhs })
             )
 
-            const safe_single =
-                !heap_empty &&
-                dropLive(LiveQuery.SymUseSafe({
+            const sym_safe = match {
+                heap_empty => false,
+                _ => dropLive(LiveQuery.SymUseSafe({
                     table,
                     control,
                     live,
                     sym
-                })).ok &&
-                !irLookup(LookupQuery.InsideIterBody({ table, target: cur })).ok
+                })).ok
+            }
+
+            const safe_single = match {
+                !sym_safe => false,
+                _ => !irLookup(LookupQuery.InsideIterBody({ table, target: cur })).ok
+            }
 
             if (heap_empty || safe_single) {
                 return { ok: true, work: work.push(c_rhs).value, iter_work }

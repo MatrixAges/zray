@@ -19,13 +19,19 @@ export default function (in: Input): Output {
         separators
     ] = in
 
-    return loop({ index: end }, {
-        while: state => state.index > start && separator([
-            data[state.index - 1],
-            windows
-        ]) == separators,
+    return loop({ index: end, done: false }, {
+        while: state => !state.done && state.index > start,
         next: state => {
-            state.index -= 1
+            const is_sep = separator([
+                data[state.index - 1],
+                windows
+            ]) == separators
+
+            if (is_sep) {
+                state.index -= 1
+            } else {
+                state.done = true
+            }
         },
         return: state => state.index
     })

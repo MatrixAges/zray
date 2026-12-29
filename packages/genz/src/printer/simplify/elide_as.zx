@@ -46,37 +46,51 @@ export default function (in: Input): Output {
     const row = tree.offsets[id]
 
     const cast =
-        tree.tags[id] == E.Builtin && tree.builtin_name[row] == B.As
+        (
+            - tree.tags[id] == E.Builtin
+            - and tree.builtin_name[row] == B.As
+        )
 
     if (cast && tree.builtin_arguments[row].length == 2) {
         const args = tree.builtin_arguments[row]
         const inner = resolve(in, args[1])
         const target = unwrapExpr(tree, stmts, args[0])
 
-        const duplicate = objectMatches(in, inner, target) ||
-            constructorMatches(
+        const duplicate = match {
+            objectMatches(in, inner, target) => true,
+            _ => constructorMatches(
                 tree,
                 stmts,
                 inner,
                 target
             )
+        }
 
-        const annotated =
-            known && exprEquals(tree, unwrapExpr(tree, stmts, frame.count), target)
+        const annotated = match {
+            !known => false,
+            _ => exprEquals(tree, unwrapExpr(tree, stmts, frame.count), target)
+        }
 
         const inferred = typed && !binding
 
+        const concrete_target = match {
+            compared => concrete(in, resolve(in, frame.count)),
+            _ => false
+        }
+
         const literal = match {
             inferred => isSafeTypedLiteral(in, inner),
-            compared && concrete(in, resolve(in, frame.count)) =>
-                numericOrTag(tree, stmts, inner),
+            concrete_target => numericOrTag(tree, stmts, inner),
             _ => false
         }
 
         const candidate = duplicate || annotated || literal
 
         const safe_float =
-            !isFloatLiteral(tree, stmts, inner) || isF64Target(tree, target)
+            (
+                - !isFloatLiteral(tree, stmts, inner)
+                - or isF64Target(tree, target)
+            )
 
         if (candidate && safe_float) {
             return resultFrame(in, inner, typed)
@@ -90,7 +104,10 @@ function resultFrame(input: Input, id: u32, typed: bool): Frame {
     const { frame } = input
 
     const omit =
-        frame.flags == binding_target && objectMatches(input, id, frame.count)
+        (
+            - frame.flags == binding_target
+            - and objectMatches(input, id, frame.count)
+        )
 
     const flags: u8 = omit ? typed_ctx | omit_object_type : typed.to_u8
 
@@ -217,12 +234,14 @@ function isSafeTypedLiteral(input: Input, id: u32): bool {
 function numericOrTag(tree: Expressions, stmts: Breaks, id: u32): bool {
     const row = tree.offsets[id]
 
-    if (tree.tags[id] == E.Unary &&
-        tree.unary_operator[row] == ExpressionsUnaryOperator.Negate) {
-            const child = unwrapExpr(tree, stmts, tree.unary_operand[row])
+    if ((
+        - tree.tags[id] == E.Unary
+        - and tree.unary_operator[row] == ExpressionsUnaryOperator.Negate
+    )) {
+        const child = unwrapExpr(tree, stmts, tree.unary_operand[row])
 
-            return tree.tags[child] == E.Integer || tree.tags[child] == E.Float
-        }
+        return tree.tags[child] == E.Integer || tree.tags[child] == E.Float
+    }
 
     return match tree.tags[id] {
         E.Integer => true,
@@ -236,15 +255,19 @@ function numericOrTag(tree: Expressions, stmts: Breaks, id: u32): bool {
 function isFloatLiteral(tree: Expressions, stmts: Breaks, id: u32): bool {
     const row = tree.offsets[id]
 
-    if (tree.tags[id] == E.Unary &&
-        tree.unary_operator[row] == ExpressionsUnaryOperator.Negate) {
-            return tree.tags[unwrapExpr(tree, stmts, tree.unary_operand[row])] == E.Float
-        }
+    if ((
+        - tree.tags[id] == E.Unary
+        - and tree.unary_operator[row] == ExpressionsUnaryOperator.Negate
+    )) {
+        return tree.tags[unwrapExpr(tree, stmts, tree.unary_operand[row])] == E.Float
+    }
 
     return tree.tags[id] == E.Float
 }
 
 function isF64Target(tree: Expressions, id: u32): bool {
-    return tree.tags[id] == E.Primitive &&
-        tree.primitive[tree.offsets[id]] == ExpressionsPrimitive.F64
+    return (
+        - tree.tags[id] == E.Primitive
+        - and tree.primitive[tree.offsets[id]] == ExpressionsPrimitive.F64
+    )
 }

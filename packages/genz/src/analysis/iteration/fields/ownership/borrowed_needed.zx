@@ -45,14 +45,15 @@ export default function borrowedNeeded(in: Input): Output {
             return false
         }
 
-        const init_safe =
-            initial.is_not_null &&
-            !eligible({
+        const init_safe = match {
+            initial.is_not_null => !eligible({
                 first: facts.first,
                 transfers: facts.transfers,
                 node: initial,
                 slot
-            })
+            }),
+            _ => false
+        }
 
         const already_clipped = initial_clipped && init_safe
 

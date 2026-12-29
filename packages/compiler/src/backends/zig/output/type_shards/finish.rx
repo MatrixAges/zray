@@ -30,31 +30,32 @@
                         in={[$in.head, $ctx.root_facade, $ctx.ref_files]}
                     />
 
-                    <If
-                        on={$in.partitions.is_not_zero &&
-                            (
-                                $in.signatures.is_not_null ||
-                                    $in.signatures_ast.is_not_null
+                    <If on={$in.partitions.is_not_zero}>
+                        <If
+                            on={(
+                                - $in.signatures.is_not_null
+                                - or $in.signatures_ast.is_not_null
                             )}
-                    >
-                        <Call
-                            module="scope/append"
-                            in={{
-                                catalog: $in.pick(
-                                    "types",
-                                    "index",
-                                    "buckets",
-                                    "shards"
-                                ),
-                                signatures: $in.signatures,
-                                signatures_ast: $in.signatures_ast,
-                                files: $ctx.replace_types,
-                                functions: $in.functions,
-                                partitions: $in.partitions
-                            }}
-                        />
+                        >
+                            <Call
+                                module="scope/append"
+                                in={{
+                                    catalog: $in.pick(
+                                        "types",
+                                        "index",
+                                        "buckets",
+                                        "shards"
+                                    ),
+                                    signatures: $in.signatures,
+                                    signatures_ast: $in.signatures_ast,
+                                    files: $ctx.replace_types,
+                                    functions: $in.functions,
+                                    partitions: $in.partitions
+                                }}
+                            />
 
-                        <Return value={$ctx.append} />
+                            <Return value={$ctx.append} />
+                        </If>
                     </If>
 
                     <Return value={$ctx.replace_types} />
@@ -88,28 +89,32 @@
                 in={[$in.head, $ctx.file, $ctx.ref_files]}
             />
 
-            <If
-                on={$in.partitions.is_not_zero &&
-                    ($in.signatures.is_not_null || $in.signatures_ast.is_not_null)}
-            >
-                <Call
-                    module="scope/append"
-                    in={{
-                        catalog: $in.pick(
-                            "types",
-                            "index",
-                            "buckets",
-                            "shards"
-                        ),
-                        signatures: $in.signatures,
-                        signatures_ast: $in.signatures_ast,
-                        files: $ctx.replace_types,
-                        functions: $in.functions,
-                        partitions: $in.partitions
-                    }}
-                />
+            <If on={$in.partitions.is_not_zero}>
+                <If
+                    on={(
+                        - $in.signatures.is_not_null
+                        - or $in.signatures_ast.is_not_null
+                    )}
+                >
+                    <Call
+                        module="scope/append"
+                        in={{
+                            catalog: $in.pick(
+                                "types",
+                                "index",
+                                "buckets",
+                                "shards"
+                            ),
+                            signatures: $in.signatures,
+                            signatures_ast: $in.signatures_ast,
+                            files: $ctx.replace_types,
+                            functions: $in.functions,
+                            partitions: $in.partitions
+                        }}
+                    />
 
-                <Return value={$ctx.append} />
+                    <Return value={$ctx.append} />
+                </If>
             </If>
 
             <Return value={$ctx.replace_types} />

@@ -86,10 +86,13 @@ export default function (in: Input): Output {
                         c.diag = arr.diag
                     }
                 } else if (bytes.equals(key, "middleware")) {
-                    const is_empty_arr =
-                        tokenAt(tokens, val_idx).symbol == Symbol.OpenBracket &&
-                        tokenAt(tokens, val_idx + 1).symbol ==
-                        Symbol.CloseBracket
+                    const val0 = tokenAt(tokens, val_idx)
+                    const val1 = tokenAt(tokens, val_idx + 1)
+
+                    const is_empty_arr = (
+                        - val0.symbol == Symbol.OpenBracket
+                        - and val1.symbol == Symbol.CloseBracket
+                    )
 
                     if (c.has_mw) {
                         c.diag = makeDiag(

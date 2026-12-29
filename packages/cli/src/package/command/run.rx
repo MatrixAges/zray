@@ -51,8 +51,10 @@
     </Switch>
 
     <If
-        on={$in.action == Package.Action.PackageIndex ||
-            $in.action == Package.Action.PackageResolve}
+        on={(
+            - $in.action == Package.Action.PackageIndex
+            - or $in.action == Package.Action.PackageResolve
+        )}
     >
         <Call
             module="../install/registry_command/resolve"
@@ -71,9 +73,11 @@
     </If>
 
     <If
-        on={$in.action == Package.Action.PackageInspect ||
-            $in.action == Package.Action.PackageGraph ||
-            $in.action == Package.Action.PackageWorkspace}
+        on={(
+            - $in.action == Package.Action.PackageInspect
+            - or $in.action == Package.Action.PackageGraph
+            - or $in.action == Package.Action.PackageWorkspace
+        )}
     >
         <Call
             module="../graph/command"

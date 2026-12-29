@@ -20,7 +20,10 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.expressions.kinds.length,
+            (
+                - current.valid
+                - and current.index < current.expressions.kinds.length
+            ),
         next: current => {
             if (
                 current.expressions.kinds[current.index] != ExpressionKind.Task
@@ -43,14 +46,16 @@ export default function (in: Input): Output {
 
                 if (current.capture < count) {
                     const symbol_input = lhs + 1 + current.capture
-
                     const symbol: u64 = current.expressions.extra[symbol_input]
 
-                    current.valid = current.valid && !contains({
-                        table: current.table,
-                        id: current.symbols.types[symbol],
-                        native_references: true
-                    })
+                    if (current.valid) {
+                        current.valid = !contains({
+                            table: current.table,
+                            id: current.symbols.types[symbol],
+                            native_references: true
+                        })
+                    }
+
                     current.capture += 1
                 } else {
                     current.index += 1

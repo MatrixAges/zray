@@ -19,8 +19,10 @@ export default function (in: Input): Output {
 
     const row = loop(0, {
         while: index =>
-            index < flags.count &&
-            !readBool({ column: flags, row: index }),
+            (
+                - index < flags.count
+                - and !readBool({ column: flags, row: index })
+            ),
         next: index => {
             index += 1
         }

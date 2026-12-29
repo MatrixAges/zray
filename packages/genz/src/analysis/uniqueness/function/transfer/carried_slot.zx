@@ -64,31 +64,38 @@ export default function (in: Input): Output {
                 if (part.is_null) {
                     s.active = false
                 } else {
-                    s.linear = s.linear && entry && usage({
-                        body,
-                        root: integers.narrow(body.symbols + s.node),
-                        slot: s.slot,
-                        observe: false
-                    })
+                    s.linear = match {
+                        !(s.linear && entry) => false,
+                        _ => usage({
+                            body,
+                            root: integers.narrow(body.symbols + s.node),
+                            slot: s.slot,
+                            observe: false
+                        })
+                    }
 
                     s.node = part.node
                     s.slot = part.slot
                 }
-            } else if (
-                tag == ExpressionKind.ListOperation || tag == ExpressionKind.ListUpdate
-            ) {
+            } else if ((
+                - tag == ExpressionKind.ListOperation
+                - or tag == ExpressionKind.ListUpdate
+            )) {
                 const update = tag == ExpressionKind.ListUpdate
                 const preserves = update || preservesBuffer(table.extra[lhs])
 
                 if (s.slot != buffer_slot || !preserves) {
                     s.active = false
                 } else {
-                    s.linear = s.linear && usage({
-                        body,
-                        root: integers.narrow(body.symbols + s.node),
-                        slot: buffer_slot,
-                        observe: false
-                    })
+                    s.linear = match {
+                        !s.linear => false,
+                        _ => usage({
+                            body,
+                            root: integers.narrow(body.symbols + s.node),
+                            slot: buffer_slot,
+                            observe: false
+                        })
+                    }
 
                     s.updated = true
                     s.node = update ? table.rhs[s.node] : table.extra[lhs + 1]
@@ -98,22 +105,25 @@ export default function (in: Input): Output {
             } else if (tag == ExpressionKind.Reference) {
                 const definition = defs.kind[lhs]
 
-                s.linear = s.linear && usage({
-                    body,
-                    root: lhs,
-                    slot: s.slot,
-                    observe: false
-                })
+                s.linear = match {
+                    !s.linear => false,
+                    _ => usage({
+                        body,
+                        root: lhs,
+                        slot: s.slot,
+                        observe: false
+                    })
+                }
 
                 if (definition == Definition.Value) {
                     s.node = defs.value[lhs]
                 } else {
                     const loop_id = defs.value[lhs]
 
-                    if (
-                        definition == Definition.Carried &&
-                            table.kinds[loop_id] == ExpressionKind.Iteration
-                    ) {
+                    if ((
+                        - definition == Definition.Carried
+                        - and table.kinds[loop_id] == ExpressionKind.Iteration
+                    )) {
                         s.owner = loop_id
                         s.linear = s.linear && defs.repeated[lhs] == repeated
                     }

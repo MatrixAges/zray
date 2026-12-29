@@ -93,10 +93,10 @@ export default function (in: Input): Output {
     const first: u64 = expressions.lhs[id]
 
     if (slice) {
-        const is_slice =
-            expressions.rhs[id] == 2 &&
-            expressions.types[id] != type_id_string &&
-            decodeCollectionKind(expressions.extra[first]) == CollectionKind.Slice
+        const is_len_two = expressions.rhs[id] == 2
+        const not_str = expressions.types[id] != type_id_string
+        const ck = decodeCollectionKind(expressions.extra[first])
+        const is_slice = is_len_two && not_str && ck == CollectionKind.Slice
 
         if (!is_slice) {
             return fail
@@ -106,9 +106,11 @@ export default function (in: Input): Output {
     const indirect = vector || slice
     const operand = indirect ? expressions.extra[first + 1] : expressions.lhs[id]
 
-    const pair = vector &&
-        expressions.kinds[operand] == ExpressionKind.Tuple &&
-        expressions.rhs[operand] == 2
+    const pair = (
+        - vector
+        - and expressions.kinds[operand] == ExpressionKind.Tuple
+        - and expressions.rhs[operand] == 2
+    )
 
     if (vector && !pair) {
         return fail

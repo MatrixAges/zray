@@ -17,7 +17,10 @@ export default function (in: Input): Output {
     const reexports_default = in.reexport && hasDefaultSource(in)
 
     const bad_reexport =
-        in.reexport && (in.kind == ImportKind.Function || reexports_default)
+        (
+            - in.reexport
+            - and (in.kind == ImportKind.Function || reexports_default)
+        )
 
     if (bad_reexport) {
         return fail(in, "re-exporting a generator function is not supported")

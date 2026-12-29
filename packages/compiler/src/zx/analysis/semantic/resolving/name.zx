@@ -68,12 +68,10 @@ export default function (in: Input): Output {
         return { ...in, result: active_shell, frames: in.frames.pop().value }
     }
 
-    if (
-        contains({ names: in.active, name }) || contains({
-            names: in.context.visiting,
-            name
-        })
-    ) {
+    if ((
+        - contains({ names: in.active, name })
+        - or contains({ names: in.context.visiting, name })
+    )) {
         return fail({
             state: in,
             code: "type_mismatch",

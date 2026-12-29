@@ -14,7 +14,10 @@ export default function (in: Input): Output {
     const local = in.state.local
 
     const no_mut_bindings =
-        local.param_mut_mask.is_zero && local.control.mut_bind_symbols.is_empty
+        (
+            - local.param_mut_mask.is_zero
+            - and local.control.mut_bind_symbols.is_empty
+        )
 
     if (no_mut_bindings && !local.has_mut_expr) {
         return in.state

@@ -4,8 +4,10 @@
     <Args in={Sequence.Progress} out={Sequence.Dispatch} />
 
     <If
-        on={!$in.cursor.static_list &&
-            $in.cursor.source.kind == Sequence.ExpressionKind.List}
+        on={(
+            - !$in.cursor.static_list
+            - and $in.cursor.source.kind == Sequence.ExpressionKind.List
+        )}
     >
         <Call module="list_operand" in={$in} />
 

@@ -32,11 +32,15 @@ export default function (in: Input): Output {
         next: current => {
             const kind = current.origins.kinds[current.index]
 
-            current.valid =
-                kind <= 2 &&
-                (
-                    kind == 2 || current.origins.members[current.index].is_empty
-                )
+            const valid_member = (
+                - kind == 2
+                - or current.origins.members[current.index].is_empty
+            )
+
+            current.valid = (
+                - kind <= 2
+                - and valid_member
+            )
             current.index += 1
         },
         return: state => state.valid

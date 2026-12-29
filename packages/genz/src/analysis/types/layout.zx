@@ -30,11 +30,16 @@ export default function (in: Input): Output {
         valid: false
     }, {
         while: current =>
-            current.scanning || current.index < current.types.kinds.length,
+            (
+                - current.scanning
+                - or current.index < current.types.kinds.length
+            ),
         next: current => {
             if (current.scanning) {
-                const more_fields = current.pos < current.end &&
-                    (current.valid || !current.forward)
+                const more_fields = (
+                    - current.pos < current.end
+                    - and (current.valid || !current.forward)
+                )
 
                 if (more_fields) {
                     const raw_child = match {
@@ -67,15 +72,20 @@ export default function (in: Input): Output {
                 const index = current.index
                 const target = kind(current.types.kinds[index])
                 const product =
-                    target == Kind.Object ||
-                    target == Kind.Tuple ||
-                    target == Kind.TaggedUnion
+                    (
+                        - target == Kind.Object
+                        - or target == Kind.Tuple
+                        - or target == Kind.TaggedUnion
+                    )
                 const first: u64 = current.types.first[index]
 
                 if (product) {
                     current.scanning = true
                     current.object =
-                        target == Kind.Object || target == Kind.TaggedUnion
+                        (
+                            - target == Kind.Object
+                            - or target == Kind.TaggedUnion
+                        )
                     current.pos = first
                     current.end =
                         first + current.types.second[index]
@@ -174,15 +184,20 @@ export default function (in: Input): Output {
                 const index = cur.index
                 const target = kind(cur.types.kinds[index])
                 const product =
-                    target == Kind.Object ||
-                    target == Kind.Tuple ||
-                    target == Kind.TaggedUnion
+                    (
+                        - target == Kind.Object
+                        - or target == Kind.Tuple
+                        - or target == Kind.TaggedUnion
+                    )
                 const first: u64 = cur.types.first[index]
 
                 if (product) {
                     cur.scanning = true
                     cur.object =
-                        target == Kind.Object || target == Kind.TaggedUnion
+                        (
+                            - target == Kind.Object
+                            - or target == Kind.TaggedUnion
+                        )
                     cur.pos = first
                     cur.end = first + cur.types.second[index]
                     cur.valid = true

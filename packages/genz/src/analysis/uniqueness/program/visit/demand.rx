@@ -4,7 +4,7 @@
     <Args in={Visit.Demand} out={Visit.AdoptedDemand} />
 
     <Call
-        fn="../../function/updates/marks"
+        fn="../../function/updates.marks"
         in={$in.pick("inputs", "outputs", "marks")}
     />
 
@@ -18,13 +18,17 @@
                 retain_settlement: false,
                 retain_marks: true,
                 copy_norm:
-                    $in.origin == Visit.Origin.Ahead &&
-                    $in.grew &&
-                    !$in.same_norm,
+                    (
+                        - $in.origin == Visit.Origin.Ahead
+                        - and $in.grew
+                        - and !$in.same_norm
+                    ),
                 copy_ren:
-                    $in.origin == Visit.Origin.Ahead &&
-                    $in.grew &&
-                    !$in.same_ren,
+                    (
+                        - $in.origin == Visit.Origin.Ahead
+                        - and $in.grew
+                        - and !$in.same_ren
+                    ),
                 install_growth: $in.origin != Visit.Origin.Analyze
             }}
         />
@@ -37,13 +41,17 @@
             retain_settlement: false,
             retain_marks: false,
             copy_norm:
-                $in.origin == Visit.Origin.Ahead &&
-                $in.grew &&
-                !$in.same_norm,
+                (
+                    - $in.origin == Visit.Origin.Ahead
+                    - and $in.grew
+                    - and !$in.same_norm
+                ),
             copy_ren:
-                $in.origin == Visit.Origin.Ahead &&
-                $in.grew &&
-                !$in.same_ren,
+                (
+                    - $in.origin == Visit.Origin.Ahead
+                    - and $in.grew
+                    - and !$in.same_ren
+                ),
             install_growth: $in.origin != Visit.Origin.Analyze
         }}
     />

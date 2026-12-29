@@ -5,8 +5,10 @@
     <Args in={Preparation.Prepare} out={Preparation.Output} />
 
     <If
-        on={$in.source[1].preparation == Plan.Preparation.Reserve ||
-            $in.source[1].preparation == Plan.Preparation.Block}
+        on={(
+            - $in.source[1].preparation == Plan.Preparation.Reserve
+            - or $in.source[1].preparation == Plan.Preparation.Block
+        )}
     >
         <Call
             fn="finish_early"
@@ -29,60 +31,57 @@
     </If>
 
     <If on={$in.projection.is_not_null}>
-        <If
-            on={$in.source[1].preparation == Plan.Preparation.ConvertedConsumer &&
-                $in.source[0].consumer.is_not_null}
-        >
-            <Call
-                fn="prepare_model.publishOperand"
-                in={{ emit: $in.emit, value: $in.projection.value }}
-            />
+        <If on={$in.source[1].preparation == Plan.Preparation.ConvertedConsumer}>
+            <If on={$in.source[0].consumer.is_not_null}>
+                <Call
+                    fn="prepare_model.publishOperand"
+                    in={{ emit: $in.emit, value: $in.projection.value }}
+                />
 
-            <Call
-                fn="conversion_input"
-                in={[
-                    [
-                        {
-                            ...$in.source[0],
-                            emit: $ctx.publishOperand.emit
-                        },
-                        $in.source[1]
-                    ],
-                    $ctx.publishOperand.root
-                ]}
-            />
+                <Call
+                    fn="conversion_input"
+                    in={[
+                        [
+                            {
+                                ...$in.source[0],
+                                emit: $ctx.publishOperand.emit
+                            },
+                            $in.source[1]
+                        ],
+                        $ctx.publishOperand.root
+                    ]}
+                />
 
-            <Call module="@state_analysis/conversion/emit/execute" />
+                <Call module="@state_analysis/conversion/emit/execute" />
 
-            <Call
-                fn="finish_value"
-                in={[
-                    { emit: $ctx.execute.state },
-                    $ctx.execute.pick("root", "parts", "last"),
-                    $ctx.publishOperand.span
-                ]}
-            />
-
-            <Return
-                value={{
-                    emit: $ctx.finish_value.emit,
-                    value: $ctx.finish_value.value,
-                    history: $in.projection.history
-                }}
-            />
-
-            <Else>
-                <Call fn="prepare_model.withoutStatements" in={$in.projection.value} />
+                <Call
+                    fn="finish_value"
+                    in={[
+                        { emit: $ctx.execute.state },
+                        $ctx.execute.pick("root", "parts", "last"),
+                        $ctx.publishOperand.span
+                    ]}
+                />
 
                 <Return
                     value={{
-                        emit: $in.emit,
-                        value: $ctx.withoutStatements,
+                        emit: $ctx.finish_value.emit,
+                        value: $ctx.finish_value.value,
                         history: $in.projection.history
                     }}
                 />
-            </Else>
+            </If>
         </If>
+
+        <Call fn="prepare_model.withoutStatements" in={$in.projection.value} />
+
+        <Return
+            value={{
+                emit: $in.emit,
+                value: $ctx.withoutStatements,
+                history: $in.projection.history
+            }}
+        />
     </If>
 
     <If on={$in.source[1].preparation == Plan.Preparation.Unit}>

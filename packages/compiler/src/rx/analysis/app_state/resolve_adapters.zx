@@ -27,7 +27,10 @@ export default function (in: Input): Output {
         diagnostic: no_diag
     }, {
         while: cur =>
-            cur.pos < in.raw_adapters.length && cur.diagnostic.is_null,
+            (
+                - cur.pos < in.raw_adapters.length
+                - and cur.diagnostic.is_null
+            ),
         next: cur => {
             const decl = in.raw_adapters[cur.pos]
             const name = text({ source: in.source, span: decl.name }).text

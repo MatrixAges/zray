@@ -45,7 +45,10 @@ export default function (in: Input): Output {
                 ExpressionKind.ListUpdate => count < expression_count,
                 ExpressionKind.MutWrite => count < expression_count,
                 ExpressionKind.UnionValue =>
-                    count < expression_count || expressions.rhs[state.row] == none_id,
+                    (
+                        - count < expression_count
+                        - or expressions.rhs[state.row] == none_id
+                    ),
                 _ => true
             }
 
@@ -68,8 +71,10 @@ export default function (in: Input): Output {
 
                         cell.valid = match role {
                             Role.Expression => id < expression_count,
-                            Role.OptionalExpression => value == none_id ||
-                                id < expression_count,
+                            Role.OptionalExpression => (
+                                - value == none_id
+                                - or id < expression_count
+                            ),
                             Role.Symbol => id < symbol_count,
                             Role.OptionalSymbol => value == none_id || id < symbol_count,
                             _ => true

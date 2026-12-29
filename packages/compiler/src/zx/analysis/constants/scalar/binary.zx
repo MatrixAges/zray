@@ -14,9 +14,11 @@ export type Input = Binary
 export type Output = Result
 
 export default function (in: Input): Output {
-    const rejected = in.operator == BinaryOperator.SameStorage ||
-        in.left.kind == ExpressionKind.List ||
-        in.right.kind == ExpressionKind.List
+    const rejected = (
+        - in.operator == BinaryOperator.SameStorage
+        - or in.left.kind == ExpressionKind.List
+        - or in.right.kind == ExpressionKind.List
+    )
 
     if (rejected) {
         return { value: in.left, message: message_closed_scalar }
@@ -26,8 +28,10 @@ export default function (in: Input): Output {
 
     if (flags.comparison || flags.logical) {
         const logical = match {
-            in.operator == BinaryOperator.LogicalAnd => in.left.boolean &&
-                in.right.boolean,
+            in.operator == BinaryOperator.LogicalAnd => (
+                - in.left.boolean
+                - and in.right.boolean
+            ),
             _ => in.left.boolean || in.right.boolean
         }
 

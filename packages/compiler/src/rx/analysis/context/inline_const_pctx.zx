@@ -27,7 +27,10 @@ export default function (in: Input): Output {
     const { pctx_const, orig_body, orig_control } = in
 
     const is_pctx_get = orig_body.kinds.map((k, idx) =>
-        k == ExpressionKind.StoreGet && orig_body.lhs[idx] == in.pctx_slot
+        (
+            - k == ExpressionKind.StoreGet
+            - and orig_body.lhs[idx] == in.pctx_slot
+        )
     ).value
 
     const remapped = remap({

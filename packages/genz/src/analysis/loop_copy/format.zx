@@ -77,8 +77,10 @@ export default function (in: Input): Output {
             ConflictReason.AliasBinding =>
                 `${prefix} because '${alias_label}' at ${witness_loc} aliases it across ${op_loc}; remove the alias or wrap with explicit copy(${target})\n`,
             ConflictReason.BorrowedInput => match {
-                in.warning.kind == WarningKind.MutatingCall &&
-                    in.warning.alias_name.is_not_null =>
+                (
+                    - in.warning.kind == WarningKind.MutatingCall
+                    - and in.warning.alias_name.is_not_null
+                ) =>
                     `${prefix} because '${target}' is a read-only borrow from input (mutated inside '${in.warning.alias_name}'); wrap with explicit copy(${target}) to create an owned mutable copy\n`,
                 _ =>
                     `${prefix} because '${target}' is a read-only borrow from input; wrap with explicit copy(${target}) to create an owned mutable copy\n`

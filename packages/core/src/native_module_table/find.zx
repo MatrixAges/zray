@@ -12,8 +12,10 @@ export default function (in: Input): Output {
         next: state => {
             const name = key({ modules: in.modules, index: state.index })
 
-            state.found = name == in.name &&
-                in.modules.import_names[state.index] == in.import_name
+            state.found = (
+                - name == in.name
+                - and in.modules.import_names[state.index] == in.import_name
+            )
 
             if (!state.found) {
                 state.index += 1

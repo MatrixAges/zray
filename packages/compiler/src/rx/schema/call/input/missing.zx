@@ -27,13 +27,10 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (
-        in.previous.is_not_zero && !matches({
-            source,
-            ...in.parent.name,
-            name: parallel_tag
-        })
-    ) {
+    if ((
+        - in.previous.is_not_zero
+        - and !matches({ source, ...in.parent.name, name: parallel_tag })
+    )) {
         const previous = in.nodes[in.previous - 1]
 
         if (matches({ source, ...previous.name, name: call_tag })) {
@@ -46,13 +43,17 @@ export default function (in: Input): Output {
 
         const task = matches({ source, ...previous.name, name: task_tag })
 
-        if (task && hasAttribute({
-            source,
-            attributes,
-            node: previous,
-            name: output_attribute
-        })) {
-            return false
+        if (task) {
+            const has_out = hasAttribute({
+                source,
+                attributes,
+                node: previous,
+                name: output_attribute
+            })
+
+            if (has_out) {
+                return false
+            }
         }
     }
 

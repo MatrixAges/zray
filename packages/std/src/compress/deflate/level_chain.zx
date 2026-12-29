@@ -149,11 +149,15 @@ export default function compressLevelChain(in: Input): Output {
                 s.pos += 1
             }
 
-            const soft_limit = s.seqs.length >= seq_flush_thresh ||
-                s.block_bytes >= block_flush_bytes
+            const soft_limit = (
+                - s.seqs.length >= seq_flush_thresh
+                - or s.block_bytes >= block_flush_bytes
+            )
             const soft_flush = s.prev_len.is_zero && soft_limit
-            const hard_flush = s.seqs.length >= seq_hard_thresh ||
-                s.block_bytes >= block_hard_bytes
+            const hard_flush = (
+                - s.seqs.length >= seq_hard_thresh
+                - or s.block_bytes >= block_hard_bytes
+            )
 
             if (soft_flush || hard_flush) {
                 if (s.prev_len >= min_match_len) {

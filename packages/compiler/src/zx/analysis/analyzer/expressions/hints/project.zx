@@ -32,10 +32,10 @@ export default function (in: Input): Output {
             return { type_id: in.type_id, list_depth: in.list_depth - 1 }
         }
 
-        if (
-            in.frame.operation == Operation.Field ||
-                in.frame.operation == Operation.DeclaredField
-        ) {
+        if ((
+            - in.frame.operation == Operation.Field
+            - or in.frame.operation == Operation.DeclaredField
+        )) {
             const prop = readName({
                 source,
                 kind: NameKind.Expression,
@@ -95,10 +95,10 @@ export default function (in: Input): Output {
 
         return {
             type_id: match {
-                value.is_not_null &&
-                    value <
-                    target.second => table
-                    .children[target.first + value],
+                (
+                    - value.is_not_null
+                    - and value < target.second
+                ) => table.children[target.first + value],
                 _ => null
             },
             list_depth: 0
@@ -164,8 +164,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.index < current.count &&
-            current.names[current.first + current.index] != current.name,
+            (
+                - current.index < current.count
+                - and current.names[current.first + current.index] != current.name
+            ),
         next: current => { current.index += 1 }
     })
 
@@ -177,12 +179,11 @@ export default function (in: Input): Output {
 
     const field = row({ tables, id: type_id })
 
-    return {
-        type_id: match {
-            in.frame.operation == Operation.Field && field.kind == Kind.Optional &&
-                fieldFact({ context: in.context, node: in.frame.node }) => field.first,
-            _ => type_id
-        },
-        list_depth: 0
+    const use_fact = match {
+        in.frame.operation != Operation.Field => false,
+        field.kind != Kind.Optional => false,
+        _ => fieldFact({ context: in.context, node: in.frame.node })
     }
+
+    return { type_id: use_fact ? field.first : type_id, list_depth: 0 }
 }

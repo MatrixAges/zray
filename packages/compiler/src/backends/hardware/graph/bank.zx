@@ -26,12 +26,18 @@ export default function (in: Input): Output {
 
             if (state.valid && output) {
                 const id: u64 = readU32({ ...ports.nodes, row: index })
-                state.valid = id < graph.count && sameSort({
-                    sorts: graph.sorts,
-                    index: id,
-                    width: readU16({ ...ports.widths, row: index }),
-                    boolean
-                })
+
+                if (id < graph.count) {
+                    const width = readU16({ ...ports.widths, row: index })
+                    state.valid = sameSort({
+                        sorts: graph.sorts,
+                        index: id,
+                        width,
+                        boolean
+                    })
+                } else {
+                    state.valid = false
+                }
             }
 
             state.index += 1

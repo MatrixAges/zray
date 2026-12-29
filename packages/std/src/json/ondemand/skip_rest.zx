@@ -36,8 +36,11 @@ export default function (in: Input): Output {
     const target: i64 = in.parent_depth
 
     const end = loop({ pos: in.cursor.pos, depth }, {
-        while: s => s.depth > target && s.pos < indexes.length &&
-            indexes[s.pos] < raw.length,
+        while: s => (
+            - s.depth > target
+            - and s.pos < indexes.length
+            - and indexes[s.pos] < raw.length
+        ),
         next: s => {
             const byte: u8 = raw[indexes[s.pos]]
             s.depth += skip_depth_delta[byte]

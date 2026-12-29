@@ -22,10 +22,13 @@ export default function (in: Input): Output {
         })
     }
 
-    if (
-        !samePath({ expressions: in.expressions, left: in.value, right: in.value }) ||
-            contains(in)
-    ) {
+    const is_same = samePath({
+        expressions: in.expressions,
+        left: in.value,
+        right: in.value
+    })
+
+    if (!is_same || contains(in)) {
         return in.facts
     }
 

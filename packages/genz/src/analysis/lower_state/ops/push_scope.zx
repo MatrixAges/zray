@@ -9,9 +9,11 @@ export default function (in: Input): Output {
     const { state, kind } = in
 
     const saves_cache =
-        kind == ScopeKind.Represented ||
-        kind == ScopeKind.Adapter ||
-        kind == ScopeKind.Regular
+        (
+            - kind == ScopeKind.Represented
+            - or kind == ScopeKind.Adapter
+            - or kind == ScopeKind.Regular
+        )
 
     const frame: ScopeFrame = {
         kind,

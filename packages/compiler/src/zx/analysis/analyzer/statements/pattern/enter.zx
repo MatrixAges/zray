@@ -40,16 +40,25 @@ export default function (in: Input): Output {
 
     const valid = match {
         sequence =>
-            target.kind == Kind.List || target.kind == Kind.Tuple ||
-            type_id == scalar_string,
+            (
+                - target.kind == Kind.List
+                - or target.kind == Kind.Tuple
+                - or type_id == scalar_string
+            ),
         _ =>
-            target.kind == Kind.Object || target.kind == Kind.List ||
-            type_id == scalar_string
+            (
+                - target.kind == Kind.Object
+                - or target.kind == Kind.List
+                - or type_id == scalar_string
+            )
     }
 
     const excessive =
-        sequence && target.kind == Kind.Tuple &&
-        node.count > target.second
+        (
+            - sequence
+            - and target.kind == Kind.Tuple
+            - and node.count > target.second
+        )
 
     if (!valid || excessive) {
         return {
@@ -68,11 +77,13 @@ export default function (in: Input): Output {
         }
     }
 
+    const is_reusable = reusable({
+        expressions: in.state.local.expressions,
+        value: frame.value
+    })
+
     const saved = match {
-        reusable({ expressions: in.state.local.expressions, value: frame.value }) => ({
-            work: in,
-            value: frame.value
-        }),
+        is_reusable => ({ work: in, value: frame.value }),
         _ => bind({
             work: in,
             node: frame.node,

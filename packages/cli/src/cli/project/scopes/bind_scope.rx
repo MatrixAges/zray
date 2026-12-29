@@ -18,11 +18,7 @@
             in={{ window: $in.window, modules: $in.manifest.native_modules }}
         />
 
-        <Loop
-            on={$in.status == Host.Admission.Valid &&
-                $in.index <
-                $in.binding.window.declarations + $in.binding.window.externals}
-        >
+        <Loop on={$in.status == Host.Admission.Valid && $in.remaining.is_positive}>
             <Call
                 module="bind_row"
                 in={{
@@ -36,6 +32,7 @@
                         }
                     },
                     index: 0,
+                    remaining: $in.window.declarations + $in.window.externals,
                     status: Host.Admission.Valid,
                     resolved: []
                 }}

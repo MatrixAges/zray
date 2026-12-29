@@ -12,7 +12,10 @@ export type Output = State
 export default function (in: Input): Output {
     return loop({ state: in, index: 0, count: count(in.context.source) }, {
         while: current =>
-            current.index < current.count && current.state.diagnostic.message.is_empty,
+            (
+                - current.index < current.count
+                - and current.state.diagnostic.message.is_empty
+            ),
         next: current => {
             const selected = declaration({
                 source: current.state.context.source,

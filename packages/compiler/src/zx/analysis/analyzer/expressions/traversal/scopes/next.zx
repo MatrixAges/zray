@@ -61,10 +61,10 @@ export default function (in: Input): Output {
         const flushed_work = flushPending(work)
         const flushed_frame = flushed_work.scopes.frames[position]
 
-        if (
-            flushed_work.frames.drafts.is_not_empty ||
-                flushed_work.state.local.draft_symbol.is_not_null
-        ) {
+        if ((
+            - flushed_work.frames.drafts.is_not_empty
+            - or flushed_work.state.local.draft_symbol.is_not_null
+        )) {
             return {
                 ...flushed_work,
                 state.diagnostic: {
@@ -127,12 +127,17 @@ export default function (in: Input): Output {
     }
 
     const is_yield =
-        statement.kind == StatementKind.Yield || statement.kind == StatementKind.YieldAll
+        (
+            - statement.kind == StatementKind.Yield
+            - or statement.kind == StatementKind.YieldAll
+        )
 
     const in_active_gen =
-        !frame.value_block &&
-        work.frames.generators.is_not_empty &&
-        frame.gen_symbol.is_not_null
+        (
+            - !frame.value_block
+            - and work.frames.generators.is_not_empty
+            - and frame.gen_symbol.is_not_null
+        )
 
     const active_yield = in_active_gen && is_yield
 
@@ -206,9 +211,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        statement.kind == StatementKind.Result || statement.kind == StatementKind.StoreSet
-    ) {
+    if ((
+        - statement.kind == StatementKind.Result
+        - or statement.kind == StatementKind.StoreSet
+    )) {
         const returning = statement.kind == StatementKind.Result
 
         const ret_msg = match {

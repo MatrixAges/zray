@@ -3,14 +3,16 @@
 
     <Args in={Config.Cursor} out={Config.Cursor} />
 
-    <Call fn="@/package/workspace/paths/manifest" in={$in.directory} />
+    <Call fn="@/package/workspace/paths.manifest" in={$in.directory} />
 
     <Call module="read_manifest" />
 
     <If
         on={
-        $ctx.read_manifest.decided.is_not_null ||
-            $ctx.read_manifest.stop_walk
+        (
+            - $ctx.read_manifest.decided.is_not_null
+            - or $ctx.read_manifest.stop_walk
+        )
         }
     >
         <Return
@@ -18,7 +20,7 @@
         />
     </If>
 
-    <Call fn="@/package/workspace/paths/parent" in={$in.directory} />
+    <Call fn="@/package/workspace/paths.parent" in={$in.directory} />
 
     <If on={$ctx.parent.is_not_null}>
         <Return

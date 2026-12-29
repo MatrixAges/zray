@@ -32,11 +32,12 @@ export type Output = FileTarget
 export default function (in: Input): Output {
     const { context, stem, base, directory } = in
 
-    if (
-        base.kind == PathBase.Root &&
-            escapesRoot(encoding.sliceBytes(stem.path, base.prefix, stem.path.length))
-    ) {
-        return { issue: invalid_path, fallback: false }
+    if (base.kind == PathBase.Root) {
+        const tail = encoding.sliceBytes(stem.path, base.prefix, stem.path.length)
+
+        if (escapesRoot(tail)) {
+            return { issue: invalid_path, fallback: false }
+        }
     }
 
     const anchor = match base.kind {
@@ -89,9 +90,15 @@ function escapesRoot(tail: string): bool {
             const is_dot = width == 1 && source[state.offset] == ascii_dot
 
             const dot_pair =
-                width == 2 && source[state.offset] == ascii_dot
+                (
+                    - width == 2
+                    - and source[state.offset] == ascii_dot
+                )
             const is_parent =
-                dot_pair && source[state.offset + 1] == ascii_dot
+                (
+                    - dot_pair
+                    - and source[state.offset + 1] == ascii_dot
+                )
 
             if (is_parent) {
                 if (state.depth.is_zero) {

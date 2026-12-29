@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 
-import { TypeKind } from "@/syntax/model"
+import { TypeKind } from "@/syntax"
 
 import type { Span } from "@/source"
 import type { Output, ShortcutIssue } from "@syntax/style/shortcut/model"
@@ -40,13 +40,15 @@ export default function (in: Input): Output {
                 const ty = header.types.nodes[d.value]
                 const object = ty.kind == TypeKind.Object
 
-                if (object && hasRun(
-                    in,
-                    ty.head,
-                    ty.count,
-                    true
-                )) {
-                    s.issues = s.issues.push(warning(d.span)).value
+                if (object) {
+                    if (hasRun(
+                        in,
+                        ty.head,
+                        ty.count,
+                        true
+                    )) {
+                        s.issues = s.issues.push(warning(d.span)).value
+                    }
                 }
             }
 

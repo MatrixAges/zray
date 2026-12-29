@@ -85,9 +85,11 @@ export default function (in: Input): Output {
     }
 
     const payload_forbidden =
-        tagged_union &&
-        !in.union_tag_label &&
-        table.field_types[first + found] != scalar_void
+        (
+            - tagged_union
+            - and !in.union_tag_label
+            - and table.field_types[first + found] != scalar_void
+        )
 
     if (payload_forbidden) {
         return {

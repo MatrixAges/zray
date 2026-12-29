@@ -61,11 +61,10 @@ export default function (in: Input): Output {
             } else {
                 const ext_slot = current.source.externals[selected]
 
-                if (
-                    ext_slot.is_not_null &&
-                        ext_slot >=
-                        current.source.external.modules.length
-                ) {
+                if ((
+                    - ext_slot.is_not_null
+                    - and ext_slot >= current.source.external.modules.length
+                )) {
                     current.valid = false
                 } else {
                     const native_module: u32? = match {

@@ -39,8 +39,11 @@ export default function (in: Input): Output {
     }
 
     return loop({stack, result}, {
-        while: s => s.stack.is_not_empty && !s.result.found &&
-            s.result.diagnostic.message.is_empty,
+        while: s => (
+            - s.stack.is_not_empty
+            - and !s.result.found
+            - and s.result.diagnostic.message.is_empty
+        ),
         next: s => {
             const visit = s.stack[s.stack.length - 1]
             s.stack = s.stack.pop().value
@@ -48,10 +51,15 @@ export default function (in: Input): Output {
             const {kind, span} = node
             const first = {...visit, id: node.first}
             const yielding = kind == ExprKind.Yield || kind == ExprKind.YieldAll
-            const parallel = kind == ExprKind.Call &&
-                tree.nodes[node.first].kind == ExprKind.Identifier &&
-                name({ source, kind: NameKind.Expression, index: node.first }).text ==
-                "parallel"
+            const parallel = match {
+                kind != ExprKind.Call => false,
+                tree.nodes[node.first].kind != ExprKind.Identifier => false,
+                _ => name({
+                    source,
+                    kind: NameKind.Expression,
+                    index: node.first
+                }).text == "parallel"
+            }
             const callback = kind == ExprKind.Lambda || kind == ExprKind.Async || parallel
 
             const pair = match kind {
@@ -98,19 +106,40 @@ export default function (in: Input): Output {
                     end: span.end
                 }
             } else if (callback || kind == ExprKind.StateBlock) {
-                const nested = tree.nodes.some(n => {
-                    const inside = n.span.start >= span.start && n.span.end <= span.end
-                    return inside &&
-                        (n.kind == ExprKind.Yield || n.kind == ExprKind.YieldAll)
-                }) || blocks.statements.some(stmt => {
-                    const inside =
-                        stmt.span.start >= span.start && stmt.span.end <= span.end
-                    return inside &&
-                        (
-                            stmt.kind == StatementKind.Yield ||
-                                stmt.kind == StatementKind.YieldAll
-                        )
+                const nested_expr = tree.nodes.some(n => {
+                    const inside = (
+                        - n.span.start >= span.start
+                        - and n.span.end <= span.end
+                    )
+                    const is_yield = (
+                        - n.kind == ExprKind.Yield
+                        - or n.kind == ExprKind.YieldAll
+                    )
+
+                    return (
+                        - inside
+                        - and is_yield
+                    )
                 })
+                const nested = match {
+                    nested_expr => true,
+                    _ => blocks.statements.some(stmt => {
+                        const inside =
+                            (
+                                - stmt.span.start >= span.start
+                                - and stmt.span.end <= span.end
+                            )
+                        const is_yield = (
+                            - stmt.kind == StatementKind.Yield
+                            - or stmt.kind == StatementKind.YieldAll
+                        )
+
+                        return (
+                            - inside
+                            - and is_yield
+                        )
+                    })
+                }
 
                 if (nested) {
                     s.result.diagnostic = {
@@ -142,7 +171,11 @@ export default function (in: Input): Output {
             } else if (pair) {
                 const op = node.operator
                 const short =
-                    op == Operator.And || op == Operator.Or || op == Operator.Coalesce
+                    (
+                        - op == Operator.And
+                        - or op == Operator.Or
+                        - or op == Operator.Coalesce
+                    )
                 const lazy = kind == ExprKind.Binary && short
                 s.stack = s.stack.push({
                     ...visit,

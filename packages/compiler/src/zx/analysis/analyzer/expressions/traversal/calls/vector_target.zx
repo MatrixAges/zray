@@ -70,7 +70,10 @@ export default function (in: Input): Output {
 
     const expected: u32? = match {
         !select => receiver,
-        output.kind == Kind.Vector && output.second == in.target.second => hint,
+        (
+            - output.kind == Kind.Vector
+            - and output.second == in.target.second
+        ) => hint,
         _ => null
     }
 

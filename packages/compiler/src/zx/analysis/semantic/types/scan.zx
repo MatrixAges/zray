@@ -16,13 +16,20 @@ export default function (in: Input): Output {
 
     return loop({ index: 0, found: missing }, {
         while: state =>
-            state.found.is_null && state.index < in.table.kinds.length,
+            (
+                - state.found.is_null
+                - and state.index < in.table.kinds.length
+            ),
         next: state => {
-            if (in.table.kinds[state.index] == tag && equal({
-                left: row({ table: in.table, index: state.index }),
-                right: in.expected
-            })) {
-                state.found = integers.narrow(state.index)
+            if (in.table.kinds[state.index] == tag) {
+                if (
+                    equal({
+                        left: row({ table: in.table, index: state.index }),
+                        right: in.expected
+                    })
+                ) {
+                    state.found = integers.narrow(state.index)
+                }
             }
 
             state.index += 1

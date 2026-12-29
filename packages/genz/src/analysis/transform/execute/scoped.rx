@@ -5,8 +5,10 @@
     <Args in={Run.Scoped} out={Run.Dispatch} />
 
     <If
-        on={$in.source.kind == Transform.TransformKind.Every ||
-            $in.source.kind == Transform.TransformKind.Some}
+        on={(
+            - $in.source.kind == Transform.TransformKind.Every
+            - or $in.source.kind == Transform.TransformKind.Some
+        )}
     >
         <Call
             fn="work/scalar"

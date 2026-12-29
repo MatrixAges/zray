@@ -30,10 +30,16 @@ export default function blockTerminates(in: Input): Output {
     }
 
     if (kind == StatementKind.Branch) {
-        return blockTerminates({
+        const yes_term = blockTerminates({
             control,
             block: control.branch_yes[payload]
-        }) && blockTerminates({
+        })
+
+        if (!yes_term) {
+            return false
+        }
+
+        return blockTerminates({
             control,
             block: control.branch_no[payload]
         })

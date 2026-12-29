@@ -31,11 +31,14 @@ export default function (in: Input): Output {
     const left_parent = sites.parent[in.left]
     const left_is_sys = isSystemOp(expressions, left_parent)
 
-    const left_void = left_is_sys && accessPath({
-        query: AccessPathQuery.IsMutation,
-        expressions,
-        first: left_parent
-    })
+    const left_void = match {
+        !left_is_sys => false,
+        _ => accessPath({
+            query: AccessPathQuery.IsMutation,
+            expressions,
+            first: left_parent
+        })
+    }
 
     const left_arg_can_release = canLeftArgRelease({
         query: in.query,
@@ -50,11 +53,15 @@ export default function (in: Input): Output {
         next: pair => {
             const right = pair.index
             const in_range =
-                in.slot >= sites.lo[right] &&
-                in.slot < sites.hi[right]
+                (
+                    - in.slot >= sites.lo[right]
+                    - and in.slot < sites.hi[right]
+                )
             const same =
-                sites.edge[in.left] == sites.edge[right] &&
-                sites.delta[in.left] == sites.delta[right]
+                (
+                    - sites.edge[in.left] == sites.edge[right]
+                    - and sites.delta[in.left] == sites.delta[right]
+                )
 
             const competing = (
                 - in.left != right
@@ -66,11 +73,14 @@ export default function (in: Input): Output {
                 const right_role = sites.role[right]
                 const right_parent = sites.parent[right]
                 const right_is_sys = isSystemOp(expressions, right_parent)
-                const right_void = right_is_sys && accessPath({
-                    query: AccessPathQuery.IsMutation,
-                    expressions,
-                    first: right_parent
-                })
+                const right_void = match {
+                    !right_is_sys => false,
+                    _ => accessPath({
+                        query: AccessPathQuery.IsMutation,
+                        expressions,
+                        first: right_parent
+                    })
+                }
                 const same_repeated =
                     in.query.nodes.repeated[sites.top[in.left]] ==
                     in.query.nodes.repeated[sites.top[right]]
@@ -108,7 +118,10 @@ export default function (in: Input): Output {
                 })
 
                 const right_obs_ordered =
-                    right_role == Role.observe && ordered
+                    (
+                        - right_role == Role.observe
+                        - and ordered
+                    )
 
                 const both_void = left_void && right_void
                 const left_seq = left_void && right_obs_ordered
@@ -126,10 +139,11 @@ export default function (in: Input): Output {
                     _ => false
                 }
 
-                const live = !seq_safe && (
-                    right_role != Role.argument ||
-                        callSlotLive({ query: in.query, site: right, slot: in.slot })
-                )
+                const live = match {
+                    seq_safe => false,
+                    right_role != Role.argument => true,
+                    _ => callSlotLive({ query: in.query, site: right, slot: in.slot })
+                }
 
                 if (live) {
                     if (!ordered) {
@@ -142,14 +156,15 @@ export default function (in: Input): Output {
                                 consumer: right
                             })
 
-                            const left_arg_released =
-                                left_arg_before &&
-                                !callSlotContests({
+                            const left_arg_released = match {
+                                !left_arg_before => false,
+                                _ => !callSlotContests({
                                     query: in.query,
                                     site: in.left,
                                     consumer: right,
                                     slot: in.slot
                                 })
+                            }
 
                             pair.found = !left_arg_released
                         }

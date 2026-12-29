@@ -83,8 +83,10 @@ export default function (in: Input): Output {
         return { ...original, elements: args }
     }
 
-    const combines = operation == CollectionKind.Concat ||
-        operation == CollectionKind.AppendSliceAssumeCapacity
+    const combines = (
+        - operation == CollectionKind.Concat
+        - or operation == CollectionKind.AppendSliceAssumeCapacity
+    )
 
     if (combines || operation == CollectionKind.Splice) {
         const index: u64 = operation == CollectionKind.Splice ? 2 : 0

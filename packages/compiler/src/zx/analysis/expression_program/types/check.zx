@@ -50,13 +50,16 @@ export default function (in: Input): Output {
         }
     }
 
-    const values_valid = in.constant_values.is_null || constants({
-        constants: in.constant_values,
-        types: {
-            base: in.analysis.state.types.context.base,
-            delta: in.analysis.state.types.delta
-        }
-    })
+    const values_valid = match {
+        in.constant_values.is_null => true,
+        _ => constants({
+            constants: in.constant_values,
+            types: {
+                base: in.analysis.state.types.context.base,
+                delta: in.analysis.state.types.delta
+            }
+        })
+    }
 
     if (!values_valid) {
         return {

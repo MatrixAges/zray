@@ -21,8 +21,10 @@ export default function (in: Input): Output {
         while: s => !s.found_tx && s.idx < count,
         next: s => {
             const path = in.paths[s.idx]
-            const is_ref = bytes.startsWithText(path, 0, "$ref.") ||
-                bytes.startsWithText(path, 0, "$lref.")
+            const is_ref = (
+                - bytes.startsWithText(path, 0, "$ref.")
+                - or bytes.startsWithText(path, 0, "$lref.")
+            )
 
             if (in.writable[s.idx] && !is_ref) {
                 s.found_tx = true

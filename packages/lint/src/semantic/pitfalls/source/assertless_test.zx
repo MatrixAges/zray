@@ -1,7 +1,7 @@
 import bytes from "std:bytes"
 import strings from "std:string"
 
-import { ExprKind, StatementKind, TypeKind } from "@/syntax/model"
+import { ExprKind, StatementKind, TypeKind } from "@/syntax"
 
 import { walkScope } from "../../generator/source"
 
@@ -78,10 +78,16 @@ function isTest(ctx: Input): bool {
     const { path, source, header } = ctx
 
     const suffix =
-        strings.endsWith(path, "_test.zx") || strings.endsWith(path, "_tests.zx")
+        (
+            - strings.endsWith(path, "_test.zx")
+            - or strings.endsWith(path, "_tests.zx")
+        )
 
     const dir =
-        strings.startsWith(path, "tests/") || strings.indexOf(path, "/tests/").is_not_null
+        (
+            - strings.startsWith(path, "tests/")
+            - or strings.indexOf(path, "/tests/").is_not_null
+        )
 
     if (suffix || !dir) {
         return suffix

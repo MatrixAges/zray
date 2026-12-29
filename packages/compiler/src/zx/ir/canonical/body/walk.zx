@@ -20,7 +20,10 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.block < current.control.block_first.length,
+            (
+                - current.valid
+                - and current.block < current.control.block_first.length
+            ),
         next: current => {
             if (
                 current.index ==
@@ -80,10 +83,15 @@ export default function (in: Input): Output {
 
     return loop({ index: 0, valid: checked.valid }, {
         while: state =>
-            state.valid && state.index < in.control.block_first.length,
+            (
+                - state.valid
+                - and state.index < in.control.block_first.length
+            ),
         next: state => {
-            state.valid = state.index == in.root ||
-                checked.depths[state.index] == max_u32
+            state.valid = (
+                - state.index == in.root
+                - or checked.depths[state.index] == max_u32
+            )
             state.index += 1
         },
         return: state => state.valid

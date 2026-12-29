@@ -251,8 +251,10 @@ function contextPatternIssues(source: u8[], header: Header, root: u64): Issue[] 
                 if (node.kind == PatternKind.Name) {
                     const { start, end } = node.span
 
-                    const discarded = end == start + 1 &&
-                        source[start] == ascii_underscore
+                    const discarded = (
+                        - end == start + 1
+                        - and source[start] == ascii_underscore
+                    )
 
                     if (!discarded) {
                         const issue = parameterIssue(source, node.span, false)

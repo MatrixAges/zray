@@ -19,10 +19,10 @@ export default function (in: Input): Output {
 
     const kinds = expressions.kinds
 
-    if (
-        !kinds.includes(ExpressionKind.MutWrite) &&
-            !kinds.includes(ExpressionKind.MutRef)
-    ) {
+    if ((
+        - !kinds.includes(ExpressionKind.MutWrite)
+        - and !kinds.includes(ExpressionKind.MutRef)
+    )) {
         return true
     }
 

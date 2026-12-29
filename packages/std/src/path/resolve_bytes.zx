@@ -55,8 +55,11 @@ export default function (in: Input): Output {
                 }
 
                 const conflict =
-                    info.device_end.is_not_zero && has_device &&
-                    !sameDevice(windows, s.device, candidate)
+                    (
+                        - info.device_end.is_not_zero
+                        - and has_device
+                        - and !sameDevice(windows, s.device, candidate)
+                    )
 
                 if (!conflict) {
                     if (info.device_end.is_not_zero) {

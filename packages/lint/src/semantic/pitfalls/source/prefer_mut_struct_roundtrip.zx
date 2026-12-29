@@ -1,8 +1,8 @@
-import { ExprKind, Operator, StatementKind } from "@/syntax/model"
+import { ExprKind, Operator, StatementKind } from "@/syntax"
 
 import { sameText, walkScope } from "../../generator/source"
 
-import type { PrivateFunction } from "@/syntax/model"
+import type { PrivateFunction } from "@/syntax"
 import type { Output, ShortcutIssue } from "@syntax/style/shortcut/model"
 import type { Context as Input } from "./model"
 
@@ -18,20 +18,16 @@ export default function (in: Input): Output {
             if (canConvert(in, fn)) {
                 const spread_params = findSpreadParams(in, fn)
 
-                if (
-                    spread_params.is_not_empty && hasRoundtripCall(
-                        in,
-                        fn,
-                        spread_params
-                    )
-                ) {
-                    const issue: ShortcutIssue = {
-                        span: fn.span,
-                        message:
-                            "prefer-mut-struct-roundtrip: private helper round-trips struct '{ ...param, ... }' across calls; pass a 'mut' parameter to update in place"
-                    }
+                if (spread_params.is_not_empty) {
+                    if (hasRoundtripCall(in, fn, spread_params)) {
+                        const issue: ShortcutIssue = {
+                            span: fn.span,
+                            message:
+                                "prefer-mut-struct-roundtrip: private helper round-trips struct '{ ...param, ... }' across calls; pass a 'mut' parameter to update in place"
+                        }
 
-                    s.issues = s.issues.push(issue).value
+                        s.issues = s.issues.push(issue).value
+                    }
                 }
             }
 
@@ -211,27 +207,40 @@ function hasRoundtripCall(ctx: Input, fn: PrivateFunction, spread_params: u64[])
         next: s => {
             const stmt = stmts[s.i]
 
-            if (
-                stmt.kind == StatementKind.StateUpdate &&
-                    stmt.operator == Operator.None
-            ) {
-                const lhs = nodes[stmt.first]
-                const rhs = nodes[stmt.second]
+            if (stmt.kind == StatementKind.StateUpdate) {
+                if (stmt.operator == Operator.None) {
+                    const lhs = nodes[stmt.first]
+                    const rhs = nodes[stmt.second]
 
-                if (rhs.kind == ExprKind.Call) {
-                    const callee = nodes[rhs.first]
-                    const same_fn =
-                        callee.kind == ExprKind.Identifier &&
-                        sameText({ source: ctx.source, a: callee.span, b: fn.name })
+                    if (rhs.kind == ExprKind.Call) {
+                        const callee = nodes[rhs.first]
 
-                    if (same_fn && rhs.head + rhs.count <= exprs.extra_data.length) {
-                        s.matched = spread_params.some(
-                            p => p < rhs.count && sameText({
-                                source: ctx.source,
-                                a: lhs.span,
-                                b: nodes[exprs.extra_data[rhs.head + p]].span
-                            })
-                        )
+                        if (callee.kind == ExprKind.Identifier) {
+                            if (
+                                sameText({
+                                    source: ctx.source,
+                                    a: callee.span,
+                                    b: fn.name
+                                })
+                            ) {
+                                if (rhs.head + rhs.count <= exprs.extra_data.length) {
+                                    s.matched = spread_params.some(p => {
+                                        if (p >= rhs.count) {
+                                            return false
+                                        } else {
+                                            const arg_pos = rhs.head + p
+                                            const arg_row = exprs.extra_data[arg_pos]
+
+                                            return sameText({
+                                                source: ctx.source,
+                                                a: lhs.span,
+                                                b: nodes[arg_row].span
+                                            })
+                                        }
+                                    })
+                                }
+                            }
+                        }
                     }
                 }
             }

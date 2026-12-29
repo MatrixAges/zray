@@ -80,12 +80,10 @@ function checkItem(req: {
 
             const candidate = findAlias({ aliases: req.aliases, name, end: req.end })
 
-            if (
-                candidate.is_not_null && isCapability({
-                    tables: req.tables,
-                    id: candidate
-                })
-            ) {
+            if ((
+                - candidate.is_not_null
+                - and isCapability({ tables: req.tables, id: candidate })
+            )) {
                 state.diagnostic = {
                     code: "capability",
                     message: "capability types must be imported with 'import type'",

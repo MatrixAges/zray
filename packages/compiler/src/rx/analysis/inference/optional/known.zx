@@ -11,8 +11,10 @@ export default function (in: Input): Output {
 
     return loop({ expected: in.expected, depth: 0 }, {
         while: state =>
-            (actual.is_null || state.expected != actual) &&
-            in.types.kinds[state.expected] == kind_optional,
+            (
+                - (actual.is_null || state.expected != actual)
+                - and in.types.kinds[state.expected] == kind_optional
+            ),
         next: state => {
             state.expected = in.types.children[state.expected]
             state.depth += 1

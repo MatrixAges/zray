@@ -32,6 +32,9 @@ export default function (in: Input): Output {
 
     const aggregate = target == Kind.Object || target == Kind.Tuple
 
-    return !in.iteration && aggregate &&
-        query({ value: in.query, property: Property.Represented })
+    return (
+        - !in.iteration
+        - and aggregate
+        - and query({ value: in.query, property: Property.Represented })
+    )
 }

@@ -198,8 +198,10 @@ export default function (in: Input): Output {
                     const state =
                         loopState(expressions, loop_expr, expressions.lhs[expr_id])
 
-                    const mutable = frame.check_input &&
-                        mut_symbols.includes(expressions.lhs[expr_id])
+                    const mutable = (
+                        - frame.check_input
+                        - and mut_symbols.includes(expressions.lhs[expr_id])
+                    )
                     const bound = lhs < bindings.has_rhs.length && bindings.has_rhs[lhs]
 
                     if (loop_expr.is_not_null && state) {
@@ -215,8 +217,11 @@ export default function (in: Input): Output {
                             expr_id: bindings.rhs[lhs]
                         }).value
                     } else if (frame.check_input && !mutable) {
-                        s.blocked = s.blocked || lhs >= bindings.is_local.length ||
-                            !bindings.is_local[lhs]
+                        s.blocked = (
+                            - s.blocked
+                            - or lhs >= bindings.is_local.length
+                            - or !bindings.is_local[lhs]
+                        )
                     }
                 } else if (kind == ExpressionKind.Iteration) {
                     s.stack = s.stack.push({
@@ -235,12 +240,16 @@ export default function (in: Input): Output {
                     const arms = returnCandidates({ expressions, node: expr_id })
 
                     if (frame.check_input && arms.is_empty) {
-                        s.blocked = s.blocked || classifyReadonly({
+                        const readonly_reason = classifyReadonly({
                             mut_symbols,
                             expressions,
                             bindings,
                             expr_id
-                        }).is_not_null
+                        })
+
+                        if (readonly_reason.is_not_null) {
+                            s.blocked = true
+                        }
                     }
 
                     s.stack = loop({ i: 0, pending: s.stack }, {
@@ -334,8 +343,10 @@ function pushForwarded(
 
 function loopState(expressions: Expressions, owner: u32?, symbol: u32): bool {
     return match {
-        owner.is_not_null && expressions.kinds[owner] == ExpressionKind.Iteration =>
-            symbol == expressions.extra[expressions.lhs[owner] + 2],
+        (
+            - owner.is_not_null
+            - and expressions.kinds[owner] == ExpressionKind.Iteration
+        ) => symbol == expressions.extra[expressions.lhs[owner] + 2],
         _ => false
     }
 }

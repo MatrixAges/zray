@@ -23,8 +23,10 @@
         </If>
 
         <If
-            on={$ctx.request.operation == Intrinsic.Operation.Pick ||
-                $ctx.request.operation == Intrinsic.Operation.Omit}
+            on={(
+                - $ctx.request.operation == Intrinsic.Operation.Pick
+                - or $ctx.request.operation == Intrinsic.Operation.Omit
+            )}
         >
             <Call
                 fn="selection"

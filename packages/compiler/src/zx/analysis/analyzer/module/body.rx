@@ -9,8 +9,10 @@
 
     <If on={$in.analysis.state.diagnostic.message.is_empty && !$in.analysis.type_only}>
         <If
-            on={$in.module.syntax.generator_return_type.is_not_null &&
-                !$in.analysis.is_generator_module}
+            on={(
+                - $in.module.syntax.generator_return_type.is_not_null
+                - and !$in.analysis.is_generator_module
+            )}
         >
             <Call module="exported_cursor" in={$in} />
 

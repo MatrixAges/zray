@@ -190,8 +190,10 @@ function computeFreshFunctions(functions: Functions, types: Table): bool[] {
             } else {
                 const pos = state.index
                 const eligible =
-                    functions.externals[pos].is_null &&
-                    !state.fresh_functions[pos]
+                    (
+                        - functions.externals[pos].is_null
+                        - and !state.fresh_functions[pos]
+                    )
                 const root = functions.roots[pos]
 
                 const has_body = root.is_not_null

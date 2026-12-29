@@ -127,9 +127,11 @@ export default function (in: Input): Output {
     }
 
     const is_compound =
-        kind == ExpressionKind.Conditional ||
-        kind == ExpressionKind.Tuple ||
-        kind == ExpressionKind.Object
+        (
+            - kind == ExpressionKind.Conditional
+            - or kind == ExpressionKind.Tuple
+            - or kind == ExpressionKind.Object
+        )
 
     if (is_compound) {
         return resumeCompound({

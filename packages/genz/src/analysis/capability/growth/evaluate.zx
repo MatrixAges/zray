@@ -15,14 +15,19 @@ export default function (in: Input): Output {
         while: state => state.index < functions.output_types.length,
         next: state => {
             const index = state.index
-            const unknown = functions.externals[index].is_not_null ||
-                functions.roots[index].is_null
+            const unknown = (
+                - functions.externals[index].is_not_null
+                - or functions.roots[index].is_null
+            )
 
-            const may_grow = unknown || body({
-                expressions: functions.expressions[index],
-                grows: state.grows,
-                limit: index
-            })
+            const may_grow = match {
+                unknown => true,
+                _ => body({
+                    expressions: functions.expressions[index],
+                    grows: state.grows,
+                    limit: index
+                })
+            }
 
             state.grows = state.grows.push(may_grow).value
             state.index += 1

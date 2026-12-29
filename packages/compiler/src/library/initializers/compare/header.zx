@@ -22,8 +22,10 @@ export default function (in: Input): Output {
     }
 
     if (mapping.is_null) {
-        return left.input_type == right.input_type &&
-            left.output_type == right.output_type
+        return (
+            - left.input_type == right.input_type
+            - and left.output_type == right.output_type
+        )
     }
 
     const input_type = mapping[right.input_type]

@@ -139,8 +139,10 @@ export default function (in: Input): Output {
             _ => target
         }
 
-        const cursor = child.kind == Kind.TaggedUnion &&
-            strings.startsWith(child.label, cursor_state_prefix)
+        const cursor = (
+            - child.kind == Kind.TaggedUnion
+            - and strings.startsWith(child.label, cursor_state_prefix)
+        )
 
         const move_arg = cursor || child.kind == Kind.PageRegion
 

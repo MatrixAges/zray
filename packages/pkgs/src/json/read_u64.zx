@@ -42,7 +42,11 @@ export default function (in: Input): Output {
 
     const parsed = loop({ pos: start, value: 0, status: Status.Valid }, {
         while: s =>
-            s.status == Status.Valid && s.pos < source.length && isDigit(source[s.pos]),
+            (
+                - s.status == Status.Valid
+                - and s.pos < source.length
+                - and isDigit(source[s.pos])
+            ),
         next: s => {
             const digit: u64 = source[s.pos] - ascii_digit_first
             const over = s.value == cutoff && digit > remainder

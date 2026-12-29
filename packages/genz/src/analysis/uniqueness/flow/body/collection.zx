@@ -30,13 +30,18 @@ export default function (in: Input): Output {
 
         const target = expressions.extra[lhs + 1]
 
-        const removed = operation == CollectionKind.Splice &&
-            in.point.slot == splice_retained_slot
+        const removed = (
+            - operation == CollectionKind.Splice
+            - and in.point.slot == splice_retained_slot
+        )
 
         const aliased = match operation {
             CollectionKind.Splice => removed,
             CollectionKind.Slice =>
-                expressions.rhs[node] == 2 && in.point.slot == buffer_slot,
+                (
+                    - expressions.rhs[node] == 2
+                    - and in.point.slot == buffer_slot
+                ),
             CollectionKind.MapGet => false,
             CollectionKind.MapHas => false,
             CollectionKind.SetHas => false,
@@ -73,6 +78,10 @@ export default function (in: Input): Output {
             next: state => {
                 const node =
                     result_scope.body.expressions.extra[state.index]
+
+                const is_splice_arg =
+                    state.index == result_scope.first + splice_replacement_argument
+
                 const used = match result_scope.operation {
                     CollectionKind.Push => true,
                     CollectionKind.AppendAssumeCapacity => true,
@@ -84,9 +93,10 @@ export default function (in: Input): Output {
                         node
                     }),
                     CollectionKind.Concat => nested({ body: result_scope.body, node }),
-                    CollectionKind.Splice =>
-                        state.index == result_scope.first + splice_replacement_argument &&
-                        nested({ body: result_scope.body, node }),
+                    CollectionKind.Splice => (
+                        - is_splice_arg
+                        - and nested({ body: result_scope.body, node })
+                    ),
                     _ => false
                 }
 

@@ -30,7 +30,10 @@ export default function (in: Input): Output {
     const count: u64 = in.source.second[in.index]
 
     const has_fields =
-        type_kind == Kind.Object || type_kind == Kind.TaggedUnion
+        (
+            - type_kind == Kind.Object
+            - or type_kind == Kind.TaggedUnion
+        )
 
     return {
         kind: type_kind,
@@ -60,9 +63,10 @@ export default function (in: Input): Output {
         },
         names:
             match {
-                type_kind == Kind.Enumeration ||
-                    type_kind ==
-                    Kind.ErrorSet => in.source.names.slice(first, first + count),
+                (
+                    - type_kind == Kind.Enumeration
+                    - or type_kind == Kind.ErrorSet
+                ) => in.source.names.slice(first, first + count),
                 _ => []
             }
     }

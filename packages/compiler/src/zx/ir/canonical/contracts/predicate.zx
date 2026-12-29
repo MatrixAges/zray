@@ -63,18 +63,25 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.expressions.kinds.length,
+            (
+                - current.valid
+                - and current.index < current.expressions.kinds.length
+            ),
         next: current => {
             const kind = current.expressions.kinds[current.index]
 
-            const is_throw =
-                kind == ExpressionKind.Unary &&
-                decodeUnaryOperator(current.expressions.rhs[current.index]) ==
-                UnaryOperator.Throw
+            const is_throw = match kind {
+                ExpressionKind.Unary =>
+                    decodeUnaryOperator(
+                        current.expressions.rhs[current.index]
+                    ) == UnaryOperator.Throw,
+                _ => false
+            }
 
-            current.valid = !is_throw &&
-                allowed(kind) &&
-                expression({
+            current.valid = match {
+                is_throw => false,
+                !allowed(kind) => false,
+                _ => expression({
                     table: current.table,
                     expressions: current.expressions,
                     symbols: current.symbols,
@@ -83,6 +90,7 @@ export default function (in: Input): Output {
                     index: current.index,
                     orchestration: false
                 })
+            }
             current.index += 1
         },
         return: state => state.valid

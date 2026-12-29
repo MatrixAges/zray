@@ -69,10 +69,11 @@ function extractScaledVar(expressions: Expressions, aliases: Alias[], id: u32): 
         field1: 0
     }
 
-    if (
-        expressions.kinds[id] != ExpressionKind.Binary ||
-            decodeBinaryOperator(expressions.rhs[id]) != BinaryOperator.Multiply
-    ) {
+    if (expressions.kinds[id] != ExpressionKind.Binary) {
+        return empty
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[id]) != BinaryOperator.Multiply) {
         return empty
     }
 

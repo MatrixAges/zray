@@ -50,8 +50,10 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid &&
-            current.index < current.unit.body.expressions.kinds.length,
+            (
+                - current.valid
+                - and current.index < current.unit.body.expressions.kinds.length
+            ),
         next: current => {
             const expressions = current.unit.body.expressions
             const kind = expressions.kinds[current.index]
@@ -103,8 +105,10 @@ export default function (in: Input): Output {
                             valid: true
                         }, {
                             while: compared =>
-                                compared.valid &&
-                                compared.index < compared.members.length,
+                                (
+                                    - compared.valid
+                                    - and compared.index < compared.members.length
+                                ),
                             next: compared => {
                                 compared.valid =
                                     compared.allowed.includes(

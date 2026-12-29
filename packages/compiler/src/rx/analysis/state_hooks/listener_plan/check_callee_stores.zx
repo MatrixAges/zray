@@ -20,16 +20,18 @@ export default function (in: Input): Output {
 }
 
 function authorized(path: string, handle: string, allowed: string[]): bool {
-    if (
-        strings.startsWith(path, "$lref.") ||
-            strings.startsWith(path, "$store.$hooks/")
-    ) {
+    if ((
+        - strings.startsWith(path, "$lref.")
+        - or strings.startsWith(path, "$store.$hooks/")
+    )) {
         return true
     }
 
-    const listener = strings.startsWith(handle, "$__zx_listener_") ||
-        strings.startsWith(handle, "__zx_listener_") ||
-        handle == effect_defer_listener_handle
+    const listener = (
+        - strings.startsWith(handle, "$__zx_listener_")
+        - or strings.startsWith(handle, "__zx_listener_")
+        - or handle == effect_defer_listener_handle
+    )
 
     if (listener) {
         return true

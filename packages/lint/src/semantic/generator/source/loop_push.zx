@@ -2,7 +2,7 @@ import methodCall from "./method_call"
 import unwrapLoop from "./unwrap_loop"
 import walkScope from "./walk_scope"
 
-import type { BlockTree, ExprTree } from "@/syntax/model"
+import type { BlockTree, ExprTree } from "@/syntax"
 
 export type Input = {
     source: u8[],
@@ -32,14 +32,16 @@ export default function (in: Input): Output {
 
             if (mc.is_not_null && mc.is_push) {
                 st.push = true
-            } else if (e != row && hasSubPush({
-                source,
-                blocks,
-                exprs,
-                row: e
-            })) {
-                st.push = true
-                st.nested = true
+            } else if (e != row) {
+                if (hasSubPush({
+                    source,
+                    blocks,
+                    exprs,
+                    row: e
+                })) {
+                    st.push = true
+                    st.nested = true
+                }
             }
 
             st.i += 1

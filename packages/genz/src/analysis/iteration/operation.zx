@@ -104,18 +104,22 @@ export default function (in: Input): Output {
         if (operator == BinaryOperator.Equal || operator == BinaryOperator.NotEqual) {
             const kinds = in.input.expressions.kinds
 
-            if (
-                kinds[left] == ExpressionKind.None ||
-                    kinds[right] == ExpressionKind.None
-            ) {
+            if ((
+                - kinds[left] == ExpressionKind.None
+                - or kinds[right] == ExpressionKind.None
+            )) {
                 return true
             }
         }
 
-        return !represented({
+        if (represented({
             types: in.input.types,
             id: in.input.expressions.types[left]
-        }) && !represented({
+        })) {
+            return false
+        }
+
+        return !represented({
             types: in.input.types,
             id: in.input.expressions.types[right]
         })
@@ -133,7 +137,11 @@ export default function (in: Input): Output {
                 .extra[in.input.expressions.lhs[in.index]]
         }
 
-        return subject.is_null || !represented({
+        if (subject.is_null) {
+            return true
+        }
+
+        return !represented({
             types: in.input.types,
             id: in.input.expressions.types[subject]
         })

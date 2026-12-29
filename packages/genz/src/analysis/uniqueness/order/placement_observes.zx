@@ -49,13 +49,19 @@ export default function (in: Input): Output {
             return Use.Escape
         }
 
-        const local = definitions.kind[symbol] == Definition.Value &&
-            definitions.value[symbol] == child &&
-            isWithin({
+        const is_local_def = (
+            - definitions.kind[symbol] == Definition.Value
+            - and definitions.value[symbol] == child
+        )
+
+        const local = match {
+            !is_local_def => false,
+            _ => isWithin({
                 use_region: definitions.repeated[symbol],
                 def_region: region,
                 parents
             })
+        }
 
         return local ? Use.Read : Use.Escape
     }
@@ -83,9 +89,11 @@ export default function (in: Input): Output {
     const binding: u64 = table.lhs[child_row]
 
     const is_val_ref =
-        table.kinds[child_row] == ExpressionKind.Reference &&
-        binding < definitions.kind.length &&
-        definitions.kind[binding] == Definition.Value
+        (
+            - table.kinds[child_row] == ExpressionKind.Reference
+            - and binding < definitions.kind.length
+            - and definitions.kind[binding] == Definition.Value
+        )
 
     const def_region = is_val_ref ? definitions.repeated[binding] : region
 
@@ -104,16 +112,20 @@ export default function (in: Input): Output {
     if (table.kinds[row] == ExpressionKind.Call) {
         const callee: u64 = table.extra[lhs]
 
-        const external_or_impure = source.externals[callee].is_not_null ||
-            (!source.pure[callee] && !source.local[callee])
+        const external_or_impure = (
+            - source.externals[callee].is_not_null
+            - or (!source.pure[callee] && !source.local[callee])
+        )
 
         if (external_or_impure) {
             const has_stores = table.rhs[row].is_not_zero
             const input_type: u64 = source.functions.input_types[callee]
 
             const opaque_input =
-                input_type < source.opaque_types.length &&
-                source.opaque_types[input_type]
+                (
+                    - input_type < source.opaque_types.length
+                    - and source.opaque_types[input_type]
+                )
 
             if (has_stores || opaque_input) {
                 return Use.Escape
@@ -121,8 +133,10 @@ export default function (in: Input): Output {
         }
 
         const has_mut =
-            callee < source.functions.mut_masks.length &&
-            source.functions.mut_masks[callee].is_not_zero
+            (
+                - callee < source.functions.mut_masks.length
+                - and source.functions.mut_masks[callee].is_not_zero
+            )
 
         if (has_mut) {
             return Use.Escape
@@ -136,55 +150,97 @@ export default function (in: Input): Output {
         return storage_free ? Use.Read : Use.Borrow
     }
 
+    if (table.kinds[row] == ExpressionKind.Index) {
+        if (table.lhs[row] != child) {
+            return Use.Read
+        }
+
+        return readOrBorrow(source.types, table.types[row])
+    }
+
+    if (table.kinds[row] == ExpressionKind.ListOperation) {
+        const op = decodeCollectionKind(table.extra[table.lhs[row]])
+
+        const is_read_key = match op {
+            CollectionKind.MapGet => table.extra[lhs + 1] != child,
+            CollectionKind.MapHas => table.extra[lhs + 1] != child,
+            CollectionKind.SetHas => table.extra[lhs + 1] != child,
+            _ => false
+        }
+
+        if (is_read_key) {
+            return Use.Read
+        }
+
+        const is_borrow_op = match op {
+            CollectionKind.Push => true,
+            CollectionKind.AssumeCapacitySlice => true,
+            CollectionKind.AppendSliceAssumeCapacity => true,
+            CollectionKind.AppendAssumeCapacity => true,
+            CollectionKind.Append => true,
+            CollectionKind.Concat => true,
+            CollectionKind.Sort => true,
+            CollectionKind.Reverse => true,
+            CollectionKind.Splice => true,
+            CollectionKind.MapSet => true,
+            CollectionKind.MapDelete => true,
+            CollectionKind.SetAdd => true,
+            CollectionKind.SetDelete => true,
+            _ => false
+        }
+
+        if (is_borrow_op) {
+            return Use.Borrow
+        }
+
+        if (table.extra[lhs + 1] != child) {
+            return Use.Escape
+        }
+
+        return match op {
+            CollectionKind.Slice => Use.Borrow,
+            CollectionKind.MapGet => Use.Borrow,
+            CollectionKind.MapHas => Use.Borrow,
+            CollectionKind.SetHas => Use.Borrow,
+            _ => Use.Escape
+        }
+    }
+
+    if (table.kinds[row] == ExpressionKind.Binary) {
+        const bin_op = decodeBinaryOperator(table.rhs[row])
+
+        if (bin_op == BinaryOperator.Coalesce) {
+            return Use.Borrow
+        }
+
+        if (bin_op == BinaryOperator.ArrayFilled) {
+            if (table.extra[lhs + 1] == child) {
+                return readOrBorrow(source.types, table.types[child])
+            }
+
+            return Use.Read
+        }
+
+        const row_free = storageFree([
+            source.types,
+            table.types[row]
+        ])
+
+        return row_free ? Use.Read : Use.Escape
+    }
+
+    if (table.kinds[row] == ExpressionKind.Unary) {
+        const un_op = decodeUnaryOperator(table.rhs[row])
+
+        if (un_op == UnaryOperator.Copy || un_op == UnaryOperator.ArrayWithCapacity) {
+            return Use.Read
+        }
+
+        return readOrBorrow(source.types, table.types[row])
+    }
+
     return match table.kinds[row] {
         ExpressionKind.Length => Use.Read,
-        ExpressionKind.Index => match {
-            table.lhs[row] != child => Use.Read,
-            storageFree([
-                source.types,
-                table.types[row]
-            ]) => Use.Read,
-            _ => Use.Borrow
-        },
-        ExpressionKind.ListOperation => match {
-            match decodeCollectionKind(
-                table.extra[table.lhs[row]]
-            ) {
-                CollectionKind.MapGet => table.extra[lhs + 1] != child,
-                CollectionKind.MapHas => table.extra[lhs + 1] != child,
-                CollectionKind.SetHas => table.extra[lhs + 1] != child,
-                _ => false
-            } => Use.Read,
-            match decodeCollectionKind(
-                table.extra[table.lhs[row]]
-            ) {
-                CollectionKind.Push => true,
-                CollectionKind.AssumeCapacitySlice => true,
-                CollectionKind.AppendSliceAssumeCapacity => true,
-                CollectionKind.AppendAssumeCapacity => true,
-                CollectionKind.Append => true,
-                CollectionKind.Concat => true,
-                CollectionKind.Sort => true,
-                CollectionKind.Reverse => true,
-                CollectionKind.Splice => true,
-                CollectionKind.MapSet => true,
-                CollectionKind.MapDelete => true,
-                CollectionKind.SetAdd => true,
-                CollectionKind.SetDelete => true,
-                _ => false
-            } => Use.Borrow,
-            table.extra[lhs + 1] != child => Use.Escape,
-            match decodeCollectionKind(
-                table.extra[table.lhs[row]]
-            ) {
-                CollectionKind.Slice => true,
-                CollectionKind.MapGet => true,
-                CollectionKind.MapHas => true,
-                CollectionKind.SetHas => true,
-                _ => false
-            } => Use.Borrow,
-            _ => Use.Escape
-        },
         ExpressionKind.Object => role == Role.member ? Use.Borrow : Use.Read,
         ExpressionKind.List => Use.Borrow,
         ExpressionKind.Tuple => Use.Borrow,
@@ -198,30 +254,7 @@ export default function (in: Input): Output {
         ExpressionKind.Conditional => role == Role.flow ? Use.Borrow : Use.Read,
         ExpressionKind.Match => role == Role.flow ? Use.Borrow : Use.Read,
         ExpressionKind.UnionMatch => role == Role.flow ? Use.Borrow : Use.Read,
-        ExpressionKind.Binary => match {
-            decodeBinaryOperator(table.rhs[row]) == BinaryOperator.Coalesce => Use.Borrow,
-            decodeBinaryOperator(table.rhs[row]) == BinaryOperator.ArrayFilled => match {
-                table.extra[lhs + 1] == child =>
-                    readOrBorrow(source.types, table.types[child]),
-                _ => Use.Read
-            },
-            storageFree([
-                source.types,
-                table.types[row]
-            ]) => Use.Read,
-            _ => Use.Escape
-        },
         ExpressionKind.Template => Use.Read,
-        ExpressionKind.Unary => match {
-            decodeUnaryOperator(table.rhs[row]) == UnaryOperator.Copy => Use.Read,
-            decodeUnaryOperator(table.rhs[row]) == UnaryOperator.ArrayWithCapacity =>
-                Use.Read,
-            storageFree([
-                source.types,
-                table.types[row]
-            ]) => Use.Read,
-            _ => Use.Borrow
-        },
         _ => Use.Escape
     }
 }

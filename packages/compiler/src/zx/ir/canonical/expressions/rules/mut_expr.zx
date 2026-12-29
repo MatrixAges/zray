@@ -34,8 +34,10 @@ export default function (in: Input): Output {
             return false
         }
 
-        return expressions.types[target] == expressions.types[value] &&
-            in.type_id == scalar_void
+        return (
+            - expressions.types[target] == expressions.types[value]
+            - and in.type_id == scalar_void
+        )
     }
 
     const first: u64 = expressions.lhs[in.payload]
@@ -83,7 +85,11 @@ export default function (in: Input): Output {
 
     const def = decodeOptional(expressions.extra[first + 2])
 
-    return def.is_null || typed({
+    if (def.is_null) {
+        return true
+    }
+
+    return typed({
         expressions,
         index: context.index,
         id: def,

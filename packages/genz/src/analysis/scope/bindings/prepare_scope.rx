@@ -5,8 +5,10 @@
     <Args in={{ source: Scope.Request, roots: bool[] }} out={Step.Preparation} />
 
     <If
-        on={$in.source.iteration_locals.is_not_null &&
-            $in.source.selection.symbols.is_not_empty}
+        on={(
+            - $in.source.iteration_locals.is_not_null
+            - and $in.source.selection.symbols.is_not_empty
+        )}
     >
         <Call
             fn="../../iteration/scope/locals"

@@ -9,10 +9,10 @@ export type Output = { state: Prepared, root?: u32 }
 export default function (in: Input): Output {
     const state = in.body.expression.state
 
-    if (
-        state.local.output_type.is_not_zero &&
-            !in.body.blocks.returns[in.body.value]
-    ) {
+    if ((
+        - state.local.output_type.is_not_zero
+        - and !in.body.blocks.returns[in.body.value]
+    )) {
         return {
             state: {
                 ...state,

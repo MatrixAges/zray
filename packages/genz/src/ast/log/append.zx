@@ -18,26 +18,40 @@ export type Input = { log: AstLog, publication: RawAstPublication }
 export type Output = AppendPublicationResult
 
 export default function (in: Input): Output {
-    const no_mod = in.publication.module_declarations.is_null &&
-        in.publication.module_span.is_null
+    const no_mod = (
+        - in.publication.module_declarations.is_null
+        - and in.publication.module_span.is_null
+    )
 
-    const no_spans = in.publication.iteration_spans.is_null &&
-        in.publication.span.is_null
+    const no_spans = (
+        - in.publication.iteration_spans.is_null
+        - and in.publication.span.is_null
+    )
 
-    const no_body_decl = in.publication.body.is_null &&
-        in.publication.declaration.is_null
+    const no_body_decl = (
+        - in.publication.body.is_null
+        - and in.publication.declaration.is_null
+    )
 
-    const no_meta = in.publication.fresh_name.is_null &&
-        in.publication.effects.is_null
+    const no_meta = (
+        - in.publication.fresh_name.is_null
+        - and in.publication.effects.is_null
+    )
 
-    const no_stmt_field = in.publication.statement.is_null &&
-        in.publication.field.is_null
+    const no_stmt_field = (
+        - in.publication.statement.is_null
+        - and in.publication.field.is_null
+    )
 
-    const no_expr_field = in.publication.expression.is_null &&
-        in.publication.field.is_null
+    const no_expr_field = (
+        - in.publication.expression.is_null
+        - and in.publication.field.is_null
+    )
 
-    const no_expr_stmt = in.publication.expression.is_null &&
-        in.publication.statement.is_null
+    const no_expr_stmt = (
+        - in.publication.expression.is_null
+        - and in.publication.statement.is_null
+    )
 
     const base_clear = no_mod && no_body_decl
     const tail_clear = base_clear && no_meta
@@ -155,16 +169,18 @@ export default function (in: Input): Output {
     }
 
     const after_expr = match {
-        in.publication.expression.is_not_null &&
-            in.publication.expression.details.is_null => appendExpressions({
-                log: after_span,
-                chunk: {
-                    source: in.publication.expression.source,
-                    forms: in.publication.expression.forms,
-                    details: null,
-                    arms: null
-                }
-            }),
+        (
+            - in.publication.expression.is_not_null
+            - and in.publication.expression.details.is_null
+        ) => appendExpressions({
+            log: after_span,
+            chunk: {
+                source: in.publication.expression.source,
+                forms: in.publication.expression.forms,
+                details: null,
+                arms: null
+            }
+        }),
         in.publication.expression.is_not_null => appendExpressions({
             log: after_span,
             chunk: normalizeExpression(in.publication.expression)

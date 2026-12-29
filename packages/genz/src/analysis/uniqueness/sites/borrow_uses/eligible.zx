@@ -51,7 +51,11 @@ export default function (in: Input): Output {
         return false
     }
 
-    return effects.borrow_only[callee] || !hasEffect({
+    if (effects.borrow_only[callee]) {
+        return true
+    }
+
+    return !hasEffect({
         ...range,
         slots: input.source.written[callee]
     })

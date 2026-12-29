@@ -40,11 +40,20 @@ export default function (in: Input): Output {
     const yes = expressions.extra[first]
     const no = expressions.extra[first + 1]
 
+    const is_lt = op == BinaryOperator.Less || op == BinaryOperator.LessEqual
+    const is_gt = op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual
+
     const matched = match {
-        op == BinaryOperator.Less || op == BinaryOperator.LessEqual =>
-            sameExpr(in, left, yes) && sameExpr(in, right, no),
-        op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual =>
-            sameExpr(in, left, no) && sameExpr(in, right, yes),
+        is_lt =>
+            (
+                - sameExpr(in, left, yes)
+                - and sameExpr(in, right, no)
+            ),
+        is_gt =>
+            (
+                - sameExpr(in, left, no)
+                - and sameExpr(in, right, yes)
+            ),
         _ => false
     }
 

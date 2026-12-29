@@ -27,8 +27,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const after_key = in.control.phase == Phase.PatternAfterKey ||
-        in.control.phase == Phase.PatternKeywordKey
+    const after_key = (
+        - in.control.phase == Phase.PatternAfterKey
+        - or in.control.phase == Phase.PatternKeywordKey
+    )
 
     if (after_key) {
         if (symbol == Symbol.Colon) {
@@ -72,7 +74,10 @@ export default function (in: Input): Output {
     }
 
     const property_keyword =
-        in.control.phase == Phase.PatternKey && token.kind == Kind.Keyword
+        (
+            - in.control.phase == Phase.PatternKey
+            - and token.kind == Kind.Keyword
+        )
 
     if (token.kind != Kind.Identifier && !property_keyword) {
         return fail({ state: in, code: "syntax", message: "expected a binding name" })

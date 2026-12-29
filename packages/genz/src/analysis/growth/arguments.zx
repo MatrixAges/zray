@@ -13,8 +13,10 @@ export default function (in: Input): Output {
         name: resultOwner(source.scratch).bytes
     })
 
-    const renewing = source.operation == Operation.Renew ||
-        source.operation == Operation.RenewWritable
+    const renewing = (
+        - source.operation == Operation.Renew
+        - or source.operation == Operation.RenewWritable
+    )
 
     if (renewing) {
         const target = address({ state: allocator.state, value: source.value })

@@ -5,7 +5,7 @@ import { Keyword, Kind, Symbol } from "@frontend/lexer"
 import parseOne from "./parse_one"
 import tokenAt from "./token"
 
-import type { Diagnostic } from "@frontend/lexer"
+import type { Diagnostic, Token } from "@frontend/lexer"
 import type { BlockTree } from "../../body"
 import type { ExprTree, TypeState } from "../../expressions/state"
 import type { PrivateFunction, PrivateParameter } from "../../syntax/model"
@@ -67,11 +67,7 @@ export default function (in: Input): Output {
                     index: cur.state.index + 1
                 })
 
-                const is_extern = next.kind == Kind.Identifier &&
-                    bytes.equals(
-                        in.prepared.source.slice(next.span.start, next.span.end),
-                        "extern"
-                    )
+                const is_extern = isIdentWord(in.prepared.source, next, "extern")
 
                 if (next.word == Keyword.Function) {
                     cur.state = {
@@ -90,11 +86,12 @@ export default function (in: Input): Output {
                         index: cur.state.index + 2
                     })
 
-                    const is_c = conv.kind == Kind.String &&
-                        bytes.equals(
-                            in.prepared.source.slice(conv.span.start, conv.span.end),
-                            "\"c\""
-                        )
+                    const is_c_lit = bytes.equals(
+                        in.prepared.source.slice(conv.span.start, conv.span.end),
+                        "\"c\""
+                    )
+
+                    const is_c = conv.kind == Kind.String && is_c_lit
 
                     if (!is_c) {
                         cur.state = {
@@ -113,17 +110,13 @@ export default function (in: Input): Output {
                             index: cur.state.index + 3
                         })
 
-                        const is_fn_word = fn_tok.kind == Kind.Identifier &&
-                            bytes.equals(
-                                in.prepared.source.slice(
-                                    fn_tok.span.start,
-                                    fn_tok.span.end
-                                ),
-                                "fn"
-                            )
+                        const is_fn_word = isIdentWord(in.prepared.source, fn_tok, "fn")
 
                         const is_fn =
-                            fn_tok.word == Keyword.Function || is_fn_word
+                            (
+                                - fn_tok.word == Keyword.Function
+                                - or is_fn_word
+                            )
 
                         if (!is_fn) {
                             cur.state = {
@@ -190,4 +183,12 @@ export default function (in: Input): Output {
         },
         return: cur => cur.state
     })
+}
+
+function isIdentWord(source: u8[], tok: Token, text: string): bool {
+    if (tok.kind != Kind.Identifier) {
+        return false
+    }
+
+    return bytes.equals(source.slice(tok.span.start, tok.span.end), text)
 }

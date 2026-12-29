@@ -50,8 +50,10 @@ export default function (in: Input): Output {
         const prefix = kind == ExpressionsKind.EnumLiteral ? Token.Dot : Token.ErrorValue
 
         return match {
-            kind == ExpressionsKind.EnumLiteral ||
-                kind == ExpressionsKind.ErrorValue => [{ ...frame, token: prefix }, leaf],
+            (
+                - kind == ExpressionsKind.EnumLiteral
+                - or kind == ExpressionsKind.ErrorValue
+            ) => [{ ...frame, token: prefix }, leaf],
             _ => [leaf]
         }
     }

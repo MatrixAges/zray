@@ -196,19 +196,20 @@ export default function (in: Input): Output {
 }
 
 function subtractionStart(expressions: Expressions, id: u32): u64? {
-    if (
-        expressions.kinds[id] != ExpressionKind.Binary ||
-            decodeBinaryOperator(expressions.rhs[id]) != BinaryOperator.Subtract
-    ) {
+    if (expressions.kinds[id] != ExpressionKind.Binary) {
+        return null
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[id]) != BinaryOperator.Subtract) {
         return null
     }
 
     const first: u64 = expressions.lhs[id]
 
-    if (
-        !isUnsigned(expressions.types[expressions.extra[first]]) ||
-            !isUnsigned(expressions.types[expressions.extra[first + 1]])
-    ) {
+    if ((
+        - !isUnsigned(expressions.types[expressions.extra[first]])
+        - or !isUnsigned(expressions.types[expressions.extra[first + 1]])
+    )) {
         return null
     }
 

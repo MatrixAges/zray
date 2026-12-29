@@ -62,10 +62,13 @@ export default function (in: Input): Output {
 
     const count = base.path.length
 
-    const drive = count.is_positive && isWindowsDrive({
-        input: base.path[0],
-        normalized: true
-    })
+    const drive = match count.is_positive {
+        true => isWindowsDrive({
+            input: base.path[0],
+            normalized: true
+        }),
+        _ => false
+    }
 
     const keep = match {
         startsDrive(path) || count.is_zero => 0,

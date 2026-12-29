@@ -16,8 +16,11 @@ export type Output = LexerState
 
 export default function (in: Input): Output {
     const line_break =
-        in.state.line_break || in.byte == ascii_line_feed ||
-        in.byte == ascii_carriage_return
+        (
+            - in.state.line_break
+            - or in.byte == ascii_line_feed
+            - or in.byte == ascii_carriage_return
+        )
 
     const is_line_comment = in.state.mode == Mode.LineComment
 

@@ -141,10 +141,10 @@ export default function (in: Input): Output {
             }
         }
 
-        if (
-            operation == SystemOpKind.JsonEncode ||
-                operation == SystemOpKind.JsonEncodePretty
-        ) {
+        if ((
+            - operation == SystemOpKind.JsonEncode
+            - or operation == SystemOpKind.JsonEncodePretty
+        )) {
             return {
                 bits: integers.orBits(in.bits, bit_out_of_memory),
                 names: mergeNames({
@@ -222,27 +222,43 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        kind == ExpressionKind.Unary &&
-            decodeUnaryOperator(expressions.rhs[in.index]) == UnaryOperator.Throw
-    ) {
-        const thrown = row({
-            tables: in.tables,
-            id: expressions.types[first]
-        })
+    if (kind == ExpressionKind.Unary) {
+        if (decodeUnaryOperator(expressions.rhs[in.index]) == UnaryOperator.Throw) {
+            const thrown = row({
+                tables: in.tables,
+                id: expressions.types[first]
+            })
 
-        if (thrown.kind == Kind.ErrorSet) {
-            const table = thrown.delta ? in.tables.delta : in.tables.base
-            const start: u64 = thrown.first
-            const count: u64 = thrown.second
+            if (thrown.kind == Kind.ErrorSet) {
+                const table = thrown.delta ? in.tables.delta : in.tables.base
+                const start: u64 = thrown.first
+                const count: u64 = thrown.second
 
-            return {
-                bits: in.bits,
-                names: mergeNames({
-                    names: in.names,
-                    added: table.names.slice(start, start + count)
-                })
+                return {
+                    bits: in.bits,
+                    names: mergeNames({
+                        names: in.names,
+                        added: table.names.slice(start, start + count)
+                    })
+                }
             }
+        }
+    }
+
+    if (kind == ExpressionKind.MutProject) {
+        if (expressions.rhs[in.index].is_not_zero) {
+            return { bits: integers.orBits(in.bits, bit_out_of_memory), names: in.names }
+        }
+
+        const reserves = mutPlaceReservesList(
+            in.tables,
+            expressions,
+            expressions.extra[first]
+        )
+
+        return {
+            bits: reserves ? integers.orBits(in.bits, bit_out_of_memory) : in.bits,
+            names: in.names
         }
     }
 
@@ -259,12 +275,6 @@ export default function (in: Input): Output {
         },
         ExpressionKind.Map => match {
             expressions.rhs[in.index].is_positive => bit_out_of_memory,
-            _ => 0
-        },
-        ExpressionKind.MutProject => match {
-            expressions.rhs[in.index].is_not_zero => bit_out_of_memory,
-            mutPlaceReservesList(in.tables, expressions, expressions.extra[first]) =>
-                bit_out_of_memory,
             _ => 0
         },
         ExpressionKind.MutWrite => match {

@@ -29,13 +29,17 @@ export default function (in: Input): Output {
             if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
                 const target: u64 = table.lhs[state.index]
 
-                state.aliases[state.index] = target < state.index &&
-                    state.aliases[target]
+                state.aliases[state.index] = (
+                    - target < state.index
+                    - and state.aliases[target]
+                )
             } else if (kind == ExpressionKind.OptionalValue) {
                 const child: u64 = table.lhs[state.index]
 
-                state.aliases[state.index] = child < state.index &&
-                    state.aliases[child]
+                state.aliases[state.index] = (
+                    - child < state.index
+                    - and state.aliases[child]
+                )
             } else if (kind == ExpressionKind.Reference) {
                 const symbol: u64 = table.lhs[state.index]
                 const binding = in.bindings.values[symbol]

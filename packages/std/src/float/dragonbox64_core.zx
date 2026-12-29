@@ -54,7 +54,10 @@ export default function dragonbox64Core(in: Input): Output {
         const y_is_int = ((y_res.hi << beta) | (y_res.lo >> (64 - beta))).is_zero
 
         const round_down =
-            y_parity != approx_y_parity || ((sig_next & 1).is_not_zero && y_is_int)
+            (
+                - y_parity != approx_y_parity
+                - or ((sig_next & 1).is_not_zero && y_is_int)
+            )
 
         if (round_down) {
             return { significand: sig_next - 1, exp_biased: minus_k_b + 2 }

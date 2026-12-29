@@ -31,9 +31,11 @@ export default function (in: Input): Output {
             found: max_u32
         }, {
             while: scan =>
-                scan.found == max_u32 &&
-                scan.pos < scan.ids.length &&
-                scan.pos < scan.values.length,
+                (
+                    - scan.found == max_u32
+                    - and scan.pos < scan.ids.length
+                    - and scan.pos < scan.values.length
+                ),
             next: scan => {
                 if (scan.ids[scan.pos] == scan.id) {
                     scan.found = scan.values[scan.pos]

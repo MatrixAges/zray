@@ -8,8 +8,10 @@ import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     return loop({ state: in, index: 0 }, {
-        while: current => current.index < in.source.generated.length &&
-            current.state.status == Status.Ready,
+        while: current => (
+            - current.index < in.source.generated.length
+            - and current.state.status == Status.Ready
+        ),
         next: current => {
             const value = in.source.generated[current.index]
             const module = get({

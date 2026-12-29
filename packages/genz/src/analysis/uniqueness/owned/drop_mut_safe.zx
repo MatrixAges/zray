@@ -45,9 +45,11 @@ export default function (in: Input): Output {
             const is_live = s.r < live.length && live[s.r]
 
             const is_ref =
-                is_live &&
-                table.kinds[s.r] == ExpressionKind.Reference &&
-                table.lhs[s.r] == proj_sym
+                (
+                    - is_live
+                    - and table.kinds[s.r] == ExpressionKind.Reference
+                    - and table.lhs[s.r] == proj_sym
+                )
 
             if (is_ref && !isSafeProjRef(in, integers.narrow(s.r))) {
                 s.ok = false
@@ -73,9 +75,11 @@ function findMutProject(table: Expressions, links: TreeLinks, u: u32): u32? {
                 const extra_idx: u64 = table.lhs[parent]
 
                 const hit =
-                    table.rhs[parent].is_zero &&
-                    extra_idx < table.extra.length &&
-                    table.extra[extra_idx] == s.cur
+                    (
+                        - table.rhs[parent].is_zero
+                        - and extra_idx < table.extra.length
+                        - and table.extra[extra_idx] == s.cur
+                    )
 
                 if (hit) {
                     s.proj = parent
@@ -118,14 +122,18 @@ function isSafeProjRef(q: Input, r: u32): bool {
                 const is_place = isPlaceStep(table, parent, s.cur)
                 const op = decodeUnaryOperator(table.rhs[parent])
 
-                const is_read_only =
-                    table.lhs[parent] == s.cur &&
-                    match table.kinds[parent] {
+                const is_read_only = match {
+                    table.lhs[parent] != s.cur => false,
+                    _ => match table.kinds[parent] {
                         ExpressionKind.Length => true,
                         ExpressionKind.Unary =>
-                            op != UnaryOperator.Copy && op != UnaryOperator.Throw,
+                            (
+                                - op != UnaryOperator.Copy
+                                - and op != UnaryOperator.Throw
+                            ),
                         _ => false
                     }
+                }
 
                 if (!is_place && !is_read_only) {
                     s.depth = 5

@@ -18,19 +18,21 @@ export default function (in: Input): Output {
 
     const hint = payload({ types: in.state.types, expected: in.expected })
 
-    if (
-        hint.is_not_null && row({
+    if (hint.is_not_null) {
+        const hint_kind = row({
             tables: { base: in.state.types.context.base, delta: in.state.types.delta },
             id: hint
-        }).kind != Kind.Object
-    ) {
-        return {
-            ...in,
-            state.diagnostic: {
-                code: "type_mismatch",
-                message: "an object literal requires an object type",
-                start: node.span.start,
-                end: node.span.end
+        }).kind
+
+        if (hint_kind != Kind.Object) {
+            return {
+                ...in,
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: "an object literal requires an object type",
+                    start: node.span.start,
+                    end: node.span.end
+                }
             }
         }
     }
@@ -38,11 +40,16 @@ export default function (in: Input): Output {
     const empty_names: string[] = []
     const empty_types: u32[] = []
 
-    const field_hints: FieldHints = match {
-        hint.is_null &&
-            in.frames.iterations.is_not_empty &&
+    const iter_init_match = match {
+        hint.is_not_null => false,
+        in.frames.iterations.is_empty => false,
+        _ =>
             in.frames.iterations[in.frames.iterations.length - 1].initial_node ==
-            in.node =>
+            in.node
+    }
+
+    const field_hints: FieldHints = match {
+        iter_init_match =>
             in.frames.iterations[in.frames.iterations.length - 1].initial_field_hints,
         _ => { names: empty_names, types: empty_types }
     }

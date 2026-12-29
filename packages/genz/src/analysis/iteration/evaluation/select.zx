@@ -38,8 +38,10 @@ export default function (in: Input): Output {
         property: Property.Represented
     })
 
-    const buffered_list = source.inline_lists &&
-        kind(source.type_kinds[type_id]) == Kind.List
+    const buffered_list = (
+        - source.inline_lists
+        - and kind(source.type_kinds[type_id]) == Kind.List
+    )
 
     if (!represented && !buffered_list) {
         return Route.Fallback

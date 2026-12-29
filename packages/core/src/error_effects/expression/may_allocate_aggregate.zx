@@ -12,7 +12,11 @@ export default function (in: Input): Output {
 
     return loop({ stack, visits: 0, allocates: false }, {
         while: state =>
-            !state.allocates && state.stack.is_not_empty && state.visits < limit,
+            (
+                - !state.allocates
+                - and state.stack.is_not_empty
+                - and state.visits < limit
+            ),
         next: state => {
             const target = row({
                 tables: in.tables,
@@ -59,10 +63,14 @@ export default function (in: Input): Output {
 
                 if (has_child) {
                     if (kind == Kind.List) {
-                        state.allocates = in.is_iteration || row({
-                            tables: in.tables,
-                            id: target.first
-                        }).kind == Kind.List
+                        if (in.is_iteration) {
+                            state.allocates = true
+                        } else {
+                            state.allocates = row({
+                                tables: in.tables,
+                                id: target.first
+                            }).kind == Kind.List
+                        }
                     }
 
                     if (!state.allocates) {

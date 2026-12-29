@@ -40,10 +40,10 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == Kind.SpecialFile) {
-        return in.path.length - start > in.suffix.length && ends({
-            source: in.path,
-            pattern: in.suffix
-        })
+        return (
+            - in.path.length - start > in.suffix.length
+            - and ends({ source: in.path, pattern: in.suffix })
+        )
     }
 
     if (in.kind == Kind.ModuleFile) {
@@ -56,13 +56,10 @@ export default function (in: Input): Output {
         return moduleFile({ source: in.path, start })
     }
 
-    if (
-        equal({ source: in.path, start, pattern: current_directory }) || equal({
-            source: in.path,
-            start,
-            pattern: parent_directory
-        })
-    ) {
+    const is_curr = equal({ source: in.path, start, pattern: current_directory })
+    const is_parent = equal({ source: in.path, start, pattern: parent_directory })
+
+    if (is_curr || is_parent) {
         return false
     }
 

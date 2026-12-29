@@ -9,7 +9,10 @@ export type Output = bool
 export default function (in: Input): Output {
     return loop({ modules: in, index: 0, valid: true }, {
         while: current =>
-            current.valid && current.index < current.modules.specifiers.length,
+            (
+                - current.valid
+                - and current.index < current.modules.specifiers.length
+            ),
         next: current => {
             const duplicate = loop({
                 modules: current.modules,
@@ -20,14 +23,19 @@ export default function (in: Input): Output {
                 found: false
             }, {
                 while: previous =>
-                    !previous.found && previous.index < previous.count,
+                    (
+                        - !previous.found
+                        - and previous.index < previous.count
+                    ),
                 next: previous => {
-                    previous.found = key({
-                        modules: previous.modules,
-                        index: previous.index
-                    }) == previous.owner &&
+                    const same_owner =
+                        key({ modules: previous.modules, index: previous.index }) ==
+                        previous.owner
+                    const same_name =
                         previous.modules.import_names[previous.index] ==
                         previous.name
+
+                    previous.found = same_owner && same_name
                     previous.index += 1
                 }
             })

@@ -21,12 +21,22 @@ export default function (in: Input): Output {
         in.text.length >= 2 && in.text[0] == ascii_digit_first ? in.text[1] | 32 : 0
 
     const is_prefixed =
-        marker == ascii_lower_x || marker == ascii_lower_b || marker == ascii_lower_o
+        (
+            - marker == ascii_lower_x
+            - or marker == ascii_lower_b
+            - or marker == ascii_lower_o
+        )
 
-    const floating = !is_prefixed && in.text.some(
+    const has_float_marker = in.text.some(
         byte =>
-            byte == ascii_dot || byte == ascii_lower_e || byte == ascii_upper_e
+            (
+                - byte == ascii_dot
+                - or byte == ascii_lower_e
+                - or byte == ascii_upper_e
+            )
     )
+
+    const floating = !is_prefixed && has_float_marker
 
     const kind = match {
         floating => Domain.Floating,

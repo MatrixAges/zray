@@ -49,10 +49,12 @@ export default function (in: Input): Output {
 
     const exited = exitGuard({ lower: after_loop, guard: in.guard })
 
-    const need_flag_restore = (
-        exited.lower.flags.thread_return != in.prev_thread_return ||
-            exited.lower.flags.allow_borrowed_pointer != in.prev_allow_pointer
-    )
+    const thread_changed = exited.lower.flags.thread_return != in.prev_thread_return
+
+    const allow_changed =
+        exited.lower.flags.allow_borrowed_pointer != in.prev_allow_pointer
+
+    const need_flag_restore = thread_changed || allow_changed
 
     const restored_lower: LowerState = match need_flag_restore {
         true => {

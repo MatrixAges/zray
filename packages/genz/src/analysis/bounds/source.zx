@@ -119,8 +119,10 @@ function resolve(input: Input, initial: Cursor, empty: PathKey): Cursor {
             const rhs = expressions.rhs[id]
             const path = s.path
 
-            const widen = kind == ExpressionKind.Unary &&
-                decodeUnaryOperator(rhs) == UnaryOperator.Widen
+            const widen = (
+                - kind == ExpressionKind.Unary
+                - and decodeUnaryOperator(rhs) == UnaryOperator.Widen
+            )
 
             if (path.field_depth.is_zero) {
                 s.value = id
@@ -138,8 +140,11 @@ function resolve(input: Input, initial: Cursor, empty: PathKey): Cursor {
                         const alias = aliases[a.pos]
 
                         const selected =
-                            alias.field.is_not_null && path.field_depth.is_positive &&
-                            alias.field == path.field0
+                            (
+                                - alias.field.is_not_null
+                                - and path.field_depth.is_positive
+                                - and alias.field == path.field0
+                            )
 
                         a.ok = alias.symbol == lhs && (alias.field.is_null || selected)
                     }
@@ -161,9 +166,10 @@ function resolve(input: Input, initial: Cursor, empty: PathKey): Cursor {
                 } else {
                     s.done = true
                 }
-            } else if (
-                kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
-            ) {
+            } else if ((
+                - kind == ExpressionKind.Field
+                - or kind == ExpressionKind.TupleField
+            )) {
                 if (path.field_depth == 2) {
                     s.done = true
                 } else {
@@ -201,9 +207,10 @@ function resolve(input: Input, initial: Cursor, empty: PathKey): Cursor {
                     s.scope_depth += 1
                     s.id = expressions.extra[lhs]
                 }
-            } else if (
-                path.field_depth.is_positive && kind == ExpressionKind.Conditional
-            ) {
+            } else if ((
+                - path.field_depth.is_positive
+                - and kind == ExpressionKind.Conditional
+            )) {
                 s.key = empty
 
                 if (s.span < 2) {

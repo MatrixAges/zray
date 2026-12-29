@@ -37,7 +37,10 @@ export default function (in: Input): Output {
     })
 
     const concurrent = match {
-        in.extra_functions.is_not_null && in.extra_functions.externals.is_not_empty =>
+        (
+            - in.extra_functions.is_not_null
+            - and in.extra_functions.externals.is_not_empty
+        ) =>
             base_concurrent.concat(concurrency({
                 functions: {
                     externals: in.extra_functions.externals,

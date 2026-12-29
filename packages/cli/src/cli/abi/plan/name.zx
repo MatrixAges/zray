@@ -41,8 +41,10 @@ export default function (in: Input): Output {
             const candidate =
                 memory.readTextColumn(current.source, current.index, false).or_empty.bytes
 
-            current.conflict = bytes.equals(candidate, current.name) ||
-                bytes.equals(candidate, current.module)
+            current.conflict = (
+                - bytes.equals(candidate, current.name)
+                - or bytes.equals(candidate, current.module)
+            )
             current.index += 1
         }
     })

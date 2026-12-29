@@ -32,23 +32,27 @@ export default function (in: Input): Output {
                         current.graph.input.prefix + current.graph.input.suffix,
                     _ => 0
                 }
-            const tail =
-                match {
-                    opening &&
-                        partner + 1 < current.graph.trailers.length =>
-                        current.graph.trailers[partner + 1],
-                    _ => 0
-                }
+            const has_tail = (
+                - opening
+                - and partner + 1 < current.graph.trailers.length
+            )
+
+            const tail = match {
+                has_tail => current.graph.trailers[partner + 1],
+                _ => 0
+            }
             const prefix = (
                 - current.graph.input.level * indent_width
                 - add current.graph.depths[current.index] * indent_width
                 - add current.graph.prefixes[current.index]
                 - add margin
             )
-            const children =
-                opening &&
-                current.graph.vertical_counts[partner] >
-                current.graph.vertical_counts[current.index]
+            const children = match {
+                opening =>
+                    current.graph.vertical_counts[partner] >
+                    current.graph.vertical_counts[current.index],
+                _ => false
+            }
             const limit = match {
                 current.graph.input.width.is_zero => print_width,
                 _ => current.graph.input.width
@@ -60,8 +64,11 @@ export default function (in: Input): Output {
             )
 
             const forced = current.graph.forced_wraps[current.index]
-            const container = token.object || token.text == open_call ||
-                token.text == open_list
+            const container = (
+                - token.object
+                - or token.text == open_call
+                - or token.text == open_list
+            )
 
             const measured = match {
                 container => false,

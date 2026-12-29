@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="M" />
     <Type from="../capture/model" as="Capture" />
-    <Type from="../statements/traversal/workflow" as="Traversal" />
+    <Type from="../statements/traversal" as="Traversal" />
 
     <Args
         in={{
@@ -62,9 +62,11 @@
         />
 
         <If
-            on={$ctx.run.rejected.is_not_null ||
-                $ctx.run.initial.is_null ||
-                $ctx.run.linked.is_null}
+            on={(
+                - $ctx.run.rejected.is_not_null
+                - or $ctx.run.initial.is_null
+                - or $ctx.run.linked.is_null
+            )}
         >
             <Return
                 value={{

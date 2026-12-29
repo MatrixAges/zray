@@ -17,8 +17,10 @@
     </If>
 
     <If
-        on={$in.step.action == Schedule.Action.Case ||
-            $in.step.action == Schedule.Action.SaveCase}
+        on={(
+            - $in.step.action == Schedule.Action.Case
+            - or $in.step.action == Schedule.Action.SaveCase
+        )}
     >
         <Call module="case_step" in={$in} />
 

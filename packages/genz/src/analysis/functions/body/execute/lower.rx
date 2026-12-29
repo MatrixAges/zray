@@ -46,9 +46,11 @@
     <Call fn="transaction_plan" in={$in.source} />
 
     <If
-        on={!$in.source.prototype_only &&
-            $ctx.transaction_plan.dispatch_cid.is_not_null &&
-            $in.source.transaction.source.function_modules.is_null}
+        on={(
+            - !$in.source.prototype_only
+            - and $ctx.transaction_plan.dispatch_cid.is_not_null
+            - and $in.source.transaction.source.function_modules.is_null
+        )}
     >
         <Call
             fn="@lower_state/emit.emitPublish"

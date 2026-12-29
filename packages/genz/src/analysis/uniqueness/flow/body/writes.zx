@@ -36,8 +36,10 @@ export default function (in: Input): Output {
                 const payload = index
                 const kind = expressions.kinds[index]
 
-                const map_project = kind == ExpressionKind.MutProject &&
-                    expressions.rhs[index].is_not_zero
+                const map_project = (
+                    - kind == ExpressionKind.MutProject
+                    - and expressions.rhs[index].is_not_zero
+                )
 
                 if (kind == ExpressionKind.MutWrite) {
                     state.roots = mutWriteRoots({
@@ -174,10 +176,10 @@ function mutWriteRoots(arg: { roots: Point[], body: Body, lhs: u32 }): Point[] {
             const cur = s.cur
             const kind = expressions.kinds[cur]
 
-            if (
-                kind == ExpressionKind.MutProject &&
-                    expressions.rhs[cur].is_not_zero
-            ) {
+            if ((
+                - kind == ExpressionKind.MutProject
+                - and expressions.rhs[cur].is_not_zero
+            )) {
                 const container = expressions.extra[expressions.lhs[cur]]
 
                 if (arg.body.counts[expressions.types[container]].is_not_zero) {
@@ -202,13 +204,15 @@ function mutWriteRoots(arg: { roots: Point[], body: Body, lhs: u32 }): Point[] {
                         )
 
                         const list_or_aligned =
-                            base_kind == Kind.List ||
-                            base_kind == Kind.AlignedSlice
+                            (
+                                - base_kind == Kind.List
+                                - or base_kind == Kind.AlignedSlice
+                            )
 
-                        if (
-                            list_or_aligned &&
-                                arg.body.counts[base_type].is_not_zero
-                        ) {
+                        if ((
+                            - list_or_aligned
+                            - and arg.body.counts[base_type].is_not_zero
+                        )) {
                             s.roots = s.roots.push({
                                 node: base,
                                 slot: buffer_slot

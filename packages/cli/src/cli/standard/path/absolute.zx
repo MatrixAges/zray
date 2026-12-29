@@ -30,7 +30,11 @@ export default function (in: Input): Output {
     const width = driveWidth(data)
     const after_colon = width + 1
 
-    return width.is_not_zero && after_colon < data.length && separator([
+    if (width.is_zero || after_colon >= data.length) {
+        return false
+    }
+
+    return separator([
         data[after_colon],
         true
     ])

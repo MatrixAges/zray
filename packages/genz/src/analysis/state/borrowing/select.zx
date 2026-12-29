@@ -68,7 +68,10 @@ export default function (in: Input): Output {
                 forward: state.forward
             }, {
                 while: fields =>
-                    fields_scope.aggregate && fields.index < fields_scope.end,
+                    (
+                        - fields_scope.aggregate
+                        - and fields.index < fields_scope.end
+                    ),
                 next: fields => {
                     const child = match {
                         fields_scope.object =>
@@ -84,7 +87,10 @@ export default function (in: Input): Output {
                         fields.total += fields.words[child_index]
                         fields.nested = fields.nested || fields.managed[child_index]
                         fields.has_atomic =
-                            fields.has_atomic || fields.atomic[child_index]
+                            (
+                                - fields.has_atomic
+                                - or fields.atomic[child_index]
+                            )
                     }
 
                     fields.index += 1
@@ -101,7 +107,10 @@ export default function (in: Input): Output {
             })
 
             const fixed_forward =
-                target == Kind.FixedArray && first >= fields.words.length
+                (
+                    - target == Kind.FixedArray
+                    - and first >= fields.words.length
+                )
 
             const width = match {
                 fixed_forward => 0,
@@ -150,7 +159,10 @@ export default function (in: Input): Output {
 
             const count_value = in.counts[index]
             const safe_count =
-                count_value == 1 || count_value == multi_site_constructions
+                (
+                    - count_value == 1
+                    - or count_value == multi_site_constructions
+                )
             const borrow_ok = safe_count && in.embedded[index]
 
             const entry_readonly = (

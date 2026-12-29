@@ -48,8 +48,11 @@ function replaceInvalidBytes(raw: u8[]): string {
             const width = sequenceWidth(first)
             const remaining = raw.length - s.index
             const count = loop({ offset: 1 }, {
-                while: p => p.offset < width && p.offset < remaining &&
-                    validContinuation(first, p.offset, raw[s.index + p.offset]),
+                while: p => (
+                    - p.offset < width
+                    - and p.offset < remaining
+                    - and validContinuation(first, p.offset, raw[s.index + p.offset])
+                ),
                 next: p => {
                     p.offset += 1
                 },

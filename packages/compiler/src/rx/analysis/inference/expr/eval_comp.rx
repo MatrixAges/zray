@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="M" />
-    <Type from="comp/eager_index" as="EagerIndex" />
-    <Type from="../solve/span_site" as="Site" />
+    <Type from="comp" as="EagerIndex" />
+    <Type from="../solve" as="Site" />
 
     <Args
         in={{ loop: M.LoopState, rest: M.Frame[], frame: M.Frame }}
@@ -42,7 +42,7 @@
                 </If>
 
                 <Call
-                    fn="stack/finish_direct"
+                    fn="stack.finishDirect"
                     in={[
                         {
                             ...$in.loop.omit("state", "spans"),
@@ -54,25 +54,25 @@
                     ]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Case>
 
             <Case value={M.FrameKind.ReturnVal}>
                 <Call
-                    fn="stack/finish_direct"
+                    fn="stack.finishDirect"
                     in={[$in.loop, $in.rest, $in.frame.value]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Case>
 
             <Case value={M.FrameKind.PopFacts}>
                 <Call
-                    fn="stack/pop_facts"
+                    fn="stack.popFacts"
                     in={[$in.loop, $in.rest, $in.frame.count]}
                 />
 
-                <Return value={$ctx.pop_facts} />
+                <Return value={$ctx.popFacts} />
             </Case>
 
             <Case value={M.FrameKind.SetScalar}>
@@ -89,7 +89,7 @@
                 />
 
                 <Call
-                    fn="../graph/sync_spans"
+                    fn="../graph.syncSpans"
                     in={{
                         spans: $in.loop.spans,
                         nodes_len: $ctx.known.state.buf.core.parents.length,
@@ -109,7 +109,7 @@
                                 "reject"
                             ),
                             state: $ctx.known.state,
-                            spans: $ctx.sync_spans,
+                            spans: $ctx.syncSpans,
                             running: false,
                             reject: {
                                 type_construction: false,
@@ -123,24 +123,24 @@
                 </If>
 
                 <Call
-                    fn="stack/finish_direct"
+                    fn="stack.finishDirect"
                     in={[
                         {
                             ...$in.loop.omit("state", "spans"),
                             state: $ctx.known.state,
-                            spans: $ctx.sync_spans
+                            spans: $ctx.syncSpans
                         },
                         $in.rest,
                         $ctx.known.value
                     ]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Case>
 
             <Case value={M.FrameKind.Field}>
                 <Call
-                    fn="comp/union_field"
+                    fn="comp.unionField"
                     in={{
                         state: $in.loop.state,
                         target: $in.loop.result,
@@ -149,30 +149,30 @@
                     }}
                 />
 
-                <If on={$ctx.union_field.handled}>
-                    <If on={$ctx.union_field.message.is_not_empty}>
+                <If on={$ctx.unionField.handled}>
+                    <If on={$ctx.unionField.message.is_not_empty}>
                         <Call
-                            fn="stack/fail_state"
+                            fn="stack.failState"
                             in={[
                                 $in.loop,
                                 {
                                     type_construction: false,
-                                    code: $ctx.union_field.code,
-                                    message: $ctx.union_field.message,
+                                    code: $ctx.unionField.code,
+                                    message: $ctx.unionField.message,
                                     start: $in.frame.span.start,
                                     end: $in.frame.span.end
                                 }
                             ]}
                         />
 
-                        <Return value={$ctx.fail_state} />
+                        <Return value={$ctx.failState} />
                     </If>
 
                     <Call
                         module="../graph/known"
                         in={{
                             state: $in.loop.state,
-                            types: [$ctx.union_field.payload_type],
+                            types: [$ctx.unionField.payload_type],
                             site: {
                                 source: Site.SpanSource.Node,
                                 row: $in.loop.state.buf.core.parents.length
@@ -181,7 +181,7 @@
                     />
 
                     <Call
-                        fn="../graph/sync_spans"
+                        fn="../graph.syncSpans"
                         in={{
                             spans: $in.loop.spans,
                             nodes_len: $ctx.known.state.buf.core.parents.length,
@@ -202,7 +202,7 @@
                                     "reject"
                                 ),
                                 state: $ctx.known.state,
-                                spans: $ctx.sync_spans,
+                                spans: $ctx.syncSpans,
                                 running: false,
                                 reject: {
                                     type_construction: false,
@@ -216,19 +216,19 @@
                     </If>
 
                     <Call
-                        fn="stack/finish_direct"
+                        fn="stack.finishDirect"
                         in={[
                             {
                                 ...$in.loop.omit("state", "spans"),
                                 state: $ctx.known.state,
-                                spans: $ctx.sync_spans
+                                spans: $ctx.syncSpans
                             },
                             $in.rest,
                             $ctx.known.value
                         ]}
                     />
 
-                    <Return value={$ctx.finish_direct} />
+                    <Return value={$ctx.finishDirect} />
                 </If>
 
                 <Call
@@ -246,7 +246,7 @@
                 />
 
                 <Call
-                    fn="../graph/sync_spans"
+                    fn="../graph.syncSpans"
                     in={{
                         spans: $in.loop.spans,
                         nodes_len: $ctx.field.state.buf.core.parents.length,
@@ -266,7 +266,7 @@
                                 "reject"
                             ),
                             state: $ctx.field.state,
-                            spans: $ctx.sync_spans,
+                            spans: $ctx.syncSpans,
                             running: false,
                             reject: {
                                 type_construction: false,
@@ -280,24 +280,24 @@
                 </If>
 
                 <Call
-                    fn="stack/finish_direct"
+                    fn="stack.finishDirect"
                     in={[
                         {
                             ...$in.loop.omit("state", "spans"),
                             state: $ctx.field.state,
-                            spans: $ctx.sync_spans
+                            spans: $ctx.syncSpans
                         },
                         $in.rest,
                         $ctx.field.value
                     ]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Case>
 
             <Case value={M.FrameKind.Guarded}>
                 <Call
-                    fn="stack/guarded_push"
+                    fn="stack.guardedPush"
                     in={[
                         $in.rest,
                         $in.loop.env,
@@ -311,23 +311,23 @@
                 />
 
                 <Call
-                    fn="stack/finish_direct"
+                    fn="stack.finishDirect"
                     in={[
                         {
                             ...$in.loop.omit("nonnull"),
-                            nonnull: $ctx.guarded_push.nonnull
+                            nonnull: $ctx.guardedPush.nonnull
                         },
-                        $ctx.guarded_push.stack,
+                        $ctx.guardedPush.stack,
                         $in.loop.result
                     ]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Case>
 
             <Case value={M.FrameKind.MatchBody}>
                 <Call
-                    fn="comp/match_body_frames"
+                    fn="comp.matchBodyFrames"
                     in={[
                         $in.rest,
                         $in.loop.env.attr.tree,
@@ -340,11 +340,11 @@
                 />
 
                 <Call
-                    fn="stack/finish_direct"
-                    in={[$in.loop, $ctx.match_body_frames, $in.loop.result]}
+                    fn="stack.finishDirect"
+                    in={[$in.loop, $ctx.matchBodyFrames, $in.loop.result]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Case>
 
             <Case value={M.FrameKind.Coalesce}>
@@ -362,7 +362,7 @@
                 />
 
                 <Call
-                    fn="../graph/sync_spans"
+                    fn="../graph.syncSpans"
                     in={{
                         spans: $in.loop.spans,
                         nodes_len: $ctx.payload.state.buf.core.parents.length,
@@ -382,7 +382,7 @@
                                 "reject"
                             ),
                             state: $ctx.payload.state,
-                            spans: $ctx.sync_spans,
+                            spans: $ctx.syncSpans,
                             running: false,
                             reject: {
                                 type_construction: false,
@@ -402,7 +402,7 @@
                             loop: {
                                 ...$in.loop.omit("state", "spans"),
                                 state: $ctx.payload.state,
-                                spans: $ctx.sync_spans
+                                spans: $ctx.syncSpans
                             },
                             rest: $in.rest,
                             node: $in.frame.node,
@@ -416,7 +416,7 @@
                 </If>
 
                 <Call
-                    fn="stack/return_eval_frames"
+                    fn="stack.returnEvalFrames"
                     in={[
                         $in.rest,
                         $ctx.payload.child,
@@ -426,38 +426,40 @@
                 />
 
                 <Call
-                    fn="stack/finish_direct"
+                    fn="stack.finishDirect"
                     in={[
                         {
                             ...$in.loop.omit("state", "spans"),
                             state: $ctx.payload.state,
-                            spans: $ctx.sync_spans
+                            spans: $ctx.syncSpans
                         },
-                        $ctx.return_eval_frames,
+                        $ctx.returnEvalFrames,
                         $ctx.payload.child
                     ]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Case>
 
             <Case value={M.FrameKind.ObjField}>
                 <Call
-                    fn="comp/read_obj_field"
+                    fn="comp.readObjField"
                     in={[$in.loop.env, $in.loop.env.attr.tree, $in.frame.node]}
                 />
 
                 <If
-                    on={!$ctx.read_obj_field.spread &&
-                        $in.frame.expected.is_not_null &&
-                        $in.frame.flag2}
+                    on={(
+                        - !$ctx.readObjField.spread
+                        - and $in.frame.expected.is_not_null
+                        - and $in.frame.flag2
+                    )}
                 >
                     <Call
                         module="../graph/field"
                         in={{
                             state: $in.loop.state,
                             target: $in.frame.expected,
-                            name: $ctx.read_obj_field.name,
+                            name: $ctx.readObjField.name,
                             open: false,
                             site: {
                                 source: Site.SpanSource.Node,
@@ -467,14 +469,14 @@
                     />
 
                     <Call
-                        fn="../graph/sync_spans"
+                        fn="../graph.syncSpans"
                         in={{
                             spans: $in.loop.spans,
                             nodes_len: $ctx.field.state.buf.core.parents.length,
                             assigns_len:
                                 $ctx.field.state.pending.assignments.left.length,
                             lengths_len: $ctx.field.state.pending.lengths.targets.length,
-                            span: $ctx.read_obj_field.name_span
+                            span: $ctx.readObjField.name_span
                         }}
                     />
 
@@ -488,72 +490,72 @@
                                     "reject"
                                 ),
                                 state: $ctx.field.state,
-                                spans: $ctx.sync_spans,
+                                spans: $ctx.syncSpans,
                                 running: false,
                                 reject: {
                                     type_construction: false,
                                     code: $ctx.field.reject.code,
                                     message: $ctx.field.reject.message,
-                                    start: $ctx.read_obj_field.name_span.start,
-                                    end: $ctx.read_obj_field.name_span.end
+                                    start: $ctx.readObjField.name_span.start,
+                                    end: $ctx.readObjField.name_span.end
                                 }
                             }}
                         />
                     </If>
 
                     <Call
-                        fn="comp/obj_part_push"
+                        fn="comp.objPartPush"
                         in={[
                             $in.rest,
                             $in.frame.first,
-                            $ctx.read_obj_field.name,
+                            $ctx.readObjField.name,
                             false,
-                            $ctx.read_obj_field.value_node,
+                            $ctx.readObjField.value_node,
                             $ctx.field.value,
-                            $ctx.read_obj_field.val_span
+                            $ctx.readObjField.val_span
                         ]}
                     />
 
                     <Call
-                        fn="stack/finish_direct"
+                        fn="stack.finishDirect"
                         in={[
                             {
                                 ...$in.loop.omit("state", "spans"),
                                 state: $ctx.field.state,
-                                spans: $ctx.sync_spans
+                                spans: $ctx.syncSpans
                             },
-                            $ctx.obj_part_push,
+                            $ctx.objPartPush,
                             $in.loop.result
                         ]}
                     />
 
-                    <Return value={$ctx.finish_direct} />
+                    <Return value={$ctx.finishDirect} />
                 </If>
 
                 <Call
-                    fn="comp/obj_part_push"
+                    fn="comp.objPartPush"
                     in={[
                         $in.rest,
                         $in.frame.first,
-                        $ctx.read_obj_field.name,
-                        $ctx.read_obj_field.spread,
-                        $ctx.read_obj_field.value_node,
+                        $ctx.readObjField.name,
+                        $ctx.readObjField.spread,
+                        $ctx.readObjField.value_node,
                         null,
-                        $ctx.read_obj_field.val_span
+                        $ctx.readObjField.val_span
                     ]}
                 />
 
                 <Call
-                    fn="stack/finish_direct"
-                    in={[$in.loop, $ctx.obj_part_push, $in.loop.result]}
+                    fn="stack.finishDirect"
+                    in={[$in.loop, $ctx.objPartPush, $in.loop.result]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Case>
 
             <Case value={M.FrameKind.ObjPart}>
                 <Call
-                    fn="comp/apply_obj_part"
+                    fn="comp.applyObjPart"
                     in={[
                         $in.loop.state,
                         $in.loop.spans,
@@ -565,24 +567,24 @@
                     ]}
                 />
 
-                <If on={$ctx.apply_obj_part.spread_obj.is_not_null}>
+                <If on={$ctx.applyObjPart.spread_obj.is_not_null}>
                     <Call
                         module="../graph/unify"
                         in={{
-                            state: $ctx.apply_obj_part.state,
+                            state: $ctx.applyObjPart.state,
                             left: $in.loop.result,
-                            right: $ctx.apply_obj_part.spread_obj,
+                            right: $ctx.applyObjPart.spread_obj,
                             site: {
                                 source: Site.SpanSource.Node,
-                                row: $ctx.apply_obj_part.spread_row
+                                row: $ctx.applyObjPart.spread_row
                             }
                         }}
                     />
 
                     <Call
-                        fn="../graph/sync_spans"
+                        fn="../graph.syncSpans"
                         in={{
-                            spans: $ctx.apply_obj_part.spans,
+                            spans: $ctx.applyObjPart.spans,
                             nodes_len: $ctx.unify.state.buf.core.parents.length,
                             assigns_len:
                                 $ctx.unify.state.pending.assignments.left.length,
@@ -601,7 +603,7 @@
                                     "reject"
                                 ),
                                 state: $ctx.unify.state,
-                                spans: $ctx.sync_spans,
+                                spans: $ctx.syncSpans,
                                 running: false,
                                 reject: {
                                     type_construction: false,
@@ -615,40 +617,40 @@
                     </If>
 
                     <Call
-                        fn="stack/finish_direct"
+                        fn="stack.finishDirect"
                         in={[
                             {
                                 ...$in.loop.omit("state", "spans"),
                                 state: $ctx.unify.state,
-                                spans: $ctx.sync_spans
+                                spans: $ctx.syncSpans
                             },
                             $in.rest,
                             $in.loop.result
                         ]}
                     />
 
-                    <Return value={$ctx.finish_direct} />
+                    <Return value={$ctx.finishDirect} />
                 </If>
 
                 <Call
-                    fn="stack/finish_direct"
+                    fn="stack.finishDirect"
                     in={[
                         {
                             ...$in.loop.omit("state", "spans"),
-                            state: $ctx.apply_obj_part.state,
-                            spans: $ctx.apply_obj_part.spans
+                            state: $ctx.applyObjPart.state,
+                            spans: $ctx.applyObjPart.spans
                         },
                         $in.rest,
                         $in.loop.result
                     ]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Case>
 
             <Case value={M.FrameKind.ObjDone}>
                 <Call
-                    fn="comp/finish_obj"
+                    fn="comp.finishObj"
                     in={[
                         $in.loop.state,
                         $in.loop.spans,
@@ -662,22 +664,22 @@
                     <Call
                         module="../graph/expect"
                         in={{
-                            state: $ctx.finish_obj.state,
-                            values: [$ctx.finish_obj.id],
+                            state: $ctx.finishObj.state,
+                            values: [$ctx.finishObj.id],
                             targets: [],
                             repeated: $in.frame.expected,
                             declared: false,
                             site: {
                                 source: Site.SpanSource.Node,
-                                row: $ctx.finish_obj.node_row
+                                row: $ctx.finishObj.node_row
                             }
                         }}
                     />
 
                     <Call
-                        fn="../graph/sync_spans"
+                        fn="../graph.syncSpans"
                         in={{
-                            spans: $ctx.finish_obj.spans,
+                            spans: $ctx.finishObj.spans,
                             nodes_len: $ctx.expect.state.buf.core.parents.length,
                             assigns_len:
                                 $ctx.expect.state.pending.assignments.left.length,
@@ -697,7 +699,7 @@
                                     "reject"
                                 ),
                                 state: $ctx.expect.state,
-                                spans: $ctx.sync_spans,
+                                spans: $ctx.syncSpans,
                                 running: false,
                                 reject: {
                                     type_construction: false,
@@ -711,54 +713,54 @@
                     </If>
 
                     <Call
-                        fn="stack/finish_direct"
+                        fn="stack.finishDirect"
                         in={[
                             {
                                 ...$in.loop.omit("state", "spans"),
                                 state: $ctx.expect.state,
-                                spans: $ctx.sync_spans
+                                spans: $ctx.syncSpans
                             },
                             $in.rest,
-                            $ctx.finish_obj.id
+                            $ctx.finishObj.id
                         ]}
                     />
 
-                    <Return value={$ctx.finish_direct} />
+                    <Return value={$ctx.finishDirect} />
                 </If>
 
                 <Call
-                    fn="stack/finish_direct"
+                    fn="stack.finishDirect"
                     in={[
                         {
                             ...$in.loop.omit("state", "spans"),
-                            state: $ctx.finish_obj.state,
-                            spans: $ctx.finish_obj.spans
+                            state: $ctx.finishObj.state,
+                            spans: $ctx.finishObj.spans
                         },
                         $in.rest,
-                        $ctx.finish_obj.id
+                        $ctx.finishObj.id
                     ]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Case>
 
             <Case value={M.FrameKind.ListElem}>
                 <Call
-                    fn="comp/push_list_elem"
+                    fn="comp.pushListElem"
                     in={[$in.loop, $in.frame.node]}
                 />
 
                 <Call
-                    fn="stack/finish_direct"
-                    in={[$ctx.push_list_elem, $in.rest, $ctx.push_list_elem.result]}
+                    fn="stack.finishDirect"
+                    in={[$ctx.pushListElem, $in.rest, $ctx.pushListElem.result]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Case>
 
             <Case value={M.FrameKind.ListDone}>
                 <Call
-                    fn="comp/finish_list"
+                    fn="comp.finishList"
                     in={[
                         $in.loop.state,
                         $in.loop.spans,
@@ -771,7 +773,7 @@
                 />
 
                 <Call
-                    fn="stack/finish_direct"
+                    fn="stack.finishDirect"
                     in={[
                         {
                             ...$in.loop.omit(
@@ -780,17 +782,17 @@
                                 "list_vals",
                                 "list_spans"
                             ),
-                            state: $ctx.finish_list.state,
-                            spans: $ctx.finish_list.spans,
-                            list_vals: $ctx.finish_list.list_vals,
-                            list_spans: $ctx.finish_list.list_spans
+                            state: $ctx.finishList.state,
+                            spans: $ctx.finishList.spans,
+                            list_vals: $ctx.finishList.list_vals,
+                            list_spans: $ctx.finishList.list_spans
                         },
                         $in.rest,
                         $in.frame.value
                     ]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Case>
 
             <Case value={M.FrameKind.IndexTarget}>
@@ -807,7 +809,7 @@
                 />
 
                 <Call
-                    fn="../graph/sync_spans"
+                    fn="../graph.syncSpans"
                     in={{
                         spans: $in.loop.spans,
                         nodes_len: $ctx.known.state.buf.core.parents.length,
@@ -827,7 +829,7 @@
                                 "reject"
                             ),
                             state: $ctx.known.state,
-                            spans: $ctx.sync_spans,
+                            spans: $ctx.syncSpans,
                             running: false,
                             reject: {
                                 type_construction: false,
@@ -841,7 +843,7 @@
                 </If>
 
                 <Call
-                    fn="comp/index_done_frames"
+                    fn="comp.indexDoneFrames"
                     in={[
                         $in.rest,
                         $in.loop.result,
@@ -854,24 +856,24 @@
                 />
 
                 <Call
-                    fn="stack/finish_direct"
+                    fn="stack.finishDirect"
                     in={[
                         {
                             ...$in.loop.omit("state", "spans"),
                             state: $ctx.known.state,
-                            spans: $ctx.sync_spans
+                            spans: $ctx.syncSpans
                         },
-                        $ctx.index_done_frames,
+                        $ctx.indexDoneFrames,
                         $in.loop.result
                     ]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Case>
 
             <Case value={M.FrameKind.IndexDone}>
                 <Call
-                    fn="comp/eager_index"
+                    fn="comp.eagerIndex"
                     in={{
                         state: $in.loop.state,
                         target: $in.frame.value,
@@ -880,26 +882,26 @@
                 />
 
                 <If
-                    on={$ctx.eager_index.kind ==
+                    on={$ctx.eagerIndex.kind ==
                         EagerIndex.EagerIndexKind.ExistingNode}
                 >
                     <Call
-                        fn="stack/finish_direct"
-                        in={[$in.loop, $in.rest, $ctx.eager_index.id]}
+                        fn="stack.finishDirect"
+                        in={[$in.loop, $in.rest, $ctx.eagerIndex.id]}
                     />
 
-                    <Return value={$ctx.finish_direct} />
+                    <Return value={$ctx.finishDirect} />
                 </If>
 
                 <If
-                    on={$ctx.eager_index.kind ==
+                    on={$ctx.eagerIndex.kind ==
                         EagerIndex.EagerIndexKind.KnownType}
                 >
                     <Call
                         module="../graph/known"
                         in={{
                             state: $in.loop.state,
-                            types: [$ctx.eager_index.id],
+                            types: [$ctx.eagerIndex.id],
                             site: {
                                 source: Site.SpanSource.Node,
                                 row: $in.loop.state.buf.core.parents.length
@@ -908,7 +910,7 @@
                     />
 
                     <Call
-                        fn="../graph/sync_spans"
+                        fn="../graph.syncSpans"
                         in={{
                             spans: $in.loop.spans,
                             nodes_len: $ctx.known.state.buf.core.parents.length,
@@ -929,7 +931,7 @@
                                     "reject"
                                 ),
                                 state: $ctx.known.state,
-                                spans: $ctx.sync_spans,
+                                spans: $ctx.syncSpans,
                                 running: false,
                                 reject: {
                                     type_construction: false,
@@ -943,23 +945,23 @@
                     </If>
 
                     <Call
-                        fn="stack/finish_direct"
+                        fn="stack.finishDirect"
                         in={[
                             {
                                 ...$in.loop.omit("state", "spans"),
                                 state: $ctx.known.state,
-                                spans: $ctx.sync_spans
+                                spans: $ctx.syncSpans
                             },
                             $in.rest,
                             $ctx.known.value
                         ]}
                     />
 
-                    <Return value={$ctx.finish_direct} />
+                    <Return value={$ctx.finishDirect} />
                 </If>
 
                 <Call
-                    fn="comp/finish_index"
+                    fn="comp.finishIndex"
                     in={[
                         $in.loop.state,
                         $in.loop.spans,
@@ -971,24 +973,24 @@
                 />
 
                 <Call
-                    fn="stack/finish_direct"
+                    fn="stack.finishDirect"
                     in={[
                         {
                             ...$in.loop.omit("state", "spans"),
-                            state: $ctx.finish_index.state,
-                            spans: $ctx.finish_index.spans
+                            state: $ctx.finishIndex.state,
+                            spans: $ctx.finishIndex.spans
                         },
                         $in.rest,
-                        $ctx.finish_index.id
+                        $ctx.finishIndex.id
                     ]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Case>
 
             <Default>
                 <Call
-                    fn="comp/finish_selection"
+                    fn="comp.finishSelection"
                     in={[
                         $in.loop.state,
                         $in.loop.spans,
@@ -1000,19 +1002,19 @@
                 />
 
                 <Call
-                    fn="stack/finish_direct"
+                    fn="stack.finishDirect"
                     in={[
                         {
                             ...$in.loop.omit("state", "spans"),
-                            state: $ctx.finish_selection.state,
-                            spans: $ctx.finish_selection.spans
+                            state: $ctx.finishSelection.state,
+                            spans: $ctx.finishSelection.spans
                         },
                         $in.rest,
-                        $ctx.finish_selection.id
+                        $ctx.finishSelection.id
                     ]}
                 />
 
-                <Return value={$ctx.finish_direct} />
+                <Return value={$ctx.finishDirect} />
             </Default>
         </Switch>
     </If>

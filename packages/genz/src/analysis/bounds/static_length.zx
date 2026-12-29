@@ -19,18 +19,26 @@ export type Output = u64?
 export default function (in: Input): Output {
     const { expressions } = in
 
-    const id = loop({ id: in.id }, {
-        while: state =>
-            expressions.kinds[state.id] == ExpressionKind.Unary && (
-                decodeUnaryOperator(expressions.rhs[state.id]) ==
-                    UnaryOperator.StringBytes ||
-                    decodeUnaryOperator(expressions.rhs[state.id]) ==
-                    UnaryOperator.BytesToString
-            ),
-        next: state => {
-            state.id = expressions.lhs[state.id]
+    const id = loop({ id: in.id, unwrap: true }, {
+        while: s => s.unwrap,
+        next: s => {
+            if (expressions.kinds[s.id] == ExpressionKind.Unary) {
+                const op = decodeUnaryOperator(expressions.rhs[s.id])
+                const is_cast = (
+                    - op == UnaryOperator.StringBytes
+                    - or op == UnaryOperator.BytesToString
+                )
+
+                if (is_cast) {
+                    s.id = expressions.lhs[s.id]
+                } else {
+                    s.unwrap = false
+                }
+            } else {
+                s.unwrap = false
+            }
         },
-        return: state => state.id
+        return: s => s.id
     })
 
     const kind = expressions.kinds[id]
@@ -47,10 +55,10 @@ export default function (in: Input): Output {
         return expressions.strings[lhs].bytes.length
     }
 
-    if (
-        kind == ExpressionKind.Binary &&
-            decodeBinaryOperator(rhs) == BinaryOperator.ArrayFilled
-    ) {
+    if ((
+        - kind == ExpressionKind.Binary
+        - and decodeBinaryOperator(rhs) == BinaryOperator.ArrayFilled
+    )) {
         return literal({
             expressions,
             id: expressions.extra[lhs]

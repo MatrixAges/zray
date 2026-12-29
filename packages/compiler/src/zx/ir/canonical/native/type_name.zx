@@ -26,8 +26,10 @@ export default function (in: Input): Output {
         while: current => !current.found && current.index < current.names.length,
         next: current => {
             current.found =
-                current.types[current.index] == current.type_id &&
-                current.names[current.index] == current.name
+                (
+                    - current.types[current.index] == current.type_id
+                    - and current.names[current.index] == current.name
+                )
             current.index += 1
         },
         return: state => state.found

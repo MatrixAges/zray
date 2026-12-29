@@ -30,8 +30,10 @@ export default function (in: Input): Output {
         while: state => !state.aborted && state.offset < in.right,
         next: state => {
             const has_comment =
-                state.offset + 4 <= in.right &&
-                bytes.startsWithText(in.source, state.offset, "<!--")
+                (
+                    - state.offset + 4 <= in.right
+                    - and bytes.startsWithText(in.source, state.offset, "<!--")
+                )
 
             if (has_comment) {
                 const end = commentEnd({ source: in.source, start: state.offset })

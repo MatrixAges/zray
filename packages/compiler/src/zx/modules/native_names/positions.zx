@@ -69,11 +69,15 @@ export default function (in: Input): Output {
                 } else {
                     const left = current.root * 2 + 1
                     const right = left + 1
-                    const child = match {
-                        right < current.count && less({
+                    const right_less = match {
+                        right < current.count => less({
                             left: current.names[left],
                             right: current.names[right]
-                        }) => right,
+                        }),
+                        _ => false
+                    }
+                    const child = match {
+                        right_less => right,
                         _ => left
                     }
 

@@ -25,15 +25,14 @@ export default function (in: Input): Output {
 }
 
 function hasJsonOp(table: Expressions): bool {
-    return table.kinds.some(
-        (kind, row) =>
-            kind == ExpressionKind.SystemOp &&
-            match decodeSystemOpKind(table.extra[table.lhs[row]]) {
-                SystemOpKind.JsonDecode => true,
-                SystemOpKind.JsonTryDecode => true,
-                SystemOpKind.JsonEncode => true,
-                SystemOpKind.JsonEncodePretty => true,
-                _ => false
-            }
-    )
+    return table.kinds.some((kind, row) => match {
+        kind != ExpressionKind.SystemOp => false,
+        _ => match decodeSystemOpKind(table.extra[table.lhs[row]]) {
+            SystemOpKind.JsonDecode => true,
+            SystemOpKind.JsonTryDecode => true,
+            SystemOpKind.JsonEncode => true,
+            SystemOpKind.JsonEncodePretty => true,
+            _ => false
+        }
+    })
 }

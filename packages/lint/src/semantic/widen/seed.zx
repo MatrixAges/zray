@@ -61,8 +61,10 @@ export default function (in: Input): Output {
 
     return loop({ k: 0, expected: after_cases }, {
         while: state =>
-            state.k < in.control_constant_values.length &&
-            state.k < in.control_constant_symbols.length,
+            (
+                - state.k < in.control_constant_values.length
+                - and state.k < in.control_constant_symbols.length
+            ),
         next: state => {
             const sym = in.control_constant_symbols[state.k]
             const val = in.control_constant_values[state.k]

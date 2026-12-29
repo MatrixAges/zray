@@ -4,9 +4,11 @@
     <Args in={Flow.VisitState} out={Flow.Outcome} />
 
     <Loop
-        on={$in.cursor.remaining.is_not_zero &&
-            $in.pending_call.is_null &&
-            $in.issue.is_null}
+        on={(
+            - $in.cursor.remaining.is_not_zero
+            - and $in.pending_call.is_null
+            - and $in.issue.is_null
+        )}
     >
         <Call module="step" in={$in} />
     </Loop>

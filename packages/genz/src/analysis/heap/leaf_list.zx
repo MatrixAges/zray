@@ -19,16 +19,19 @@ export default function (in: Input): Output {
     if (table.kinds[row] == ExpressionKind.List) {
         const count: u64 = table.rhs[row]
 
-        const heap = count.is_not_zero && !staticList({
-            types,
-            kinds: table.kinds,
-            lhs: table.lhs,
-            rhs: table.rhs,
-            type_id: table.types[row],
-            items: table.extra,
-            first_item: table.lhs[row],
-            item_count: count
-        })
+        const heap = match {
+            count.is_zero => false,
+            _ => !staticList({
+                types,
+                kinds: table.kinds,
+                lhs: table.lhs,
+                rhs: table.rhs,
+                type_id: table.types[row],
+                items: table.extra,
+                first_item: table.lhs[row],
+                item_count: count
+            })
+        }
 
         return { valid: heap, allocated: heap, previous: no_prev }
     }

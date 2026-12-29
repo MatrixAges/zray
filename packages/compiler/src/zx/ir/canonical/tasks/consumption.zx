@@ -22,12 +22,12 @@ export default function (in: Input): Output {
         edge: 0,
         valid: true
     }, {
-        while: current =>
-            current.valid &&
-            (
-                current.index < current.expressions.kinds.length ||
-                    current.binding < current.constants.length
-            ),
+        while: current => {
+            const has_expr = current.index < current.expressions.kinds.length
+            const has_const = current.binding < current.constants.length
+
+            return current.valid && (has_expr || has_const)
+        },
         next: current => {
             if (current.index == current.expressions.kinds.length) {
                 const value: u64 = current.constants[current.binding]
@@ -45,22 +45,24 @@ export default function (in: Input): Output {
                 const payload =
                     current.index
 
-                if (
-                    expression_kind == ExpressionKind.AwaitTask ||
-                        expression_kind == ExpressionKind.CancelTask
-                ) {
+                if ((
+                    - expression_kind == ExpressionKind.AwaitTask
+                    - or expression_kind == ExpressionKind.CancelTask
+                )) {
                     const child: u64 = current.expressions.lhs[payload]
                     const child_kind = current.expressions.kinds[child]
 
                     current.valid =
-                        child_kind == ExpressionKind.Task ||
-                        child_kind == ExpressionKind.Reference
+                        (
+                            - child_kind == ExpressionKind.Task
+                            - or child_kind == ExpressionKind.Reference
+                        )
                     current.uses[child] += 1
                     current.index += 1
-                } else if (
-                    expression_kind == ExpressionKind.Parallel ||
-                        expression_kind == ExpressionKind.Scope
-                ) {
+                } else if ((
+                    - expression_kind == ExpressionKind.Parallel
+                    - or expression_kind == ExpressionKind.Scope
+                )) {
                     const parallel = expression_kind == ExpressionKind.Parallel
                     const count: u64 = current.expressions.rhs[payload]
                     const start: u64 = current.expressions.lhs[payload]
@@ -83,12 +85,13 @@ export default function (in: Input): Output {
                         } else if (
                             kind(current.table.kinds[type_id]) == Kind.Task
                         ) {
-                            current.valid =
-                                decodeOptional(
-                                    current.expressions.extra[offset]
-                                ).is_not_null &&
-                                current.expressions.kinds[child] ==
-                                ExpressionKind.Task
+                            const has_sym = decodeOptional(
+                                current.expressions.extra[offset]
+                            ).is_not_null
+                            const is_task_expr =
+                                current.expressions.kinds[child] == ExpressionKind.Task
+
+                            current.valid = has_sym && is_task_expr
                             current.uses[child] += 1
                         }
 
@@ -109,13 +112,18 @@ export default function (in: Input): Output {
         valid: result.valid
     }, {
         while: current =>
-            current.valid && current.index < current.expressions.kinds.length,
+            (
+                - current.valid
+                - and current.index < current.expressions.kinds.length
+            ),
         next: current => {
             const type_id: u64 = current.expressions.types[current.index]
 
             current.valid =
-                kind(current.table.kinds[type_id]) != Kind.Task ||
-                current.uses[current.index] == 1
+                (
+                    - kind(current.table.kinds[type_id]) != Kind.Task
+                    - or current.uses[current.index] == 1
+                )
             current.index += 1
         },
         return: state => state.valid

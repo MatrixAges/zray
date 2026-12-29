@@ -9,8 +9,10 @@
     />
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.Template &&
-            $in.string_append_loops.is_not_empty}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.Template
+            - and $in.string_append_loops.is_not_empty
+        )}
     >
         <Call
             fn="string_append/find_match"
@@ -30,9 +32,11 @@
     </If>
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.Map ||
-            $ctx.header.kind == Parallel.ExpressionKind.Length ||
-            $ctx.header.kind == Parallel.ExpressionKind.ListOperation}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.Map
+            - or $ctx.header.kind == Parallel.ExpressionKind.Length
+            - or $ctx.header.kind == Parallel.ExpressionKind.ListOperation
+        )}
     >
         <Call
             fn="map/check"
@@ -61,8 +65,10 @@
     </If>
 
     <If
-        on={$in.collection_layout.is_not_null ||
-            ($in.collection_removed.or_false)}
+        on={(
+            - $in.collection_layout.is_not_null
+            - or ($in.collection_removed.or_false)
+        )}
     >
         <Call
             module="@/analysis/collections/workflow/lower"
@@ -99,16 +105,18 @@
         />
 
         <Call
-            fn="@/analysis/collections/workflow/dispatch"
+            fn="dispatch_workflow"
             in={{ outcome: $ctx.lower, comparisons: $in.comparisons }}
         />
 
-        <Return value={$ctx.dispatch} />
+        <Return value={$ctx.dispatch_workflow} />
     </If>
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.Template ||
-            $ctx.header.kind == Parallel.ExpressionKind.ListOperation}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.Template
+            - or $ctx.header.kind == Parallel.ExpressionKind.ListOperation
+        )}
     >
         <Call module="dispatch_expr_ops_a" in={$in} />
 

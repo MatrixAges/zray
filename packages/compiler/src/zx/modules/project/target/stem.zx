@@ -22,11 +22,10 @@ export default function (in: Input): Output {
     const width = rx_extension.length
     const may_have_rx = in.allow_rx && source.length >= width
 
-    const rx = may_have_rx && bytes.startsWithText(
-        source,
-        source.length - width,
-        rx_extension
-    )
+    const rx = match {
+        may_have_rx => bytes.startsWithText(source, source.length - width, rx_extension),
+        _ => false
+    }
 
     const spelling = match {
         rx => encoding.sliceBytes(in.path, 0, source.length - width),
@@ -42,31 +41,36 @@ export default function (in: Input): Output {
     const listener_suffix = ".listener"
     const const_suffix = ".const"
 
-    const is_state_stem = !rx &&
-        basename.length > state_suffix.length &&
-        bytes.startsWithText(
+    const has_state_suffix = match {
+        basename.length > state_suffix.length => bytes.startsWithText(
             basename.bytes,
             basename.length - state_suffix.length,
             state_suffix
-        )
+        ),
+        _ => false
+    }
 
-    const has_lst_suffix =
-        basename.length > listener_suffix.length &&
-        bytes.startsWithText(
+    const is_state_stem = !rx && has_state_suffix
+
+    const has_lst_suffix = match {
+        basename.length > listener_suffix.length => bytes.startsWithText(
             basename.bytes,
             basename.length - listener_suffix.length,
             listener_suffix
-        )
+        ),
+        _ => false
+    }
 
     const is_listener_stem = !rx && !is_state_stem && has_lst_suffix
 
-    const has_const_suffix =
-        basename.length > const_suffix.length &&
-        bytes.startsWithText(
+    const has_const_suffix = match {
+        basename.length > const_suffix.length => bytes.startsWithText(
             basename.bytes,
             basename.length - const_suffix.length,
             const_suffix
-        )
+        ),
+        _ => false
+    }
 
     const not_special_stem = !rx && !is_state_stem && !is_listener_stem
     const is_const_stem = not_special_stem && has_const_suffix

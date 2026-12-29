@@ -75,9 +75,11 @@ export default function (in: Input): Output {
                         } else if (u1 >= 56320 && u1 <= 57343) {
                             s.status = Status.SyntaxError
                         } else if (u1 >= 55296 && u1 <= 56319) {
-                            const has_low = raw_end - (s.pos + 6) >= 6 &&
-                                source[s.pos + 6] == ascii_backslash &&
-                                source[s.pos + 7] == ascii_lower_u
+                            const has_low = (
+                                - raw_end - (s.pos + 6) >= 6
+                                - and source[s.pos + 6] == ascii_backslash
+                                - and source[s.pos + 7] == ascii_lower_u
+                            )
 
                             if (!has_low) {
                                 s.status = Status.SyntaxError

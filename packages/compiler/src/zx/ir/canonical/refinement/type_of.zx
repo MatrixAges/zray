@@ -18,9 +18,14 @@ export type Output = u32
 export default function (in: Input): Output {
     const value = row({ tables: in.tables, id: in.type_id })
 
+    const is_opt = value.kind == Kind.Optional
+    const has_fact = contains({ facts: in.facts, symbol: in.symbol })
+
     return match {
-        value.kind == Kind.Optional && contains({ facts: in.facts, symbol: in.symbol }) =>
-            value.first,
+        (
+            - is_opt
+            - and has_fact
+        ) => value.first,
         _ => in.type_id
     }
 }

@@ -20,9 +20,11 @@ export default function (in: Input): Output {
     return loop({ start: 0, index: 0, ignored: false }, {
         while: s => !s.ignored && s.index <= raw.length,
         next: s => {
-            const boundary = s.index == raw.length ||
-                raw[s.index] == ascii_slash ||
-                raw[s.index] == ascii_backslash
+            const boundary = (
+                - s.index == raw.length
+                - or raw[s.index] == ascii_slash
+                - or raw[s.index] == ascii_backslash
+            )
 
             if (boundary) {
                 const part = bytes.slice(raw, s.start, s.index)

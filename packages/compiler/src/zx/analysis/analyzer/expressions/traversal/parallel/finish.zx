@@ -69,8 +69,10 @@ export default function (in: Input): Output {
                 index: 0
             }, {
                 while: item =>
-                    item.index < item.count &&
-                    item.fields[item.first + item.index] != item.name,
+                    (
+                        - item.index < item.count
+                        - and item.fields[item.first + item.index] != item.name
+                    ),
                 next: item => { item.index += 1 }
             })
 

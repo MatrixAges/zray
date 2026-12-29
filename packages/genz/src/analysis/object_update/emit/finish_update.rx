@@ -38,10 +38,15 @@
                 expression_base: $ctx.emitOrigin.expression_base,
                 statement_base: $ctx.emitOrigin.statement_base,
                 clear_origin:
-                    $in.finish.cursor.source.selected &&
-                    $in.finish.cursor.source.has_origin,
+                    (
+                        - $in.finish.cursor.source.selected
+                        - and $in.finish.cursor.source.has_origin
+                    ),
                 in_place:
-                    $in.finish.cursor.source.in_place && $in.finish.boxes.boxed.is_null,
+                    (
+                        - $in.finish.cursor.source.in_place
+                        - and $in.finish.boxes.boxed.is_null
+                    ),
                 changes: $ctx.selected_values,
                 nested: $in.finish.cursor.source.nested
             },

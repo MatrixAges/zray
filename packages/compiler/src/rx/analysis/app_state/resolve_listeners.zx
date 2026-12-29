@@ -46,8 +46,10 @@ export default function (in: Input): Output {
 
     return loop({ state: copy(in.state), pos: 0, listeners: empty_listeners }, {
         while: cur =>
-            cur.pos < parsed.listeners.length &&
-            cur.state.diagnostic.message.is_empty,
+            (
+                - cur.pos < parsed.listeners.length
+                - and cur.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const decl = parsed.listeners[cur.pos]
             const no_str: string? = null
@@ -86,10 +88,10 @@ export default function (in: Input): Output {
                     _ => text({ source, span: decl.target_root }).text
                 }
 
-                if (
-                    decl.target_kind == ListenerTargetKind.EventName &&
-                        target_root.is_empty
-                ) {
+                if ((
+                    - decl.target_kind == ListenerTargetKind.EventName
+                    - and target_root.is_empty
+                )) {
                     cur.state = failState(cur.state, {
                         start: decl.target_root.start,
                         end: decl.target_root.end,
@@ -99,7 +101,10 @@ export default function (in: Input): Output {
                 } else {
                     const is_ev = decl.target_kind == ListenerTargetKind.EventName
                     const missing_t =
-                        decl.param_name.is_not_null && decl.type_node.is_null
+                        (
+                            - decl.param_name.is_not_null
+                            - and decl.type_node.is_null
+                        )
 
                     if (is_ev && missing_t) {
                         cur.state = failState(cur.state, {
@@ -290,23 +295,35 @@ function hasCollision(req: {
         )
     }
 
-    const dup_base =
-        slices.some(s => s.export_name.is_not_null && s.export_name == name) ||
-        raw_selectors.some(s => s.name == name) ||
-        raw_actions.some(a => a.name == name)
+    const dup_slices = slices.some(
+        s => s.export_name.is_not_null && s.export_name == name
+    )
 
-    const dup_meta =
-        contexts.some(c => c.export_name.is_not_null && c.export_name == name) ||
-        refs.some(r => r.export_name.is_not_null && r.export_name == name) ||
-        listeners.some(l => l.export_name.is_not_null && l.export_name == name)
+    const dup_selectors = raw_selectors.some(s => s.name == name)
+    const dup_actions = raw_actions.some(a => a.name == name)
+
+    const dup_contexts = contexts.some(
+        c => c.export_name.is_not_null && c.export_name == name
+    )
+
+    const dup_refs = refs.some(r => r.export_name.is_not_null && r.export_name == name)
+
+    const dup_listeners = listeners.some(
+        l => l.export_name.is_not_null && l.export_name == name
+    )
+
+    const dup_base = dup_slices || dup_selectors || dup_actions
+    const dup_meta = dup_contexts || dup_refs || dup_listeners
 
     if (dup_base || dup_meta) {
         return true
     }
 
     return parsed.roots.some(
-        r => r.export_name.is_not_null &&
-            text({ source, span: r.export_name }).text == name
+        r => (
+            - r.export_name.is_not_null
+            - and text({ source, span: r.export_name }).text == name
+        )
     )
 }
 

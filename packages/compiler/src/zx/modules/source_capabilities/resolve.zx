@@ -126,7 +126,10 @@ function resolveHook(req: Input, decl: DeclRow): HookResult {
     const bad_name = !strings.startsWith(hook_name, "use") || hook_name.length <= 3
 
     const bad_node =
-        decl.value >= req.type_nodes.length || !req.type_nodes[decl.value].is_named
+        (
+            - decl.value >= req.type_nodes.length
+            - or !req.type_nodes[decl.value].is_named
+        )
 
     if (bad_name || bad_node) {
         const msg =
@@ -153,13 +156,23 @@ function resolveHook(req: Input, decl: DeclRow): HookResult {
         names: []
     }
 
-    if (
-        tid.is_null ||
-            !isCapability({
-                tables: { base: req.type_table, delta: empty_table },
-                id: tid
-            })
-    ) {
+    if (tid.is_null) {
+        return {
+            member: no_member,
+            diagnostic: {
+                code: DiagnosticCode.Contract,
+                span: decl.name,
+                message: cap_msg
+            }
+        }
+    }
+
+    const is_cap = isCapability({
+        tables: { base: req.type_table, delta: empty_table },
+        id: tid
+    })
+
+    if (!is_cap) {
         return {
             member: no_member,
             diagnostic: {

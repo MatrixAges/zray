@@ -55,8 +55,10 @@ function hasCopyOnSymOrField(
                 s.seen[top] = true
 
                 const is_copy =
-                    table.kinds[top] == ExpressionKind.Unary &&
-                    decodeUnaryOperator(table.rhs[top]) == UnaryOperator.Copy
+                    (
+                        - table.kinds[top] == ExpressionKind.Unary
+                        - and decodeUnaryOperator(table.rhs[top]) == UnaryOperator.Copy
+                    )
 
                 if (is_copy) {
                     const arg: u64 = table.lhs[top]
@@ -64,22 +66,28 @@ function hasCopyOnSymOrField(
 
                     if (field_id.is_null) {
                         s.hit =
-                            in_bounds &&
-                            table.kinds[arg] == ExpressionKind.Reference &&
-                            table.lhs[arg] == sym
+                            (
+                                - in_bounds
+                                - and table.kinds[arg] == ExpressionKind.Reference
+                                - and table.lhs[arg] == sym
+                            )
                     } else {
                         const is_field_hit =
-                            in_bounds &&
-                            table.kinds[arg] == ExpressionKind.Field &&
-                            table.rhs[arg] == field_id
+                            (
+                                - in_bounds
+                                - and table.kinds[arg] == ExpressionKind.Field
+                                - and table.rhs[arg] == field_id
+                            )
 
                         if (is_field_hit) {
                             const base: u64 = table.lhs[arg]
 
                             s.hit =
-                                base < table.kinds.length &&
-                                table.kinds[base] == ExpressionKind.Reference &&
-                                table.lhs[base] == sym
+                                (
+                                    - base < table.kinds.length
+                                    - and table.kinds[base] == ExpressionKind.Reference
+                                    - and table.lhs[base] == sym
+                                )
                         }
                     }
                 }
@@ -138,10 +146,10 @@ function isHeapEmptyExpr(table: Expressions, control: Control?, expr: u32): bool
                     if (k == ExpressionKind.String) {
                         const str_idx: u64 = table.lhs[top]
 
-                        if (
-                            str_idx >= table.strings.length ||
-                                table.strings[str_idx].bytes.is_not_empty
-                        ) {
+                        if ((
+                            - str_idx >= table.strings.length
+                            - or table.strings[str_idx].bytes.is_not_empty
+                        )) {
                             s.ok = false
                         }
                     } else if (k == ExpressionKind.List || k == ExpressionKind.Map) {

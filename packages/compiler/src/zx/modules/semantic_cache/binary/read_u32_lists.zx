@@ -12,11 +12,10 @@ export default function (in: Input): Output {
     const count_res = readU32(in)
     const count: u64 = count_res.value
 
-    if (
-        !count_res.stream.valid ||
-            count > count_res.stream.starts.length - count_res.stream.col_pos
-    ) {
-        return { stream: { ...count_res.stream, valid: false }, values: empty }
+    const s = count_res.stream
+
+    if (!s.valid || count > s.starts.length - s.col_pos) {
+        return { stream: { ...s, valid: false }, values: empty }
     }
 
     return loop({ index: 0, stream: count_res.stream, items: empty }, {

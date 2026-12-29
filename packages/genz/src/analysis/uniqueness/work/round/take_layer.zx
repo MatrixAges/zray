@@ -54,9 +54,11 @@ export default function (in: Input): Output {
         bodies: empty,
         dequeued: empty
     }, {
-        while: st => !st.done &&
-            st.bodies.length < 1024 &&
-            !st.exhausted,
+        while: st => (
+            - !st.done
+            - and st.bodies.length < 1024
+            - and !st.exhausted
+        ),
         next: st => {
             const ends = match {
                 st.top_down => scope.layers.top_down_ends,
@@ -102,9 +104,10 @@ export default function (in: Input): Output {
 
                     if (eff_queued[b] == clear_flag) {
                         st.pos += 1
-                    } else if (
-                        check_revs &&
-                            revisionsUnchanged({
+                    } else {
+                        const unchanged = match {
+                            !check_revs => false,
+                            _ => revisionsUnchanged({
                                 demanded,
                                 revisions: scope.revisions,
                                 pending_own,
@@ -113,19 +116,22 @@ export default function (in: Input): Output {
                                 callees: scope.callees[b],
                                 body: b
                             })
-                    ) {
-                        st.dequeued = st.dequeued.push(b).value
-                        st.pos += 1
-                    } else if (limited && st.bodies.length >= scope.budget) {
-                        if (st.bodies.is_empty) {
-                            st.exhausted = true
-                        } else {
-                            st.done = true
                         }
-                    } else {
-                        st.bodies = st.bodies.push(b).value
-                        st.dequeued = st.dequeued.push(b).value
-                        st.pos += 1
+
+                        if (unchanged) {
+                            st.dequeued = st.dequeued.push(b).value
+                            st.pos += 1
+                        } else if (limited && st.bodies.length >= scope.budget) {
+                            if (st.bodies.is_empty) {
+                                st.exhausted = true
+                            } else {
+                                st.done = true
+                            }
+                        } else {
+                            st.bodies = st.bodies.push(b).value
+                            st.dequeued = st.dequeued.push(b).value
+                            st.pos += 1
+                        }
                     }
                 } else {
                     st.layer += 1

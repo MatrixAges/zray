@@ -33,8 +33,10 @@ export default function (in: Input): Output {
     const parent: u64 = sites.parent[in.site]
 
     if (role == Role.observe) {
-        return parent < in.expressions.kinds.length &&
-            in.expressions.kinds[parent] == ExpressionKind.MutRef
+        return (
+            - parent < in.expressions.kinds.length
+            - and in.expressions.kinds[parent] == ExpressionKind.MutRef
+        )
     }
 
     const slot_signed =

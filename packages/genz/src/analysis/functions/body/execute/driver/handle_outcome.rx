@@ -1,9 +1,9 @@
 <Module>
     <Type from="model" as="Driver" />
-    <Type from="../phase" as="Phase" />
+    <Type from="../phase" as="P" />
 
     <Args
-        in={{ state: Driver.LoopState.Omit("emit"), outcome: Phase.Outcome }}
+        in={{ state: Driver.LoopState.Omit("emit"), outcome: P.Outcome }}
         out={Driver.LoopState}
     />
 
@@ -31,8 +31,10 @@
                     emit: $ctx.apply_effects,
                     saved_symbols: $in.state.saved_symbols,
                     synced_symbols: $in.state.synced_symbols,
-                    keep_symbols: $in.outcome.stmt_work.is_not_null ||
-                        $in.outcome.stmt_binding.is_not_null
+                    keep_symbols: (
+                        - $in.outcome.stmt_work.is_not_null
+                        - or $in.outcome.stmt_binding.is_not_null
+                    )
                 }}
             />
 
@@ -72,8 +74,10 @@
                                 emit: $ctx.restore_if_needed.emit,
                                 body: $in.state.body,
                                 prepare: $in.outcome.prepare,
-                                save_symbols: $in.outcome.state.is_not_null &&
-                                    $in.outcome.state.stage == Phase.Stage.Statements,
+                                save_symbols: (
+                                    - $in.outcome.state.is_not_null
+                                    - and $in.outcome.state.stage == P.Stage.Statements
+                                ),
                                 prev_saved_symbols: $ctx.restore_if_needed.saved_symbols
                             }}
                         />

@@ -101,8 +101,12 @@ function checkedLabel(part: u32[]): u32[] {
 function allowed(cp: u32): bool {
     const status = mapping(cp).status
 
-    return cp != 46 &&
-        (status == MappingStatus.Valid || status == MappingStatus.Deviation)
+    const valid_status = (
+        - status == MappingStatus.Valid
+        - or status == MappingStatus.Deviation
+    )
+
+    return cp != 46 && valid_status
 }
 
 function unpack(payload: u32[]): u32[] {

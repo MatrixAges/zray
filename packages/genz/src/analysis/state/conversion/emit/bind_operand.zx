@@ -39,7 +39,11 @@ export default function (in: Input): Output {
     }
 
     const omits_source =
-        aggregate && source.plan.count[node].is_zero && !uses_origin
+        (
+            - aggregate
+            - and source.plan.count[node].is_zero
+            - and !uses_origin
+        )
 
     const needs_operand = aggregate || category == Operation.Optional
 

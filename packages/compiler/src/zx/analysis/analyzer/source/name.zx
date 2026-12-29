@@ -20,10 +20,10 @@ export default function (in: Input): Output {
         _ => in.source.blocks.names[in.index].span,
     }
 
-    if (
-        in.kind == NameKind.Destructure &&
-            in.source.blocks.names[in.index].kind == PatternKind.Hole
-    ) {
+    if ((
+        - in.kind == NameKind.Destructure
+        - and in.source.blocks.names[in.index].kind == PatternKind.Hole
+    )) {
         return { text: "_", start: span.start, end: span.end }
     }
 

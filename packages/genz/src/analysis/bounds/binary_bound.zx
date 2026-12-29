@@ -82,9 +82,8 @@ export default function (in: Input): Output {
 
     const width = unsignedLimits(expressions.types[left]).width
 
-    const shift =
-        (op == BinaryOperator.ShiftRight || op == BinaryOperator.ShiftLeft) &&
-        rlit < width
+    const is_shift = op == BinaryOperator.ShiftRight || op == BinaryOperator.ShiftLeft
+    const shift = is_shift && rlit < width
 
     const divide = op == BinaryOperator.Divide && rlit.is_positive
 

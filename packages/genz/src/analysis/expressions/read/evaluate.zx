@@ -30,8 +30,11 @@ export default function (in: Input): Output {
     const target_kind = source.members.type_kinds[source.target_type]
 
     if (target_kind == kind_vector) {
-        const read = action == ReadAction.TupleField || action == ReadAction.Index ||
-            action == ReadAction.Length
+        const read = (
+            - action == ReadAction.TupleField
+            - or action == ReadAction.Index
+            - or action == ReadAction.Length
+        )
 
         if (read) {
             return vector(in)
@@ -50,7 +53,10 @@ export default function (in: Input): Output {
 
     if (target_kind == kind_aligned_slice) {
         const aligned_read =
-            action == ReadAction.Length || action == ReadAction.Index
+            (
+                - action == ReadAction.Length
+                - or action == ReadAction.Index
+            )
 
         const direct_aligned = aligned_read && value.is_not_null
 

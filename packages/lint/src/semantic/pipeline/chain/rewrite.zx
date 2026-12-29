@@ -32,7 +32,10 @@ export default function (in: Input): Output {
     }
 
     const inside =
-        ref_span.start >= val_span.start && ref_span.end <= val_span.end
+        (
+            - ref_span.start >= val_span.start
+            - and ref_span.end <= val_span.end
+        )
 
     if (!inside || exprHasForbidden({ req, root: val })) {
         return null

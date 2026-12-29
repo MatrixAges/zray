@@ -259,9 +259,11 @@ function isSafeListFlow(arg: {
                         const base: u64 = table.lhs[p]
                         const op = decodeTransformKind(table.extra[base])
                         const valid_op =
-                            op == TransformKind.Map ||
-                            op == TransformKind.Filter ||
-                            op == TransformKind.Sort
+                            (
+                                - op == TransformKind.Map
+                                - or op == TransformKind.Filter
+                                - or op == TransformKind.Sort
+                            )
 
                         s.ok = table.extra[base + 1] == s.cur && valid_op
                         s.done = true
@@ -276,14 +278,16 @@ function isSafeListFlow(arg: {
 
                         const valid_obj = table.types[p] == state_type && fval == s.cur
 
-                        s.ok = valid_obj &&
-                            isReturnedState(
+                        s.ok = match {
+                            !valid_obj => false,
+                            _ => isReturnedState(
                                 table,
                                 links,
                                 p,
                                 body_expr,
                                 state_syms
                             )
+                        }
                         s.done = true
                     } else {
                         s.done = true
@@ -324,9 +328,11 @@ function stepListOp(
     const gp = links.parents[op_node]
 
     const is_tuple_field =
-        gp != max_u32 &&
-        gp < table.kinds.length &&
-        table.kinds[gp] == ExpressionKind.TupleField
+        (
+            - gp != max_u32
+            - and gp < table.kinds.length
+            - and table.kinds[gp] == ExpressionKind.TupleField
+        )
 
     const in_tuple0 = is_tuple_field && table.rhs[gp].is_zero
 

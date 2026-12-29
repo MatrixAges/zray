@@ -24,8 +24,10 @@
             ...$in,
             index: $in.index + 1,
             status: $ctx.check,
-            running: $ctx.check == Step.Status.Ready &&
-                $in.index + 1 < $in.previous.length
+            running: (
+                - $ctx.check == Step.Status.Ready
+                - and $in.index + 1 < $in.previous.length
+            )
         }}
     />
 </Module>

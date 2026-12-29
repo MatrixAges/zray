@@ -28,7 +28,10 @@ export default function (in: Input): Output {
     const tuple = kind(types.kinds[row]) == Kind.Tuple
 
     const pruned =
-        row < element_storage.length && element_storage[row]
+        (
+            - row < element_storage.length
+            - and element_storage[row]
+        )
 
     const output = build({
         table,

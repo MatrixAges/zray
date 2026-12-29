@@ -236,7 +236,11 @@ export default function decodeSequences(in: Input): Output {
 
             const offset = resolved.offset
             const bad_off =
-                offset.is_zero || offset > s.out.length || offset > in.window_size
+                (
+                    - offset.is_zero
+                    - or offset > s.out.length
+                    - or offset > in.window_size
+                )
 
             if (bad_off) {
                 throw error.MalformedSequence

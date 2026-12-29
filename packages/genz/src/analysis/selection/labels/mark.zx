@@ -15,11 +15,14 @@ export default function (in: Input): Output {
     }
 
     const position = loop({ position: integers.hash(in.key.value) % slots.length }, {
-        while: state => slots[state.position].is_not_zero && !matches({
-            expressions: in.expressions,
-            id: integers.narrow(slots[state.position] - 1),
-            expected: in.key
-        }),
+        while: state => match {
+            slots[state.position].is_zero => false,
+            _ => !matches({
+                expressions: in.expressions,
+                id: integers.narrow(slots[state.position] - 1),
+                expected: in.key
+            })
+        },
         next: state => { state.position = (state.position + 1) % slots.length },
         return: state => state.position
     })

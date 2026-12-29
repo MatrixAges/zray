@@ -27,10 +27,10 @@ export default function (in: Input): Output {
     const borrows = borrowU32Range(e.expressions.extra, first + 1 + 2 * count, count)
 
     const loop_fields: LoopFields? = match {
-        sc.loop_symbols.is_not_null && e.object.projection_layout.is_not_null => {
-            symbols: sc.loop_symbols,
-            layout: e.object.projection_layout
-        },
+        (
+            - sc.loop_symbols.is_not_null
+            - and e.object.projection_layout.is_not_null
+        ) => { symbols: sc.loop_symbols, layout: e.object.projection_layout },
         _ => null
     }
 

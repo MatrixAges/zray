@@ -10,8 +10,10 @@
     </If>
 
     <If
-        on={$in.cursor.phase == Trace.Phase.Settled ||
-            $in.cursor.phase == Trace.Phase.Demanded}
+        on={(
+            - $in.cursor.phase == Trace.Phase.Settled
+            - or $in.cursor.phase == Trace.Phase.Demanded
+        )}
     >
         <Call
             fn="remaining"

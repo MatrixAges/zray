@@ -198,62 +198,62 @@
                         </Case>
 
                         <Case value={Op.Step.RequestedOpen}>
-                            <If
-                                on={$in.step.next.operation.function_name.is_not_null &&
-                                    $in.step.next.operation.requested_id.is_not_null}
-                            >
-                                <Call
-                                    fn="snapshot_function_scope"
-                                    in={$in.step.emit.lower}
-                                />
+                            <If on={$in.step.next.operation.function_name.is_not_null}>
+                                <If
+                                    on={$in.step.next.operation.requested_id.is_not_null}
+                                >
+                                    <Call
+                                        fn="snapshot_function_scope"
+                                        in={$in.step.emit.lower}
+                                    />
 
-                                <Call
-                                    fn="enter_function_scope"
-                                    in={{
-                                        emit: $in.step.emit,
-                                        pending_name:
-                                            $in.step.next.operation.function_name
-                                    }}
-                                />
+                                    <Call
+                                        fn="enter_function_scope"
+                                        in={{
+                                            emit: $in.step.emit,
+                                            pending_name:
+                                                $in.step.next.operation.function_name
+                                        }}
+                                    />
 
-                                <Call
-                                    module="open_target"
-                                    in={{
-                                        emit: $ctx.enter_function_scope,
-                                        program: $in.state.program,
-                                        id: $in.step.next.operation.requested_id,
-                                        regular:
-                                            $ctx.snapshot_function_scope
-                                            .local_regular_function,
-                                        return_adapter_flags: false
-                                    }}
-                                />
+                                    <Call
+                                        module="open_target"
+                                        in={{
+                                            emit: $ctx.enter_function_scope,
+                                            program: $in.state.program,
+                                            id: $in.step.next.operation.requested_id,
+                                            regular:
+                                                $ctx.snapshot_function_scope
+                                                .local_regular_function,
+                                            return_adapter_flags: false
+                                        }}
+                                    />
 
-                                <Return
-                                    value={{
-                                        ...$in.state,
-                                        emit: $ctx.open_target.emit,
-                                        body: $ctx.open_target.body,
-                                        saved_parent_body: $in.state.body,
-                                        saved_parent_scope: $ctx.snapshot_function_scope,
-                                        entry_state: $in.step.next.state,
-                                        reply: $in.step.next.operation,
-                                        valid: $in.step.valid
-                                    }}
-                                />
-
-                                <Else>
                                     <Return
                                         value={{
                                             ...$in.state,
-                                            emit: $in.step.emit,
+                                            emit: $ctx.open_target.emit,
+                                            body: $ctx.open_target.body,
+                                            saved_parent_body: $in.state.body,
+                                            saved_parent_scope:
+                                                $ctx.snapshot_function_scope,
                                             entry_state: $in.step.next.state,
                                             reply: $in.step.next.operation,
                                             valid: $in.step.valid
                                         }}
                                     />
-                                </Else>
+                                </If>
                             </If>
+
+                            <Return
+                                value={{
+                                    ...$in.state,
+                                    emit: $in.step.emit,
+                                    entry_state: $in.step.next.state,
+                                    reply: $in.step.next.operation,
+                                    valid: $in.step.valid
+                                }}
+                            />
                         </Case>
 
                         <Case value={Op.Step.RequestedPublish}>

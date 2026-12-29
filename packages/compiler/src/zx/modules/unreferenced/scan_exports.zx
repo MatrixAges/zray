@@ -80,7 +80,10 @@ export default function (in: Input): Output {
 
     const visible = scan.declarations.filter(
         item =>
-            !scan.has_default || !implicitType(item)
+            (
+                - !scan.has_default
+                - or !implicitType(item)
+            )
     ).value
 
     return visible.map(

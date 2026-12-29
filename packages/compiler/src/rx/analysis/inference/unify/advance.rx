@@ -18,9 +18,36 @@
 
         <If on={$ctx.scan.step == Application.Step.Publish}>
             <If
-                on={$in.cursor.frames[$in.cursor.frames.length - 1].snapshot.action ==
-                    Application.Action.Object &&
-                    $in.cursor.frames[$in.cursor.frames.length - 1].alignment.is_not_null}
+                on={$in.cursor.frames[$in.cursor.frames.length - 1].snapshot.action !=
+                    Application.Action.Object}
+            >
+                <Call fn="pop_cursor" in={$in.cursor} />
+
+                <Call
+                    module="commit"
+                    in={{
+                        frame: $ctx.pop_cursor.snapshot,
+                        view: $in.cursor.view,
+                        members: $ctx.pop_cursor.snapshot.members
+                    }}
+                />
+
+                <Return
+                    value={{
+                        running: false,
+                        cursor: $ctx.pop_cursor.cursor,
+                        outcome: {
+                            done: false,
+                            publish: $ctx.commit,
+                            length: 0,
+                            additions: []
+                        }
+                    }}
+                />
+            </If>
+
+            <If
+                on={$in.cursor.frames[$in.cursor.frames.length - 1].alignment.is_not_null}
             >
                 <Call
                     fn="read_fields"
@@ -31,7 +58,7 @@
                 />
 
                 <Call
-                    fn="../unification/fields/publish"
+                    fn="../unification/fields.publish"
                     in={$ctx.read_fields.publish}
                 />
 
@@ -57,35 +84,6 @@
                             length: $ctx.read_fields.length,
                             capacity: $ctx.publish.capacity,
                             additions: $ctx.publish.additions
-                        }
-                    }}
-                />
-            </If>
-
-            <If
-                on={$in.cursor.frames[$in.cursor.frames.length - 1].snapshot.action !=
-                    Application.Action.Object}
-            >
-                <Call fn="pop_cursor" in={$in.cursor} />
-
-                <Call
-                    module="commit"
-                    in={{
-                        frame: $ctx.pop_cursor.snapshot,
-                        view: $in.cursor.view,
-                        members: $ctx.pop_cursor.snapshot.members
-                    }}
-                />
-
-                <Return
-                    value={{
-                        running: false,
-                        cursor: $ctx.pop_cursor.cursor,
-                        outcome: {
-                            done: false,
-                            publish: $ctx.commit,
-                            length: 0,
-                            additions: []
                         }
                     }}
                 />

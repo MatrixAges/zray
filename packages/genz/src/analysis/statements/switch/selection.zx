@@ -17,9 +17,10 @@ export default function (in: Input): Output {
         return: current => current.state
     })
 
-    const needs_else =
-        after_cases.source.union_switch &&
+    const partial_cases =
         after_cases.source.cases.body_start.length < after_cases.source.variant_count
+
+    const needs_else = after_cases.source.union_switch && partial_cases
 
     if (needs_else) {
         const fallback = block({

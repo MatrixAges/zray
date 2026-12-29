@@ -19,8 +19,10 @@ export default function (in: Input): Output {
 
     const used = match {
         symbol.is_not_null =>
-            data.used[symbol] ||
-            aliased_used.some(id => id == symbol),
+            (
+                - data.used[symbol]
+                - or aliased_used.some(id => id == symbol)
+            ),
         _ => false
     }
 

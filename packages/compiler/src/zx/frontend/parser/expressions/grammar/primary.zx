@@ -34,8 +34,10 @@ export default function (in: Input): Output {
 
         const root_condition = in.control.allow_condition && in.frames.is_single
 
-        const grouped = in.frames.length > 1 &&
-            in.frames[in.frames.length - 2].kind == FrameKind.Group
+        const grouped = (
+            - in.frames.length > 1
+            - and in.frames[in.frames.length - 2].kind == FrameKind.Group
+        )
 
         const condition_context = root_condition || grouped
 
@@ -173,10 +175,10 @@ export default function (in: Input): Output {
         return startMap({ state, start, depth })
     }
 
-    if (
-        state.control.token.symbol == Symbol.OpenBrace ||
-            state.control.token.symbol == Symbol.OpenBracket
-    ) {
+    if ((
+        - state.control.token.symbol == Symbol.OpenBrace
+        - or state.control.token.symbol == Symbol.OpenBracket
+    )) {
         const object = state.control.token.symbol == Symbol.OpenBrace
 
         const continuation = {

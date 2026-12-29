@@ -13,8 +13,10 @@
     <Call fn="publication_result" in={$in} />
 
     <If
-        on={$ctx.publication_result.invalid ||
-            $ctx.publication_result.duplicate.is_not_null}
+        on={(
+            - $ctx.publication_result.invalid
+            - or $ctx.publication_result.duplicate.is_not_null
+        )}
     >
         <Return
             value={{
@@ -24,7 +26,7 @@
         />
     </If>
 
-    <Call fn="../../exports/merge" in={$in.publication.exports} />
+    <Call fn="../../exports.merge" in={$in.publication.exports} />
 
     <Call
         fn="publish_members"

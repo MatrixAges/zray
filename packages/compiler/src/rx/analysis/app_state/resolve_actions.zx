@@ -16,7 +16,10 @@ export default function (in: Input): Output {
 
     return loop({ state: copy(in.state), pos: 0, actions: empty_actions }, {
         while: cur =>
-            cur.pos < raw_actions.length && cur.state.diagnostic.message.is_empty,
+            (
+                - cur.pos < raw_actions.length
+                - and cur.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const a = raw_actions[cur.pos]
             const no_id: u32? = null
@@ -32,12 +35,15 @@ export default function (in: Input): Output {
                 const payload_type: u32? =
                     a.payload_type.is_not_null ? resolved.result : no_id
 
-                if (
-                    payload_type.is_not_null && containsCapability({
+                const has_cap = match {
+                    payload_type.is_null => false,
+                    _ => containsCapability({
                         tables: { base: resolved.context.base, delta: resolved.delta },
                         id: payload_type
                     }).has_capability
-                ) {
+                }
+
+                if (has_cap) {
                     cur.state = {
                         ...resolved,
                         diagnostic: {

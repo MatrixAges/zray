@@ -30,7 +30,10 @@ export default function (in: Input): Output {
                 const root = in.roots[state.index]
 
                 const valid_root =
-                    root < in.local.length && in.local[root]
+                    (
+                        - root < in.local.length
+                        - and in.local[root]
+                    )
                 const unvisited = valid_root && !state.seen[root]
 
                 if (unvisited) {
@@ -68,7 +71,10 @@ export default function (in: Input): Output {
                 const target = edges[state.edge]
 
                 const valid_target =
-                    target < in.local.length && in.local[target]
+                    (
+                        - target < in.local.length
+                        - and in.local[target]
+                    )
                 const unvisited = valid_target && !state.seen[target]
 
                 if (unvisited) {

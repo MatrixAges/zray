@@ -100,7 +100,7 @@
                 </If>
 
                 <Call
-                    fn="outcome/prepared"
+                    fn="outcome.prepared"
                     in={{ emit: $in.emit, preparation: $ctx.changed.prepared }}
                 />
 
@@ -117,7 +117,7 @@
 
             <If on={$ctx.prepare_scope.in_place_loop_state}>
                 <Call
-                    fn="outcome/prepared"
+                    fn="outcome.prepared"
                     in={{ emit: $in.emit, preparation: $ctx.prepare_scope }}
                 />
 
@@ -125,9 +125,11 @@
             </If>
 
             <If
-                on={$ctx.prepare_scope.locals.is_null &&
-                    $ctx.prepare_scope.names.is_null &&
-                    $ctx.prepare_scope.borrow_aliases.is_null}
+                on={(
+                    - $ctx.prepare_scope.locals.is_null
+                    - and $ctx.prepare_scope.names.is_null
+                    - and $ctx.prepare_scope.borrow_aliases.is_null
+                )}
             >
                 <Call
                     module="lower_bindings"
@@ -141,7 +143,7 @@
             </If>
 
             <Call
-                fn="outcome/prepared"
+                fn="outcome.prepared"
                 in={{ emit: $in.emit, preparation: $ctx.prepare_scope }}
             />
 

@@ -27,8 +27,11 @@ export default function (in: Input): Output {
         next: current => {
             const target = kind(current.types.kinds[current.index])
             const first: u64 = current.types.first[current.index]
-            const product = target == Kind.Object || target == Kind.Tuple ||
-                target == Kind.TaggedUnion
+            const product = (
+                - target == Kind.Object
+                - or target == Kind.Tuple
+                - or target == Kind.TaggedUnion
+            )
 
             if (target == Kind.Optional && first >= current.index) {
                 current.forward_opt = true
@@ -73,7 +76,10 @@ export default function (in: Input): Output {
                             }
                         const active = !member.tagged || child.is_not_zero
                         const nonzero_child =
-                            active && member.counts[child].is_not_zero
+                            (
+                                - active
+                                - and member.counts[child].is_not_zero
+                            )
 
                         if (zero_owner && nonzero_child) {
                             member.aborted = true

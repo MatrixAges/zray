@@ -21,39 +21,36 @@ export default function (in: Input): Output {
     }
 
     const is_open_brace = taken.state.control.token.symbol == Symbol.OpenBrace
-
     const options_position = taken.frame.flag && taken.frame.count == 1
 
-    const loop_options = match {
-        !options_position => false,
-        taken.state.tree.nodes[taken.frame.first].kind != ExprKind.Identifier => false,
-        !taken.state.tree.nodes[taken.frame.first].flag => false,
-        _ => is_open_brace
-    }
+    if (options_position && is_open_brace) {
+        const first_node = taken.state.tree.nodes[taken.frame.first]
+        const is_loop_callee = first_node.kind == ExprKind.Identifier && first_node.flag
 
-    if (loop_options) {
-        const continuation = {
-            ...frame({
-                kind: FrameKind.OptionsValue,
-                start: taken.state.control.token.span.start,
-                depth: taken.state.control.depth
-            }),
-            head: taken.state.control.scratch.length
+        if (is_loop_callee) {
+            const continuation = {
+                ...frame({
+                    kind: FrameKind.OptionsValue,
+                    start: taken.state.control.token.span.start,
+                    depth: taken.state.control.depth
+                }),
+                head: taken.state.control.scratch.length
+            }
+
+            const frames =
+                taken.state.frames.push(taken.frame).value.push(continuation).value
+
+            return consume({
+                state: {
+                    prepared: taken.state.prepared,
+                    tree: taken.state.tree,
+                    types: taken.state.types,
+                    frames: frames,
+                    control: taken.state.control
+                },
+                phase: Phase.ObjectName
+            })
         }
-
-        const frames =
-            taken.state.frames.push(taken.frame).value.push(continuation).value
-
-        return consume({
-            state: {
-                prepared: taken.state.prepared,
-                tree: taken.state.tree,
-                types: taken.state.types,
-                frames: frames,
-                control: taken.state.control
-            },
-            phase: Phase.ObjectName
-        })
     }
 
     if (taken.frame.flag && taken.state.control.token.word == Keyword.Mut) {

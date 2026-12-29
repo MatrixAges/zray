@@ -144,11 +144,13 @@ function construct(
 
     const tables = { base: types.context.base, delta: types.delta }
 
+    const needs_index = (
+        - types.delta_index.is_not_null
+        - or types.delta.kinds.length >= 64
+    )
+
     const delta_index: TypeHashIndex? = match {
-        types.delta_index.is_not_null || types.delta.kinds.length >= 64 => prepare([
-            types.delta,
-            types.delta_index ?? empty({})
-        ]),
+        needs_index => prepare([types.delta, types.delta_index ?? empty({})]),
         _ => null
     }
 

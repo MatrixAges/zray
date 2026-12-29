@@ -196,8 +196,11 @@ export default function (in: Input): Output {
         case Phase.CaseNext:
             const word = state.expression.control.token.word
 
-            const closing = word == Keyword.Case || word == Keyword.Default ||
-                state.expression.control.token.symbol == Symbol.CloseBrace
+            const closing = (
+                - word == Keyword.Case
+                - or word == Keyword.Default
+                - or state.expression.control.token.symbol == Symbol.CloseBrace
+            )
 
             return closing ? caseEnd(state) : selection(state)
         case Phase.StoreAssign: return update(state)

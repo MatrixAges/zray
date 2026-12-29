@@ -57,10 +57,10 @@ export default function (in: Input): Output {
             const base = loop_scope.first[loop_scope.symbols + state.node]
             const end = loop_scope.first[loop_scope.symbols + state.node + 1]
 
-            if (
-                !loop_scope.needed[state.node] ||
-                    state.slot >= end - base
-            ) {
+            if ((
+                - !loop_scope.needed[state.node]
+                - or state.slot >= end - base
+            )) {
                 state.node += 1
                 state.slot = 0
             } else {
@@ -110,8 +110,10 @@ export default function (in: Input): Output {
                 const argument: u64 = expressions.extra[lhs + 1]
 
                 const return_only =
-                    callee < op_scope.body.return_only.length &&
-                    op_scope.body.return_only[callee]
+                    (
+                        - callee < op_scope.body.return_only.length
+                        - and op_scope.body.return_only[callee]
+                    )
                 const has_held = callee < op_scope.body.held.length
                 const has_written = callee < op_scope.body.written.length
 
@@ -153,13 +155,15 @@ export default function (in: Input): Output {
                             while: s => s.slot < slot_scope.count,
                             next: s => {
                                 const unheld_or_observed =
-                                    !slot_scope.held[s.slot] ||
-                                    slot_scope.call_observed
+                                    (
+                                        - !slot_scope.held[s.slot]
+                                        - or slot_scope.call_observed
+                                    )
 
-                                if (
-                                    !slot_scope.written[s.slot] &&
-                                        unheld_or_observed
-                                ) {
+                                if ((
+                                    - !slot_scope.written[s.slot]
+                                    - and unheld_or_observed
+                                )) {
                                     const bit = slot_scope.arg_base + s.slot
                                     const word = bit / bits_per_word
 

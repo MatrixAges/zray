@@ -29,7 +29,10 @@ export default function (in: Input): Output {
 
     return loop({ state: copy(in.state), pos: 0, slices: empty_slices }, {
         while: cur =>
-            cur.pos < in.raw_slices.length && cur.state.diagnostic.message.is_empty,
+            (
+                - cur.pos < in.raw_slices.length
+                - and cur.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const s = in.raw_slices[cur.pos]
 

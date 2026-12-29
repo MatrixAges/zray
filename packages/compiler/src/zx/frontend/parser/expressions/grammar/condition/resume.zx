@@ -71,8 +71,12 @@ export default function (in: Input): Output {
         return fail({ state, code: "syntax", message: connector_message })
     }
 
-    const mixed = in.frame.count.is_positive &&
-        connectorFamily(joining) != connectorFamily(in.frame.connector)
+    const diff_family = connectorFamily(joining) != connectorFamily(in.frame.connector)
+
+    const mixed = (
+        - in.frame.count.is_positive
+        - and diff_family
+    )
 
     if (mixed) {
         return fail({

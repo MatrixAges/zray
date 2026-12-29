@@ -38,8 +38,10 @@ export default function (in: Input): Output {
         next: s => {
             const imp = in.scanned.imports[s.idx]
             const is_type =
-                imp.kind == ImportKind.TypeOnly ||
-                imp.kind == ImportKind.Enumeration
+                (
+                    - imp.kind == ImportKind.TypeOnly
+                    - or imp.kind == ImportKind.Enumeration
+                )
 
             if (is_type) {
                 const edge_row = findEdge(in.edge_offsets, in.edge_count, imp.span.start)

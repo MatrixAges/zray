@@ -54,54 +54,59 @@ export default function (in: Input): Output {
                 })
                 const operation_index: u64 = operation
 
-                if (
-                    current.expressions.rhs[value].is_zero &&
+                if (current.expressions.rhs[value].is_zero) {
+                    if (
                         current.expressions.kinds[operation_index] ==
-                        ExpressionKind.ListOperation
-                ) {
-                    const op_lhs: u64 = current.expressions.lhs[operation_index]
-                    const target_value = resolveValue({
-                        expressions: current.expressions,
-                        aliases: current.aliases,
-                        id: current.expressions.extra[op_lhs + 1]
-                    })
-                    const target = field({
-                        expressions: current.expressions,
-                        value: target_value,
-                        parameter: current.parameter
-                    })
-                    const init_field = member({
-                        expressions: current.expressions,
-                        value: current.initial,
-                        field: current.expressions.extra[slot]
-                    })
+                            ExpressionKind.ListOperation
+                    ) {
+                        const op_lhs: u64 = current.expressions.lhs[operation_index]
+                        const target_value = resolveValue({
+                            expressions: current.expressions,
+                            aliases: current.aliases,
+                            id: current.expressions.extra[op_lhs + 1]
+                        })
+                        const target = field({
+                            expressions: current.expressions,
+                            value: target_value,
+                            parameter: current.parameter
+                        })
+                        const init_field = member({
+                            expressions: current.expressions,
+                            value: current.initial,
+                            field: current.expressions.extra[slot]
+                        })
 
-                    const exprs = current.expressions
-                    const same_field = target == exprs.extra[slot]
-                    const op_kind = decodeCollectionKind(
-                        exprs.extra[exprs.lhs[operation_index]]
-                    )
+                        const exprs = current.expressions
+                        const same_field = target == exprs.extra[slot]
+                        const op_kind = decodeCollectionKind(
+                            exprs.extra[exprs.lhs[operation_index]]
+                        )
 
-                    const pushed = match {
-                        same_field =>
-                            op_kind == CollectionKind.Push ||
-                            op_kind == CollectionKind.Append,
-                        _ => false
-                    }
+                        const pushed = match {
+                            same_field =>
+                                (
+                                    - op_kind == CollectionKind.Push
+                                    - or op_kind == CollectionKind.Append
+                                ),
+                            _ => false
+                        }
 
-                    if (pushed && init_field.is_not_null) {
-                        const initial_index: u64 = init_field
-                        const init_kind = exprs.kinds[initial_index]
-                        const empty_list =
-                            init_kind == ExpressionKind.List &&
-                            exprs.rhs[initial_index].is_zero
+                        if (pushed && init_field.is_not_null) {
+                            const initial_index: u64 = init_field
+                            const init_kind = exprs.kinds[initial_index]
+                            const empty_list =
+                                (
+                                    - init_kind == ExpressionKind.List
+                                    - and exprs.rhs[initial_index].is_zero
+                                )
 
-                        if (empty_list || init_kind == ExpressionKind.Reference) {
-                            current.found = current.found.push({
-                                operation,
-                                source: current.source,
-                                kind: current.kind
-                            }).value
+                            if (empty_list || init_kind == ExpressionKind.Reference) {
+                                current.found = current.found.push({
+                                    operation,
+                                    source: current.source,
+                                    kind: current.kind
+                                }).value
+                            }
                         }
                     }
                 }

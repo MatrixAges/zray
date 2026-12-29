@@ -90,9 +90,11 @@ export default function (in: Input): Output {
     }
 
     const defer_rest =
-        !parent_frame.value_block &&
-        parent_frame.next < parent_frame.statements.length &&
-        yes_diverges != no_diverges
+        (
+            - !parent_frame.value_block
+            - and parent_frame.next < parent_frame.statements.length
+            - and yes_diverges != no_diverges
+        )
 
     if (defer_rest) {
         const rest = parent_frame.statements.slice(

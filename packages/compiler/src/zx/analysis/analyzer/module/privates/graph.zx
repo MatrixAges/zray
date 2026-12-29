@@ -56,8 +56,10 @@ export default function (in: Input): Output {
                 diagnostic: empty_diag
             }, {
                 while: w =>
-                    w.diagnostic.message.is_empty &&
-                    (w.work_blocks.is_not_empty || w.work_exprs.is_not_empty),
+                    (
+                        - w.diagnostic.message.is_empty
+                        - and (w.work_blocks.is_not_empty || w.work_exprs.is_not_empty)
+                    ),
                 next: w => {
                     if (w.work_blocks.is_not_empty) {
                         const popped = w.work_blocks.pop()

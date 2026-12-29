@@ -16,7 +16,10 @@ export default function (in: Input): Output {
         known_namespace: false
     }, {
         while: current =>
-            current.index < current.imports.count && !current.found,
+            (
+                - current.index < current.imports.count
+                - and !current.found
+            ),
         next: current => {
             const imported = identity({ imports: current.imports, index: current.index })
 

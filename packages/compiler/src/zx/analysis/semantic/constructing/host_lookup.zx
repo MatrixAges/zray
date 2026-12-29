@@ -17,8 +17,10 @@ export default function (in: Input): Output {
     const previous = in.base_index ?? empty({})
     const count = in.tables.base.kinds.length
 
-    const ready = previous.hashes.length == count &&
-        count < previous.buckets.length / 2
+    const ready = (
+        - previous.hashes.length == count
+        - and count < previous.buckets.length / 2
+    )
 
     const key = hash(entry(in.candidate))
 

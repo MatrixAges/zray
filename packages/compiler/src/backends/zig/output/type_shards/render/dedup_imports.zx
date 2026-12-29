@@ -40,8 +40,10 @@ export default function (in: Input): Output {
                 const path_bytes = path.bytes
 
                 const found = loop({ idx: 0, matched: state.paths.length }, {
-                    while: scan => scan.matched == state.paths.length &&
-                        scan.idx < state.paths.length,
+                    while: scan => (
+                        - scan.matched == state.paths.length
+                        - and scan.idx < state.paths.length
+                    ),
                     next: scan => {
                         const prev_path = state.paths[scan.idx].bytes
                         const prev_via = state.vias[scan.idx]

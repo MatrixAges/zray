@@ -62,8 +62,10 @@ export default function (in: Input): Output {
     }
 
     const seed_ok =
-        seed_span.start >= collected.last_span.start &&
-        seed_span.end <= collected.last_span.end
+        (
+            - seed_span.start >= collected.last_span.start
+            - and seed_span.end <= collected.last_span.end
+        )
 
     if (!seed_ok) {
         return null

@@ -71,13 +71,17 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (in.context.source.constant_values.is_not_null && constant({
-        active: in.context.state.local.active,
-        names: in.context.state.local.symbols.names,
-        constants: in.context.source.constant_values,
-        name: root_name
-    }).is_not_null) {
-        return null
+    if (in.context.source.constant_values.is_not_null) {
+        const is_constant = constant({
+            active: in.context.state.local.active,
+            names: in.context.state.local.symbols.names,
+            constants: in.context.source.constant_values,
+            name: root_name
+        }).is_not_null
+
+        if (is_constant) {
+            return null
+        }
     }
 
     const name = readName({ source, kind: NameKind.Expression, index: in.callee }).text
@@ -93,17 +97,20 @@ export default function (in: Input): Output {
         result: missing
     }, {
         while: current =>
-            current.index < current.imports.count && current.result.is_null,
+            (
+                - current.index < current.imports.count
+                - and current.result.is_null
+            ),
         next: current => {
             const imported = readBinding({
                 imports: current.imports,
                 index: current.index
             })
 
-            if (
-                imported.namespace == current.namespace &&
-                    imported.name == current.name
-            ) {
+            if ((
+                - imported.namespace == current.namespace
+                - and imported.name == current.name
+            )) {
                 current.result = imported.output_type
             }
 

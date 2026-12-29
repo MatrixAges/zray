@@ -32,17 +32,18 @@ export default function (in: Input): Output {
 
     const head_span = validSpan({ req, row: head_val })
 
-    const unusable_head =
-        !eligibleIntermediate({
-            req,
-            counts,
-            sym: head_sym,
-            val: head_val
-        }) ||
-        head_span.is_null ||
-        exprHasForbidden({ req, root: head_val })
+    const head_ok = eligibleIntermediate({
+        req,
+        counts,
+        sym: head_sym,
+        val: head_val
+    })
 
-    if (unusable_head) {
+    if (!head_ok || head_span.is_null) {
+        return { next_pos: pos + 1, issue: null }
+    }
+
+    if (exprHasForbidden({ req, root: head_val })) {
         return { next_pos: pos + 1, issue: null }
     }
 

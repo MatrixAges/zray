@@ -37,7 +37,10 @@ export default function (in: Input): Output {
         diagnostic: in.diagnostic
     }, {
         while: current =>
-            current.index < current.count && current.diagnostic.message.is_empty,
+            (
+                - current.index < current.count
+                - and current.diagnostic.message.is_empty
+            ),
         next: current => {
             const selected = member({
                 source: current.source,

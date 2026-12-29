@@ -45,11 +45,10 @@ export default function (in: Input): Output {
     const index = expressions.extra[base]
     const value = expressions.extra[base + 1]
 
-    const is_represented = chosen && represented({
-        active: true,
-        chosen,
-        kind: source_kind
-    })
+    const is_represented = (
+        - chosen
+        - and represented({ active: true, chosen, kind: source_kind })
+    )
 
     const reuse_query = {
         first: in.buffer.first,
@@ -58,23 +57,31 @@ export default function (in: Input): Output {
     }
 
     const direct_reuse =
-        flags.in_place ||
-        eligible({ ...reuse_query, slot: 0, plane: null })
+        (
+            - flags.in_place
+            - or eligible({ ...reuse_query, slot: 0, plane: null })
+        )
 
-    const may_reuse =
-        direct_reuse ||
-        (is_represented && eligible({ ...reuse_query, slot: 0, plane: loop_reuse_plane }))
+    const loop_reuse = match {
+        !is_represented => false,
+        _ => eligible({ ...reuse_query, slot: 0, plane: loop_reuse_plane })
+    }
 
-    const drop_safe = is_represented && may_reuse && dropSafe({
-        table: expressions,
-        types: elements.types,
-        store_backed: in.buffer.store_backed,
-        callee_drop_safe: in.callee_drop_safe,
-        control: in.control,
-        source_type,
-        target,
-        value
-    })
+    const may_reuse = direct_reuse || loop_reuse
+
+    const drop_safe = match {
+        !is_represented || !may_reuse => false,
+        _ => dropSafe({
+            table: expressions,
+            types: elements.types,
+            store_backed: in.buffer.store_backed,
+            callee_drop_safe: in.callee_drop_safe,
+            control: in.control,
+            source_type,
+            target,
+            value
+        })
+    }
 
     return {
         emit: in.emit,

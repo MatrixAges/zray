@@ -34,6 +34,7 @@ zxc report-unreferenced --reports comp.json cli=cli.json --fail-on-findings
 | `zxc map`                 | 列出模块路径、导出签名（`--sig`）、依赖和副作用（`--deps`），支持 `--json`                            |
 | `zxc show`                | 查看模块信息，用 `--callers` 查找调用位置，支持 `--json`                                              |
 | `zxc profile`             | 用 `--static` 统计生成的 Zig 代码中的复制、内存分配和边界检查，用 `--compare` 对比基线，支持 `--json` |
+| `zxc test`                | 按变更分类、缓存并运行受影响的测试（`--changed`、`--since`、`--classify-only`、`--json`）             |
 | `zxc report-unreferenced` | 合并跨包未引用分析 JSON 报告                                                                          |
 
 ### 形式化验证与硬件输出

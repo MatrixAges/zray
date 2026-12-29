@@ -93,22 +93,32 @@ export default function (in: Input): Output {
         package_root: roots.package_root,
         pkg_prefixes: roots.pkg_prefixes,
         is_index,
-        in_core:
-            in_std ||
-            prefixes.some(prefix => containsPackagePrefix(norm, absolute, prefix)),
+        in_core: match {
+            in_std => true,
+            _ => prefixes.some(prefix => containsPackagePrefix(norm, absolute, prefix))
+        },
         in_std,
-        atomic_allowed: allowed.some(
-            path =>
-                strings.endsWith(absolute, path) ||
-                strings.endsWith(norm, encoding.sliceBytes(path, 1, path.length))
-        )
+        atomic_allowed: allowed.some(path => {
+            const hit = strings.endsWith(absolute, path)
+
+            return match {
+                hit => true,
+                _ => strings.endsWith(norm, encoding.sliceBytes(path, 1, path.length))
+            }
+        })
     }
 }
 
 function containsPackagePrefix(norm: string, absolute: string, prefix: string): bool {
-    return strings.indexOf(absolute, prefix).is_not_null ||
-        strings.indexOf(norm, prefix).is_not_null ||
-        strings.startsWith(norm, encoding.sliceBytes(prefix, 1, prefix.length))
+    if (strings.indexOf(absolute, prefix).is_not_null) {
+        return true
+    }
+
+    if (strings.indexOf(norm, prefix).is_not_null) {
+        return true
+    }
+
+    return strings.startsWith(norm, encoding.sliceBytes(prefix, 1, prefix.length))
 }
 
 function needsAlias(item: Finding, is_index: bool, source: u8[]): bool {
@@ -132,7 +142,11 @@ function needsAlias(item: Finding, is_index: bool, source: u8[]): bool {
     const starts_up = bytes.startsWithText(source, pos, "..")
 
     const digit_ok =
-        item.end >= pos + 4 && source[pos + 2] >= '1' && source[pos + 2] <= '9'
+        (
+            - item.end >= pos + 4
+            - and source[pos + 2] >= '1'
+            - and source[pos + 2] <= '9'
+        )
 
     return starts_up && digit_ok
 }

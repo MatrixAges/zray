@@ -45,8 +45,10 @@ export default function (in: Input): Output {
         next: state => {
             const item: u64 = in.expressions.extra[first + state.pos]
             const empty_str =
-                in.expressions.kinds[item] == ExpressionKind.String &&
-                in.expressions.strings[in.expressions.lhs[item]].is_empty
+                (
+                    - in.expressions.kinds[item] == ExpressionKind.String
+                    - and in.expressions.strings[in.expressions.lhs[item]].is_empty
+                )
 
             if (empty_str) {
                 state.pos += 1
@@ -65,8 +67,10 @@ export default function (in: Input): Output {
     const p_id: u64 = prefix_expr
 
     const valid_field =
-        in.expressions.kinds[p_id] == ExpressionKind.Field &&
-        in.expressions.rhs[p_id] == in.field_index
+        (
+            - in.expressions.kinds[p_id] == ExpressionKind.Field
+            - and in.expressions.rhs[p_id] == in.field_index
+        )
 
     if (!valid_field) {
         return empty_out
@@ -75,8 +79,10 @@ export default function (in: Input): Output {
     const target_id: u64 = in.expressions.lhs[p_id]
 
     const is_target =
-        in.expressions.kinds[target_id] == ExpressionKind.Reference &&
-        in.expressions.lhs[target_id] == in.symbol_id
+        (
+            - in.expressions.kinds[target_id] == ExpressionKind.Reference
+            - and in.expressions.lhs[target_id] == in.symbol_id
+        )
 
     if (!is_target) {
         return empty_out
@@ -87,16 +93,20 @@ export default function (in: Input): Output {
         next: state => {
             const item: u64 = in.expressions.extra[first + state.pos]
             const empty_str =
-                in.expressions.kinds[item] == ExpressionKind.String &&
-                in.expressions.strings[in.expressions.lhs[item]].is_empty
+                (
+                    - in.expressions.kinds[item] == ExpressionKind.String
+                    - and in.expressions.strings[in.expressions.lhs[item]].is_empty
+                )
 
             if (!empty_str) {
                 const t_id: u64 = in.expressions.types[item]
                 const scalar_id = in.types.first[t_id]
 
-                const supported_scalar =
-                    kind(in.types.kinds[t_id]) == Kind.Scalar &&
-                    match scalar_id {
+                const is_scalar = kind(in.types.kinds[t_id]) == Kind.Scalar
+
+                const supported_scalar = match {
+                    !is_scalar => false,
+                    _ => match scalar_id {
                         scalar_string => true,
                         scalar_bool => true,
                         scalar_u8 => true,
@@ -109,6 +119,7 @@ export default function (in: Input): Output {
                         scalar_f64 => true,
                         _ => false
                     }
+                }
 
                 if (!supported_scalar) {
                     state.valid = false

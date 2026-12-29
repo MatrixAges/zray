@@ -15,10 +15,10 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    if (
-        in.control.phase == Phase.TupleItem &&
-            in.control.token.symbol == Symbol.CloseBracket
-    ) {
+    if ((
+        - in.control.phase == Phase.TupleItem
+        - and in.control.token.symbol == Symbol.CloseBracket
+    )) {
         return close(in)
     }
 
@@ -57,8 +57,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const application = in.frames.is_not_empty &&
-        in.frames[in.frames.length - 1].kind == TypeKind.Application
+    const application = (
+        - in.frames.is_not_empty
+        - and in.frames[in.frames.length - 1].kind == TypeKind.Application
+    )
 
     if (in.control.token.kind == Kind.Number && application) {
         const argument = addNode({

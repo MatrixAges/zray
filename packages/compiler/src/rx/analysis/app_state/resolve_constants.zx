@@ -15,7 +15,10 @@ export default function (in: Input): Output {
 
     return loop({ state: copy(in.state), pos: 0, constants: empty_consts }, {
         while: cur =>
-            cur.pos < in.constants.length && cur.state.diagnostic.message.is_empty,
+            (
+                - cur.pos < in.constants.length
+                - and cur.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const item = in.constants[cur.pos]
             const resolved = resolveNode(cur.state, item.annotation)

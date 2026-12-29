@@ -6,8 +6,10 @@ export type Output = u64
 
 export default function (in: Input): Output {
     return loop({ parents: in.parents, index: in.first, end: in.end }, {
-        while: current => current.index < current.end &&
-            current.parents[current.index] != root_parent,
+        while: current => (
+            - current.index < current.end
+            - and current.parents[current.index] != root_parent
+        ),
         next: current => { current.index += 1 },
         return: state => state.index
     })

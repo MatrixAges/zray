@@ -62,7 +62,10 @@ function callReference(node: Node, module: RxModule): CollectorReference? {
 
     const edge = module.edges.find(
         row =>
-            row.offset == attr.offset && row.target < module.paths.length
+            (
+                - row.offset == attr.offset
+                - and row.target < module.paths.length
+            )
     )
 
     if (edge.is_null || !edge.named) {

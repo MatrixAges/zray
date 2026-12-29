@@ -84,11 +84,15 @@ export default function (in: Input): Output {
         return reference({ environment: in.environment, request, base })
     }
 
+    const is_list_or_map = (
+        - kind == ExpressionKind.List
+        - or kind == ExpressionKind.Map
+    )
+
     const current = {
         ...base,
         linear_root: integers.narrow(in.environment.context.body.symbols + node),
-        empty: (kind == ExpressionKind.List || kind == ExpressionKind.Map) &&
-            rhs[node].is_zero
+        empty: is_list_or_map && rhs[node].is_zero
     }
 
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
@@ -104,11 +108,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        kind == ExpressionKind.Binary &&
-            decodeBinaryOperator(rhs[node]) == BinaryOperator.ArrayFilled
-    ) {
-        return { ...current, value: Knowledge.All }
+    if (kind == ExpressionKind.Binary) {
+        if (decodeBinaryOperator(rhs[node]) == BinaryOperator.ArrayFilled) {
+            return { ...current, value: Knowledge.All }
+        }
     }
 
     switch (kind) {
@@ -142,11 +145,13 @@ export default function (in: Input): Output {
 
             const callee = in.environment.context.body.expressions.extra[lhs[node]]
 
+            const out_len = memory.readColumnIndex(
+                in.environment.context.body.output_lengths,
+                callee
+            )
+
             return match {
-                request.slot >= memory.readColumnIndex(
-                    in.environment.context.body.output_lengths,
-                    callee
-                ) => current,
+                request.slot >= out_len => current,
                 _ => { ...current, read_table: Table.Output, read_function: callee }
             }
 
@@ -191,9 +196,11 @@ export default function (in: Input): Output {
             const members = in.environment.context.body.layout.members[owner]
 
             const has_variant =
-                payload.is_not_null &&
-                variant < offsets.length &&
-                variant < members.length
+                (
+                    - payload.is_not_null
+                    - and variant < offsets.length
+                    - and variant < members.length
+                )
 
             if (has_variant) {
                 const v_off = offsets[variant]
@@ -236,8 +243,10 @@ export default function (in: Input): Output {
             )
 
             const unique_sys =
-                sys_op == SystemOpKind.AlignedSliceAlloc ||
-                sys_op == SystemOpKind.PageRegionIntoAlignedSlice
+                (
+                    - sys_op == SystemOpKind.AlignedSliceAlloc
+                    - or sys_op == SystemOpKind.PageRegionIntoAlignedSlice
+                )
 
             return { ...current, value: unique_sys ? Knowledge.Unique : Knowledge.None }
 

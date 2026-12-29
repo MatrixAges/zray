@@ -237,13 +237,15 @@ function stepChunkPos(req: {
                         const nxt = req.nfa.next[s]
                         const cls = req.nfa.classes[req.nfa.op_a[s]]
 
-                        if (
-                            nxt != no_state && contains({
+                        if (nxt != no_state) {
+                            const matched = contains({
                                 cc: cls,
                                 byte: req.chunk[req.pos]
                             })
-                        ) {
-                            w.next = w.next.push(nxt).value
+
+                            if (matched) {
+                                w.next = w.next.push(nxt).value
+                            }
                         }
                     } else if (!req.is_final) {
                         w.deferred = w.deferred.push(s).value

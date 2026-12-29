@@ -14,9 +14,10 @@ export default function (in: Input): Output {
     return match control.statement_kinds[in.statement] {
         StatementKind.Result => true,
         StatementKind.Branch =>
-            in.context.prepared
-            .returns[control.branch_yes[payload]] &&
-            in.context.prepared.returns[control.branch_no[payload]],
+            (
+                - in.context.prepared .returns[control.branch_yes[payload]]
+                - and in.context.prepared.returns[control.branch_no[payload]]
+            ),
         StatementKind.Switch => selectionReturns({
             control,
             selection: payload,

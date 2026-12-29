@@ -37,14 +37,18 @@ export default function (in: Input): Output {
     )
 
     const is_loop_target =
-        emit.lower.loop_state_symbol.is_not_null ||
-        emit.lower.loop_fields.is_not_null ||
-        is_state_prefix
+        (
+            - emit.lower.loop_state_symbol.is_not_null
+            - or emit.lower.loop_fields.is_not_null
+            - or is_state_prefix
+        )
 
     const ineligible =
-        !is_loop_target ||
-        emit.lower.flags.borrow_input ||
-        values.is_empty
+        (
+            - !is_loop_target
+            - or emit.lower.flags.borrow_input
+            - or values.is_empty
+        )
 
     if (ineligible) {
         return { reset_empty: null, reset_fields: null }
@@ -52,10 +56,10 @@ export default function (in: Input): Output {
 
     const type_idx: u64 = change.type_id
 
-    if (
-        type_idx >= types.kinds.length ||
-            kind(types.kinds[type_idx]) != Kind.Object
-    ) {
+    if ((
+        - type_idx >= types.kinds.length
+        - or kind(types.kinds[type_idx]) != Kind.Object
+    )) {
         return { reset_empty: null, reset_fields: null }
     }
 
@@ -86,12 +90,13 @@ export default function (in: Input): Output {
     const resets = loop({ i: 0, items: empty_bools }, {
         while: s => s.i < values.length,
         next: s => {
-            const field_ok =
-                s.i.is_zero ||
-                (
-                    s.i - 1 < change.extra_fields.length &&
-                        s.i - 1 < change.extra_values.length
+            const field_ok = match {
+                s.i.is_zero => true,
+                _ => (
+                    - s.i - 1 < change.extra_fields.length
+                    - and s.i - 1 < change.extra_values.length
                 )
+            }
 
             if (!field_ok) {
                 s.items = s.items.push(false).value
@@ -139,10 +144,10 @@ function isFieldEligibleQuick(arg: {
 
     const ft_u64: u64 = field_type
 
-    if (
-        ft_u64 >= types.kinds.length ||
-            kind(types.kinds[ft_u64]) != Kind.List
-    ) {
+    if ((
+        - ft_u64 >= types.kinds.length
+        - or kind(types.kinds[ft_u64]) != Kind.List
+    )) {
         return false
     }
 
@@ -208,7 +213,11 @@ function canResetField(arg: {
     const empty_list = ik == ExpressionKind.List && expressions.rhs[ir_u64].is_zero
 
     const quick_empty =
-        empty_list || ik == ExpressionKind.Scope || ik == ExpressionKind.Reference
+        (
+            - empty_list
+            - or ik == ExpressionKind.Scope
+            - or ik == ExpressionKind.Reference
+        )
 
     if (!quick_empty) {
         return false
@@ -278,21 +287,24 @@ function findIteration(arg: { table: Expressions, state_type: u32, target: u32 }
                     const body_expr = table.extra[first + 5]
 
                     const same_type =
-                        init_expr < table.types.length &&
-                        table.types[init_expr] == state_type
+                        (
+                            - init_expr < table.types.length
+                            - and table.types[init_expr] == state_type
+                        )
 
-                    if (
-                        same_type &&
-                            irIndex(
-                                IndexQuery.Reaches({
-                                    table,
-                                    root: body_expr,
-                                    target,
-                                    skip_iteration_body: false
-                                })
-                            ).ok
-                    ) {
-                        s.hit = integers.narrow(s.row)
+                    if (same_type) {
+                        const reaches = irIndex(
+                            IndexQuery.Reaches({
+                                table,
+                                root: body_expr,
+                                target,
+                                skip_iteration_body: false
+                            })
+                        ).ok
+
+                        if (reaches) {
+                            s.hit = integers.narrow(s.row)
+                        }
                     }
                 }
             }

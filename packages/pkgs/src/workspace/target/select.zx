@@ -12,14 +12,16 @@ export default function (in: Input): Output {
 
     const checked_path = in.kind == Key.CheckedRelativePath
 
-    if (
-        checked_path && !validPath({
+    if (checked_path) {
+        const is_valid_path = validPath({
             owner: in.owner,
             path: in.value,
             kind: Kind.Dependency
         })
-    ) {
-        return { status: Status.InvalidLockWorkspacePath, row: 0 }
+
+        if (!is_valid_path) {
+            return { status: Status.InvalidLockWorkspacePath, row: 0 }
+        }
     }
 
     const position = locate({

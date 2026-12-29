@@ -17,8 +17,10 @@ export default function (in: Input): Output {
     const references: Reference[] = []
 
     return loop({ index: 0, references, diagnostic }, {
-        while: current => current.diagnostic.message.is_empty &&
-            current.index < tokens.length,
+        while: current => (
+            - current.diagnostic.message.is_empty
+            - and current.index < tokens.length
+        ),
         next: current => {
             const index = current.index
             const span = tokens[index].span
@@ -27,10 +29,14 @@ export default function (in: Input): Output {
 
             const width = span.end - span.start
             const member = index.is_positive && tokens[index - 1].symbol == Symbol.Dot
-            const open = index + 1 < tokens.length &&
-                tokens[index + 1].symbol == Symbol.OpenParen
-            const matches = width == name.length &&
-                bytes.startsWith(source, span.start, name)
+            const open = (
+                - index + 1 < tokens.length
+                - and tokens[index + 1].symbol == Symbol.OpenParen
+            )
+            const matches = (
+                - width == name.length
+                - and bytes.startsWith(source, span.start, name)
+            )
 
             const call = (
                 - matches
@@ -40,9 +46,11 @@ export default function (in: Input): Output {
 
             if (call) {
                 const valid =
-                    index + 3 < tokens.length &&
-                    tokens[index + 2].kind == Kind.String &&
-                    tokens[index + 3].symbol == Symbol.CloseParen
+                    (
+                        - index + 3 < tokens.length
+                        - and tokens[index + 2].kind == Kind.String
+                        - and tokens[index + 3].symbol == Symbol.CloseParen
+                    )
 
                 if (!valid) {
                     current.diagnostic = {

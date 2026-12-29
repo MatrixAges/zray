@@ -17,14 +17,20 @@ export default function (in: Input): Output {
     const syms = saved.pm_syms
 
     if (saved.kind == WorkerKind.ParallelMap && syms.is_not_null) {
-        const used_elem = syms.elem_sym < worker_lower.used.length &&
-            worker_lower.used[syms.elem_sym]
+        const used_elem = (
+            - syms.elem_sym < worker_lower.used.length
+            - and worker_lower.used[syms.elem_sym]
+        )
 
-        const used_idx = syms.idx_sym < worker_lower.used.length &&
-            worker_lower.used[syms.idx_sym]
+        const used_idx = (
+            - syms.idx_sym < worker_lower.used.length
+            - and worker_lower.used[syms.idx_sym]
+        )
 
-        const used_ctx = syms.ctx_sym < worker_lower.used.length &&
-            worker_lower.used[syms.ctx_sym]
+        const used_ctx = (
+            - syms.ctx_sym < worker_lower.used.length
+            - and worker_lower.used[syms.ctx_sym]
+        )
 
         return {
             lower: {

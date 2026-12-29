@@ -40,8 +40,10 @@ export default function (in: Input): Output {
         deferred: empty_deferred
     }, {
         while: cur =>
-            cur.state.status == Status.Ready &&
-            cur.index < request.source.kinds.length,
+            (
+                - cur.state.status == Status.Ready
+                - and cur.index < request.source.kinds.length
+            ),
         next: cur => {
             const index = cur.index
             const type_kind = kind(request.source.kinds[index])

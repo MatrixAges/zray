@@ -145,11 +145,15 @@ export default function (in: Input): Output {
 
     const label = types.labels[in.index]
 
-    const is_c_object = tag == Kind.Object &&
-        bytes.startsWithText(label.bytes, 0, c_abi_label_prefix)
+    const is_c_object = (
+        - tag == Kind.Object
+        - and bytes.startsWithText(label.bytes, 0, c_abi_label_prefix)
+    )
 
-    const is_aligned_object = tag == Kind.Object &&
-        bytes.startsWithText(label.bytes, 0, align_label_prefix)
+    const is_aligned_object = (
+        - tag == Kind.Object
+        - and bytes.startsWithText(label.bytes, 0, align_label_prefix)
+    )
 
     const is_nominal = match tag {
         Kind.Enumeration => true,
@@ -191,7 +195,10 @@ export default function (in: Input): Output {
                 ).value
             } else {
                 const object =
-                    current.tag == Kind.Object || current.tag == Kind.TaggedUnion
+                    (
+                        - current.tag == Kind.Object
+                        - or current.tag == Kind.TaggedUnion
+                    )
                 const child = match {
                     object => current.types.field_types[current.index],
                     _ => current.types.children[current.index]

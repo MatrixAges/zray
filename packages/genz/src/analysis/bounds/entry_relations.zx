@@ -152,9 +152,10 @@ function collectByArray(input: Input, slots: ArgSlot[], slot: ArgSlot): Fact[] {
                     arr: slot.param_key,
                     len: fact.len
                 }).value
-            } else if (
-                fact.kind == FactKind.SumBound && sameKey({ a: fact.arr, b: slot.key })
-            ) {
+            } else if ((
+                - fact.kind == FactKind.SumBound
+                - and sameKey({ a: fact.arr, b: slot.key })
+            )) {
                 const s1 = findSlot(input, slots, { key: fact.idx, allow_same: false })
 
                 const s2 = findSlot(input, slots, { key: fact.rhs, allow_same: false })

@@ -322,8 +322,10 @@ function findFieldVal(spec: {
     const target_idx = spec.names.findIndex(n => n == spec.target).or_zero
 
     const slot = loop(0, {
-        while: k => k < spec.field_count &&
-            spec.extra[spec.indices_start + k] != target_idx,
+        while: k => (
+            - k < spec.field_count
+            - and spec.extra[spec.indices_start + k] != target_idx
+        ),
         next: k => { k += 1 }
     })
 

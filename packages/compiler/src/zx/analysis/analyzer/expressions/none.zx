@@ -13,12 +13,15 @@ export type Output = Result
 export default function (in: Input): Output {
     const expected = in.expected
 
-    if (
-        expected.is_null || row({
+    const not_optional = match {
+        expected.is_null => true,
+        _ => row({
             tables: { base: in.state.types.context.base, delta: in.state.types.delta },
             id: expected
         }).kind != Kind.Optional
-    ) {
+    }
+
+    if (expected.is_null || not_optional) {
         return {
             state: {
                 ...in.state,

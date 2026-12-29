@@ -37,10 +37,9 @@ export default function (in: Input): Output {
 
             state.live[row] = repeated[row]
 
-            if (
-                expressions.kinds[row] == ExpressionKind.Reference &&
-                    time[row] != max_u32
-            ) {
+            const is_ref = expressions.kinds[row] == ExpressionKind.Reference
+
+            if (is_ref && time[row] != max_u32) {
                 const binding: u64 = expressions.lhs[row]
 
                 state.aliases[row] = match definitions.kind[binding] {
@@ -70,10 +69,11 @@ export default function (in: Input): Output {
         setter: 0,
         edge: 0
     }, {
-        while: state =>
-            state.result < results.length ||
-            state.setter < setters.length ||
-            state.edge < txn_edge_count,
+        while: state => (
+            - state.result < results.length
+            - or state.setter < setters.length
+            - or state.edge < txn_edge_count
+        ),
         next: state => {
             if (state.result < results.length) {
                 state.live[results[state.result]] = func_escape
@@ -128,13 +128,16 @@ export default function (in: Input): Output {
                         const role = edges.role[position]
                         const use = uses[position]
 
-                        const skip_member = has_field_only &&
-                            role == Role.member &&
-                            parent != max_u32
-                        const is_narrowed_member =
-                            skip_member &&
-                            field_only[parent] &&
-                            pass.live[parent] != func_escape
+                        const skip_member = (
+                            - has_field_only
+                            - and role == Role.member
+                            - and parent != max_u32
+                        )
+                        const is_narrowed_member = match {
+                            !skip_member => false,
+                            !field_only[parent] => false,
+                            _ => pass.live[parent] != func_escape
+                        }
 
                         if (!is_narrowed_member) {
                             if (role == Role.bind) {
@@ -220,19 +223,18 @@ export default function (in: Input): Output {
                                 } else {
                                     const cur_live = pass.live[child]
 
-                                    if (
-                                        cur_live != target_live &&
-                                            cur_live != func_escape
-                                    ) {
-                                        const next_live = lca({
-                                            a: cur_live,
-                                            b: target_live,
-                                            parents
-                                        })
+                                    if (cur_live != target_live) {
+                                        if (cur_live != func_escape) {
+                                            const next_live = lca({
+                                                a: cur_live,
+                                                b: target_live,
+                                                parents
+                                            })
 
-                                        if (next_live != cur_live) {
-                                            pass.live[child] = next_live
-                                            pass.changed = true
+                                            if (next_live != cur_live) {
+                                                pass.live[child] = next_live
+                                                pass.changed = true
+                                            }
                                         }
                                     }
                                 }
@@ -268,10 +270,11 @@ export default function (in: Input): Output {
                                 crosses[row] => func_escape,
                                 _ => pass.live[row]
                             }
-                            const narrowed_alias =
-                                has_field_only &&
-                                field_only[alias] &&
-                                target_live != func_escape
+                            const narrowed_alias = (
+                                - has_field_only
+                                - and field_only[alias]
+                                - and target_live != func_escape
+                            )
 
                             if (!narrowed_alias) {
                                 const value: u64 = alias

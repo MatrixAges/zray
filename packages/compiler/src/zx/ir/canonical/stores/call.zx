@@ -22,14 +22,20 @@ export type Output = bool
 export default function (in: Input): Output {
     const not_length = in.count != in.required.paths.length
 
-    const allow_internal =
-        in.required.handles.is_not_empty && (
-            isEffectDeferHandle(in.required.handles[0]) ||
-                strings.startsWith(in.required.handles[0], "__zx_listener_")
-        )
+    const allow_internal = match {
+        in.required.handles.is_not_empty => (
+            - isEffectDeferHandle(in.required.handles[0])
+            - or strings.startsWith(in.required.handles[0], "__zx_listener_")
+        ),
+        _ => false
+    }
 
     const require_forwarded =
-        in.count.is_not_zero && !in.orchestration && !allow_internal
+        (
+            - in.count.is_not_zero
+            - and !in.orchestration
+            - and !allow_internal
+        )
 
     const condition = match {
         !validate(in.available) => true,
@@ -66,7 +72,10 @@ export default function (in: Input): Output {
                 found: false
             }, {
                 while: previous =>
-                    previous.index < previous.limit && !previous.found,
+                    (
+                        - previous.index < previous.limit
+                        - and !previous.found
+                    ),
                 next: previous => {
                     previous.found =
                         previous.slots[previous.first + previous.index] ==
@@ -80,9 +89,11 @@ export default function (in: Input): Output {
 
             if ((id & pctx_local_slot_mask).is_not_zero) {
                 current.valid =
-                    !duplicate.found &&
-                    slotKind(required.paths[slot]) == SlotKind.ProviderContext &&
-                    !required.writable[slot]
+                    (
+                        - !duplicate.found
+                        - and slotKind(required.paths[slot]) == SlotKind.ProviderContext
+                        - and !required.writable[slot]
+                    )
             } else {
                 const index: u64 = id
 
@@ -96,8 +107,10 @@ export default function (in: Input): Output {
                     const handle = available.handles[index]
 
                     const forwarded =
-                        strings.startsWith(handle, cap_handle_prefix) ||
-                        strings.startsWith(handle, "$__zx_pctx")
+                        (
+                            - strings.startsWith(handle, cap_handle_prefix)
+                            - or strings.startsWith(handle, "$__zx_pctx")
+                        )
 
                     current.valid = match {
                         require_forwarded && !forwarded => false,

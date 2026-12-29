@@ -126,8 +126,10 @@ export default function (in: Input): Output {
     const object = json.tapeKind({ doc, idx: root }) == TapeKind.StartObject
     const list = json.tapeKind({ doc, idx: array }) == TapeKind.StartArray
 
-    const counts = json.tapeCount({ doc, idx: root }) == 2
-    && json.tapeCount({ doc, idx: array }) == 7
+    const counts = (
+        - json.tapeCount({ doc, idx: root }) == 2
+        - and json.tapeCount({ doc, idx: array }) == 7
+    )
 
     const shape = object && list && counts
 
@@ -253,7 +255,11 @@ function readCursor(text: string): Output {
     const end = json.skipRest({ doc, cursor: rest, parent_depth: 0 })
 
     const found =
-        json.cursorKind(position) == ValueKind.Object && field.found && values.found
+        (
+            - json.cursorKind(position) == ValueKind.Object
+            - and field.found
+            - and values.found
+        )
 
     const pending = values.next_cursor.pos == values.value_cursor.pos
     const aligned = skipped.pos == rest.pos && pending

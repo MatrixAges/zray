@@ -28,9 +28,10 @@ export default function (in: Input): Output {
 
     const accumulator =
         match {
-            in.kind == TransformOp.Reduce &&
-                second.is_not_null => in.state.local.expressions
-                .types[second],
+            (
+                - in.kind == TransformOp.Reduce
+                - and second.is_not_null
+            ) => in.state.local.expressions.types[second],
             _ => element
         }
 

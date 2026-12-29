@@ -42,7 +42,10 @@ export default function (in: Input): Output {
                     const thread_in_bounds = idx < in.analysis.thread.length
 
                     const thread_enabled =
-                        thread_in_bounds && in.analysis.thread[idx]
+                        (
+                            - thread_in_bounds
+                            - and in.analysis.thread[idx]
+                        )
 
                     const has_thread = is_value && no_native && thread_enabled
 

@@ -78,9 +78,11 @@ export default function (in: Input): Output {
                     const is_pair = tag == Kind.Map || tag == Kind.Task
 
                     const is_comp =
-                        tag == Kind.Object ||
-                        tag == Kind.TaggedUnion ||
-                        tag == Kind.Tuple
+                        (
+                            - tag == Kind.Object
+                            - or tag == Kind.TaggedUnion
+                            - or tag == Kind.Tuple
+                        )
 
                     if (tag == Kind.Enumeration) {
                         if (isCapability({ tables: in.tables, id: item })) {
@@ -129,10 +131,10 @@ export default function (in: Input): Output {
                                 }
                                 const child_idx: u64 = child
 
-                                if (
-                                    child_idx < total &&
-                                        !cur.visited[child_idx]
-                                ) {
+                                if ((
+                                    - child_idx < total
+                                    - and !cur.visited[child_idx]
+                                )) {
                                     cur.stack = cur.stack.push(child).value
                                 }
 

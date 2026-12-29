@@ -34,6 +34,7 @@ zxc report-unreferenced --reports comp.json cli=cli.json --fail-on-findings
 | `zxc map`                 | List module paths, exported signatures (`--sig`), dependencies and effects (`--deps`). Use `--json` for JSON output                        |
 | `zxc show`                | Inspect a module and locate callers (`--callers`). Use `--json` for JSON output                                                            |
 | `zxc profile`             | Count copies, allocations and bounds checks in generated Zig (`--static`). Compare with a baseline (`--compare`) or output JSON (`--json`) |
+| `zxc test`                | Classify, cache, and run affected tests (`--changed`, `--since`, `--classify-only`, `--json`)                                              |
 | `zxc report-unreferenced` | Merge unreferenced-code JSON reports across packages                                                                                       |
 
 ### Verification and Hardware

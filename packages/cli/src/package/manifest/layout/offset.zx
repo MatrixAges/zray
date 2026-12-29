@@ -31,8 +31,10 @@ export default function (in: Input): Output {
             } else {
                 current.byte = loop(current.byte - 1, {
                     while: byte =>
-                        source[byte] >= utf8_continuation_start &&
-                        source[byte] < utf8_two_byte_start,
+                        (
+                            - source[byte] >= utf8_continuation_start
+                            - and source[byte] < utf8_two_byte_start
+                        ),
                     next: byte => { byte -= 1 }
                 })
 

@@ -151,10 +151,10 @@ function hasAdded(items: FunctionRow[], member_id: u32?): bool {
         next: state => {
             const item = items[state.row]
 
-            if (
-                sameOptionalId(item.id, member_id) &&
-                    strings.startsWith(item.name, "$cursor_")
-            ) {
+            if ((
+                - sameOptionalId(item.id, member_id)
+                - and strings.startsWith(item.name, "$cursor_")
+            )) {
                 state.found = true
             }
 

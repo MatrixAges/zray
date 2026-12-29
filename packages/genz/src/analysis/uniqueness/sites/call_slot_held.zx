@@ -37,7 +37,10 @@ export default function (in: Input): Output {
     const written = in.written[callee]
 
     const out_of_range =
-        in.in_slot >= held.length || in.in_slot >= written.length
+        (
+            - in.in_slot >= held.length
+            - or in.in_slot >= written.length
+        )
 
     if (out_of_range || written[in.in_slot]) {
         return true
@@ -48,7 +51,10 @@ export default function (in: Input): Output {
     }
 
     const ret_only =
-        callee < in.return_only.length && in.return_only[callee]
+        (
+            - callee < in.return_only.length
+            - and in.return_only[callee]
+        )
 
     if (!ret_only) {
         return true
@@ -63,7 +69,10 @@ export default function (in: Input): Output {
     const text_slots = in.text_held[callee]
 
     const is_text_held =
-        in.in_slot < text_slots.length && text_slots[in.in_slot]
+        (
+            - in.in_slot < text_slots.length
+            - and text_slots[in.in_slot]
+        )
 
     if (is_text_held || callee >= in.out_held.length) {
         return true
@@ -120,9 +129,10 @@ export default function (in: Input): Output {
         while: state => !state.found && state.k < scope.end,
         next: state => {
             if (!state.k_ready) {
-                if (
-                    !scope.include_reads && scope.role[state.k] == Role.observe
-                ) {
+                if ((
+                    - !scope.include_reads
+                    - and scope.role[state.k] == Role.observe
+                )) {
                     state.k += 1
                 } else {
                     const raw_hi: u64 = scope.hi[state.k]
@@ -135,9 +145,9 @@ export default function (in: Input): Output {
                 }
             } else if (!state.o_ready) {
                 if (state.o < state.hi) {
-                    const live_out =
-                        scope.role[state.k] != Role.argument ||
-                        slotLiveShallow({
+                    const live_out = match {
+                        scope.role[state.k] != Role.argument => true,
+                        _ => slotLiveShallow({
                             expressions: scope.expressions,
                             held: scope.held,
                             written: scope.written,
@@ -148,6 +158,7 @@ export default function (in: Input): Output {
                             slot: state.o,
                             include_reads: scope.include_reads
                         })
+                    }
 
                     if (!live_out) {
                         state.o += 1

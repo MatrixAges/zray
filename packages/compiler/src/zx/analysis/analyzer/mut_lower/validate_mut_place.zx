@@ -49,10 +49,10 @@ export default function (in: Input): Output {
             if (kind == ExpressionKind.Reference) {
                 st.root_symbol = expressions.lhs[st.cur]
                 st.done = true
-            } else if (
-                kind == ExpressionKind.OptionalValue ||
-                    kind == ExpressionKind.Field
-            ) {
+            } else if ((
+                - kind == ExpressionKind.OptionalValue
+                - or kind == ExpressionKind.Field
+            )) {
                 st.cur = expressions.lhs[st.cur]
             } else if (kind == ExpressionKind.TupleField) {
                 const parent = expressions.lhs[st.cur]
@@ -125,15 +125,16 @@ export default function (in: Input): Output {
                 })
                 const root_label = root_name.or_empty
 
-                const is_const =
-                    root_name.is_not_null &&
-                    in.source.constant_values.is_not_null &&
-                    constant({
+                const is_const = match {
+                    root_name.is_null => false,
+                    in.source.constant_values.is_null => false,
+                    _ => constant({
                         active: in.state.local.active,
                         names: in.state.local.symbols.names,
                         constants: in.source.constant_values,
                         name: root_name
                     }).is_not_null
+                }
 
                 const message = match {
                     is_const => strings.join(

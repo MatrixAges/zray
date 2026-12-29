@@ -17,9 +17,10 @@ export default function (in: Input): Output {
             if (kind == ExpressionKind.Reference) {
                 state.valid = true
                 state.done = true
-            } else if (
-                kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
-            ) {
+            } else if ((
+                - kind == ExpressionKind.Field
+                - or kind == ExpressionKind.TupleField
+            )) {
                 state.value = in.expressions.lhs[payload]
             } else if (kind == ExpressionKind.OptionalValue) {
                 state.value = in.expressions.lhs[payload]

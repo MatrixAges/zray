@@ -56,8 +56,10 @@
 
         <Else>
             <If
-                on={!$in.bindings.source.selection.iteration &&
-                    $ctx.result.candidate.is_not_null}
+                on={(
+                    - !$in.bindings.source.selection.iteration
+                    - and $ctx.result.candidate.is_not_null
+                )}
             >
                 <Return
                     value={{
@@ -81,8 +83,10 @@
             work: {
                 expression: {
                     id: $in.bindings.source.result,
-                    layout: $in.bindings.source.layout &&
-                        !$in.bindings.source.selection.iteration
+                    layout: (
+                        - $in.bindings.source.layout
+                        - and !$in.bindings.source.selection.iteration
+                    )
                 }
             }
         }}

@@ -40,7 +40,10 @@ export default function (in: Input): Output {
         message: ""
     }, {
         while: current =>
-            current.message.is_empty && current.index < current.names.length,
+            (
+                - current.message.is_empty
+                - and current.index < current.names.length
+            ),
         next: current => {
             const name = current.names[current.index]
 

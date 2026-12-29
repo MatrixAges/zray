@@ -96,10 +96,10 @@ function restoreScope(
     const count: u64 = e.expressions.rhs[row]
 
     const loop_fields: LoopFields? = match {
-        sc.loop_symbols.is_not_null && e.object.projection_layout.is_not_null => {
-            symbols: sc.loop_symbols,
-            layout: e.object.projection_layout
-        },
+        (
+            - sc.loop_symbols.is_not_null
+            - and e.object.projection_layout.is_not_null
+        ) => { symbols: sc.loop_symbols, layout: e.object.projection_layout },
         _ => null
     }
 

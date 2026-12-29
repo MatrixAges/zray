@@ -29,10 +29,14 @@ export default function (in: Input): Output {
             const id = object ? in.types.field_types[state.position] : in.id
 
             const base = loop({ id, valid: true }, {
-                while: current => current.valid && (
-                    in.types.kinds[current.id] == kind_optional ||
-                        in.types.kinds[current.id] == kind_list
-                ),
+                while: current => match current.valid {
+                    true => match in.types.kinds[current.id] {
+                        kind_optional => true,
+                        kind_list => true,
+                        _ => false
+                    },
+                    _ => false
+                },
                 next: current => {
                     const index: u64 = current.id
 
@@ -47,7 +51,7 @@ export default function (in: Input): Output {
             const index: u64 = base.id
             const kind = in.types.kinds[index]
 
-            state.valid = base.valid && match kind {
+            const leaf_valid = match kind {
                 kind_scalar => in.borrowed || in.types.first[index] != scalar_string,
                 kind_error_set => true,
                 kind_vector => true,
@@ -55,6 +59,8 @@ export default function (in: Input): Output {
                 kind_native_reference => true,
                 _ => false
             }
+
+            state.valid = base.valid && leaf_valid
             state.position += 1
         },
         return: state => state.valid

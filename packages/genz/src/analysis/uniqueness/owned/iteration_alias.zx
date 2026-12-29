@@ -94,10 +94,10 @@ function checkCondition(
         next: s => {
             const n = cond_nodes[s.i]
 
-            if (
-                table.kinds[n] == ExpressionKind.Reference &&
-                    table.lhs[n] == cond_param
-            ) {
+            if ((
+                - table.kinds[n] == ExpressionKind.Reference
+                - and table.lhs[n] == cond_param
+            )) {
                 const p = links.parents[n]
 
                 if (p == max_u32) {
@@ -111,9 +111,10 @@ function checkCondition(
                             allow_copy: false
                         })
                     )
-                } else if (
-                    table.kinds[p] == ExpressionKind.Field && table.lhs[p] == n
-                ) {
+                } else if ((
+                    - table.kinds[p] == ExpressionKind.Field
+                    - and table.lhs[p] == n
+                )) {
                     if (table.rhs[p] == field_idx) {
                         s.ok = iterationFlow(
                             FlowQuery.DirectRead({
@@ -228,9 +229,8 @@ function checkBody(arg: {
                         s.ok = false
                     }
                 } else {
-                    const track =
-                        (field_idx.is_null && state_syms.includes(sym)) ||
-                        list_syms.includes(sym)
+                    const state_match = field_idx.is_null && state_syms.includes(sym)
+                    const track = state_match || list_syms.includes(sym)
 
                     if (track) {
                         const p = links.parents[n]

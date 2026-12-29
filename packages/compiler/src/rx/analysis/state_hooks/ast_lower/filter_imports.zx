@@ -37,8 +37,14 @@ export default function (in: Input): Output {
         next: st => {
             const imp = in.program.imports[st.pos]
 
+            const should_omit = omitStateImport({
+                hooks: in.hooks,
+                program: in.program,
+                row: st.pos
+            })
+
             const r = match {
-                omitStateImport({ hooks: in.hooks, program: in.program, row: st.pos }) =>
+                should_omit =>
                     { imports: st.imports, names: st.names, sources: st.sources },
                 _ => appendKeptImport(
                     in.program,

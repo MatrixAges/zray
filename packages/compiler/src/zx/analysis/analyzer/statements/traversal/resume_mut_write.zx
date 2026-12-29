@@ -51,8 +51,10 @@ export default function (in: Input): Output {
         const root_sym = place_check.root_symbol.or_zero
 
         const is_mut =
-            root_sym < state.local.mut_symbols.length &&
-            state.local.mut_symbols[root_sym]
+            (
+                - root_sym < state.local.mut_symbols.length
+                - and state.local.mut_symbols[root_sym]
+            )
 
         if (!is_mut) {
             return {
@@ -185,7 +187,10 @@ function findBoundExpr(control: Control, sym: u32): u32? {
 
     return loop({ pos: 0, found: none }, {
         while: cur =>
-            cur.found.is_null && cur.pos < control.statement_kinds.length,
+            (
+                - cur.found.is_null
+                - and cur.pos < control.statement_kinds.length
+            ),
         next: cur => {
             if (control.statement_kinds[cur.pos] == StatementKind.Constant) {
                 const payload: u64 = control.statement_payloads[cur.pos]

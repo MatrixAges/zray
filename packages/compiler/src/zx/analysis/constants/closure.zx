@@ -45,7 +45,10 @@ export default function (in: Input): Output {
         diagnostic: empty
     }, {
         while: current =>
-            current.index.is_not_zero && current.diagnostic.message.is_empty,
+            (
+                - current.index.is_not_zero
+                - and current.diagnostic.message.is_empty
+            ),
         next: current => {
             current.index -= 1
             const index = current.index
@@ -66,14 +69,22 @@ export default function (in: Input): Output {
                         }
                     )
                 const operation =
-                    kind == ExpressionKind.Unary || kind == ExpressionKind.Binary
+                    (
+                        - kind == ExpressionKind.Unary
+                        - or kind == ExpressionKind.Binary
+                    )
                 const branch =
-                    kind == ExpressionKind.Conditional || kind == ExpressionKind.Match
+                    (
+                        - kind == ExpressionKind.Conditional
+                        - or kind == ExpressionKind.Match
+                    )
                 const list = kind == ExpressionKind.List && !current.scalar_only[index]
-                const coalesce =
-                    kind == ExpressionKind.Binary &&
-                    decodeBinaryOperator(current.expressions.rhs[payload]) ==
-                    BinaryOperator.Coalesce
+                const coalesce = match {
+                    kind != ExpressionKind.Binary => false,
+                    _ =>
+                        decodeBinaryOperator(current.expressions.rhs[payload]) ==
+                        BinaryOperator.Coalesce
+                }
 
                 const condition = (
                     - !atom
@@ -162,7 +173,10 @@ export default function (in: Input): Output {
                     const fallback: u64 = current.expressions.extra[lhs + 1]
                     current.required[fallback] = true
                     current.scalar_only[fallback] =
-                        current.scalar_only[fallback] || scalar
+                        (
+                            - current.scalar_only[fallback]
+                            - or scalar
+                        )
                     const expressions = current.expressions
                     const first = lhs + 2
                     const count: u64 = expressions.rhs[payload]

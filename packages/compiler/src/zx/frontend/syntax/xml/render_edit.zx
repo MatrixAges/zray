@@ -17,8 +17,10 @@ export default function (in: Input): Output {
     const replacement: u8[]? = match {
         edit.remove => [],
         formatted.is_not_null => loop({ index: 0 }, {
-            while: state => state.index < formatted.length &&
-                formatted[state.index] == ascii_space,
+            while: state => (
+                - state.index < formatted.length
+                - and formatted[state.index] == ascii_space
+            ),
             next: state => {
                 state.index += 1
             },

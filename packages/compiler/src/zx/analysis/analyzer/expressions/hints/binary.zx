@@ -29,11 +29,15 @@ export default function (in: Input): Output {
 
     const tree = in.context.source.tree
 
-    const declared =
-        flags.equality && (
-            tree.nodes[node.first].kind == ExprKind.Null ||
-                tree.nodes[node.second].kind == ExprKind.Null
-        )
+    const is_null_operand = (
+        - tree.nodes[node.first].kind == ExprKind.Null
+        - or tree.nodes[node.second].kind == ExprKind.Null
+    )
+
+    const declared = (
+        - flags.equality
+        - and is_null_operand
+    )
 
     const left = known({ context: in.context, node: node.first, declared })
 

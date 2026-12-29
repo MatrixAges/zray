@@ -97,7 +97,10 @@ function findRootInDef(roots: RootInfo[], def_idx: u64, member: string?): RootIn
             if (rt.def_idx == def_idx) {
                 const matched = match {
                     member.is_not_null =>
-                        rt.export_name.is_not_null && rt.export_name == member,
+                        (
+                            - rt.export_name.is_not_null
+                            - and rt.export_name == member
+                        ),
                     _ => rt.is_default
                 }
 

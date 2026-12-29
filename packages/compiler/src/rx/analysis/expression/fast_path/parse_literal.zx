@@ -16,7 +16,11 @@ export default function (in: Input): Output {
     if (c >= '0' && c <= '9') {
         const end = loop({ pos: start + 1 }, {
             while: state =>
-                state.pos < src.length && src[state.pos] >= '0' && src[state.pos] <= '9',
+                (
+                    - state.pos < src.length
+                    - and src[state.pos] >= '0'
+                    - and src[state.pos] <= '9'
+                ),
             next: state => {
                 state.pos += 1
             },
@@ -24,7 +28,10 @@ export default function (in: Input): Output {
         })
 
         const valid_next =
-            end >= src.length || (src[end] != '.' && !isIdentStart(src[end]))
+            (
+                - end >= src.length
+                - or (src[end] != '.' && !isIdentStart(src[end]))
+            )
 
         if (valid_next) {
             const num_node: ExprNode = {

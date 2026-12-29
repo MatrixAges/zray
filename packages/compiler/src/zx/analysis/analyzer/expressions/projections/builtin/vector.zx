@@ -60,7 +60,10 @@ export default function (in: Input): Output {
     const element = in.type_row.first
 
     const bits =
-        operator == UnaryOperator.VecReduceOr || operator == UnaryOperator.VecReduceAnd
+        (
+            - operator == UnaryOperator.VecReduceOr
+            - or operator == UnaryOperator.VecReduceAnd
+        )
 
     const valid = match {
         bits => element >= scalar_bool && element <= scalar_i64,

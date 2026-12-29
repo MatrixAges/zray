@@ -58,7 +58,10 @@ export default function (in: Input): Output {
                 state.found = callee >= limit || grows[callee]
             } else {
                 state.found =
-                    kind == ExpressionKind.Task || kind == ExpressionKind.Parallel
+                    (
+                        - kind == ExpressionKind.Task
+                        - or kind == ExpressionKind.Parallel
+                    )
             }
 
             state.row += 1

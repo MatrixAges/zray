@@ -15,9 +15,11 @@
     />
 
     <If
-        on={$in.cursor.source.selected &&
-            $in.cursor.source.change.positions.is_empty &&
-            $in.cursor.source.nested.is_null}
+        on={(
+            - $in.cursor.source.selected
+            - and $in.cursor.source.change.positions.is_empty
+            - and $in.cursor.source.nested.is_null
+        )}
     >
         <Return
             value={{

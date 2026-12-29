@@ -82,8 +82,11 @@ export default function appendEscaped(in: Input): Output {
                             const next1 = esc + 1
 
                             const in_bounds = next1 + 1 < limit && next1 + 1 < raw.length
-                            const has_next_escape = in_bounds &&
-                                raw[next1] == 92 && raw[next1 + 1] != 'u'
+                            const has_next_escape = (
+                                - in_bounds
+                                - and raw[next1] == 92
+                                - and raw[next1 + 1] != 'u'
+                            )
 
                             if (has_next_escape) {
                                 s.out =

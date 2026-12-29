@@ -24,12 +24,17 @@ export default function (in: Input): Output {
 
     const start = last_slash.has ? last_slash.found + 1 : 0
 
-    const suffix_len = match {
-        in.length > app_listener_suffix.length && bytes.startsWithText(
+    const has_listener_suffix = match in.length > app_listener_suffix.length {
+        true => bytes.startsWithText(
             raw,
             in.length - app_listener_suffix.length,
             app_listener_suffix
-        ) => app_listener_suffix.length,
+        ),
+        _ => false
+    }
+
+    const suffix_len = match {
+        has_listener_suffix => app_listener_suffix.length,
         in.length > app_state_suffix.length => app_state_suffix.length,
         _ => 0
     }

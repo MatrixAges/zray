@@ -35,11 +35,12 @@ export default function (in: Input): Output {
     const row: u64 = id
     const kind = expressions.kinds[row]
 
-    if (
-        kind == ExpressionKind.Unary &&
-            decodeUnaryOperator(expressions.rhs[row]) == UnaryOperator.Throw
-    ) {
-        return lowerThrow(in, row)
+    if (kind == ExpressionKind.Unary) {
+        const unary_op = decodeUnaryOperator(expressions.rhs[row])
+
+        if (unary_op == UnaryOperator.Throw) {
+            return lowerThrow(in, row)
+        }
     }
 
     if (in.resume.is_not_null) {

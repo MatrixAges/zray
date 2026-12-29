@@ -31,10 +31,10 @@ export default function (in: Input): Output {
         next: state => {
             const arg = unwrapWiden(req, args[state.idx])
 
-            if (
-                arg < req.expr_kinds.length &&
-                    req.expr_kinds[arg] == ExpressionKind.Call
-            ) {
+            if ((
+                - arg < req.expr_kinds.length
+                - and req.expr_kinds[arg] == ExpressionKind.Call
+            )) {
                 state.call_count += 1
                 state.inner_call = arg
 
@@ -50,7 +50,11 @@ export default function (in: Input): Output {
     })
 
     const leaf_seed =
-        args.is_single && !scan.failed && scan.call_count.is_zero
+        (
+            - args.is_single
+            - and !scan.failed
+            - and scan.call_count.is_zero
+        )
 
     const has_single_inner = !scan.failed && scan.call_count == 1
 
@@ -79,8 +83,11 @@ function isWidenExpr(req: Source, hops: u64, row: u64): bool {
         return false
     }
 
-    return req.expr_kinds[row] == ExpressionKind.Unary &&
-        decodeUnaryOperator(req.expr_rhs[row]) == UnaryOperator.Widen
+    if (req.expr_kinds[row] != ExpressionKind.Unary) {
+        return false
+    }
+
+    return decodeUnaryOperator(req.expr_rhs[row]) == UnaryOperator.Widen
 }
 
 function unwrapWiden(req: Source, row: u64): u64 {
@@ -113,10 +120,10 @@ function callArgs(req: Source, row: u64): u64[] {
 
     const operand: u64 = req.expr_extra[lhs + 1]
 
-    if (
-        operand >= req.expr_kinds.length ||
-            req.expr_kinds[operand] == ExpressionKind.Unit
-    ) {
+    if ((
+        - operand >= req.expr_kinds.length
+        - or req.expr_kinds[operand] == ExpressionKind.Unit
+    )) {
         return []
     }
 
@@ -126,9 +133,11 @@ function callArgs(req: Source, row: u64): u64[] {
     const op_brackets = op_span.is_null || req.source[op_span.start] != '['
 
     const synthetic_tuple =
-        req.expr_kinds[operand] == ExpressionKind.Tuple &&
-        op_brackets &&
-        op_lhs + op_rhs <= req.expr_extra.length
+        (
+            - req.expr_kinds[operand] == ExpressionKind.Tuple
+            - and op_brackets
+            - and op_lhs + op_rhs <= req.expr_extra.length
+        )
 
     if (!synthetic_tuple) {
         return [operand]

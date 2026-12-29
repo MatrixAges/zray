@@ -34,7 +34,10 @@ export default function (in: Input): Output {
         })
 
         const stack_or_aligned =
-            target.kind == Kind.FixedArray || target.kind == Kind.AlignedSlice
+            (
+                - target.kind == Kind.FixedArray
+                - or target.kind == Kind.AlignedSlice
+            )
 
         const bounds = in.proven_bounds
         const proven = bounds.is_not_null && in.index < bounds.length && bounds[in.index]
@@ -68,7 +71,11 @@ export default function (in: Input): Output {
             const bounds = in.proven_bounds
 
             const proven =
-                bounds.is_not_null && in.index < bounds.length && bounds[in.index]
+                (
+                    - bounds.is_not_null
+                    - and in.index < bounds.length
+                    - and bounds[in.index]
+                )
 
             if (expressions.types[in.index] != type_id_string && proven) {
                 return 0
@@ -116,13 +123,13 @@ export default function (in: Input): Output {
         return 0
     }
 
-    const supported = list.kind == Kind.List && match row({
-        tables: in.tables,
-        id: list.first
-    }).kind {
-        Kind.Scalar => true,
-        Kind.Enumeration => true,
-        Kind.ErrorSet => true,
+    const supported = match list.kind {
+        Kind.List => match row({ tables: in.tables, id: list.first }).kind {
+            Kind.Scalar => true,
+            Kind.Enumeration => true,
+            Kind.ErrorSet => true,
+            _ => false
+        },
         _ => false
     }
 

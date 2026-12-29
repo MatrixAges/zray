@@ -1,7 +1,7 @@
 <Module>
     <Type from="ops" as="IO" />
     <Type from="model" as="Compile" />
-    <Type from="../lint/model" as="Lint" />
+    <Type from="../lint" as="Lint" />
 
     <Args in={Compile.Request} out={Compile.Outcome} />
 
@@ -71,7 +71,11 @@
         value={{
             status: IO.Status.ResolveEntry,
             track_library:
-                !$in.settings.formatting && $in.settings.library && !$in.watching
+                (
+                    - !$in.settings.formatting
+                    - and $in.settings.library
+                    - and !$in.watching
+                )
         }}
     />
 </Module>

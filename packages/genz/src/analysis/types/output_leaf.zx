@@ -22,8 +22,10 @@ export default function (in: Input): Output {
 
     const root = loop({ id: in.id, value_only: true }, {
         while: state =>
-            types.kinds[state.id] == kind_optional ||
-            types.kinds[state.id] == kind_list,
+            (
+                - types.kinds[state.id] == kind_optional
+                - or types.kinds[state.id] == kind_list
+            ),
         next: state => {
             state.value_only = state.value_only && types.kinds[state.id] != kind_list
             state.id = types.first[state.id]
@@ -83,8 +85,9 @@ function leaf(types: Table, id: u32): Output {
 
     return {
         supported,
-        value_only: supported && (
-            kind != kind_scalar || types.first[id] != scalar_string
+        value_only: (
+            - supported
+            - and (kind != kind_scalar || types.first[id] != scalar_string)
         )
     }
 }

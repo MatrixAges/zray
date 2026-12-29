@@ -114,8 +114,10 @@ function scanFacts(
                 }
 
                 const arr_ok =
-                    sameKey({ a: fact.arr, b: access.target_key }) ||
-                    same_pos != no_fact
+                    (
+                        - sameKey({ a: fact.arr, b: access.target_key })
+                        - or same_pos != no_fact
+                    )
 
                 if (arr_ok) {
                     const pos_u32 = integers.narrow(pos)
@@ -159,29 +161,32 @@ function matchSumFact(
 ): Witness? {
     const { fact, pos, same_pos, needed, sum_sub } = cand
 
-    if (
-        sum_sub.is_not_null &&
-            witnessSum(SumAction.MatchesSub({ sub: sum_sub, fact, needed })).verified
-    ) {
-        const fb = match {
-            sum_sub.sub_amt.is_zero => no_fact,
-            _ => findMinEither({
-                facts: ctx.facts,
-                index: ctx.index,
-                a: fact.idx,
-                b: fact.rhs,
-                amount: sum_sub.sub_amt
-            })
-        }
+    if (sum_sub.is_not_null) {
+        const matched = witnessSum(
+            SumAction.MatchesSub({ sub: sum_sub, fact, needed })
+        ).verified
 
-        if (sum_sub.sub_amt.is_zero || fb != no_fact) {
-            return {
-                kind: WitnessKind.SumBound,
-                expr_id: ctx.expr_id,
-                fact_a: pos,
-                fact_b: fb,
-                fact_c: same_pos,
-                direct: false
+        if (matched) {
+            const fb = match {
+                sum_sub.sub_amt.is_zero => no_fact,
+                _ => findMinEither({
+                    facts: ctx.facts,
+                    index: ctx.index,
+                    a: fact.idx,
+                    b: fact.rhs,
+                    amount: sum_sub.sub_amt
+                })
+            }
+
+            if (sum_sub.sub_amt.is_zero || fb != no_fact) {
+                return {
+                    kind: WitnessKind.SumBound,
+                    expr_id: ctx.expr_id,
+                    fact_a: pos,
+                    fact_b: fb,
+                    fact_c: same_pos,
+                    direct: false
+                }
             }
         }
     }

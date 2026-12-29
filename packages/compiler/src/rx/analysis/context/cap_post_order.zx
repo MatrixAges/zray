@@ -48,12 +48,17 @@ export default function (in: Input): Output {
 
                     const child_idx: u64 = child
                     const can_visit =
-                        child != top.fn_id && child_idx < in.fn_externals.length
+                        (
+                            - child != top.fn_id
+                            - and child_idx < in.fn_externals.length
+                        )
 
                     const should_descend =
-                        can_visit &&
-                        in.fn_externals[child_idx].is_null &&
-                        !in.stop_ids.includes(child)
+                        (
+                            - can_visit
+                            - and in.fn_externals[child_idx].is_null
+                            - and !in.stop_ids.includes(child)
+                        )
 
                     if (should_descend) {
                         const already = st.seen.some(item => item == child)

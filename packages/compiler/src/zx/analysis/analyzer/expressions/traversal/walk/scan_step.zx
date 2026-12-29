@@ -30,7 +30,10 @@ export default function (in: Input): Output {
         done_args: empty_u64
     }, {
         while: cur =>
-            cur.work_exprs.is_not_empty || cur.work_blocks.is_not_empty,
+            (
+                - cur.work_exprs.is_not_empty
+                - or cur.work_blocks.is_not_empty
+            ),
         next: cur => {
             if (cur.work_blocks.is_not_empty) {
                 const popped = cur.work_blocks.pop()
@@ -84,13 +87,15 @@ export default function (in: Input): Output {
                         const owner_is_id =
                             exprs.nodes[callee.first].kind == ExprKind.Identifier
 
-                        const is_walk_ns =
-                            owner_is_id &&
-                            readName({
+                        const is_walk_ns = match {
+                            callee.kind != ExprKind.Field => false,
+                            !owner_is_id => false,
+                            _ => readName({
                                 source: in.source,
                                 kind: NameKind.Expression,
                                 index: callee.first
                             }).text == "Walk"
+                        }
 
                         const is_done_fn =
                             readName({
@@ -100,15 +105,20 @@ export default function (in: Input): Output {
                             }).text == "Done"
 
                         const is_done =
-                            callee.kind == ExprKind.Field && is_walk_ns && is_done_fn
+                            (
+                                - callee.kind == ExprKind.Field
+                                - and is_walk_ns
+                                - and is_done_fn
+                            )
 
-                        const is_nested_walk =
-                            callee.kind == ExprKind.Identifier &&
-                            readName({
+                        const is_nested_walk = match {
+                            callee.kind != ExprKind.Identifier => false,
+                            _ => readName({
                                 source: in.source,
                                 kind: NameKind.Expression,
                                 index: node.first
                             }).text == "walk"
+                        }
 
                         if (is_done && node.count == 1) {
                             const call_args = items({

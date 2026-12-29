@@ -16,7 +16,10 @@ export default function (in: Input): Output {
     }
 
     const is_op_header =
-        in.kind == ExpressionKind.ListOperation || in.kind == ExpressionKind.SystemOp
+        (
+            - in.kind == ExpressionKind.ListOperation
+            - or in.kind == ExpressionKind.SystemOp
+        )
 
     if (!is_op_header && !in.exp) {
         return null
@@ -38,7 +41,10 @@ export default function (in: Input): Output {
     }
 
     const has_fallback =
-        in.kind == ExpressionKind.Match || in.kind == ExpressionKind.UnionMatch
+        (
+            - in.kind == ExpressionKind.Match
+            - or in.kind == ExpressionKind.UnionMatch
+        )
 
     const fallback_offset: u64? = has_fallback ? in.first + 1 : null
 

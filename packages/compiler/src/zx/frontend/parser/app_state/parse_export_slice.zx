@@ -41,10 +41,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        tokenAt(tokens, cur.index + 4).kind == Kind.Identifier &&
-            tokenAt(tokens, cur.index + 5).symbol == Symbol.Dot
-    ) {
+    if ((
+        - tokenAt(tokens, cur.index + 4).kind == Kind.Identifier
+        - and tokenAt(tokens, cur.index + 5).symbol == Symbol.Dot
+    )) {
         return parseAdapterSelectors({ cursor: cur, destructured: false })
     }
 

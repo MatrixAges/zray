@@ -32,7 +32,10 @@ export default function (in: Input): Output {
     const view_alias = boxed && changed && state.source.view_aliases_abi[index]
 
     const pruned =
-        index < source.element_storage.length && source.element_storage[index]
+        (
+            - index < source.element_storage.length
+            - and source.element_storage[index]
+        )
 
     const has_origin = aggregate && !unboxed && !pruned
 
@@ -61,10 +64,10 @@ export default function (in: Input): Output {
     const start_wide = source.base + state.tags.length
     const field_start: u64 = source.field_base
 
-    if (
-        start_wide + count + (borrowed ? 1 : 0) > max_u32 ||
-            field_start + state.field_count + field_count > max_u32
-    ) {
+    if ((
+        - start_wide + count + (borrowed ? 1 : 0) > max_u32
+        - or field_start + state.field_count + field_count > max_u32
+    )) {
         return { ...state, valid: false }
     }
 
@@ -110,9 +113,11 @@ export default function (in: Input): Output {
     )
 
     const inline_view =
-        child_kind == Kind.Object ||
-        child_kind == Kind.Tuple ||
-        child_kind == Kind.TaggedUnion
+        (
+            - child_kind == Kind.Object
+            - or child_kind == Kind.Tuple
+            - or child_kind == Kind.TaggedUnion
+        )
 
     const view = match {
         target == Kind.Optional => changed ? start + 1 : value,

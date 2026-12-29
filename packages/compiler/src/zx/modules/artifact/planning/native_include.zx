@@ -34,8 +34,10 @@ export default function (in: Input): Output {
         member: 0
     }, {
         while: current =>
-            current.plan.status == Status.Ready &&
-            current.member <= current.values.length,
+            (
+                - current.plan.status == Status.Ready
+                - and current.member <= current.values.length
+            ),
         next: current => {
             if (current.member < current.values.length) {
                 current.plan = visit({

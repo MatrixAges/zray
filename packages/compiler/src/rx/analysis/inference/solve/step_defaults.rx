@@ -64,8 +64,10 @@
     </If>
 
     <If
-        on={$in.outcome.cursor.phase != Solve.Phase.InferDefaultsIndexes &&
-            $in.outcome.cursor.classes.is_not_null}
+        on={(
+            - $in.outcome.cursor.phase != Solve.Phase.InferDefaultsIndexes
+            - and $in.outcome.cursor.classes.is_not_null
+        )}
     >
         <Call
             module="step_default_apply"

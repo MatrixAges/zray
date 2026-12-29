@@ -12,8 +12,10 @@ export default function (in: Input): Output {
 
     return loop(state, {
         while: current =>
-            current.state.control.phase != Phase.Done &&
-            current.state.control.index < current.tokens.length,
+            (
+                - current.state.control.phase != Phase.Done
+                - and current.state.control.index < current.tokens.length
+            ),
         next: current => {
             current.state = advance(current)
         },

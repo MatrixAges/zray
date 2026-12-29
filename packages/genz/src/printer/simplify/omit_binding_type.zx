@@ -28,8 +28,11 @@ export default function (in: Input): Output {
     if (input.frame.index.is_not_zero) {
         const field = tree.field_name[input.frame.index - 1]
 
-        return isNominalAbiType(tree, ann) ||
-            (bytes.equals(field, "empty".bytes) && exprEquals(tree, ann, val))
+        if (isNominalAbiType(tree, ann)) {
+            return true
+        }
+
+        return bytes.equals(field, "empty".bytes) && exprEquals(tree, ann, val)
     }
 
     if (isBoolType(tree, ann)) {
@@ -45,8 +48,12 @@ export default function (in: Input): Output {
         return true
     }
 
-    return (isNominalAbiType(tree, ann) || isVecType(tree, ann)) &&
-        isConcreteRhs(input, val)
+    const nominal_or_vec = (
+        - isNominalAbiType(tree, ann)
+        - or isVecType(tree, ann)
+    )
+
+    return nominal_or_vec && isConcreteRhs(input, val)
 }
 
 function isBoolRhs(tree: Expressions, val: u32): bool {
@@ -91,10 +98,13 @@ function isNominalAbiType(tree: Expressions, ann: u32): bool {
     if (kind == E.Field) {
         const target = tree.field_target[row]
 
-        if (tree.tags[target] != E.Identifier ||
-            !bytes.equals(tree.identifier[tree.offsets[target]], "zx_abi".bytes)) {
-                return false
-            }
+        if (tree.tags[target] != E.Identifier) {
+            return false
+        }
+
+        if (!bytes.equals(tree.identifier[tree.offsets[target]], "zx_abi".bytes)) {
+            return false
+        }
     } else if (kind != E.Identifier) {
         return false
     }
@@ -112,10 +122,12 @@ function isVecType(tree: Expressions, ann: u32): bool {
     const callee = tree.call_callee[tree.offsets[ann]]
     const row = tree.offsets[callee]
 
-    if (tree.tags[callee] != E.Field ||
-        !bytes.equals(tree.field_name[row], "Vec".bytes)) {
-            return false
-        }
+    if ((
+        - tree.tags[callee] != E.Field
+        - or !bytes.equals(tree.field_name[row], "Vec".bytes)
+    )) {
+        return false
+    }
 
     const target = tree.field_target[row]
     const offset = tree.offsets[target]
@@ -124,15 +136,20 @@ function isVecType(tree: Expressions, ann: u32): bool {
         return bytes.equals(tree.identifier[offset], "zx".bytes)
     }
 
-    if (tree.tags[target] != E.Field ||
-        !bytes.equals(tree.field_name[offset], "zx".bytes)) {
-            return false
-        }
+    if ((
+        - tree.tags[target] != E.Field
+        - or !bytes.equals(tree.field_name[offset], "zx".bytes)
+    )) {
+        return false
+    }
 
     const root = tree.field_target[offset]
 
-    return tree.tags[root] == E.Identifier &&
-        bytes.equals(tree.identifier[tree.offsets[root]], "zx_abi".bytes)
+    if (tree.tags[root] != E.Identifier) {
+        return false
+    }
+
+    return bytes.equals(tree.identifier[tree.offsets[root]], "zx_abi".bytes)
 }
 
 function isConcreteRhs(input: Step, val: u32): bool {

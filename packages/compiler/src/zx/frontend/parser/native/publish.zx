@@ -25,9 +25,11 @@ export default function (in: Input): Output {
 
     if (in_cap) {
         const has_terminator =
-            token.symbol == Symbol.Comma ||
-            token.symbol == Symbol.CloseBrace ||
-            token.line_break
+            (
+                - token.symbol == Symbol.Comma
+                - or token.symbol == Symbol.CloseBrace
+                - or token.line_break
+            )
 
         const valid = token.kind != Kind.Eof && has_terminator
 

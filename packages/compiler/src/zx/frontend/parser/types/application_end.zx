@@ -18,10 +18,10 @@ export default function (in: Input): Output {
         return consume({ state: addItem(in), phase: Phase.Start })
     }
 
-    if (
-        in.control.token.symbol != Symbol.Greater &&
-            in.control.token.symbol != Symbol.ShiftRight
-    ) {
+    if ((
+        - in.control.token.symbol != Symbol.Greater
+        - and in.control.token.symbol != Symbol.ShiftRight
+    )) {
         return fail({ state: in, code: "syntax", message: "expected >" })
     }
 

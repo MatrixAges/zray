@@ -44,8 +44,10 @@ export default function (in: Input): Output {
 
     const terminator = source[offset + ustar_terminator]
 
-    const ustar = bytes.startsWithText(source, offset + ustar_offset, "ustar") &&
-        (terminator == ascii_null || terminator == ascii_space)
+    const ustar = (
+        - bytes.startsWithText(source, offset + ustar_offset, "ustar")
+        - and (terminator == ascii_null || terminator == ascii_space)
+    )
 
     if (ustar && prefix.is_not_empty) {
         return `${prefix}/${name}`

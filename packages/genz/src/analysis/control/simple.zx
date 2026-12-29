@@ -33,7 +33,10 @@ export default function (in: Input): Output {
                 valid: true
             }, {
                 while: statements =>
-                    statements.valid && statements.position < statements.end,
+                    (
+                        - statements.valid
+                        - and statements.position < statements.end
+                    ),
                 next: statements => {
                     const kind =
                         statements.control.statement_kinds[statements.position]
@@ -41,9 +44,11 @@ export default function (in: Input): Output {
                         statements.control.statement_payloads[statements.position]
 
                     const non_simple =
-                        kind == StatementKind.Parallel ||
-                        kind == StatementKind.StoreSet ||
-                        kind == StatementKind.MutBind
+                        (
+                            - kind == StatementKind.Parallel
+                            - or kind == StatementKind.StoreSet
+                            - or kind == StatementKind.MutBind
+                        )
 
                     if (non_simple) {
                         statements.valid = false

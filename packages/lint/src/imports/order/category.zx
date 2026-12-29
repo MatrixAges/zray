@@ -14,7 +14,11 @@ export default function (in: Input): Output {
     }
 
     const is_at_prefix =
-        in.path.length >= 2 && in.path[0] == '@' && in.path[1] != '/'
+        (
+            - in.path.length >= 2
+            - and in.path[0] == '@'
+            - and in.path[1] != '/'
+        )
 
     const is_caret = in.path.is_not_empty && in.path[0] == '^'
     const is_num_parent = numericParent(in.path).is_not_null

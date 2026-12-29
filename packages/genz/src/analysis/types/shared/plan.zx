@@ -70,10 +70,14 @@ export default function (in: Input): Output {
                     const index: u64 = frame.request.id
                     const target = kind(current.source.abi.types.kinds[index])
                     const named = isNamed(target)
-                    const string = target == Kind.Scalar &&
-                        current.source.abi.types.first[index] == scalar_string
-                    const borrowed = decision.action == Action.StateName &&
-                        current.source.borrowed[index]
+                    const string = (
+                        - target == Kind.Scalar
+                        - and current.source.abi.types.first[index] == scalar_string
+                    )
+                    const borrowed = (
+                        - decision.action == Action.StateName
+                        - and current.source.borrowed[index]
+                    )
                     const count = match decision.action {
                         Action.Alias => 0,
                         Action.Optional => leaf_nodes,

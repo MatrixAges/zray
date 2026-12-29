@@ -63,8 +63,10 @@ export default function (in: Input): Output {
                 return: scan => scan.found
             })
 
-            const export_changed = index + 1 < count &&
-                item.exported != in.imports[index + 1].exported
+            const export_changed = (
+                - index + 1 < count
+                - and item.exported != in.imports[index + 1].exported
+            )
 
             const has_comment = in.comments.some(
                 comment => comment.start >= end && comment.end <= next

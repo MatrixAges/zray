@@ -16,7 +16,10 @@ export default function gallopFind(in: Input): Output {
 
     const leaped = loop({ lo: in.start, step: 1 }, {
         while: s =>
-            s.lo + s.step < in.items.length && in.items[s.lo + s.step] < in.target,
+            (
+                - s.lo + s.step < in.items.length
+                - and in.items[s.lo + s.step] < in.target
+            ),
         next: s => {
             s.lo += s.step
             s.step = s.step << 1

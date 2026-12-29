@@ -18,13 +18,15 @@ export default function (in: Input): Output {
         return { ...in, state.diagnostic: prepared.diagnostic }
     }
 
-    const active_gen =
-        !in.frames.generators.is_empty &&
-        !in.frames.generators[in.frames.generators.length - 1].in_consumer
+    const active_gen = match {
+        in.frames.generators.is_empty => false,
+        _ => !in.frames.generators[in.frames.generators.length - 1].in_consumer
+    }
 
-    const scope_has_gen =
-        !in.scopes.frames.is_empty &&
-        in.scopes.frames[in.scopes.frames.length - 1].gen_symbol.is_not_null
+    const scope_has_gen = match {
+        in.scopes.frames.is_empty => false,
+        _ => in.scopes.frames[in.scopes.frames.length - 1].gen_symbol.is_not_null
+    }
 
     const gen_wrapped = active_gen && scope_has_gen
 
@@ -37,18 +39,24 @@ export default function (in: Input): Output {
     const initial = tree.nodes[prepared.initial]
     const untyped = initial_expected.is_null && initial.kind == ExprKind.Object
 
-    const discover = untyped && loop({ index: 0, found: false }, {
-        while: cur => cur.index < initial.count && !cur.found,
-        next: cur => {
-            const field = tree.fields[tree.extra_data[initial.head + cur.index]]
-            const value = tree.nodes[field.value]
-            const collection = value.kind == ExprKind.List || value.kind == ExprKind.Call
+    const discover = match {
+        !untyped => false,
+        _ => loop({ index: 0, found: false }, {
+            while: cur => cur.index < initial.count && !cur.found,
+            next: cur => {
+                const field = tree.fields[tree.extra_data[initial.head + cur.index]]
+                const value = tree.nodes[field.value]
+                const collection = (
+                    - value.kind == ExprKind.List
+                    - or value.kind == ExprKind.Call
+                )
 
-            cur.found = !field.spread && collection && value.count.is_zero
-            cur.index += 1
-        },
-        return: cur => cur.found
-    })
+                cur.found = !field.spread && collection && value.count.is_zero
+                cur.index += 1
+            },
+            return: cur => cur.found
+        })
+    }
 
     const frame: IterationFrame = {
         node: in.node,

@@ -35,9 +35,10 @@ export default function probe(in: Input): Output {
                     if (kind == Kind.List || kind == Kind.Optional) {
                         state.root = in.graph.arguments[index]
                         state.depth += 1
-                    } else if (
-                        kind == Kind.Known || in.graph.members[index].is_empty
-                    ) {
+                    } else if ((
+                        - kind == Kind.Known
+                        - or in.graph.members[index].is_empty
+                    )) {
                         state.reach = Reach.Absent
                     } else {
                         state.composite = true
@@ -60,8 +61,11 @@ export default function probe(in: Input): Output {
         while: state => {
             const reach = state.result.reach
 
-            return reach.is_not_null && reach == Reach.Absent &&
-                state.position < children.length
+            return (
+                - reach.is_not_null
+                - and reach == Reach.Absent
+                - and state.position < children.length
+            )
         },
         next: state => {
             state.result = probe({

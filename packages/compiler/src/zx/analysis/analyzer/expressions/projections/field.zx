@@ -40,7 +40,10 @@ export default function (in: Input): Output {
     const target = row({ tables, id: type_id })
 
     const is_system_len =
-        target.kind == Kind.AlignedSlice || target.kind == Kind.PageRegion
+        (
+            - target.kind == Kind.AlignedSlice
+            - or target.kind == Kind.PageRegion
+        )
 
     const has_length = match target.kind {
         Kind.List => true,
@@ -54,7 +57,10 @@ export default function (in: Input): Output {
     const has_size = target.kind == Kind.Map || target.kind == Kind.Set
 
     const len_name =
-        in.name.text == "length" || (is_system_len && in.name.text == "len")
+        (
+            - in.name.text == "length"
+            - or (is_system_len && in.name.text == "len")
+        )
 
     const is_length = has_length && len_name
 
@@ -100,8 +106,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.index < current.count &&
-            current.names[current.first + current.index] != current.name,
+            (
+                - current.index < current.count
+                - and current.names[current.first + current.index] != current.name
+            ),
         next: current => { current.index += 1 }
     })
 
@@ -113,9 +121,11 @@ export default function (in: Input): Output {
         })
 
         const matches_active =
-            active_variant.is_not_null &&
-            found.index < found.count &&
-            integers.narrow(found.index) == active_variant
+            (
+                - active_variant.is_not_null
+                - and found.index < found.count
+                - and integers.narrow(found.index) == active_variant
+            )
 
         if (!matches_active) {
             return {
@@ -176,12 +186,13 @@ export default function (in: Input): Output {
         id: table.field_types[found.first + found.index]
     })
 
+    const has_fact = match {
+        field.kind != Kind.Optional => false,
+        _ => contains({ facts: in.facts, expressions: result.table, value: result.id })
+    }
+
     const refined = match {
-        field.kind == Kind.Optional && contains({
-            facts: in.facts,
-            expressions: result.table,
-            value: result.id
-        }) => append({
+        has_fact => append({
             table: result.table,
             metadata: {
                 type_id: field.first,

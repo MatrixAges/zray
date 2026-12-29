@@ -15,7 +15,7 @@
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Capture}>
         <Call
-            fn="@/analysis/capture/lower"
+            fn="@/analysis/capture.lower"
             in={{
                 emit: $ctx.type_expression.state,
                 ...$in.pick("id", "types"),
@@ -53,11 +53,13 @@
     </If>
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.AwaitTask ||
-            $ctx.header.kind == Parallel.ExpressionKind.CancelTask}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.AwaitTask
+            - or $ctx.header.kind == Parallel.ExpressionKind.CancelTask
+        )}
     >
         <Call
-            fn="@/analysis/expressions/evaluate/future_source"
+            fn="@/analysis/expressions/evaluate.futureSource"
             in={{
                 emit: $ctx.type_expression.state,
                 id: $in.id,

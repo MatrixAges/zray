@@ -8,8 +8,11 @@
     />
 
     <If
-        on={$in.analysis.program && !$in.analysis.linking &&
-            $in.analysis.state.diagnostic.message.is_empty}
+        on={(
+            - $in.analysis.program
+            - and !$in.analysis.linking
+            - and $in.analysis.state.diagnostic.message.is_empty
+        )}
     >
         <Call fn="ownership/request" in={$in} />
 

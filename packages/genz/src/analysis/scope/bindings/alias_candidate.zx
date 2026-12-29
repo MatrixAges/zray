@@ -52,8 +52,10 @@ export default function (in: Input): Output {
         source.expressions.kinds[row] == ExpressionKind.TupleField
 
     const has_borrow =
-        pos < source.selection.borrows.length &&
-        source.selection.borrows[pos].is_not_zero
+        (
+            - pos < source.selection.borrows.length
+            - and source.selection.borrows[pos].is_not_zero
+        )
 
     const not_reused = match {
         aliases.is_null => true,
@@ -117,9 +119,11 @@ export default function (in: Input): Output {
     const fields = source.loop_fields
 
     const not_loop_field =
-        fields.is_null ||
-        sym_idx >= fields.symbols.length ||
-        !fields.symbols[sym_idx]
+        (
+            - fields.is_null
+            - or sym_idx >= fields.symbols.length
+            - or !fields.symbols[sym_idx]
+        )
 
     const src_input = src.is_zero && source.allow_borrow_input
     const src_thread = src.is_zero && has_borrow && source.allow_thread_input.or_false
@@ -132,8 +136,10 @@ export default function (in: Input): Output {
 
     const not_stack = match {
         env.is_null => true,
-        _ => get({ index: env.stack_members, key: sym_id }).is_null &&
-            get({ index: env.stack_members, key: src }).is_null
+        _ => (
+            - get({ index: env.stack_members, key: sym_id }).is_null
+            - and get({ index: env.stack_members, key: src }).is_null
+        )
     }
 
     const sym_in_state = match {
@@ -142,13 +148,17 @@ export default function (in: Input): Output {
     }
 
     const check_input_state =
-        source.allow_borrow_input || source.allow_plain_input.or_false
+        (
+            - source.allow_borrow_input
+            - or source.allow_plain_input.or_false
+        )
 
     const src_in_state = match {
         env.is_null || !env.state_active => false,
-        src.is_zero =>
-            src_thread ||
-            (check_input_state && get({ index: env.state_members, key: 0 }).is_not_null),
+        src.is_zero && src_thread => true,
+        src.is_zero && check_input_state =>
+            get({ index: env.state_members, key: 0 }).is_not_null,
+        src.is_zero => false,
         _ => get({ index: env.state_members, key: src }).is_not_null
     }
 
@@ -175,18 +185,26 @@ export default function (in: Input): Output {
     const target_name = names[src_idx]
 
     const immutable_src =
-        src_idx >= source.mutable_symbols.length ||
-        !source.mutable_symbols[src_idx]
+        (
+            - src_idx >= source.mutable_symbols.length
+            - or !source.mutable_symbols[src_idx]
+        )
 
-    const not_alias_src = aliases.is_null ||
-        !aliases.alias_sources.some(id => id == src)
+    const not_alias_src = (
+        - aliases.is_null
+        - or !aliases.alias_sources.some(id => id == src)
+    )
 
-    const not_alias_sym = aliases.is_null ||
-        !aliases.alias_symbols.some(id => id == src)
+    const not_alias_sym = (
+        - aliases.is_null
+        - or !aliases.alias_symbols.some(id => id == src)
+    )
 
     const immutable_sym =
-        sym_idx >= source.mutable_symbols.length ||
-        !source.mutable_symbols[sym_idx]
+        (
+            - sym_idx >= source.mutable_symbols.length
+            - or !source.mutable_symbols[sym_idx]
+        )
 
     const plain_ok = (
         - target_name.is_not_empty
@@ -261,7 +279,10 @@ function resolveAtomicTupleSource(req: { expressions: Expressions, row: u64 }): 
                                 expressions.kinds[init_expr] == ExpressionKind.Tuple
 
                             const in_range =
-                                is_tuple && field_idx < expressions.rhs[init_expr]
+                                (
+                                    - is_tuple
+                                    - and field_idx < expressions.rhs[init_expr]
+                                )
 
                             if (in_range) {
                                 const elem_off: u64 = expressions.lhs[init_expr]

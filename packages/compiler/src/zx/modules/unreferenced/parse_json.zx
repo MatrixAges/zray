@@ -131,8 +131,11 @@ function parse(source: string, scope: string, invalid: Output): Output {
                 }
             }
 
-            const row_field = s.field == "referenced" || s.field == "exports" ||
-                s.field == "unreferenced_exports"
+            const row_field = (
+                - s.field == "referenced"
+                - or s.field == "exports"
+                - or s.field == "unreferenced_exports"
+            )
             const row_member = depth == 3 && object && row_field
 
             if (depth == 1 && !closing) {

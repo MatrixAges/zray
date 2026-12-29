@@ -1,0 +1,160 @@
+import prefix zx_parser from "../../zx/frontend/parser"
+
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { StatementKind } from "@zx_parser/body"
+import { Operator } from "@zx_parser/expressions/prepare/model"
+import { ExprKind } from "@zx_parser/expressions/state"
+
+import { borrowed_param_cow_copy } from "./const"
+import expression from "./expression"
+import finding from "./finding"
+import { Kind } from "./model"
+import statement from "./statement"
+
+import type { Span } from "@/source"
+import type { ExprNode } from "@zx_parser/expressions/state"
+import type { Finding, Parsed, Visit } from "./model"
+
+export type Helper = { name: u8[], slot: u64, complex: bool }
+
+export type Input = {
+    req: Parsed,
+    helpers: Helper[],
+    lambda: ExprNode,
+    items: Finding[]
+}
+
+export type Output = Finding[]
+
+export default function (in: Input): Output {
+    const { req, helpers, lambda, items } = in
+    const { source, header } = req
+
+    const tree = header.expressions
+    const rows = header.blocks
+    const state = tree.parameters[tree.extra_data[lambda.head]].name
+    const work: Visit[] = [{ kind: Kind.Expression, row: lambda.first }]
+
+    return loop({ work, items }, {
+        while: s => s.work.is_not_empty,
+        next: s => {
+            const visit = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            if (visit.kind != Kind.Expression) {
+                s.work = statement({ rows, visit, work: s.work })
+            } else {
+                const node = tree.nodes[visit.row]
+
+                if (isLoopCall(req, node)) {
+                    s.work = s.work.push({
+                        kind: Kind.Expression,
+                        row: tree.extra_data[node.head]
+                    }).value
+                } else {
+                    if (node.kind == ExprKind.Call) {
+                        const callee = tree.nodes[node.first]
+                        const name = source.slice(callee.span.start, callee.span.end)
+                        const warn = helpers.some(h => {
+                            const matches = (
+                                - callee.kind == ExprKind.Identifier
+                                - and bytes.equals(h.name, name)
+                                - and h.slot < node.count
+                            )
+
+                            return match {
+                                !matches => false,
+                                h.complex => true,
+                                _ => !selfUpdate(
+                                    req,
+                                    visit.row,
+                                    h.slot,
+                                    state
+                                )
+                            }
+                        })
+
+                        if (warn) {
+                            s.items = s.items.push(finding({
+                                source,
+                                kind: borrowed_param_cow_copy,
+                                span: node.span,
+                                text: encoding.decodeUtf8(name),
+                                extra: ""
+                            })).value
+                        }
+                    }
+
+                    s.work = expression({ tree, node, work: s.work })
+                }
+            }
+        },
+        return: s => s.items
+    })
+}
+
+function isLoopCall(req: Parsed, node: ExprNode): bool {
+    if (node.kind != ExprKind.Call || node.count != 2) {
+        return false
+    }
+
+    const callee = req.header.expressions.nodes[node.first]
+
+    if (callee.kind != ExprKind.Identifier) {
+        return false
+    }
+
+    return bytes.equals(req.source.slice(callee.span.start, callee.span.end), "loop")
+}
+
+function selfUpdate(
+    req: Parsed,
+    row: u64,
+    slot: u64,
+    state: Span
+): bool {
+    const { source, header } = req
+
+    const tree = header.expressions
+    const call = tree.nodes[row]
+    const arg = tree.nodes[tree.extra_data[call.head + slot]]
+
+    if (arg.kind != ExprKind.Field) {
+        return false
+    }
+
+    const base = tree.nodes[arg.first]
+    const name = source.slice(state.start, state.end)
+
+    const receiver = source.slice(base.span.start, base.span.end)
+
+    if (base.kind != ExprKind.Identifier || !bytes.equals(receiver, name)) {
+        return false
+    }
+
+    const assignment = header.blocks.statements.find(
+        stmt => (
+            - stmt.kind == StatementKind.StateUpdate
+            - and stmt.second == row
+            - and stmt.operator == Operator.None
+        )
+    )
+
+    if (assignment.is_null) {
+        return false
+    }
+
+    const target = tree.nodes[assignment.first]
+
+    if (target.kind != ExprKind.Field) {
+        return false
+    }
+
+    return bytes.equals(
+        source.slice(target.span.start, target.span.end),
+        source.slice(arg.span.start, arg.span.end)
+    )
+}

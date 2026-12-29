@@ -42,8 +42,10 @@ export default function (in: Input): Output {
                 consumed: true,
                 index: 0
             }, {
-                while: flags => flags.index < flags.count &&
-                    (flags.observed || flags.consumed),
+                while: flags => (
+                    - flags.index < flags.count
+                    - and (flags.observed || flags.consumed)
+                ),
                 next: flags => {
                     const used = flags.held[flags.index] || flags.written[flags.index]
                     const read_slot =

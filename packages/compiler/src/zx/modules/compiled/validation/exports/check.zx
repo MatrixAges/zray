@@ -29,10 +29,10 @@ export default function (in: Input): Output {
     if (function_id.is_not_null) {
         const index: u64 = function_id
 
-        if (
-            index >= functions.files.length ||
-                functions.externals[index].is_not_null
-        ) {
+        if ((
+            - index >= functions.files.length
+            - or functions.externals[index].is_not_null
+        )) {
             return false
         }
     }
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         }
     }
 
-    return members({
+    const members_ok = members({
         members: exports.members,
         type_names: exports.type_names,
         type_count,
@@ -69,7 +69,9 @@ export default function (in: Input): Output {
         constant_names: constants.names,
         constant_count: count,
         functions
-    }) && types({
+    })
+
+    const types_ok = types({
         names: exports.type_names,
         ids: exports.type_ids,
         length: type_count,
@@ -78,4 +80,6 @@ export default function (in: Input): Output {
         function_id,
         functions
     })
+
+    return members_ok && types_ok
 }

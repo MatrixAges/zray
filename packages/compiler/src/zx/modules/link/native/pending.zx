@@ -29,8 +29,10 @@ export default function (in: Input): Output {
             const index = additions[state.index]
             const candidate = key({ modules: source, index })
 
-            state.found = candidate == name &&
-                source.import_names[index] == value.import_name
+            state.found = (
+                - candidate == name
+                - and source.import_names[index] == value.import_name
+            )
 
             if (!state.found) {
                 state.index += 1

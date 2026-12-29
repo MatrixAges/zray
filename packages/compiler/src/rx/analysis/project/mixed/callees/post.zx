@@ -31,9 +31,11 @@ export default function (in: Input): Output {
         specialize_rows: empty_rows
     }, {
         while: st =>
-            st.unauthorized_row.is_null &&
-            st.pctx_row.is_null &&
-            st.pos < in.calls.kinds.length,
+            (
+                - st.unauthorized_row.is_null
+                - and st.pctx_row.is_null
+                - and st.pos < in.calls.kinds.length
+            ),
         next: st => {
             const row = st.pos
 
@@ -66,9 +68,11 @@ export default function (in: Input): Output {
         }
     })
 
-    const skip_tx = checked.unauthorized_row.is_not_null ||
-        checked.pctx_row.is_not_null ||
-        !in.post.has_local_state
+    const skip_tx = (
+        - checked.unauthorized_row.is_not_null
+        - or checked.pctx_row.is_not_null
+        - or !in.post.has_local_state
+    )
 
     if (skip_tx) {
         return {

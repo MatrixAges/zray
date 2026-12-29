@@ -33,8 +33,10 @@
                     source: $in.source + 1,
                     status: $ctx.check,
                     running:
-                        $ctx.check == Link.Status.Ready &&
-                        $in.row + 1 < $in.walk.imports.edges.count
+                        (
+                            - $ctx.check == Link.Status.Ready
+                            - and $in.row + 1 < $in.walk.imports.edges.count
+                        )
                 }}
             />
         </If>

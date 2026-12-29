@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="M" />
-    <Type from="../graph/span_model" as="S" />
-    <Type from="@/zx/frontend/parser/expressions/state/model" as="Syntax" />
+    <Type from="../graph" as="S" />
+    <Type from="@/zx/frontend/parser/expressions/state" as="Syntax" />
 
     <Args
         in={{
@@ -20,7 +20,7 @@
     <If on={$in.tree.nodes[$in.node_idx].kind == Syntax.ExprKind.Identifier}>
         <If on={!$in.implicit_input}>
             <Call
-                fn="stack/fail_state"
+                fn="stack.failState"
                 in={[
                     $in.loop,
                     {
@@ -33,15 +33,15 @@
                 ]}
             />
 
-            <Return value={$ctx.fail_state} />
+            <Return value={$ctx.failState} />
         </If>
 
         <Call
-            fn="stack/finish_direct"
+            fn="stack.finishDirect"
             in={[{ ...$in.loop, input_used: true }, $in.stack, $in.loop.env.input_node]}
         />
 
-        <Return value={$ctx.finish_direct} />
+        <Return value={$ctx.finishDirect} />
     </If>
 
     <Call fn="is_compound" in={$in.tree.nodes[$in.node_idx].kind} />

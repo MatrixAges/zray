@@ -10,9 +10,12 @@ export default function (in: Input): Output {
     return loop({ slots, index: 0 }, {
         while: state => state.index < in.externals.length,
         next: state => {
-            const allows = in.externals[state.index].is_null && allocation({
-                errors: in.errors[state.index]
-            })
+            const allows = match {
+                in.externals[state.index].is_not_null => false,
+                _ => allocation({
+                    errors: in.errors[state.index]
+                })
+            }
 
             state.slots = state.slots.push(allows).value
             state.index += 1

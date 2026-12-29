@@ -70,11 +70,16 @@ export default function (in: Input): Output {
             const orig_path = in.fn_store_paths[slot]
             const handle = in.fn_store_handles[slot]
             const is_tx_h =
-                handle == "__zx_tx_begin" || handle == "__zx_tx_commit"
+                (
+                    - handle == "__zx_tx_begin"
+                    - or handle == "__zx_tx_commit"
+                )
 
             const is_defer_h = isEffectDeferHandle(handle)
-            const is_lst_h = strings.startsWith(handle, "__zx_listener_") ||
-                strings.startsWith(handle, "$__zx_listener_")
+            const is_lst_h = (
+                - strings.startsWith(handle, "__zx_listener_")
+                - or strings.startsWith(handle, "$__zx_listener_")
+            )
             const is_tx = is_tx_h || is_defer_h || is_lst_h
 
             const res = resolveSlicePath({

@@ -118,8 +118,10 @@ export default function (in: Input): Output {
                             }).value
                         }
 
-                        const has_cases = statement.kind == StatementKind.Switch &&
-                            statement.count.is_not_zero
+                        const has_cases = (
+                            - statement.kind == StatementKind.Switch
+                            - and statement.count.is_not_zero
+                        )
 
                         if (has_cases) {
                             const start = statement.head

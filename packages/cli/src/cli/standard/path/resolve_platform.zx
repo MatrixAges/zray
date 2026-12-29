@@ -19,8 +19,10 @@ export default function (in: Input): Output {
 
         const examined = loop(0, {
             while: index =>
-                index < paths.length &&
-                driveWidth(paths[index].bytes) <= single_wtf16_drive_width,
+                (
+                    - index < paths.length
+                    - and driveWidth(paths[index].bytes) <= single_wtf16_drive_width
+                ),
             next: index => {
                 index += 1
             }

@@ -46,8 +46,10 @@ export default function (in: Input): Output {
     }
 
     const unprefixed =
-        !tree.function_abi_export[row] &&
-        tree.function_calling_convention[row].is_null
+        (
+            - !tree.function_abi_export[row]
+            - and tree.function_calling_convention[row].is_null
+        )
 
     const noinline_helper = unprefixed && tree.function_no_inline[row]
 
@@ -153,8 +155,10 @@ function isSmallErrorReturn(expressions: Expressions, type_id: u32): bool {
     const inner = expressions.error_union_payload[offsets[type_id]]
 
     const payload = match {
-        inner < tags.length && tags[inner] == ExpressionsKind.OptionalType =>
-            expressions.optional_type[offsets[inner]],
+        (
+            - inner < tags.length
+            - and tags[inner] == ExpressionsKind.OptionalType
+        ) => expressions.optional_type[offsets[inner]],
         _ => inner
     }
 

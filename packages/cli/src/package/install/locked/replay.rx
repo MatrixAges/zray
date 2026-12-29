@@ -4,8 +4,11 @@
     <Args in={Installation.ReplayWalk} out={Installation.ReplayWalk} />
 
     <Loop
-        on={$in.status == Installation.Status.Installed &&
-            $in.index < $in.locked_workspace.length && $in.pending.is_null}
+        on={(
+            - $in.status == Installation.Status.Installed
+            - and $in.index < $in.locked_workspace.length
+            - and $in.pending.is_null
+        )}
     >
         <Call module="paths" in={$in} />
     </Loop>

@@ -11,7 +11,10 @@ export type Output = HeaderStage
 export default function (in: Input): Output {
     return loop(initial(in), {
         while: value =>
-            value.prefix.present && value.header.control.phase != HeaderPhase.Done,
+            (
+                - value.prefix.present
+                - and value.header.control.phase != HeaderPhase.Done
+            ),
         next: value => {
             value = advance(value)
         }

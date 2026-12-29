@@ -31,8 +31,11 @@ export default function (in: Input): Output {
         pending
     }, {
         while: state => {
-            return state.cursor < total && state.status == Status.Installed &&
-                state.pending.is_null
+            return (
+                - state.cursor < total
+                - and state.status == Status.Installed
+                - and state.pending.is_null
+            )
         },
         next: state => {
             if (state.cursor == in.remaining) {

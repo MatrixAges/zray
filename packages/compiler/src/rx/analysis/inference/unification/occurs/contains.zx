@@ -70,8 +70,10 @@ export default function contains(in: Input): Output {
         reach: Reach.Absent
     }, {
         while: state =>
-            state.reach == Reach.Absent &&
-            (state.pending.is_not_null || state.used.is_not_zero),
+            (
+                - state.reach == Reach.Absent
+                - and (state.pending.is_not_null || state.used.is_not_zero)
+            ),
         next: state => {
             const pending = state.pending
             state.completed = null

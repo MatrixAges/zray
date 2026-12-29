@@ -32,9 +32,10 @@ export default function (in: Input): Output {
             const symbol = decodeOptional(expressions.extra[position])
             const value: u64 = expressions.extra[position + current.count]
 
-            if (
-                symbol.is_not_null && expressions.kinds[value] == ExpressionKind.Capture
-            ) {
+            if ((
+                - symbol.is_not_null
+                - and expressions.kinds[value] == ExpressionKind.Capture
+            )) {
                 const empty: u32? = null
                 const pair = loop({
                     expressions,
@@ -53,18 +54,16 @@ export default function (in: Input): Output {
                         const payload =
                             value
 
-                        if (
-                            expressions.kinds[value] ==
-                                ExpressionKind.TupleField &&
-                                expressions.rhs[payload] < 2
-                        ) {
+                        if ((
+                            - expressions.kinds[value] == ExpressionKind.TupleField
+                            - and expressions.rhs[payload] < 2
+                        )) {
                             const target: u64 = expressions.lhs[payload]
 
-                            if (
-                                expressions.kinds[target] ==
-                                    ExpressionKind.Reference &&
-                                    expressions.lhs[target] == projection.symbol
-                            ) {
+                            if ((
+                                - expressions.kinds[target] == ExpressionKind.Reference
+                                - and expressions.lhs[target] == projection.symbol
+                            )) {
                                 if (
                                     expressions.rhs[payload].is_zero
                                 ) {
@@ -93,9 +92,10 @@ export default function (in: Input): Output {
                     err: pair.err,
                     result: pair.result
                 })
-            } else if (
-                symbol.is_not_null && expressions.kinds[value] == ExpressionKind.Iteration
-            ) {
+            } else if ((
+                - symbol.is_not_null
+                - and expressions.kinds[value] == ExpressionKind.Iteration
+            )) {
                 const checked = exitField(expressions, expressions.lhs[value])
 
                 if (checked.is_not_null) {
@@ -172,10 +172,10 @@ function fieldIndex(expressions: Expressions, value: u64, symbol: u32): u32? {
 
     const target: u64 = expressions.lhs[value]
 
-    if (
-        expressions.kinds[target] != ExpressionKind.Reference ||
-            expressions.lhs[target] != symbol
-    ) {
+    if ((
+        - expressions.kinds[target] != ExpressionKind.Reference
+        - or expressions.lhs[target] != symbol
+    )) {
         return null
     }
 

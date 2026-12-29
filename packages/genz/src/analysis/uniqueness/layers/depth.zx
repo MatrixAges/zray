@@ -16,7 +16,10 @@ export default function (in: Input): Output {
         ordered: true
     }, {
         while: current =>
-            current.ordered && current.index < current.source.expressions.kinds.length,
+            (
+                - current.ordered
+                - and current.index < current.source.expressions.kinds.length
+            ),
         next: current => {
             const expressions = current.source.expressions
             if (expressions.kinds[current.index] == ExpressionKind.Call) {

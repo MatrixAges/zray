@@ -29,11 +29,13 @@ export default function (in: Input): Output {
                 const limit: i64 = source.effects.limit[callee]
                 const known = first >= 0 && end <= limit
                 const root = source.symbols.length + parent
-                const observes = kind == Role.observe ||
-                    (
-                        source.effects.borrow_only[callee] &&
-                            in.trace.first[root] == in.trace.first[root + 1]
+                const observes = match {
+                    kind == Role.observe => true,
+                    _ => (
+                        - source.effects.borrow_only[callee]
+                        - and in.trace.first[root] == in.trace.first[root + 1]
                     )
+                }
 
                 if (known && observes) {
                     current.role = Role.observe
@@ -41,7 +43,11 @@ export default function (in: Input): Output {
                     const is_ret = source.effects.return_only[callee]
                     const in_out = callee < source.out_held.length
                     const has_matrix =
-                        is_ret && in_out && source.out_held[callee].is_not_empty
+                        (
+                            - is_ret
+                            - and in_out
+                            - and source.out_held[callee].is_not_empty
+                        )
                     const has_type = parent < source.expressions.types.length
                     const out_type: u64 =
                         has_type ? source.expressions.types[parent] : 0
@@ -53,9 +59,11 @@ export default function (in: Input): Output {
                     }
 
                     const borrow_ret =
-                        is_ret &&
-                        source.effects.borrow_only[callee] &&
-                        out_count >= 1
+                        (
+                            - is_ret
+                            - and source.effects.borrow_only[callee]
+                            - and out_count >= 1
+                        )
 
                     if (!has_matrix && !borrow_ret) {
                         current.role = Role.use

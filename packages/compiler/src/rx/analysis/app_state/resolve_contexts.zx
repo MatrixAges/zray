@@ -28,7 +28,10 @@ export default function (in: Input): Output {
 
     return loop({ state: copy(in.state), pos: 0, contexts: empty_contexts }, {
         while: cur =>
-            cur.pos < parsed.contexts.length && cur.state.diagnostic.message.is_empty,
+            (
+                - cur.pos < parsed.contexts.length
+                - and cur.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const c = parsed.contexts[cur.pos]
             const no_name: string? = null

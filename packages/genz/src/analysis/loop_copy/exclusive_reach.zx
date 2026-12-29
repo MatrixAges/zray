@@ -108,14 +108,17 @@ function computeHasOpExpr(
                     const kids = children({ table: expressions, id: idx })
 
                     if (is_done.or_false) {
-                        const hit = id_opt == op_expr_id || loop({ pos: 0, found: false }, {
-                            while: k => !k.found && k.pos < kids.length,
-                            next: k => {
-                                k.found = exprFlag(s.has_op, kids[k.pos])
-                                k.pos += 1
-                            },
-                            return: k => k.found
-                        })
+                        const hit = match id_opt == op_expr_id {
+                            true => true,
+                            _ => loop({ pos: 0, found: false }, {
+                                while: k => !k.found && k.pos < kids.length,
+                                next: k => {
+                                    k.found = exprFlag(s.has_op, kids[k.pos])
+                                    k.pos += 1
+                                },
+                                return: k => k.found
+                            })
+                        }
 
                         if (hit) {
                             s.has_op[idx] = true
@@ -232,9 +235,11 @@ function stmtHasOp(req: {
     }
 
     if (sk == StatementKind.Branch) {
-        return exprFlag(has_op_expr, control.branch_conditions[pl]) ||
-            blockFlag(has_op_block, blk, control.branch_yes[pl]) ||
-            blockFlag(has_op_block, blk, control.branch_no[pl])
+        return (
+            - exprFlag(has_op_expr, control.branch_conditions[pl])
+            - or blockFlag(has_op_block, blk, control.branch_yes[pl])
+            - or blockFlag(has_op_block, blk, control.branch_no[pl])
+        )
     }
 
     if (sk == StatementKind.Switch) {
@@ -250,8 +255,13 @@ function stmtHasOp(req: {
             next: s => {
                 const cv = control.case_values[s.c]
 
-                s.found = (cv.is_not_null && exprFlag(has_op_expr, cv)) ||
-                    blockFlag(has_op_block, blk, control.case_bodies[s.c])
+                s.found = match {
+                    (
+                        - cv.is_not_null
+                        - and exprFlag(has_op_expr, cv)
+                    ) => true,
+                    _ => blockFlag(has_op_block, blk, control.case_bodies[s.c])
+                }
                 s.c += 1
             },
             return: s => s.found

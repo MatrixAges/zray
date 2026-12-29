@@ -50,15 +50,19 @@ export default function equals(in: Input): Output {
     if (len >= 8) {
         const end = len - 8
 
-        return readU64Le(left, 0) == readU64Le(right, 0) &&
-            readU64Le(left, end) == readU64Le(right, end)
+        return (
+            - readU64Le(left, 0) == readU64Le(right, 0)
+            - and readU64Le(left, end) == readU64Le(right, end)
+        )
     }
 
     if (len >= 4) {
         const end = len - 4
 
-        return readU32Le(left, 0) == readU32Le(right, 0) &&
-            readU32Le(left, end) == readU32Le(right, end)
+        return (
+            - readU32Le(left, 0) == readU32Le(right, 0)
+            - and readU32Le(left, end) == readU32Le(right, end)
+        )
     }
 
     return loop({ pos: 0, same: true }, {

@@ -20,12 +20,10 @@ export default function (in: Input): Output {
         in.table
         .types[in.table.extra[in.table.lhs[in.id]]]
 
-    if (
-        !supported({ types: in.types, id: type_id }) || !productList({
-            types: in.types,
-            id: type_id
-        })
-    ) {
+    if ((
+        - !supported({ types: in.types, id: type_id })
+        - or !productList({ types: in.types, id: type_id })
+    )) {
         return empty
     }
 

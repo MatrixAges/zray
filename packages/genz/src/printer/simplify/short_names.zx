@@ -67,10 +67,16 @@ export default function (in: Input): Output {
 
 function unique(input: Input, name: string, prefix: u8): bool {
     if (prefix == 'l') {
-        return input.label_defs.get(name).or_zero == 1 &&
-            !input.bindings.has(name) && !input.fixed_labels.has(name)
+        return (
+            - input.label_defs.get(name).or_zero == 1
+            - and !input.bindings.has(name)
+            - and !input.fixed_labels.has(name)
+        )
     }
 
-    return input.bindings.get(name).or_zero == 1 &&
-        !input.label_defs.has(name) && !input.jumps.has(name)
+    return (
+        - input.bindings.get(name).or_zero == 1
+        - and !input.label_defs.has(name)
+        - and !input.jumps.has(name)
+    )
 }

@@ -49,7 +49,10 @@ export default function (in: Input): Output {
             const length = name.length
 
             const valid_length =
-                length >= current.length && length <= current.path_len
+                (
+                    - length >= current.length
+                    - and length <= current.path_len
+                )
 
             const prefix_matches = match {
                 valid_length => encoding.sliceBytes(current.name, 0, length) == name,
@@ -120,12 +123,15 @@ export default function (in: Input): Output {
             span: in.span
         }, {
             while: current =>
-                current.diagnostic.message.is_empty && current.end <= current.path_len,
+                (
+                    - current.diagnostic.message.is_empty
+                    - and current.end <= current.path_len
+                ),
             next: current => {
-                if (
-                    current.end == current.path_len ||
-                        current.bytes[current.end] == ascii_dot
-                ) {
+                if ((
+                    - current.end == current.path_len
+                    - or current.bytes[current.end] == ascii_dot
+                )) {
                     const selected = field({
                         expressions: current.expressions,
                         tables: current.tables,

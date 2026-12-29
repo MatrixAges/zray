@@ -20,20 +20,28 @@ export default function (in: Input): Output {
     const value = request.layouts[index]
     const selected = request.consumer
 
-    const scalar_result = selected.is_not_null && scalar({
-        kinds: request.types.kinds,
-        first: request.types.first,
-        type_id: request.expressions.types[selected.result]
-    })
+    const scalar_result = match {
+        selected.is_not_null => scalar({
+            kinds: request.types.kinds,
+            first: request.types.first,
+            type_id: request.expressions.types[selected.result]
+        }),
+        _ => false
+    }
 
-    const projected = selected.is_not_null && projection([
-        request.expressions,
-        selected.symbol,
-        selected.result
-    ])
+    const projected = match {
+        selected.is_not_null => projection([
+            request.expressions,
+            selected.symbol,
+            selected.result
+        ]),
+        _ => false
+    }
 
-    const buffer_candidate = row < request.flags.length &&
-        ((request.flags[row] / buffered_flag) % flag_radix).is_not_zero
+    const buffer_candidate = match row < request.flags.length {
+        true => ((request.flags[row] / buffered_flag) % flag_radix).is_not_zero,
+        _ => false
+    }
 
     return {
         ...request.omit(

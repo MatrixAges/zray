@@ -35,9 +35,11 @@ export default function (in: Input): Output {
     const tok1 = tokenAt(tokens, in.index + 1)
     const tok2 = tokenAt(tokens, in.index + 2)
 
-    const is_adapter_method = tok0.kind == Kind.Identifier &&
-        tok1.symbol == Symbol.Dot &&
-        tok2.kind == Kind.Identifier
+    const is_adapter_method = (
+        - tok0.kind == Kind.Identifier
+        - and tok1.symbol == Symbol.Dot
+        - and tok2.kind == Kind.Identifier
+    )
 
     if (is_adapter_method && tokenAt(tokens, in.index + 3).symbol != Symbol.Arrow) {
         const empty_span: Span = { start: 0, end: 0 }

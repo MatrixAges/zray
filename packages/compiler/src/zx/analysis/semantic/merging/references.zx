@@ -47,9 +47,11 @@ export default function (in: Input): Output {
     }
 
     const dynamic =
-        type_kind == Kind.Tuple ||
-        type_kind == Kind.Object ||
-        type_kind == Kind.TaggedUnion
+        (
+            - type_kind == Kind.Tuple
+            - or type_kind == Kind.Object
+            - or type_kind == Kind.TaggedUnion
+        )
 
     const values = type_kind == Kind.Tuple ? in.source.children : in.source.field_types
     const count: u64 = dynamic ? in.source.second[in.index] : 0

@@ -34,7 +34,10 @@ export default function (in: Input): Output {
     const action = in.action
 
     const paired =
-        action == RewriteAction.Join || action == RewriteAction.ReleaseNewLoans
+        (
+            - action == RewriteAction.Join
+            - or action == RewriteAction.ReleaseNewLoans
+        )
 
     const right = paired ? in.right : fact_copy
 

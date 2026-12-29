@@ -71,10 +71,10 @@ export default function (in: Input): Output {
         }, {
             while: m => m.i < count,
             next: m => {
-                if (
-                    !is_union &&
-                        flag(has_op_expr, expressions.extra[cond_base + m.i])
-                ) {
+                if ((
+                    - !is_union
+                    - and flag(has_op_expr, expressions.extra[cond_base + m.i])
+                )) {
                     m.any_cond = true
                 }
 
@@ -117,7 +117,10 @@ export default function (in: Input): Output {
 
                 const arm_res = expressions.extra[res_base + m.i]
                 const exclude_arm =
-                    exclusive && (scan.only_fb || m.i != scan.only_i)
+                    (
+                        - exclusive
+                        - and (scan.only_fb || m.i != scan.only_i)
+                    )
 
                 if (exclude_arm) {
                     m.mark_exprs = m.mark_exprs.push(arm_res).value

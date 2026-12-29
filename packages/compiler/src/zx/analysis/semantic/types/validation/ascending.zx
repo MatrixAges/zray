@@ -11,8 +11,11 @@ export default function (in: Input): Output {
         ascending: false
     }, {
         while: current =>
-            current.equal && current.index < current.left.length &&
-            current.index < current.right.length,
+            (
+                - current.equal
+                - and current.index < current.left.length
+                - and current.index < current.right.length
+            ),
         next: current => {
             const left = current.left[current.index]
             const right = current.right[current.index]

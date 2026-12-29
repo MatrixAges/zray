@@ -1,11 +1,11 @@
 import bytes from "std:bytes"
 
-import { ExprKind, Operator, StatementKind } from "@/syntax/model"
+import { ExprKind, Operator, StatementKind } from "@/syntax"
 
 import { sameText } from "../../generator/source"
 
 import type { Span } from "@/source"
-import type { ExprNode, Statement } from "@/syntax/model"
+import type { ExprNode, Statement } from "@/syntax"
 import type { Step } from "./model"
 
 export type Input = {
@@ -31,7 +31,10 @@ export default function (in: Input): Output {
     }
 
     const mut_default =
-        stmt.kind == StatementKind.MutBind && stmt.second.is_positive
+        (
+            - stmt.kind == StatementKind.MutBind
+            - and stmt.second.is_positive
+        )
 
     if (stmt.kind == StatementKind.StateUpdate) {
         const target = nodes[stmt.first]

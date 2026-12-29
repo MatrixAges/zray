@@ -27,19 +27,21 @@ export default function (in: Input): Output {
     const cap_sym = guard.capture_symbol
 
     const cap_unused: bool? = match {
-        cap_sym.is_not_null &&
-            cap_sym < lower.used.length =>
-            !lower.used[cap_sym],
+        (
+            - cap_sym.is_not_null
+            - and cap_sym < lower.used.length
+        ) => !lower.used[cap_sym],
         _ => null
     }
 
     const with_used = match {
-        cap_sym.is_not_null &&
-            cap_sym < lower.used.length =>
-            copy(lower.used).with(
-                cap_sym,
-                guard.capture_prev_used || lower.used[cap_sym]
-            ),
+        (
+            - cap_sym.is_not_null
+            - and cap_sym < lower.used.length
+        ) => copy(lower.used).with(
+            cap_sym,
+            guard.capture_prev_used || lower.used[cap_sym]
+        ),
         _ => lower.used
     }
 
@@ -150,9 +152,9 @@ function restoreIterFields(
     guard: GuardRestore
 ): IterationContext[] {
     const no_restore = (
-        !guard.restore_iter_cache &&
-            !guard.restore_iter_symbols &&
-            !guard.restore_iter_arg
+        - !guard.restore_iter_cache
+        - and !guard.restore_iter_symbols
+        - and !guard.restore_iter_arg
     )
 
     if (stack.is_empty || no_restore) {

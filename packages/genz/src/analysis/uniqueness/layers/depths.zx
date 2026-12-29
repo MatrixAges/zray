@@ -17,8 +17,10 @@ export default function (in: Input): Output {
         maximum: zero,
         ordered: true
     }, {
-        while: current => current.ordered &&
-            current.index < current.functions.externals.length,
+        while: current => (
+            - current.ordered
+            - and current.index < current.functions.externals.length
+        ),
         next: current => {
             if (current.functions.externals[current.index].is_null) {
                 const value = depth({

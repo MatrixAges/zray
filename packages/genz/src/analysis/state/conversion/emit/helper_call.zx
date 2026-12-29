@@ -33,8 +33,10 @@ export default function (in: Input): Output {
     }
 
     const is_ident =
-        published.is_not_null &&
-        published.tags[in.value] == ExpressionsKind.Identifier
+        (
+            - published.is_not_null
+            - and published.tags[in.value] == ExpressionsKind.Identifier
+        )
 
     const name = fresh({ serial: context0.serial, prefix: operand_prefix })
 

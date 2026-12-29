@@ -95,7 +95,10 @@ export default function (in: Input): Output {
                 })
 
                 const invalidated =
-                    !same_bind && (!projected || uses[edge] == Use.Escape)
+                    (
+                        - !same_bind
+                        - and (!projected || uses[edge] == Use.Escape)
+                    )
 
                 if (invalidated) {
                     state.eligible[child] = false
@@ -140,7 +143,11 @@ export default function (in: Input): Output {
                 const non_value = definitions.kind[binding] != Definition.Value
 
                 const escaping_alias =
-                    crosses[row] || non_value || roots[row] == func_escape
+                    (
+                        - crosses[row]
+                        - or non_value
+                        - or roots[row] == func_escape
+                    )
 
                 if (state.eligible[owner] && escaping_alias) {
                     state.eligible[owner] = false
@@ -214,11 +221,13 @@ function isDirectProjection(check: ProjectionCheck): bool {
         _ => false
     }
 
-    return kind_match &&
-        isWithin({
-            use_region: repeated[parent_row],
-            def_region: repeated[owner],
-            parents
-        }) &&
-        expressions.lhs[parent_row] == target
+    if (!kind_match || expressions.lhs[parent_row] != target) {
+        return false
+    }
+
+    return isWithin({
+        use_region: repeated[parent_row],
+        def_region: repeated[owner],
+        parents
+    })
 }

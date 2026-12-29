@@ -11,6 +11,7 @@ import {
     single_item_list
 } from "../../condition"
 import children from "./children"
+import containsBulletList from "./expression_list_scan"
 import inspect from "./expression_policy"
 import { Kind } from "./model"
 import pipeline from "./pipeline"
@@ -89,7 +90,10 @@ export default function (in: Input): Output {
     const expr_bullet = node.expression_list && atBullet(source, span.start)
 
     const check_expression =
-        visit.kind == Kind.ExpressionItem || (visit.item && expr_bullet)
+        (
+            - visit.kind == Kind.ExpressionItem
+            - or (visit.item && expr_bullet)
+        )
 
     if (check_expression) {
         const line_start = lineStart(source, span.start)
@@ -97,8 +101,17 @@ export default function (in: Input): Output {
 
         const direct = visit.kind != Kind.ExpressionItem || expr_bullet || cond_bullet
 
-        const nested = direct ||
-            (hasNewline(item_text) && containsBulletList(body, source, visit.row))
+        const nested = match {
+            direct => true,
+            _ => match {
+                hasNewline(item_text) => containsBulletList({
+                    body,
+                    source,
+                    root: visit.row
+                }),
+                _ => false
+            }
+        }
 
         const message = policy({
             mode: Mode.ExpressionItem,
@@ -139,8 +152,17 @@ export default function (in: Input): Output {
 
         const direct = visit.kind != Kind.Item || expr_bullet || cond_bullet
 
-        const nested = direct ||
-            (hasNewline(item_text) && containsBulletList(body, source, visit.row))
+        const nested = match {
+            direct => true,
+            _ => match {
+                hasNewline(item_text) => containsBulletList({
+                    body,
+                    source,
+                    root: visit.row
+                }),
+                _ => false
+            }
+        }
 
         const message = policy({
             mode: Mode.Item,
@@ -279,43 +301,10 @@ function lineStart(source: u8[], start: u64): u64 {
 }
 
 function hasNewline(text: u8[]): bool {
-    return bytes.indexOfScalar(text, 0, ascii_line_feed).is_not_null ||
-        bytes.indexOfScalar(text, 0, ascii_carriage_return).is_not_null
-}
+    const has_lf = bytes.indexOfScalar(text, 0, ascii_line_feed).is_not_null
+    const has_cr = bytes.indexOfScalar(text, 0, ascii_carriage_return).is_not_null
 
-function containsBulletList(body: Body, source: u8[], root: u64): bool {
-    const work: Visit[] = [{
-        kind: Kind.Expression,
-        row: root,
-        nested: false,
-        item: false
-    }]
-
-    return loop({ work, found: false }, {
-        while: state => !state.found && state.work.is_not_empty,
-        next: state => {
-            const [rest, visit] = state.work.pop()
-
-            state.work = rest
-
-            if (visit.is_not_null && visit.kind == Kind.Expression) {
-                const node = body.expressions.nodes[visit.row]
-                const list = node.condition_list || node.expression_list
-
-                if (list && atBullet(source, node.span.start)) {
-                    state.found = true
-                } else {
-                    state.work = children({
-                        body,
-                        source,
-                        visit,
-                        work: state.work
-                    }).work
-                }
-            }
-        },
-        return: state => state.found
-    })
+    return has_lf || has_cr
 }
 
 function prependIssue(head: Issue, state: State): State {

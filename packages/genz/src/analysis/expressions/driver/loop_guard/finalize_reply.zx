@@ -29,9 +29,10 @@ export default function (in: Input): Output {
     const sa_idx = guard.sa_index
 
     const sa_used = match {
-        sa_idx.is_not_null &&
-            sa_idx < drained.lower.string_appends.length =>
-            drained.lower.string_appends[sa_idx].used,
+        (
+            - sa_idx.is_not_null
+            - and sa_idx < drained.lower.string_appends.length
+        ) => drained.lower.string_appends[sa_idx].used,
         _ => false
     }
 

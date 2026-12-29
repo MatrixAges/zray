@@ -53,7 +53,10 @@ export default function (in: Input): Output {
             const skip = match route {
                 Route.Skip => target.action == FieldAction.Reuse,
                 Route.Register =>
-                    target.action == FieldAction.Reuse && source.is_not_null,
+                    (
+                        - target.action == FieldAction.Reuse
+                        - and source.is_not_null
+                    ),
                 Route.Bind => equivalent({ target, source, parents }),
                 _ => false
             }

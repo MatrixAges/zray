@@ -53,7 +53,10 @@ export default function (in: Input): Output {
 
     return loop({ ...result, index: 0 }, {
         while: current =>
-            current.message.is_empty && current.index < count,
+            (
+                - current.message.is_empty
+                - and current.index < count
+            ),
         next: current => {
             const index = current.index
             current.index += 1
@@ -68,10 +71,17 @@ export default function (in: Input): Output {
             if (!wildcard || original.is_not_empty) {
                 const cap_method = strings.startsWith(original, capability_method_prefix)
                 const cap_ns_or_wildcard =
-                    cap_method && (namespace || wildcard)
+                    (
+                        - cap_method
+                        - and (namespace || wildcard)
+                    )
                 const skip_ns_hook = namespace && isCapHook(request, index)
                 const direct_cap_method =
-                    cap_method && !namespace && !wildcard
+                    (
+                        - cap_method
+                        - and !namespace
+                        - and !wildcard
+                    )
 
                 if (!skip_ns_hook) {
                     if (direct_cap_method) {
@@ -82,16 +92,19 @@ export default function (in: Input): Output {
                         const stripped: string? =
                             cap_ns_or_wildcard ? stripCapMethod(original) : null
                         const skip_unknown_cap =
-                            cap_ns_or_wildcard && stripped.is_null
+                            (
+                                - cap_ns_or_wildcard
+                                - and stripped.is_null
+                            )
 
                         if (!skip_unknown_cap) {
-                            const name =
-                                match {
-                                    request.kind == ImportKind.Function ||
-                                        original == default_export =>
-                                        "",
-                                    _ => original
-                                }
+                            const name = match {
+                                (
+                                    - request.kind == ImportKind.Function
+                                    - or original == default_export
+                                ) => "",
+                                _ => original
+                            }
 
                             const value_import =
                                 request.kind != ImportKind.TypeOnly
@@ -128,30 +141,34 @@ export default function (in: Input): Output {
                                 current.end = end
                             } else {
                                 const callable: u64? = cap_lookup.found
-                                const constant: u64? =
-                                    match {
-                                        !cap_ns_or_wildcard &&
-                                            callable.is_null &&
-                                            request.kind == ImportKind.Enumeration =>
-                                            position({
-                                                names: request.constants,
-                                                name: original
-                                            }),
-                                        _ => null
-                                    }
+                                const constant: u64? = match {
+                                    (
+                                        - !cap_ns_or_wildcard
+                                        - and callable.is_null
+                                        - and request.kind == ImportKind.Enumeration
+                                    ) => position({
+                                        names: request.constants,
+                                        name: original
+                                    }),
+                                    _ => null
+                                }
                                 const alias_index: u64? = match {
-                                    !cap_ns_or_wildcard &&
-                                        callable.is_null &&
-                                        constant.is_null =>
-                                        exportPosition({
-                                            exports: request.exports,
-                                            name: original
-                                        }),
+                                    (
+                                        - !cap_ns_or_wildcard
+                                        - and callable.is_null
+                                        - and constant.is_null
+                                    ) => exportPosition({
+                                        exports: request.exports,
+                                        name: original
+                                    }),
                                     _ => null
                                 }
 
                                 const forwarding_default =
-                                    request.reexport && local == default_export
+                                    (
+                                        - request.reexport
+                                        - and local == default_export
+                                    )
                                 const raw_public =
                                     forwarding_default ? "" : local
                                 const public_name = stripped ?? raw_public
@@ -179,8 +196,10 @@ export default function (in: Input): Output {
                                     }
                                 } else {
                                     const enum_ok =
-                                        constant.is_not_null &&
-                                        request.kind == ImportKind.Enumeration
+                                        (
+                                            - constant.is_not_null
+                                            - and request.kind == ImportKind.Enumeration
+                                        )
 
                                     if (enum_ok) {
                                         current.constant_names =
@@ -202,8 +221,10 @@ export default function (in: Input): Output {
                                             _ => Kind.Scalar
                                         }
                                         const enum_or_union =
-                                            target_kind == Kind.Enumeration ||
-                                            target_kind == Kind.TaggedUnion
+                                            (
+                                                - target_kind == Kind.Enumeration
+                                                - or target_kind == Kind.TaggedUnion
+                                            )
                                         const type_only = !value_import
                                         const allowed = (
                                             - request.reexport

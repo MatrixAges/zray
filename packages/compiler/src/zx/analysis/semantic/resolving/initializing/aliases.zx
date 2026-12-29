@@ -13,8 +13,10 @@ export default function (in: Input): Output {
 
     return loop({ state: in, index: 0 }, {
         while: current =>
-            current.index < count &&
-            current.state.diagnostic.message.is_empty,
+            (
+                - current.index < count
+                - and current.state.diagnostic.message.is_empty
+            ),
         next: current => {
             current.state = imported({
                 state: current.state,

@@ -24,9 +24,11 @@ export default function (in: Input): Output {
     }
 
     const dep = loop({ id: in.type_id, depth: 0 }, {
-        while: st => st.id < in.kinds.length &&
-            st.depth < max_recursion_depth &&
-            kindOf(in.kinds[st.id]) == Kind.Optional,
+        while: st => (
+            - st.id < in.kinds.length
+            - and st.depth < max_recursion_depth
+            - and kindOf(in.kinds[st.id]) == Kind.Optional
+        ),
         next: st => {
             st.id = in.first[st.id]
             st.depth += 1
@@ -48,8 +50,10 @@ function isCapability(req: CheckTypeRequest, id: u32): bool {
 
     const idx = req.first[id]
 
-    return idx < req.member_names.length &&
-        req.member_names[idx] == capability_enum_member
+    return (
+        - idx < req.member_names.length
+        - and req.member_names[idx] == capability_enum_member
+    )
 }
 
 function isValidMapKey(req: CheckTypeRequest, id: u32): bool {
@@ -88,8 +92,11 @@ function hasDisallowedValueType(req: CheckTypeRequest): bool {
                     Kind.FixedArray => true,
                     _ => false
                 }
-                const aggregate = kind == Kind.Tuple || kind == Kind.Object ||
-                    kind == Kind.TaggedUnion
+                const aggregate = (
+                    - kind == Kind.Tuple
+                    - or kind == Kind.Object
+                    - or kind == Kind.TaggedUnion
+                )
 
                 const disallowed = match kind {
                     Kind.NativeReference => true,

@@ -46,7 +46,10 @@ export default function (in: Input): Output {
                 }
 
                 const bad_call =
-                    k == ExpressionKind.Call && callHasEffect(req, state.idx)
+                    (
+                        - k == ExpressionKind.Call
+                        - and callHasEffect(req, state.idx)
+                    )
 
                 state.bad = disallowed_kind || bad_call
             }

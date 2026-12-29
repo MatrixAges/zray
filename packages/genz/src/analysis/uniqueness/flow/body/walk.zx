@@ -69,7 +69,11 @@ export default function (in: Input): Output {
 
     const result = loop(initial, {
         while: state =>
-            state.queue.count.is_not_zero && state.remaining.is_not_zero && !state.every,
+            (
+                - state.queue.count.is_not_zero
+                - and state.remaining.is_not_zero
+                - and !state.every
+            ),
         next: state => {
             state.queue.count -= 1
             const point = state.queue.pending[state.queue.count]

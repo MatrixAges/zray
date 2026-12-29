@@ -42,7 +42,10 @@ function scalarEqual(left: ScalarLiteral, right: ScalarLiteral): bool {
 
     return match left.kind {
         ExpressionKind.Integer =>
-            left.integer == right.integer && left.negative == right.negative,
+            (
+                - left.integer == right.integer
+                - and left.negative == right.negative
+            ),
         ExpressionKind.Float =>
             left.floating.bits == right.floating.bits,
         ExpressionKind.String => left.text == right.text,

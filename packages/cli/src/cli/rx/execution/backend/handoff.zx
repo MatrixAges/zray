@@ -40,7 +40,10 @@ export default function (in: Input): Output {
             ...previous,
             phase: Phase.ObservedPublished,
             observed_published:
-                step.publication.is_not_null && step.publication.published,
+                (
+                    - step.publication.is_not_null
+                    - and step.publication.published
+                ),
             publication_input: null
         },
         _ => previous

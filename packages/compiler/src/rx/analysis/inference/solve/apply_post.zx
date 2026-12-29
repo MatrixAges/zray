@@ -34,7 +34,10 @@ export default function (in: Input): Output {
 
     const changed = match {
         after.is_not_null && before_extent.is_not_null =>
-            after.kind != before_extent.kind || after.count != before_extent.count,
+            (
+                - after.kind != before_extent.kind
+                - or after.count != before_extent.count
+            ),
         _ => false
     }
 

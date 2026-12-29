@@ -1,11 +1,11 @@
 <Module>
     <Type from="model" as="Solve" />
-    <Type from="../watchlist/model" as="Watch" />
+    <Type from="../watchlist" as="Watch" />
 
     <Args in={Solve.LoopState} out={Solve.StepOutcome} />
 
     <Call
-        fn="../watchlist/next"
+        fn="../watchlist.next"
         in={{
             seeded: $in.outcome.cursor.watch_seeded,
             event_cursor: $in.outcome.cursor.watch_event_cursor,
@@ -325,15 +325,33 @@
         />
     </If>
 
-    <If
-        on={$in.request.has_objects &&
-            $in.request.revision != $in.outcome.cursor.object_check_revision}
-    >
-        <If on={$ctx.next.update.is_null}>
+    <If on={$in.request.has_objects}>
+        <If on={$in.request.revision != $in.outcome.cursor.object_check_revision}>
+            <If on={$ctx.next.update.is_null}>
+                <Return
+                    value={{
+                        running: true,
+                        action: Solve.Action.Step,
+                        cursor: {
+                            ...$in.outcome.cursor,
+                            phase: Solve.Phase.PropagateConstruction,
+                            watch_seeded: true,
+                            watched_lengths: $ctx.next.watched_lengths,
+                            watch_event_cursor: $ctx.next.event_cursor,
+                            watch_ready_index: $ctx.next.ready_index,
+                            watch_ready: $ctx.next.ready_queue,
+                            object_check_revision: $in.request.revision,
+                            construction: null,
+                            next: 0
+                        }
+                    }}
+                />
+            </If>
+
             <Return
                 value={{
-                    running: true,
-                    action: Solve.Action.Step,
+                    running: false,
+                    action: Solve.Action.WatchUpdate,
                     cursor: {
                         ...$in.outcome.cursor,
                         phase: Solve.Phase.PropagateConstruction,
@@ -345,30 +363,11 @@
                         object_check_revision: $in.request.revision,
                         construction: null,
                         next: 0
-                    }
+                    },
+                    watch_update: $ctx.next.update
                 }}
             />
         </If>
-
-        <Return
-            value={{
-                running: false,
-                action: Solve.Action.WatchUpdate,
-                cursor: {
-                    ...$in.outcome.cursor,
-                    phase: Solve.Phase.PropagateConstruction,
-                    watch_seeded: true,
-                    watched_lengths: $ctx.next.watched_lengths,
-                    watch_event_cursor: $ctx.next.event_cursor,
-                    watch_ready_index: $ctx.next.ready_index,
-                    watch_ready: $ctx.next.ready_queue,
-                    object_check_revision: $in.request.revision,
-                    construction: null,
-                    next: 0
-                },
-                watch_update: $ctx.next.update
-            }}
-        />
     </If>
 
     <If on={$ctx.next.update.is_null}>

@@ -87,8 +87,10 @@ function collectRefInitializers(
         next: st => {
             const path = spec.entry[st.pos]
             const is_ref =
-                strings.startsWith(path, "$ref.") ||
-                strings.startsWith(path, "$lref.")
+                (
+                    - strings.startsWith(path, "$ref.")
+                    - or strings.startsWith(path, "$lref.")
+                )
 
             if (is_ref && !st.seen.has(path)) {
                 st.seen = st.seen.add(path).value

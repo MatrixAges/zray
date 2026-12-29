@@ -137,17 +137,21 @@ export default function (in: Input): Output {
         ignore_case: true
     })
 
-    const standalone_value = matches({
+    const is_yes = matches({
         source: in.source,
         span: value_span,
         text: xml_standalone_yes,
         ignore_case: false
-    }) || matches({
+    })
+
+    const is_no = matches({
         source: in.source,
         span: value_span,
         text: xml_standalone_no,
         ignore_case: false
     })
+
+    const standalone_value = is_yes || is_no
 
     const issue = match {
         in.count.is_zero => match {

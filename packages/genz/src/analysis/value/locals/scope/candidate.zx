@@ -9,6 +9,7 @@ import query from "@/analysis/types/layout/query"
 
 import projection from "../projection"
 
+import type { Table } from "core/type_table/model"
 import type { Candidate as Input } from "./model"
 
 export type Output = bool
@@ -27,8 +28,11 @@ export default function (in: Input): Output {
     const borrowed_tuple = in.borrow && target == Kind.Tuple
     const value_kind = source.expressions.kinds[in.value]
 
-    const fresh_scalar = source.scalar && !source.tasks &&
-        value_kind == ExpressionKind.Object
+    const fresh_scalar = (
+        - source.scalar
+        - and !source.tasks
+        - and value_kind == ExpressionKind.Object
+    )
 
     const fresh = source.value_output || fresh_scalar
     const product = object || borrowed_tuple
@@ -40,13 +44,13 @@ export default function (in: Input): Output {
         - and distinct
     )
 
-    const local_aggregate = match {
-        local => !descendant({ types: source.types, parent: result, root: type_id }) &&
-            !descendant({
-                types: source.types,
-                parent: source.output_type,
-                root: type_id
-            }),
+    const local_aggregate = match local {
+        true => checkLocalAggregate({
+            types: source.types,
+            result,
+            output_type: source.output_type,
+            type_id
+        }),
         _ => false
     }
 
@@ -88,4 +92,23 @@ export default function (in: Input): Output {
     const borrowed_alias = in.borrow && object && projection(value_kind)
 
     return !borrowed_alias
+}
+
+function checkLocalAggregate(
+    check: {
+        types: Table,
+        result: u32,
+        output_type: u32,
+        type_id: u32
+    }
+): bool {
+    if (descendant({ types: check.types, parent: check.result, root: check.type_id })) {
+        return false
+    }
+
+    return !descendant({
+        types: check.types,
+        parent: check.output_type,
+        root: check.type_id
+    })
 }

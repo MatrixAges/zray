@@ -20,9 +20,11 @@ export default function (in: Input): Output {
     const target_kind = kind(in.types.kinds[target_index])
 
     const aggregate =
-        target_kind == Kind.Object ||
-        target_kind == Kind.Tuple ||
-        target_kind == Kind.TaggedUnion
+        (
+            - target_kind == Kind.Object
+            - or target_kind == Kind.Tuple
+            - or target_kind == Kind.TaggedUnion
+        )
 
     if (!aggregate || in.types.second[target_index].is_zero) {
         return false

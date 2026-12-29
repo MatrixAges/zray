@@ -31,8 +31,10 @@ export default function (in: Input): Output {
             if (!in.present) {
                 current.changed = current.changed.push(integers.narrow(position)).value
             } else {
-                const same = position < in.previous_paths.length &&
-                    bytes.equals(in.previous_paths[position].bytes, path)
+                const same = (
+                    - position < in.previous_paths.length
+                    - and bytes.equals(in.previous_paths[position].bytes, path)
+                )
 
                 if (same) {
                     if (in.previous_hashes[position] != hash) {

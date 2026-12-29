@@ -25,10 +25,13 @@ export default function (in: Input): Output {
 }
 
 function hasParallelMap(table: Expressions): bool {
-    return table.kinds.some(
-        (kind, row) =>
-            kind == ExpressionKind.Transform &&
-            decodeTransformKind(table.extra[table.lhs[row]]) ==
-            TransformKind.ParallelMap
-    )
+    return table.kinds.some((kind, row) => {
+        if (kind != ExpressionKind.Transform) {
+            return false
+        } else {
+            const op = decodeTransformKind(table.extra[table.lhs[row]])
+
+            return op == TransformKind.ParallelMap
+        }
+    })
 }

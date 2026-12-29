@@ -65,7 +65,10 @@ export default function advanceRedirect(in: Input): Output {
     }
 
     const has_parsed_creds =
-        next_parsed.username.is_not_empty || next_parsed.password.is_not_empty
+        (
+            - next_parsed.username.is_not_empty
+            - or next_parsed.password.is_not_empty
+        )
 
     if (has_parsed_creds || hasAuthorityCredentials(raw_location)) {
         throw error.UrlCredentialsUnsupported

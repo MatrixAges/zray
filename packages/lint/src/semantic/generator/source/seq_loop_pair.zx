@@ -1,11 +1,11 @@
-import { ExprKind } from "@/syntax/model"
+import { ExprKind } from "@/syntax"
 
 import sameText from "./same_text"
 import unwrapLoop from "./unwrap_loop"
 import whileTarget from "./while_target"
 
 import type { Span } from "@/source"
-import type { ExprTree } from "@/syntax/model"
+import type { ExprTree } from "@/syntax"
 
 export type Input = {
     source: u8[],
@@ -40,25 +40,22 @@ export default function (in: Input): Output {
                         exprs,
                         while_row: parts.while_row
                     })
-                    const name_ok = target.is_not_null && sameText({
-                        source,
-                        a: target,
-                        b: name_span
-                    })
+                    const name_ok = (
+                        - target.is_not_null
+                        - and sameText({ source, a: target, b: name_span })
+                    )
 
-                    const pair_ok =
-                        name_ok &&
-                        pairMatchesLoop({
+                    if (name_ok) {
+                        if (pairMatchesLoop({
                             exprs,
                             parents,
                             parts_while: parts.while_row,
                             parts_next: parts.next_row,
                             r0,
                             r1
-                        })
-
-                    if (pair_ok) {
-                        cur.matched = true
+                        })) {
+                            cur.matched = true
+                        }
                     }
                 }
             }

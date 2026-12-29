@@ -45,7 +45,10 @@ export default function (in: Input): Output {
     const elements = source.conversion.source.element_storage
 
     const pruned =
-        result_type < elements.length && elements[result_type]
+        (
+            - result_type < elements.length
+            - and elements[result_type]
+        )
 
     return {
         ...source.pick(

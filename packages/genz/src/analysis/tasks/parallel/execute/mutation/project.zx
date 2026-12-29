@@ -80,33 +80,35 @@ function abi(spec: {
         })
     }
 
-    if (kind == kind_optional &&
-        spec.types.kinds[spec.types.first[spec.id]] == kind_list) {
-            const cap = fresh({ serial: spec.state.serial, prefix: "mut_opt_" })
+    if ((
+        - kind == kind_optional
+        - and spec.types.kinds[spec.types.first[spec.id]] == kind_list
+    )) {
+        const cap = fresh({ serial: spec.state.serial, prefix: "mut_opt_" })
 
-            const local = identifier({
-                state: { ...spec.state, serial: cap.serial },
-                name: cap.name
-            })
+        const local = identifier({
+            state: { ...spec.state, serial: cap.serial },
+            name: cap.name
+        })
 
-            const view = method({
-                state: local.state,
-                target: local.id,
-                path: ["view"],
-                call_kind: call_list_view,
-                arguments: []
-            })
+        const view = method({
+            state: local.state,
+            target: local.id,
+            path: ["view"],
+            call_kind: call_list_view,
+            arguments: []
+        })
 
-            const empty = nullValue(view.state)
+        const empty = nullValue(view.state)
 
-            return conditional({
-                state: empty.state,
-                condition: spec.value,
-                yes: view.id,
-                no: empty.id,
-                capture: cap.name
-            })
-        }
+        return conditional({
+            state: empty.state,
+            condition: spec.value,
+            yes: view.id,
+            no: empty.id,
+            capture: cap.name
+        })
+    }
 
     return { state: spec.state, id: spec.value }
 }

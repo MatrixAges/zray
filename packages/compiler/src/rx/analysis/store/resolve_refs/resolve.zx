@@ -34,8 +34,10 @@ export default function (in: Input): Output {
                     "createRef dispose must reference a declared native dispose function"
             } else if (dispose.is_not_null) {
                 const tid = dispose.input_type
-                const owned = in.type_kinds[tid] == in.native_ref_kind &&
-                    in.type_first[tid] == 1
+                const owned = (
+                    - in.type_kinds[tid] == in.native_ref_kind
+                    - and in.type_first[tid] == 1
+                )
 
                 if (!owned || dispose.output_type != in.void_type_id) {
                     cur.message =
@@ -128,7 +130,10 @@ function syncQuery(
 ): { has_query: bool, query: RefSyncModelInput } {
     const entry = req.natives.find(
         item =>
-            item.source.is_not_null && item.type_ids.some(id => id == tid)
+            (
+                - item.source.is_not_null
+                - and item.type_ids.some(id => id == tid)
+            )
     )
 
     if (entry.is_null) {

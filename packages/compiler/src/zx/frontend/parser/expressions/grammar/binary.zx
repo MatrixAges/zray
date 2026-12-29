@@ -60,10 +60,14 @@ export default function (in: Input): Output {
                 second: right,
                 operator: in.frame.operator,
                 condition_terms,
-                expression_list: in.frame.operator == Operator.Pipeline &&
-                    in.state.tree.nodes[right].expression_list,
-                condition_list: in.frame.operator == Operator.Pipeline &&
-                    in.state.tree.nodes[right].condition_list
+                expression_list: (
+                    - in.frame.operator == Operator.Pipeline
+                    - and in.state.tree.nodes[right].expression_list
+                ),
+                condition_list: (
+                    - in.frame.operator == Operator.Pipeline
+                    - and in.state.tree.nodes[right].condition_list
+                )
             }
         }),
         _ => in.state
@@ -99,11 +103,16 @@ export default function (in: Input): Output {
         )
 
         if (condition_2) {
-            return fail({
-                state,
-                code: "syntax",
-                message: "?? cannot be mixed with && or || without parentheses"
-            })
+            const next_coalesce = next_family == Family.Coalesce
+            const current_coalesce = current_family == Family.Coalesce
+            const has_coalesce = next_coalesce || current_coalesce
+
+            const message = match {
+                has_coalesce => "?? cannot be mixed with && or || without parentheses",
+                _ => "&& cannot be mixed with || without parentheses"
+            }
+
+            return fail({ state, code: "syntax", message })
         }
 
         const next_numeric = binary.numeric_family

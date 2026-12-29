@@ -83,8 +83,10 @@ export default function (in: Input): Output {
                     field_written: false,
                     field_read: false
                 }, {
-                    while: slot => slot.s < slot.end &&
-                        !(slot.field_written && slot.field_read),
+                    while: slot => (
+                        - slot.s < slot.end
+                        - and !(slot.field_written && slot.field_read)
+                    ),
                     next: slot => {
                         if (slot.s < slot.written.length && slot.written[slot.s]) {
                             slot.field_written = true

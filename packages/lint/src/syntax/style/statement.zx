@@ -43,7 +43,13 @@ export default function (in: Input): Output {
             return { work: in.work }
         }
 
-        return { work: in.work.push({ ...expression, row: node.first - 1 }).value }
+        return {
+            work: in.work.push({
+                ...expression,
+                row: node.first - 1,
+                check_slot_newline: true
+            }).value
+        }
     }
 
     if (node.kind == StatementKind.Branch) {
@@ -73,8 +79,14 @@ export default function (in: Input): Output {
             row: node.second
         }).value
 
+        const branch_expr: Visit = {
+            ...expression,
+            check_slot_newline: true,
+            in_branch_cond: true
+        }
+
         if (message.is_null) {
-            return { work: blocks_work.push(expression).value }
+            return { work: blocks_work.push(branch_expr).value }
         }
 
         const branch_issue: Issue = { span: condition.span, naming: false, message }
@@ -82,7 +94,7 @@ export default function (in: Input): Output {
         const child_res = children({
             body: in.body,
             source: in.source,
-            visit: expression,
+            visit: branch_expr,
             work: blocks_work
         })
 
@@ -125,7 +137,7 @@ export default function (in: Input): Output {
 
     if (node.kind == StatementKind.Constant) {
         return {
-            work: in.work.push(expression).value,
+            work: in.work.push({ ...expression, check_slot_newline: true }).value,
             issue: binding({ source: in.source, span: node.name, kind: NameKind.Value })
         }
     }
@@ -137,13 +149,17 @@ export default function (in: Input): Output {
         }
 
         return {
-            work: work.push({ ...expression, mut_bind_rhs: true }).value,
+            work: work.push({
+                ...expression,
+                mut_bind_rhs: true,
+                check_slot_newline: true
+            }).value,
             issue: binding({ source: in.source, span: node.name, kind: NameKind.Value })
         }
     }
 
     if (node.kind == StatementKind.Destructure) {
-        const work = in.work.push(expression).value
+        const work = in.work.push({ ...expression, check_slot_newline: true }).value
 
         if (node.second.is_not_zero) {
             return {
@@ -173,15 +189,22 @@ export default function (in: Input): Output {
         return { work: names }
     }
 
-    const two = node.kind == StatementKind.StateUpdate ||
-        node.kind == StatementKind.StoreSet
+    const two = (
+        - node.kind == StatementKind.StateUpdate
+        - or node.kind == StatementKind.StoreSet
+    )
+
+    const slot_expr = match {
+        two => { ...expression, check_slot_newline: true },
+        _ => expression
+    }
 
     const work = match {
-        two => in.work.push({ ...expression, row: node.second }).value,
+        two => in.work.push({ ...slot_expr, row: node.second }).value,
         _ => in.work
     }
 
-    return { work: work.push(expression).value }
+    return { work: work.push(slot_expr).value }
 }
 
 function collectBranchIssues(first: Issue, child: State): Issue[] {

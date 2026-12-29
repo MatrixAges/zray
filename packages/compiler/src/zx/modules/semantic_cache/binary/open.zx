@@ -33,14 +33,19 @@ export default function (in: Input): Output {
     const expected_checksum = body_checksum == bytes.hash(payload)
     const max_sections = payload.length / section_entry_bytes
 
-    const header_matches = ir_version == in.expected_ir_version
-    && architecture == in.expected_architecture
-    && payload_bytes == payload.length
+    const header_matches = (
+        - ir_version == in.expected_ir_version
+        - and architecture == in.expected_architecture
+        - and payload_bytes == payload.length
+    )
 
     const digests_match = expected_compiler && expected_checksum
 
     const sections_valid =
-        section_count >= initial_sections && section_count <= max_sections
+        (
+            - section_count >= initial_sections
+            - and section_count <= max_sections
+        )
 
     const valid_header = header_matches && digests_match && sections_valid
 
@@ -74,9 +79,11 @@ export default function (in: Input): Output {
             const padding = remainder.is_zero ? 0 : alignment - remainder
             const expected_offset = state.end + padding
 
-            const in_bounds = entry_offset == expected_offset
-            && entry_offset <= source.length
-            && entry_len <= source.length - entry_offset
+            const in_bounds = (
+                - entry_offset == expected_offset
+                - and entry_offset <= source.length
+                - and entry_len <= source.length - entry_offset
+            )
 
             if (!in_bounds) {
                 state.valid = false

@@ -32,8 +32,10 @@ export default function (in: Input): Output {
     const id = branch.id
 
     const subject: u32? = match {
-        table.kinds[id] == ExpressionKind.Match && branch.subject.is_null =>
-            decodeOptional(table.extra[table.lhs[id]]),
+        (
+            - table.kinds[id] == ExpressionKind.Match
+            - and branch.subject.is_null
+        ) => decodeOptional(table.extra[table.lhs[id]]),
         _ => null
     }
 

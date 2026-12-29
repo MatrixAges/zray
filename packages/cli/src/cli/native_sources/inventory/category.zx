@@ -43,8 +43,8 @@ export default function (in: Input): Output {
         return suffix({ path: in, suffix: zig_extension })
     }
 
-    return bytes.startsWithText(text, 0, interface_prefix) && suffix({
-        path: in,
-        suffix: declaration_extension
-    })
+    return (
+        - bytes.startsWithText(text, 0, interface_prefix)
+        - and suffix({ path: in, suffix: declaration_extension })
+    )
 }

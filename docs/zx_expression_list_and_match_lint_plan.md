@@ -1,6 +1,6 @@
 # ZX `const expression` 列表语法、`match` 表达式 Lint 优化与短容器自动折叠方案
 
-> **定位**：（1）参照 `const condition` 的竖向列表语法，新增 `const expression` 列表（`const value_name = ( - ... - add ... )`），支持算术、位运算与空合并连接原语，配合格式化与 Lint 消除丑陋的多行二元运算折行；（2）在 `zxc lint` 层面禁止 `match value { value == true => ... }` 这类冗余/恒真陷阱，并将同主体等值条件式 `match` 收敛为 `match value { ... }`；（3）修复格式化器对原本已换行但未超 90 列的 2–3 项短数组/对象/调用参数不会自动折叠回单行的问题；（4）禁止无括号混用 `&&` 与 `||`（如 `a || b && c` 必须显式加括号或拆分），在 `zxc lint` 层面禁止跨行多条件布尔逻辑表达式并强制改用 `condition` 列表、将 `condition` 列表单项宽度限制放宽至 60 列（超宽提示扁平化拆分），并对条件式 `match { a && b => ... }` 分支条件超出限制（> 60 列、跨行、> 2 个逻辑项或内联条件列表）时强制拆分至 `match` 外层的扁平化 `const`。
+> **定位**：（1）参照 `const condition` 的竖向列表语法，新增 `const expression` 列表（`const value_name = ( - ... - add ... )`），支持算术、位运算与空合并连接原语，配合格式化与 Lint 消除丑陋的多行二元运算折行；（2）在 `zxc lint` 层面禁止 `match value { value == true => ... }` 这类冗余/恒真陷阱，并将同主体等值条件式 `match` 收敛为 `match value { ... }`；（3）修复格式化器对原本已换行但未超 90 列的 2–3 项短数组/对象/调用参数不会自动折叠回单行的问题；（4）禁止无括号混用 `&&` 与 `||`（如 `a || b && c` 必须显式加括号），在 `zxc lint` 层面禁止跨行多条件布尔逻辑表达式并强制改用 `condition` 列表、将 `condition` 列表单项宽度限制放宽至 60 列（超宽提示扁平化拆分），且对条件式 `match { a && b => ... }` 多条件换行或超 60 列时**优先直接在 `match` 分支内层使用内联条件列表 `(\n - a\n - and/or b\n) => ...`**（仅当单项超 60 列或为单条件超 60 列/跨行时才扁平拆分至外层 `const`）。
 > **核心原则**：纯语法糖与格式化/Lint/语法边界收紧规范（零新 IR 节点种类、零运行时开销、不改变 `genz` 代码生成逻辑）；遵循 `stage0` 安全协议与单一事实源（所有规则全部由 `packages/compiler`、`packages/lint` 与 `packages/cli/src/cli/lint` 自身实现）。
 > **排期阶段**：`EX-1..3`（语言能力 + `stage0` + Lint）、`ML-1..2`（纯 Lint、零新语法、免 `stage0`、可独立推进）、`FM-1..2`（纯格式化/Lint 修复、零新语法、免 `stage0`、可独立推进）与 `CL-1..2`（`&&`/`||` 混用强制括号 + 跨行布尔/`match` 分支扁平化 Lint + 60 列放宽与存量清理）。
 
@@ -172,11 +172,25 @@ const value_name = (
         - `wide_condition`: `"condition items must fit in 60 columns; flatten into separate named bindings"`
         - `multiline_condition`: `"condition items must stay on one line; flatten into separate named bindings"`
     - 保持 `nested_condition`（禁嵌套列表）、`complex_condition`（单项最多 3 个逻辑子项）与 `single_item_list`（至少 2 项）不变。
-3. **`match-arm-complex-condition`（条件式 `match { ... }` 分支条件超出限制时强制外提扁平化 `const`）**：
+3. **`match-arm-complex-condition`（条件式 `match { ... }` 分支条件：多条件换行/超 60 列优先内联 `(\n - ...\n - ...\n) =>`，单项超 60 列才拆外层扁平 `const`）**：
     - 针对无主体条件式 `match { <cond> => <result>, ... }`（`ExprKind.Match && node.first.is_zero`，排除 `_` 默认分支）的分支条件 `arm.condition`：
-        - **合法范围**：单行、宽度 `<= 60` 列、最多 `2` 个逻辑项（对齐 `if` 直接条件 `if_terms = 2`）、且非内联 `condition_list` / `expression_list`（如短小单行的 `a && b => 1` 正常放行）。
-        - **拦截条件（任一超出即报错）**：（a）分支条件宽度 `> 60` 列；（b）分支条件内部存在跨行折行（如 `a &&\n    b => ...` 或内嵌多行调用）；（c）逻辑项 `condition_terms > 2`；（d）在 `match` 分支左侧内联写多行 `condition` 列表 `(\n - a\n - and b\n) => ...`。
-        - **诊断文案**：`"match arm condition exceeds inline limit (single-line, max 60 columns, at most 2 logical terms; no inline condition list); flatten into an outer const binding"`（引导在 `match` 外层先声明具名 `const` 绑定或外层 `condition` 列表，`match` 分支内仅引用该 `const` 变量名 `cond_name => ...`）。
+        - **直接允许并推荐内联 `condition` 列表**：解析器与 `zxc format` 已原生支持直接在 `match` 分支左侧写：
+            ```zx
+            match {
+                (
+                    - a
+                    - and b
+                ) => result,
+                _ => fallback
+            }
+            ```
+            当 `node.condition_list == true` 时，`match_arm_condition.zx` **直接放行**（不报错），由 `expression.zx`（`Mode.Item`）自动对列表内每个 bullet 项执行“单行且 `<= 60` 列”校验——一旦某个 bullet 子项超过 60 列或跨多行，自动报 `wide_condition` / `multiline_condition` 要求将该超长子项扁平拆分至 `match` 外层 `const`。
+        - **非列表分支条件的合法范围**：单行、宽度 `<= 60` 列、`<= 3` 个逻辑项（`> 3` 项已由 `Mode.Shortcut` 要求改用 `condition` 列表）、且非算术/位运算 `expression_list`（短小单行如 `a && b => 1` 正常放行）。
+        - **非列表分支超限时的两级精准引导**：
+            - **多条件组合（`condition_terms >= 2`，含 `&&` / `||`）发生跨行折行或宽度 `> 60` 列**：优先引导直接在 `match` 分支内层改写为内联 `condition` 列表 `(\n - a\n - and/or b\n) => ...`（若拆成列表后某子项仍 `> 60` 列再拆外层扁平 `const`）：
+              `"match arm condition wraps or exceeds 60 columns; use an inline condition list '( - a - and/or b ) => ...' (flatten items over 60 columns into outer const bindings)"`
+            - **单条件（`condition_terms == 1`，无 `&&`/`||`，或误用 `expression_list`）发生跨行折行或宽度 `> 60` 列**（因单条不能写成 `( - x )` 列表）：引导扁平拆分至 `match` 外层 `const`：
+              `"match arm condition wraps or exceeds 60 columns; flatten into an outer const binding"`
 4. **`multiline-logical-expression`（其余跨行多条件布尔表达式强制使用 `condition` 列表）**：
     - **拦截场景 A（逻辑运算符跨行或含多行操作数）**：非 `condition_list`（且不属于已由规则 3 报错的 `match` 分支条件根）的逻辑二元表达式（`Operator.LogicalAnd` / `Operator.LogicalOr`）自身跨多行（如 `a &&\n    b`、`a && helper(\n...\n)`）。
     - **拦截场景 B（值槽引导符后折行接多条件布尔组合）**：非 `condition_list` 的多条件布尔根表达式（顶层为 `&&` / `||`，`condition_terms >= 2`）在其宿主值槽引导符（`const x =` / 赋值 `=`、`return`、对象字段 `:`、箭头函数或 `match` 分支右侧结果 `=>`、`if (` 条件或普通分组括号 `(`）与表达式起始位置之间存在换行（如 `const bad_lam =\n    a || b || c`、`return\n    a && b`、`{ ok:\n    a && b }`、`while: s =>\n    s.a && s.b`、`if (\n    a && b\n)`）。
@@ -192,4 +206,4 @@ const value_name = (
 - **`CL-1`（解析器 `&&`/`||` 禁无括号混用 + `zxc lint` 三项规则实现与正反例单测）**：
     1. 先清理全仓 **48 处**无括号混用 `&&` 与 `||` 的存量表达式（补显式括号或拆为扁平 `const`，并将旧正向用例 `packages/test/tests/language/expressions/logical_or/nested_and.zx` 更新为带括号正例 + 补无括号反例），随后在 `packages/compiler/src/zx/frontend/parser/expressions/{prepare/model,prepare/operator,grammar/binary}.zx` 落地 `"&& cannot be mixed with || without parentheses"` 语法阻断（同步在 `packages/lint` 兜底）及解析器正反例测试；
     2. 在 `packages/lint/src/condition/{const,check}.zx` 将 `expression_width` 放宽至 `60` 并更新扁平化提示，在 `packages/lint/src/syntax/style/` 落地 `match-arm-complex-condition`（条件式 `match` 分支超 60 列/跨行/> 2 项/内联列表强制外提扁平 `const`）与 `multiline-logical-expression`（跨行 `&&`/`||` 及 `=`/`:`/`=>`/`return`/`if (` 后折行多条件组合强制用 `condition` 列表），更新 `shortcut_lint_test.zig`、`expression_list_test.zig` 与 `options_test.ts`。
-- **`CL-2`（全仓存量跨行布尔与超限 `match` 分支清理、阻断收口及文档同步；与 `CL-1` 保持提交点全仓 `zxc lint` 0 报错）**：按严格互斥包轨道（2–3 路 `invoke_subagent` 并发）清理全仓约 4,000 处跨行布尔逻辑与约 50 处超限条件式 `match` 分支至 `zxc lint` 0 报错（如涉及 `compiler` 解析器改动则同步验证 `smoke_stage1.py` / 三阶段不动点）；同步更新 `SKILL.md`、`rules/代码规范.md`、`docs/zx_design_doc.md`、官网 `packages/website/content/docs/{en,zh,ja,ko}/`（含“运算符混用强制加括号”“条件列表 ≤ 60 列”“条件式 `match` 分支超限外提 `const`”）及 `doc_examples_drift_test.ts` 全绿。
+- **`CL-2`（全仓存量跨行布尔与超限 `match` 分支清理、阻断收口及文档同步；与 `CL-1` 保持提交点全仓 `zxc lint` 0 报错）**：按严格互斥包轨道（2–3 路 `invoke_subagent` 并发）清理全仓约 4,000 处跨行布尔逻辑与超限条件式 `match` 分支至 `zxc lint` 0 报错（**`match` 多条件分支换行或超 60 列时优先直接在 `match` 里层写成 `(\n - a\n - and/or b\n) => ...` 内联条件列表**，仅当单个子项仍 `> 60` 列或分支本身为无 `&&`/`||` 的单条件超 60 列/跨行时才扁平拆至外层 `const`；同步验证 `smoke_stage1.py` / 三阶段不动点）；同步更新 `SKILL.md`、`rules/代码规范.md`、`docs/zx_design_doc.md`、官网 `packages/website/content/docs/{en,zh,ja,ko}/` 及 `doc_examples_drift_test.ts` 全绿。

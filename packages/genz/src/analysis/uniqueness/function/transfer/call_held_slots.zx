@@ -35,18 +35,22 @@ export default function (in: Input): Output {
     const callee: u64 = body.expressions.extra[body.expressions.lhs[node]]
     const count: u64 = body.counts[body.expressions.types[node]]
 
-    if (count > 1 && outputAliased({
-        rows: body.output,
-        lengths: body.output_lengths,
-        callee,
-        slot
-    }) != Alias.None) {
-        return {
-            nodes: in.nodes,
-            slots: in.slots,
-            checks: in.checks,
-            top: in.top,
-            valid: false
+    if (count > 1) {
+        const aliased = outputAliased({
+            rows: body.output,
+            lengths: body.output_lengths,
+            callee,
+            slot
+        })
+
+        if (aliased != Alias.None) {
+            return {
+                nodes: in.nodes,
+                slots: in.slots,
+                checks: in.checks,
+                top: in.top,
+                valid: false
+            }
         }
     }
 
@@ -119,7 +123,10 @@ function heldRange(request: Input): Range {
         const base_ok = hdr_ok && matrix[0] == out_count + 1
 
         const csr_ok =
-            base_ok && matrix[out_count] == matrix.length
+            (
+                - base_ok
+                - and matrix[out_count] == matrix.length
+            )
 
         if (csr_ok && slot < out_count) {
             const p_start: u64 = matrix[slot]

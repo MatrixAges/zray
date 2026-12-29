@@ -21,9 +21,10 @@ export default function (in: Input): Output {
     const arg_id = frame.arguments[frame.index]
     const arg_node = in.source.tree.nodes[arg_id]
 
-    const param_is_mut =
-        frame.index < 32 &&
-        ((frame.mut_mask >> integers.narrow(frame.index)) & 1).is_not_zero
+    const param_is_mut = match {
+        frame.index >= 32 => false,
+        _ => ((frame.mut_mask >> integers.narrow(frame.index)) & 1).is_not_zero
+    }
 
     if (param_is_mut) {
         const expected = expectedParamType(in, {

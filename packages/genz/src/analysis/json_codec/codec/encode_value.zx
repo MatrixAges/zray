@@ -27,8 +27,10 @@ export default function (
     const k = kind(s.source.types.kinds[idx])
 
     const is_jv =
-        k == Kind.TaggedUnion &&
-        isJsonValue({ types: s.source.types, id: spec.type_id })
+        (
+            - k == Kind.TaggedUnion
+            - and isJsonValue({ types: s.source.types, id: spec.type_id })
+        )
 
     switch (k) {
         case Kind.Optional:

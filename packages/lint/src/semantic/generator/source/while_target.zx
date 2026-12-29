@@ -1,9 +1,9 @@
 import bytes from "std:bytes"
 
-import { ExprKind, Operator } from "@/syntax/model"
+import { ExprKind, Operator } from "@/syntax"
 
 import type { Span } from "@/source"
-import type { ExprTree } from "@/syntax/model"
+import type { ExprTree } from "@/syntax"
 
 export type Input = { source: u8[], exprs: ExprTree, while_row: u64 }
 
@@ -41,8 +41,11 @@ export default function (in: Input): Output {
     const sp = rhs.name
 
     const is_len =
-        sp.start < sp.end && sp.end <= source.length &&
-        bytes.equals(source.slice(sp.start, sp.end), "length")
+        (
+            - sp.start < sp.end
+            - and sp.end <= source.length
+            - and bytes.equals(source.slice(sp.start, sp.end), "length")
+        )
 
     if (!is_len) {
         return null
@@ -54,12 +57,13 @@ export default function (in: Input): Output {
         return null
     }
 
-    const lhs_ok =
-        cond.first < exprs.nodes.length &&
-        (exprs.nodes[cond.first].kind == ExprKind.Identifier ||
-            exprs.nodes[cond.first].kind == ExprKind.Field)
+    if (cond.first >= exprs.nodes.length) {
+        return null
+    }
 
-    if (!lhs_ok) {
+    const lhs_kind = exprs.nodes[cond.first].kind
+
+    if (lhs_kind != ExprKind.Identifier && lhs_kind != ExprKind.Field) {
         return null
     }
 

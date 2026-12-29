@@ -59,7 +59,10 @@ export default function (in: Input): Output {
     }
 
     const ret_only =
-        callee < query.return_only.length && query.return_only[callee]
+        (
+            - callee < query.return_only.length
+            - and query.return_only[callee]
+        )
 
     if (!ret_only || callee >= query.text_held.length) {
         return true
@@ -126,14 +129,19 @@ export default function (in: Input): Output {
                     right: state.k
                 })
 
-                const dead_obs =
-                    !is_excl &&
-                    scope.query.plan.sites.role[state.k] == Role.observe &&
-                    before({
+                const is_active_obs = (
+                    - !is_excl
+                    - and scope.query.plan.sites.role[state.k] == Role.observe
+                )
+
+                const dead_obs = match {
+                    !is_active_obs => false,
+                    _ => before({
                         query: scope.query,
                         observation: state.k,
                         consumer: scope.consumer
                     })
+                }
 
                 if (is_excl || dead_obs) {
                     state.k += 1
@@ -148,14 +156,15 @@ export default function (in: Input): Output {
                 }
             } else if (!state.o_ready) {
                 if (state.o < state.hi) {
-                    const slot_contests =
-                        scope.query.plan.sites.role[state.k] != Role.argument ||
-                        slotArgContests({
+                    const slot_contests = match {
+                        scope.query.plan.sites.role[state.k] != Role.argument => true,
+                        _ => slotArgContests({
                             query: scope.query,
                             site: state.k,
                             consumer: scope.consumer,
                             slot: state.o
                         })
+                    }
 
                     if (!slot_contests) {
                         state.o += 1

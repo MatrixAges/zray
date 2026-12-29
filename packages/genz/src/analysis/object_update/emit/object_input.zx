@@ -21,7 +21,10 @@ export default function (in: Input): Output {
     const count: u64 = expressions.rhs[id]
 
     const pruned =
-        index < context.element_storage.length && context.element_storage[index]
+        (
+            - index < context.element_storage.length
+            - and context.element_storage[index]
+        )
 
     return {
         ...source,

@@ -46,8 +46,12 @@ export default function (in: Input): Output {
     const has_lists = kinds.some(raw => kind(raw) == Kind.List)
     const has_maps = programHasMaps({ kinds })
 
-    const growth_active = has_lists ||
-        (resolved_scan.is_not_null && stringAppendNeedsGrowth(resolved_scan))
+    const has_string_append = match {
+        resolved_scan.is_not_null => stringAppendNeedsGrowth(resolved_scan),
+        _ => false
+    }
+
+    const growth_active = has_lists || has_string_append
 
     const growth: GrowthNeeds = match {
         growth_active => programNeedsGrowth({
@@ -84,22 +88,25 @@ export default function (in: Input): Output {
 
     const has_state_stored = in.types.kinds.some((tag, i) => {
         const used = reachable.is_null || reachable[i]
+        const is_list = kind(tag) == Kind.List
 
-        return used && kind(tag) == Kind.List && stateStored({
-            ...storage,
-            types: in.types,
-            list: integers.narrow(i)
-        })
+        return match {
+            !used || !is_list => false,
+            _ => stateStored({ ...storage, types: in.types, list: integers.narrow(i) })
+        }
     })
 
     const needs_parallel_map = programNeedsParallelMap(resolved_scan)
+
+    const growth_alloc = growth_active && growth_uses_alloc
+    const has_growth_alloc = growth_alloc || has_state_stored
 
     const needs_arena = programNeedsArena({
         scan: resolved_scan,
         has_stores: in.has_stores,
         needs_parallel_map,
         has_maps,
-        has_growth_alloc: (growth_active && growth_uses_alloc) || has_state_stored
+        has_growth_alloc
     })
 
     const vec = programHasVectors({

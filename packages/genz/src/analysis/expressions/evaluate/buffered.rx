@@ -90,7 +90,7 @@
 
     <If on={$in.receipt.is_not_null && $in.receipt.work.read.is_not_null}>
         <Call
-            fn="../read/evaluate"
+            fn="../read.evaluate"
             in={{
                 emit: $in.emit,
                 cursor: $in.receipt.work.read,
@@ -306,8 +306,10 @@
     </If>
 
     <If
-        on={$ctx.plan.route == Evaluation.Route.List ||
-            $ctx.plan.route == Evaluation.Route.Aggregate}
+        on={(
+            - $ctx.plan.route == Evaluation.Route.List
+            - or $ctx.plan.route == Evaluation.Route.Aggregate
+        )}
     >
         <Call
             module="lit_step"
@@ -333,7 +335,7 @@
 
     <If on={$ctx.plan.route == Evaluation.Route.TupleField}>
         <Call
-            fn="../read/removed_operand"
+            fn="../read.removedOperand"
             in={{
                 id: $in.id,
                 splice: $in.splice,
@@ -346,13 +348,13 @@
             }}
         />
 
-        <If on={$ctx.removed_operand.is_not_null}>
+        <If on={$ctx.removedOperand.is_not_null}>
             <Return
                 value={{
                     emit: $in.emit,
                     request: {
                         term: {
-                            id: $ctx.removed_operand,
+                            id: $ctx.removedOperand,
                             operation: Buffered.LowerTerm.RemovedCollection
                         }
                     }
@@ -362,8 +364,10 @@
     </If>
 
     <If
-        on={$ctx.plan.route == Evaluation.Route.Update ||
-            $ctx.plan.route == Evaluation.Route.Mutation}
+        on={(
+            - $ctx.plan.route == Evaluation.Route.Update
+            - or $ctx.plan.route == Evaluation.Route.Mutation
+        )}
     >
         <Call
             module="buffered_mutation"
@@ -420,7 +424,7 @@
 
     <If on={$ctx.iteration.read.is_not_null}>
         <Call
-            fn="../read/prepare"
+            fn="../read.prepare"
             in={{ ...$ctx.iteration.read, emit: $ctx.iteration.emit }}
         />
 

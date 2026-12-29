@@ -70,4 +70,4 @@ const label = match status {
 }
 ```
 
-Conditions are checked in source order and only the selected result is evaluated. In value mode, the target is evaluated once and must be a non-void scalar or enum. A single final `_` branch is required; trailing commas are allowed. Result types must agree. Use `&&` for conjunction. Ranges, destructuring, and chained comparisons are unsupported.
+Conditions are checked in source order and only the selected result is evaluated. In value mode, the target is evaluated once and must be a non-void scalar or enum. A single final `_` branch is required; trailing commas are allowed. Result types must agree. Do not mix `&&` and `||` without parentheses (`a || (b && c)`), and use an inline `condition` list `( - a - and/or b ) => result` directly in a `match { ... }` arm whenever a multi-term condition wraps or exceeds 60 columns; flatten wrapped or > 60-column single-term arms and > 60-column list items into outer `const` bindings. Chained comparisons and object/tuple destructuring patterns are unsupported.

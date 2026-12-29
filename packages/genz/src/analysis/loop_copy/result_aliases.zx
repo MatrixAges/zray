@@ -39,7 +39,10 @@ export default function (in: Input): Output {
         const part = sym < bindings.is_part.length && bindings.is_part[sym]
 
         const direct =
-            !bound || expressions.kinds[bindings.rhs[sym]] == ExpressionKind.Call
+            (
+                - !bound
+                - or expressions.kinds[bindings.rhs[sym]] == ExpressionKind.Call
+            )
 
         if (!part && direct) {
             return []
@@ -273,8 +276,11 @@ function classify(entries: Entry[], flags: Alias[], count: u64): Alias[] {
                 found: Alias.None
             }, {
                 while: p =>
-                    !item.root.embedded && p.found != Alias.Direct &&
-                    p.cursor.is_not_zero,
+                    (
+                        - !item.root.embedded
+                        - and p.found != Alias.Direct
+                        - and p.cursor.is_not_zero
+                    ),
                 next: p => {
                     const link = candidates.items[p.cursor - 1]
                     const other = entries[link.index]
@@ -321,7 +327,11 @@ function bucket(key: u64, keys: u64[], owners: u32[]): u64 {
 function shares(left: Origin, right: Origin): bool {
     return loop({ i: 0, j: 0, compatible: true }, {
         while: s =>
-            s.compatible && s.i < left.path.length && s.j < right.path.length,
+            (
+                - s.compatible
+                - and s.i < left.path.length
+                - and s.j < right.path.length
+            ),
         next: s => {
             const a = left.path[s.i]
             const b = right.path[s.j]

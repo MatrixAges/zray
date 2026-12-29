@@ -20,8 +20,10 @@ export default function (in: Input): Output {
     const value_adapt = !boundary.legacy && boundary.transition && boundary.input_value
 
     const empty_object =
-        kind(facts.types.kinds[input_index]) == Kind.Object &&
-        facts.types.second[input_index].is_zero
+        (
+            - kind(facts.types.kinds[input_index]) == Kind.Object
+            - and facts.types.second[input_index].is_zero
+        )
 
     const origin_pruned = facts.element_storage[input_index]
 

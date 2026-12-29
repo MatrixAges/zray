@@ -42,8 +42,11 @@ export default function (in: Input): Output {
 
     const out_type = functions.output_types[index]
 
-    return mutates && isContainer(types, out_type) &&
-        hasContainerParam(types, functions.input_types[index], out_type)
+    if (!mutates || !isContainer(types, out_type)) {
+        return false
+    }
+
+    return hasContainerParam(types, functions.input_types[index], out_type)
 }
 
 function isContainer(types: Table, id: u32): bool {

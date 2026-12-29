@@ -14,8 +14,10 @@ export default function (in: Input): Output {
     const expr = in.state.expressions.table
 
     const referenced = expr.field_target.some(id =>
-        expr.tags[id] == ExpressionsKind.Identifier &&
-        expr.identifier[expr.offsets[id]] == functions_name.bytes
+        (
+            - expr.tags[id] == ExpressionsKind.Identifier
+            - and expr.identifier[expr.offsets[id]] == functions_name.bytes
+        )
     )
 
     if (!referenced) {

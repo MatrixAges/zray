@@ -233,6 +233,8 @@ function mapSegmentWord(
         return remapExpr(val, ctx)
     }
 
+    const in_scope_tail = pos >= 1 + spec.count && pos < 1 + spec.count * 2
+
     return match kind {
         ExpressionKind.Task => pos.is_zero ? remapExpr(val, ctx) : val,
         ExpressionKind.Parallel => pos < spec.count ? remapExpr(val, ctx) : val,
@@ -244,8 +246,7 @@ function mapSegmentWord(
             _ => val
         },
         ExpressionKind.Scope => match {
-            pos.is_zero || (pos >= 1 + spec.count && pos < 1 + spec.count * 2) =>
-                remapExpr(val, ctx),
+            pos.is_zero || in_scope_tail => remapExpr(val, ctx),
             _ => val
         },
         ExpressionKind.Iteration => match {

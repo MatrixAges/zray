@@ -1,11 +1,11 @@
 import bytes from "std:bytes"
 
-import { ExprKind } from "@/syntax/model"
+import { ExprKind } from "@/syntax"
 
 import walkScope from "./walk_scope"
 
 import type { Span } from "@/source"
-import type { BlockTree, ExprTree, Program } from "@/syntax/model"
+import type { BlockTree, ExprTree, Program } from "@/syntax"
 
 export type Input = { source: u8[], header: Program, name: Span }
 
@@ -71,9 +71,11 @@ function collectScopeIds(arg: {
             const span_valid = sp.start < sp.end && sp.end <= source.length
 
             const matched =
-                node.kind == ExprKind.Identifier &&
-                span_valid &&
-                bytes.equals(source.slice(sp.start, sp.end), target)
+                (
+                    - node.kind == ExprKind.Identifier
+                    - and span_valid
+                    - and bytes.equals(source.slice(sp.start, sp.end), target)
+                )
 
             if (matched) {
                 st.out = st.out.push(e).value

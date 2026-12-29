@@ -1,11 +1,11 @@
-import { ExprKind } from "@/syntax/model"
+import { ExprKind } from "@/syntax"
 
 import methodCall from "./method_call"
 import sameText from "./same_text"
 import seqLoopPair from "./seq_loop_pair"
 
 import type { Span } from "@/source"
-import type { ExprTree } from "@/syntax/model"
+import type { ExprTree } from "@/syntax"
 import type { ShortcutIssue } from "@syntax/style/shortcut/model"
 
 export type Input = {
@@ -85,9 +85,11 @@ function collectOuterRefs(arg: {
                 !(stmt_span.start <= node.span.start && node.span.end <= stmt_span.end)
 
             const is_use =
-                node.kind == ExprKind.Identifier &&
-                outside &&
-                sameText({ source, a: node.span, b: name_span })
+                (
+                    - node.kind == ExprKind.Identifier
+                    - and outside
+                    - and sameText({ source, a: node.span, b: name_span })
+                )
 
             if (is_use) {
                 cur.found = cur.found.push(e).value

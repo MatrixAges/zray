@@ -57,8 +57,10 @@ export default function (in: Input): Output {
         stack_edges,
         valid: true
     }, {
-        while: state => state.valid &&
-            (state.root < total || state.stack_nodes.is_not_empty),
+        while: state => (
+            - state.valid
+            - and (state.root < total || state.stack_nodes.is_not_empty)
+        ),
         next: state => {
             if (state.stack_nodes.is_empty) {
                 const start = state.root

@@ -27,11 +27,9 @@ export default function (in: Input): Output {
         })
     }
 
-    const demanded = !in.request.raw &&
-        (
-            in.environment.context.normalized.count.is_not_zero ||
-                in.environment.context.renewed.count.is_not_zero
-        )
+    const has_normalized = in.environment.context.normalized.count.is_not_zero
+    const has_renewed = in.environment.context.renewed.count.is_not_zero
+    const demanded = !in.request.raw && (has_normalized || has_renewed)
 
     const value = match {
         demanded => materialize({

@@ -20,12 +20,13 @@ export default function (in: Input): Output {
         next: state => {
             const type_id = in.types[state.index]
             const row: u64 = type_id
-            const narrowed = match {
-                in.kinds[row] == kind_optional &&
-                    present({
-                        name: in.names[state.index],
-                        names: in.facts
-                    }) => in.children[row],
+            const is_opt = in.kinds[row] == kind_optional
+            const has_fact = present({
+                name: in.names[state.index],
+                names: in.facts
+            })
+            const narrowed = match is_opt && has_fact {
+                true => in.children[row],
                 _ => type_id
             }
 

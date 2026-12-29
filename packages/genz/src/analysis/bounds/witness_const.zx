@@ -88,10 +88,11 @@ function verifyModulo(input: Input): bool {
 
     const idx = access.index_val
 
-    if (
-        expressions.kinds[idx] != ExpressionKind.Binary ||
-            decodeBinaryOperator(expressions.rhs[idx]) != BinaryOperator.Remainder
-    ) {
+    if (expressions.kinds[idx] != ExpressionKind.Binary) {
+        return false
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[idx]) != BinaryOperator.Remainder) {
         return false
     }
 
@@ -99,10 +100,10 @@ function verifyModulo(input: Input): bool {
     const rem_lhs = expressions.extra[first]
     const rem_rhs = expressions.extra[first + 1]
 
-    if (
-        !isUnsigned(expressions.types[rem_lhs]) ||
-            !isUnsigned(expressions.types[rem_rhs])
-    ) {
+    if ((
+        - !isUnsigned(expressions.types[rem_lhs])
+        - or !isUnsigned(expressions.types[rem_rhs])
+    )) {
         return false
     }
 
@@ -134,9 +135,11 @@ function verifyModulo(input: Input): bool {
     }
 
     const direct_mod =
-        fa.kind == FactKind.LengthEqVar ||
-        fa.kind == FactKind.LessEqLen ||
-        fa.kind == FactKind.UpperBound
+        (
+            - fa.kind == FactKind.LengthEqVar
+            - or fa.kind == FactKind.LessEqLen
+            - or fa.kind == FactKind.UpperBound
+        )
 
     if (direct_mod) {
         return sameArr({
@@ -150,9 +153,11 @@ function verifyModulo(input: Input): bool {
     if (fa.kind == FactKind.LessVar && witness.fact_b != no_fact) {
         const fb = facts[witness.fact_b]
 
-        return fb.kind == FactKind.LengthEqVar &&
-            sameKey({ a: fb.idx, b: fa.arr }) &&
-            sameKey({ a: fb.arr, b: access.target_key })
+        return (
+            - fb.kind == FactKind.LengthEqVar
+            - and sameKey({ a: fb.idx, b: fa.arr })
+            - and sameKey({ a: fb.arr, b: access.target_key })
+        )
     }
 
     return false
@@ -162,9 +167,11 @@ function verifyStaticConst(input: Input): bool {
     const { expressions, aliases, facts, witness, access } = input
 
     const same_len_idx = match {
-        witness.fact_b != no_fact && facts[witness.fact_b].kind == FactKind.SameLength =>
-            witness.fact_b,
-        _ => no_fact
+        witness.fact_b == no_fact => no_fact,
+        _ => match {
+            facts[witness.fact_b].kind == FactKind.SameLength => witness.fact_b,
+            _ => no_fact
+        }
     }
 
     if (access.slice) {
@@ -210,27 +217,38 @@ function verifyStaticConst(input: Input): bool {
                 - and same_len_idx == no_fact
             )
 
-            const fb_min =
-                sub_ok &&
-                (facts[witness.fact_b].kind == FactKind.Positive ||
-                    facts[witness.fact_b].kind == FactKind.LessVar)
+            const fb_is_min = match {
+                sub_ok =>
+                    (
+                        - facts[witness.fact_b].kind == FactKind.Positive
+                        - or facts[witness.fact_b].kind == FactKind.LessVar
+                    ),
+                _ => false
+            }
 
-            const parent_min =
-                fb_min &&
-                facts[witness.fact_b].len.is_positive &&
-                sameKey({
+            const fb_pos_len = match {
+                fb_is_min => facts[witness.fact_b].len.is_positive,
+                _ => false
+            }
+
+            const parent_min = match {
+                fb_pos_len => sameKey({
                     a: facts[witness.fact_b].arr,
                     b: access.sub_base_key
-                })
+                }),
+                _ => false
+            }
 
             const effective_key = parent_min ? access.sub_base_key : match_key
             const limit: u64 = parent_min ? fc.len - 1 : fc.len
             const needed: u64 = parent_min ? 0 : access.amount + access.width
 
             const fits =
-                sameKey({ a: fc.idx, b: effective_key }) &&
-                needed <= len &&
-                limit.is_positive
+                (
+                    - sameKey({ a: fc.idx, b: effective_key })
+                    - and needed <= len
+                    - and limit.is_positive
+                )
 
             if (fits && limit - 1 <= len - needed) {
                 return true
@@ -258,7 +276,11 @@ function targetLenFromFact(
     const fa = facts[fact_a]
     const is_len = fa.kind == FactKind.StaticLength || fa.kind == FactKind.NonEmpty
 
-    if (is_len && sameArr({
+    if (!is_len) {
+        return null
+    }
+
+    if (sameArr({
         facts,
         candidate: fa.arr,
         target: access.target_key,

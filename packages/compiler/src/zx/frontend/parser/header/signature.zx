@@ -143,9 +143,13 @@ export default function (in: Input): Output {
             const source = in.expression.prepared.source
             const type_span = type_tok.span
 
-            const valid_ctx_type =
-                type_tok.kind == Kind.Identifier &&
+            const is_ctx_name =
                 bytes.equals(source.slice(type_span.start, type_span.end), "Context")
+
+            const valid_ctx_type = (
+                - type_tok.kind == Kind.Identifier
+                - and is_ctx_name
+            )
 
             if (!valid_ctx_type) {
                 return fail({ state: in, code: "syntax", message: "Context" })
@@ -197,10 +201,10 @@ export default function (in: Input): Output {
                         })
                     }
 
-                    if (
-                        in.control.context_name.is_not_null ||
-                            in.control.context_pattern.is_not_null
-                    ) {
+                    if ((
+                        - in.control.context_name.is_not_null
+                        - or in.control.context_pattern.is_not_null
+                    )) {
                         return fail({
                             state: in,
                             code: "contract",
@@ -236,11 +240,15 @@ function hasMutDefaultParams(tokens: Token[], open_index: u64): bool {
         return false
     }
 
-    const has_in = open_index + 3 < tokens.length &&
-        tokens[open_index + 1].word == Keyword.In
+    const has_in = (
+        - open_index + 3 < tokens.length
+        - and tokens[open_index + 1].word == Keyword.In
+    )
 
-    const has_colon = has_in &&
-        tokens[open_index + 2].symbol == Symbol.Colon
+    const has_colon = (
+        - has_in
+        - and tokens[open_index + 2].symbol == Symbol.Colon
+    )
 
     if (has_colon && tokens[open_index + 3].word == Keyword.UpperInput) {
         return false

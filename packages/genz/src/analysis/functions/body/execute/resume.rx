@@ -35,8 +35,10 @@
     </If>
 
     <If
-        on={$in.state.stage == Phase.Stage.PredicateOpen &&
-            $in.reply.predicate.is_not_null}
+        on={(
+            - $in.state.stage == Phase.Stage.PredicateOpen
+            - and $in.reply.predicate.is_not_null
+        )}
     >
         <Call
             module="../../precondition/execute/lower"

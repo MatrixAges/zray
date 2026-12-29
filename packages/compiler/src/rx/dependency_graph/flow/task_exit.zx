@@ -16,7 +16,11 @@ export default function (in: Input): Output {
         name: task_tag
     })
 
-    return task && hasAttribute({
+    if (!task) {
+        return false
+    }
+
+    return hasAttribute({
         source: in.source,
         attributes: in.attributes,
         node: in.node,

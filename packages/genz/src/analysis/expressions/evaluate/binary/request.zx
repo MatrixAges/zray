@@ -69,8 +69,10 @@ function simplifyOperands(
 
     const exprs = source.emit.log.state.expressions.table
 
-    const is_shift = source.operator == BinaryOperator.ShiftLeft ||
-        source.operator == BinaryOperator.ShiftRight
+    const is_shift = (
+        - source.operator == BinaryOperator.ShiftLeft
+        - or source.operator == BinaryOperator.ShiftRight
+    )
 
     if (is_shift) {
         const inner = unwrapCastInteger(exprs, right)

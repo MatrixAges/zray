@@ -53,14 +53,15 @@ export default function (in: Input): Output {
 
     const is_tagged = value.kind == NodeKind.TaggedUnion
 
-    const is_recursive_object =
-        is_obj &&
-        recursiveDecl({
+    const is_recursive_object = match {
+        !is_obj => false,
+        _ => recursiveDecl({
             source: in.state.context.source,
             declaration_index: in.declaration_index,
             start: declared.value,
             target: name
         })
+    }
 
     if (is_c_extern && is_recursive_object) {
         return fail({
@@ -116,9 +117,15 @@ export default function (in: Input): Output {
     const borrowed_ref = is_ref_decl && value.name.text == "borrowed"
     const mutable = value.name.text == "mutable_opaque" || owned_ref
 
-    const opaque_type =
-        !is_ref_decl &&
-        (value.name.text == "opaque" || value.name.text == "mutable_opaque")
+    const is_opaque_name = (
+        - value.name.text == "opaque"
+        - or value.name.text == "mutable_opaque"
+    )
+
+    const opaque_type = (
+        - !is_ref_decl
+        - and is_opaque_name
+    )
 
     const native_ref_type = opaque_type || owned_ref || borrowed_ref
 

@@ -16,9 +16,17 @@ export default function (in: Input): Output {
                 - and in.gap[offset + 3] == 10
             ),
         in.scanned.crlf =>
-            length == 2 && in.gap[offset] == 13 && in.gap[offset + 1] == 10,
+            (
+                - length == 2
+                - and in.gap[offset] == 13
+                - and in.gap[offset + 1] == 10
+            ),
         in.scanned.separate =>
-            length == 2 && in.gap[offset] == 10 && in.gap[offset + 1] == 10,
+            (
+                - length == 2
+                - and in.gap[offset] == 10
+                - and in.gap[offset + 1] == 10
+            ),
         _ => length == 1 && in.gap[offset] == 10
     }
 

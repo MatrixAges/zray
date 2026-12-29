@@ -34,14 +34,15 @@ export default function (in: Input): Output {
 
     const origins: Origins = { base: in.nominal_base, delta: in.nominal_delta }
 
-    const need_origins =
-        base_expected == base_actual ||
-        hasDistinctOrigins({
+    const need_origins = match {
+        base_expected == base_actual => true,
+        _ => hasDistinctOrigins({
             tables: in.tables,
             origins,
             expected: in.expected,
             actual: in.actual
         })
+    }
 
     const expected_raw = match need_origins {
         true => describeType({ tables: in.tables, origins, id: in.expected }),

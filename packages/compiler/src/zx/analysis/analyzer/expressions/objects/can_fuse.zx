@@ -25,8 +25,10 @@ export default function (in: Input): Output {
 
     return values.every(id => {
         const root = loop(id, {
-            while: node => expressions.kinds[node] == ExpressionKind.Field ||
-                expressions.kinds[node] == ExpressionKind.TupleField,
+            while: node => (
+                - expressions.kinds[node] == ExpressionKind.Field
+                - or expressions.kinds[node] == ExpressionKind.TupleField
+            ),
             next: node => { node = expressions.lhs[node] }
         })
 

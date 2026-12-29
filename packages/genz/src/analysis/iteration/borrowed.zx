@@ -51,11 +51,13 @@ export default function (in: Input): Output {
             current.pending = current.pending.pop().value
 
             if (target == Kind.Object || target == Kind.Tuple) {
-                current.found = id == current.output || descendant({
+                const is_descendant = descendant({
                     types: current.types,
                     parent: current.output,
                     root: id
                 })
+
+                current.found = id == current.output || is_descendant
             }
 
             if (!current.found) {

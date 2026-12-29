@@ -92,10 +92,17 @@ export default function (in: Input): Output {
     const should_defer = has_more_statements || has_pending
 
     const direct_field =
-        frame.places.length == 2 && frame.places[1].kind == ExpressionKind.Field
+        (
+            - frame.places.length == 2
+            - and frame.places[1].kind == ExpressionKind.Field
+        )
 
     const can_defer =
-        direct_field && should_defer && isObjectSymbol(value.state, state_symbol)
+        (
+            - direct_field
+            - and should_defer
+            - and isObjectSymbol(value.state, state_symbol)
+        )
 
     if (can_defer) {
         return updatePending({
@@ -108,9 +115,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const stale_root =
-        direct_field &&
-        value.state.local.expressions.lhs[frame.places[0].value] != state_symbol
+    const stale_root = match {
+        !direct_field => false,
+        _ => value.state.local.expressions.lhs[frame.places[0].value] != state_symbol
+    }
 
     const refreshed = match stale_root {
         true => refreshRoot({

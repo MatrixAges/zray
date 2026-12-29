@@ -42,9 +42,15 @@ export default function (in: Input): Output {
     const left = tree.binary_left[row]
     const right = tree.binary_right[row]
 
-    const tight = compact_symbol &&
-        safeCompactSide(tree, scopes, adjacent(tree, left, tree.binary_right)) &&
-        safeCompactSide(tree, scopes, adjacent(tree, right, tree.binary_left))
+    const left_safe = match {
+        !compact_symbol => false,
+        _ => safeCompactSide(tree, scopes, adjacent(tree, left, tree.binary_right))
+    }
+
+    const tight = match {
+        !left_safe => false,
+        _ => safeCompactSide(tree, scopes, adjacent(tree, right, tree.binary_left))
+    }
 
     return {
         prec: p,
@@ -60,8 +66,11 @@ function symbolic(op: Op): bool {
 
 function adjacent(tree: Expressions, start: u32, edge: u32[]): u32 {
     return loop({ id: start, depth: 0 }, {
-        while: s => s.depth < 4 && tree.tags[s.id] == E.Binary &&
-            symbolic(tree.binary_operator[tree.offsets[s.id]]),
+        while: s => (
+            - s.depth < 4
+            - and tree.tags[s.id] == E.Binary
+            - and symbolic(tree.binary_operator[tree.offsets[s.id]])
+        ),
         next: s => {
             s.id = edge[tree.offsets[s.id]]
             s.depth += 1
@@ -112,8 +121,11 @@ function safeValue(tree: Expressions, scopes: Scope[], id: u32): bool {
             s.i -= 1
             const { substitutions, aliases } = scopes[s.i]
 
-            s.safe = !substitutions.has(id) &&
-                (aliases.is_empty || !aliases.has(try! encoding.decodeUtf8(raw)))
+            s.safe = match {
+                substitutions.has(id) => false,
+                aliases.is_empty => true,
+                _ => !aliases.has(try! encoding.decodeUtf8(raw))
+            }
         },
         return: s => s.safe
     })

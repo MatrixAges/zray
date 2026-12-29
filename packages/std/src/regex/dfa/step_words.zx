@@ -44,12 +44,13 @@ export default function stepActiveWords(in: Input): Output {
 
                     const matched = match kind {
                         nfa_byte => in.nfa.op_a[st_idx] == in.rep_b,
-                        nfa_class =>
-                            in.nfa.op_a[st_idx] < in.nfa.classes.length &&
-                            contains({
+                        nfa_class => match {
+                            in.nfa.op_a[st_idx] < in.nfa.classes.length => contains({
                                 cc: in.nfa.classes[in.nfa.op_a[st_idx]],
                                 byte: in.rep_b
                             }),
+                            _ => false
+                        },
                         _ => false
                     }
 

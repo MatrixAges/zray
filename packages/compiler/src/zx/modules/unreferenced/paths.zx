@@ -31,8 +31,10 @@ function remap(item: PackagePath): string {
 
     const shared = strings.startsWith(path, "core/") || strings.startsWith(path, "genz/")
 
-    const internal = strings.startsWith(path, "memory/") ||
-        strings.startsWith(path, "genz_rows/")
+    const internal = (
+        - strings.startsWith(path, "memory/")
+        - or strings.startsWith(path, "genz_rows/")
+    )
 
     if (shared || internal) {
         return path

@@ -17,15 +17,17 @@ export default function (in: Input): Output {
     const context = in.working.context
     const desired = value(in.wanted)
 
-    const want = knowledge({
-        ...desired,
-        unique: desired.unique && usage({
+    const unique = match {
+        !desired.unique => false,
+        _ => usage({
             body: context.body,
             root: integers.narrow(context.body.symbols + in.leaf),
             slot: 0,
             observe: false
         })
-    })
+    }
+
+    const want = knowledge({ ...desired, unique })
 
     if (want == Knowledge.None) {
         return in.working

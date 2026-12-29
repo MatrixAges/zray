@@ -24,8 +24,10 @@ export default function (in: Input): Output {
     }
 
     if (!hit.has_backslash) {
-        return hit.pos == first + target.length &&
-            bytes.equals(raw.slice(first, hit.pos), target)
+        return (
+            - hit.pos == first + target.length
+            - and bytes.equals(raw.slice(first, hit.pos), target)
+        )
     }
 
     const slice = raw.slice(first, limit)
@@ -44,8 +46,10 @@ export default function (in: Input): Output {
                 const out_end = out + scalar.count
 
                 if (s.ok && out_end <= target.length) {
-                    const head = target[out] == scalar.b0 &&
-                        (scalar.count < 2 || target[out + 1] == scalar.b1)
+                    const head = (
+                        - target[out] == scalar.b0
+                        - and (scalar.count < 2 || target[out + 1] == scalar.b1)
+                    )
                     const third = scalar.count < 3 || target[out + 2] == scalar.b2
                     const fourth = scalar.count < 4 || target[out + 3] == scalar.b3
 

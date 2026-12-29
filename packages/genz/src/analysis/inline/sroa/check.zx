@@ -103,7 +103,10 @@ export default function (in: Input): Output {
         used: initial_used
     }, {
         while: current =>
-            current.eligible && current.idx < current.exprs.kinds.length,
+            (
+                - current.eligible
+                - and current.idx < current.exprs.kinds.length
+            ),
         next: current => {
             const step = scanUse({
                 exprs: current.exprs,

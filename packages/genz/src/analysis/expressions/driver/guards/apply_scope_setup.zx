@@ -61,8 +61,10 @@ export default function (in: Input): Output {
                 },
                 symbols.borrowed_symbols: alias_res.borrowed,
                 symbols.mutable_symbols: next_mutable,
-                flags.loop_state_in_place: setup.in_place_loop_state ||
-                    lower.flags.loop_state_in_place
+                flags.loop_state_in_place: (
+                    - setup.in_place_loop_state
+                    - or lower.flags.loop_state_in_place
+                )
             },
             guard: {
                 has_symbols: true,
@@ -87,8 +89,10 @@ export default function (in: Input): Output {
             names: alias_res.names,
             symbols.borrowed_symbols: alias_res.borrowed,
             symbols.mutable_symbols: next_mutable,
-            flags.loop_state_in_place: setup.in_place_loop_state ||
-                lower.flags.loop_state_in_place
+            flags.loop_state_in_place: (
+                - setup.in_place_loop_state
+                - or lower.flags.loop_state_in_place
+            )
         },
         guard: {
             has_symbols: existing.is_not_null && existing.has_symbols,

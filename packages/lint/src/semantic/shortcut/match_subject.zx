@@ -45,15 +45,17 @@ export default function (in: Input): Output {
 }
 
 function sameChain(req: Request, row: u64, span: Span): bool {
-    if (
-        row >= req.expr_kinds.length ||
-            req.expr_kinds[row] != ExpressionKind.Conditional
-    ) {
+    if ((
+        - row >= req.expr_kinds.length
+        - or req.expr_kinds[row] != ExpressionKind.Conditional
+    )) {
         return false
     }
 
-    return req.expr_spans[row * 2] == span.start &&
-        req.expr_spans[row * 2 + 1] == span.end
+    return (
+        - req.expr_spans[row * 2] == span.start
+        - and req.expr_spans[row * 2 + 1] == span.end
+    )
 }
 
 function otherwise(req: Request, row: u64): u64 {
@@ -115,8 +117,10 @@ function commonSubject(input: Input, subject: u32): bool {
                 const right = samePureExpr(req, subject, b)
                 const pattern = left ? b : a
                 const kind = req.expr_kinds[pattern]
-                const integer = kind == ExpressionKind.Integer ||
-                    kind == ExpressionKind.NegativeInteger
+                const integer = (
+                    - kind == ExpressionKind.Integer
+                    - or kind == ExpressionKind.NegativeInteger
+                )
 
                 s.valid = left != right && req.expr_types[pattern] == tid
 
@@ -152,9 +156,11 @@ function samePureExpr(req: Request, left: u32, right: u32): bool {
             const b = s.right
             const kind = req.expr_kinds[a]
 
-            const same = kind == req.expr_kinds[b] &&
-                req.expr_types[a] == req.expr_types[b] &&
-                req.expr_rhs[a] == req.expr_rhs[b]
+            const same = (
+                - kind == req.expr_kinds[b]
+                - and req.expr_types[a] == req.expr_types[b]
+                - and req.expr_rhs[a] == req.expr_rhs[b]
+            )
 
             if (!same) {
                 s.equal = false

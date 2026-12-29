@@ -28,12 +28,15 @@ export default function (in: Input): Output {
             - or in.linear_root == max_u32
         )
 
-        const retained = unrestricted || usage({
-            body: in.environment.context.body,
-            root: in.linear_root,
-            slot: in.slot,
-            observe: false
-        })
+        const retained = match {
+            unrestricted => true,
+            _ => usage({
+                body: in.environment.context.body,
+                root: in.linear_root,
+                slot: in.slot,
+                observe: false
+            })
+        }
 
         if (retained) {
             return in.value == Knowledge.Unknown ? Knowledge.None : in.value
@@ -68,12 +71,15 @@ export default function (in: Input): Output {
         - or in.linear_root == max_u32
     )
 
-    const linear = unrestricted || usage({
-        body: in.environment.context.body,
-        root: in.linear_root,
-        slot: in.slot,
-        observe: false
-    })
+    const linear = match {
+        unrestricted => true,
+        _ => usage({
+            body: in.environment.context.body,
+            root: in.linear_root,
+            slot: in.slot,
+            observe: false
+        })
+    }
 
     return knowledge({ ...result, unique: result.unique && linear })
 }

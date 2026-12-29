@@ -59,10 +59,10 @@ export default function (in: Input): Output {
 
     const val_idx: u64 = in.val.type
 
-    if (
-        val_idx >= in.types.kinds.length ||
-            kind(in.types.kinds[val_idx]) != Kind.List
-    ) {
+    if ((
+        - val_idx >= in.types.kinds.length
+        - or kind(in.types.kinds[val_idx]) != Kind.List
+    )) {
         return false
     }
 
@@ -80,12 +80,19 @@ export default function (in: Input): Output {
     const elem_form = kind(in.types.kinds[elem_idx])
 
     const is_str =
-        elem_form == Kind.Scalar && in.types.first[elem_idx] == scalar_string
+        (
+            - elem_form == Kind.Scalar
+            - and in.types.first[elem_idx] == scalar_string
+        )
 
     const non_str_scalar = elem_form == Kind.Scalar && !is_str
 
     const leaf_free =
-        non_str_scalar || elem_form == Kind.Enumeration || elem_form == Kind.ErrorSet
+        (
+            - non_str_scalar
+            - or elem_form == Kind.Enumeration
+            - or elem_form == Kind.ErrorSet
+        )
 
     const leaf_heap = (
         - is_str
@@ -98,13 +105,14 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (
-        !leaf_free &&
+    if (!leaf_free) {
+        if (
             !storageFree(
                 StorageQuery.StorageFree({ types: in.types, root: elem_type })
             )
-    ) {
-        return false
+        ) {
+            return false
+        }
     }
 
     const table: FullExpressions = { ...emptyExpressions(), ...in.expressions }
@@ -246,15 +254,19 @@ function isUniqueOwnedListExpr(arg: {
                             start: table.lhs[cur]
                         })
 
-                        s.ok = iter_id.is_not_null && isOwnedIteration({
-                            table,
-                            control,
-                            types,
-                            store_backed,
-                            links,
-                            iter_id,
-                            field_idx: table.rhs[cur]
-                        })
+                        if (iter_id.is_null) {
+                            s.ok = false
+                        } else {
+                            s.ok = isOwnedIteration({
+                                table,
+                                control,
+                                types,
+                                store_backed,
+                                links,
+                                iter_id,
+                                field_idx: table.rhs[cur]
+                            })
+                        }
                     } else {
                         s.ok = ownedListValue({
                             table,

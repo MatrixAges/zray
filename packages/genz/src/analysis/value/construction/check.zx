@@ -32,13 +32,18 @@ export default function check(in: Input): Output {
                     value: in.control.results[payload]
                 })
             } else if (kind == StatementKind.Branch) {
-                current.valid = check({
+                const yes_ok = check({
                     ...in,
                     root: in.control.branch_yes[payload]
-                }) && check({
-                    ...in,
-                    root: in.control.branch_no[payload]
                 })
+
+                current.valid = match yes_ok {
+                    true => check({
+                        ...in,
+                        root: in.control.branch_no[payload]
+                    }),
+                    _ => false
+                }
             } else if (kind == StatementKind.Switch) {
                 const start_index: u64 = in.control.selection_first[payload]
                 const selection_count: u64 = in.control.selection_count[payload]

@@ -16,11 +16,15 @@ export default function (in: Input): Output {
     if (in.phase == Resource.None) {
         const type_id: u64 = source.symbol_types[in.symbol]
 
-        if (source.active && query({
-            value: source.queries[type_id],
-            property: Property.Represented
-        })) {
-            return owned
+        if (source.active) {
+            const is_represented = query({
+                value: source.queries[type_id],
+                property: Property.Represented
+            })
+
+            if (is_represented) {
+                return owned
+            }
         }
 
         const target = source.expressions.kinds[position]
@@ -31,8 +35,10 @@ export default function (in: Input): Output {
 
             return {
                 ...owned,
-                borrowed: source.externals[callee].is_not_null ||
-                    !source.constructed_outputs[callee]
+                borrowed: (
+                    - source.externals[callee].is_not_null
+                    - or !source.constructed_outputs[callee]
+                )
             }
         }
 
@@ -40,12 +46,16 @@ export default function (in: Input): Output {
             return owned
         }
 
-        if (
-            !source.active || inputProjection({
-                expressions: source.expressions,
-                value: in.value
-            })
-        ) {
+        if (!source.active) {
+            return { ...owned, borrowed: true }
+        }
+
+        const is_input_proj = inputProjection({
+            expressions: source.expressions,
+            value: in.value
+        })
+
+        if (is_input_proj) {
             return { ...owned, borrowed: true }
         }
     }

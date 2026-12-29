@@ -69,13 +69,12 @@ function effectiveArgCount(source: Input, op_kind: SystemOpKind, rhs: u64): u64 
         _ => false
     }
 
-    if (
-        is_mutating_slice && !sourceFlags({
-            id: source.id,
-            flags: source.flags
-        }).in_place
-    ) {
-        return 0
+    if (is_mutating_slice) {
+        const flags = sourceFlags({ id: source.id, flags: source.flags })
+
+        if (!flags.in_place) {
+            return 0
+        }
     }
 
     return rhs

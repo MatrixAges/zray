@@ -25,8 +25,10 @@ export default function (in: Input): Output {
 
     const result = loop({ plan: in.state, natives: in.natives, index: 0 }, {
         while: current =>
-            current.plan.status == Status.Ready &&
-            current.index < dependencies.count,
+            (
+                - current.plan.status == Status.Ready
+                - and current.index < dependencies.count
+            ),
         next: current => {
             const row = current.index
             const target = readByte({ column: dependencies.target_kind, row })
@@ -47,8 +49,10 @@ export default function (in: Input): Output {
                     found: false
                 }, {
                     while: registry =>
-                        registry.plan.status == Status.Ready &&
-                        registry.index < modules.specifiers.length,
+                        (
+                            - registry.plan.status == Status.Ready
+                            - and registry.index < modules.specifiers.length
+                        ),
                     next: registry => {
                         if (key({ modules, index: registry.index }) == name) {
                             const included = includeNative({

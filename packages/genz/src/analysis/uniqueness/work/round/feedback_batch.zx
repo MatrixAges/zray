@@ -148,7 +148,10 @@ export default function (in: Input): Output {
         },
         return: st => {
             const epoch_bumped =
-                st.rev_inputs.is_not_empty || st.rev_outputs.is_not_empty
+                (
+                    - st.rev_inputs.is_not_empty
+                    - or st.rev_outputs.is_not_empty
+                )
 
             return {
                 dirty: st.dirty,
@@ -156,9 +159,11 @@ export default function (in: Input): Output {
                 plan_writes: st.plan_writes,
                 grew: st.grew,
                 has_rev_write:
-                    epoch_bumped ||
-                    st.rev_visited.is_not_empty ||
-                    st.rev_reset_visited.is_not_empty,
+                    (
+                        - epoch_bumped
+                        - or st.rev_visited.is_not_empty
+                        - or st.rev_reset_visited.is_not_empty
+                    ),
                 rev_write: {
                     next_epoch: epoch_bumped ? scope.epoch + 1 : scope.epoch,
                     visit_epoch: scope.epoch,

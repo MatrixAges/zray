@@ -92,23 +92,26 @@ function stepFinishOrItem(req: {
     if (top.pos >= orig_blk.count) {
         const zero_u: u64[] = []
 
-        const final_stmts = match {
-            is_root && in_req.orig_output_void &&
-                !blockEndsAllReturn({ blocks: buf.blocks, stmts: top.stmts_out }) =>
-                effectMainEmit({
-                    action: EmitAction.VoidEnvReturn,
-                    buf,
-                    orig_span: in_req.span,
-                    orig_first: 0,
-                    orig_head: 0,
-                    orig_count: 0,
-                    then_blk: 0,
-                    else_blk: no_u,
-                    bodies: zero_u,
-                    si: 0,
-                    orig_output_void: true,
-                    stmts: top.stmts_out
-                }),
+        const all_ret = match is_root && in_req.orig_output_void {
+            true => blockEndsAllReturn({ blocks: buf.blocks, stmts: top.stmts_out }),
+            _ => true
+        }
+
+        const final_stmts = match !all_ret {
+            true => effectMainEmit({
+                action: EmitAction.VoidEnvReturn,
+                buf,
+                orig_span: in_req.span,
+                orig_first: 0,
+                orig_head: 0,
+                orig_count: 0,
+                then_blk: 0,
+                else_blk: no_u,
+                bodies: zero_u,
+                si: 0,
+                orig_output_void: true,
+                stmts: top.stmts_out
+            }),
             _ => { buf, id: 0, stmts: top.stmts_out }
         }
 
@@ -169,7 +172,10 @@ function stepFinishOrItem(req: {
     }
 
     const is_cond =
-        stmt.kind == StatementKind.Branch || stmt.kind == StatementKind.Switch
+        (
+            - stmt.kind == StatementKind.Branch
+            - or stmt.kind == StatementKind.Switch
+        )
 
     if (is_cond && stmtContainsResult({ blocks: buf.blocks, si })) {
         return openCond({

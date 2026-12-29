@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Call" />
-    <Type from="../regular/model" as="Regular" />
+    <Type from="../regular/model" as="Reg" />
 
     <Args in={Call.Request} out={Call.Input} />
 
@@ -27,8 +27,10 @@
 
     <If on={$ctx.select.regular.is_not_null}>
         <If
-            on={$ctx.select.regular.route == Regular.Route.Regular ||
-                $ctx.select.regular.route == Regular.Route.RegularRepresented}
+            on={(
+                - $ctx.select.regular.route == Reg.Route.Regular
+                - or $ctx.select.regular.route == Reg.Route.RegularRepresented
+            )}
         >
             <Call fn="argument_mode" in={$ctx.select.regular.argument} />
 

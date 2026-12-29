@@ -73,9 +73,11 @@ export default function (in: Input): Output {
                     const count: u64 = expressions.rhs[id]
 
                     const is_param_ref =
-                        resolved.key.valid &&
-                        resolved.key.symbol == param &&
-                        resolved.key.field_depth.is_zero
+                        (
+                            - resolved.key.valid
+                            - and resolved.key.symbol == param
+                            - and resolved.key.field_depth.is_zero
+                        )
 
                     if (kind == ExpressionKind.Scope) {
                         s.aliases = loop({ list: s.aliases, i: 0 }, {
@@ -111,9 +113,10 @@ export default function (in: Input): Output {
                                 id: expressions.extra[first],
                                 alias_len: cur.alias_len
                             }).value
-                    } else if (
-                        kind == ExpressionKind.Object || kind == ExpressionKind.Tuple
-                    ) {
+                    } else if ((
+                        - kind == ExpressionKind.Object
+                        - or kind == ExpressionKind.Tuple
+                    )) {
                         s.leaves = s.leaves.push({ id, aliases: copy(s.aliases) }).value
                         s.valid = s.leaves.length <= 32
                     } else if (is_param_ref) {
@@ -155,21 +158,30 @@ function alreadySeen(
     const extra_len = aliases.length > base_len ? aliases.length - base_len : 0
 
     return seen.some(
-        node =>
-            node.id == id &&
-            node.extra.length == extra_len &&
-            loop({ i: 0, same: true }, {
-                while: s => s.same && s.i < extra_len,
-                next: s => {
-                    const a = node.extra[s.i]
-                    const b = aliases[base_len + s.i]
-
-                    s.same = a.symbol == b.symbol &&
-                        a.value == b.value &&
-                        a.field == b.field
-                    s.i += 1
-                },
-                return: s => s.same
-            })
+        node => (
+            - node.id == id
+            - and node.extra.length == extra_len
+            - and extraMatches({ extra: node.extra, aliases, base_len })
+        )
     )
+}
+
+function extraMatches(req: { extra: Alias[], aliases: Alias[], base_len: u64 }): bool {
+    const { extra, aliases, base_len } = req
+
+    return loop({ i: 0, same: true }, {
+        while: s => s.same && s.i < extra.length,
+        next: s => {
+            const a = extra[s.i]
+            const b = aliases[base_len + s.i]
+
+            s.same = (
+                - a.symbol == b.symbol
+                - and a.value == b.value
+                - and a.field == b.field
+            )
+            s.i += 1
+        },
+        return: s => s.same
+    })
 }

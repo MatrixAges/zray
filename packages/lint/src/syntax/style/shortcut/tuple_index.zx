@@ -51,37 +51,47 @@ export default function (in: Input): Output {
 }
 
 function isZeroMethod(name: u8[]): bool {
-    const push_pop = bytes.equals(name, "push") ||
-        bytes.equals(name, "pop")
+    const push_pop = (
+        - bytes.equals(name, "push")
+        - or bytes.equals(name, "pop")
+    )
 
     if (push_pop || isPartMethod(name)) {
         return true
     }
 
-    const list_ops = bytes.equals(name, "concat") ||
-        bytes.equals(name, "sort") ||
-        bytes.equals(name, "reverse")
+    const list_ops = (
+        - bytes.equals(name, "concat")
+        - or bytes.equals(name, "sort")
+        - or bytes.equals(name, "reverse")
+    )
 
     if (list_ops) {
         return true
     }
 
-    return bytes.equals(name, "map") ||
-        bytes.equals(name, "filter")
+    return (
+        - bytes.equals(name, "map")
+        - or bytes.equals(name, "filter")
+    )
 }
 
 function isPartMethod(name: u8[]): bool {
-    const mut_ops = bytes.equals(name, "pop") ||
-        bytes.equals(name, "splice") ||
-        bytes.equals(name, "append")
+    const mut_ops = (
+        - bytes.equals(name, "pop")
+        - or bytes.equals(name, "splice")
+        - or bytes.equals(name, "append")
+    )
 
     if (mut_ops) {
         return true
     }
 
-    const kv_ops = bytes.equals(name, "set") ||
-        bytes.equals(name, "add") ||
-        bytes.equals(name, "delete")
+    const kv_ops = (
+        - bytes.equals(name, "set")
+        - or bytes.equals(name, "add")
+        - or bytes.equals(name, "delete")
+    )
 
     return kv_ops || bytes.equals(name, "reduce")
 }

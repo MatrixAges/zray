@@ -225,8 +225,10 @@ function searchChain(args: ChainArgs): MatchResult {
         next: s => {
             s.chain -= 1
             const cur = pos - s.cur_dist
-            const candidate = s.best_len < 4 ||
-                simd.loadU32Le(src, cur + s.best_len - 3) == s.end_u32
+            const candidate = (
+                - s.best_len < 4
+                - or simd.loadU32Le(src, cur + s.best_len - 3) == s.end_u32
+            )
 
             if (candidate && simd.loadU32Le(src, cur) == args.cur_u32) {
                 const offset = max_len < 8 ? max_len - 4 : 0

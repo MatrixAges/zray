@@ -82,9 +82,11 @@ function symUseSafe(
             const r = roots[s.i]
 
             const is_ref =
-                r < table.kinds.length &&
-                table.kinds[r] == ExpressionKind.Reference &&
-                table.lhs[r] == sym
+                (
+                    - r < table.kinds.length
+                    - and table.kinds[r] == ExpressionKind.Reference
+                    - and table.lhs[r] == sym
+                )
 
             if (is_ref) {
                 s.uses += 1
@@ -107,9 +109,11 @@ function symUseSafe(
                         const k = kids[c.i]
 
                         const is_ref =
-                            k < table.kinds.length &&
-                            table.kinds[k] == ExpressionKind.Reference &&
-                            table.lhs[k] == sym
+                            (
+                                - k < table.kinds.length
+                                - and table.kinds[k] == ExpressionKind.Reference
+                                - and table.lhs[k] == sym
+                            )
 
                         if (is_ref) {
                             c.uses += 1
@@ -142,9 +146,11 @@ function fieldSymUseSafe(
             const r = roots[s.i]
 
             const is_ref =
-                r < table.kinds.length &&
-                table.kinds[r] == ExpressionKind.Reference &&
-                table.lhs[r] == sym
+                (
+                    - r < table.kinds.length
+                    - and table.kinds[r] == ExpressionKind.Reference
+                    - and table.lhs[r] == sym
+                )
 
             if (is_ref) {
                 s.bad = true
@@ -169,9 +175,11 @@ function fieldSymUseSafe(
                         const k = kids[c.i]
 
                         const is_ref =
-                            k < table.kinds.length &&
-                            table.kinds[k] == ExpressionKind.Reference &&
-                            table.lhs[k] == sym
+                            (
+                                - k < table.kinds.length
+                                - and table.kinds[k] == ExpressionKind.Reference
+                                - and table.lhs[k] == sym
+                            )
 
                         if (is_ref && table.kinds[s.p] != ExpressionKind.Field) {
                             c.bad = true
@@ -200,9 +208,11 @@ function sameField(table: Expressions, id: u32, target: [u32, u32]): bool {
     const [sym, field_id] = target
 
     const is_field =
-        id < table.kinds.length &&
-        table.kinds[id] == ExpressionKind.Field &&
-        table.rhs[id] == field_id
+        (
+            - id < table.kinds.length
+            - and table.kinds[id] == ExpressionKind.Field
+            - and table.rhs[id] == field_id
+        )
 
     if (!is_field) {
         return false
@@ -210,9 +220,11 @@ function sameField(table: Expressions, id: u32, target: [u32, u32]): bool {
 
     const base = table.lhs[id]
 
-    return base < table.kinds.length &&
-        table.kinds[base] == ExpressionKind.Reference &&
-        table.lhs[base] == sym
+    return (
+        - base < table.kinds.length
+        - and table.kinds[base] == ExpressionKind.Reference
+        - and table.lhs[base] == sym
+    )
 }
 
 function collectChildren(table: Expressions, id: u64): u32[] {

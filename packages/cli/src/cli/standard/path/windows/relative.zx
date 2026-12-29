@@ -23,8 +23,10 @@ export default function (in: Input): Output {
         return to
     }
 
-    const device_root =
-        to_root.kind == Kind.Device && (to.length == 3 || from.length == 3)
+    const device_root = match to_root.kind {
+        Kind.Device => to.length == 3 || from.length == 3,
+        _ => false
+    }
 
     if (device_root || !sameVolume([from_root, to_root])) {
         return to
@@ -50,18 +52,21 @@ export default function (in: Input): Output {
         ])
     }
 
-    const common = loop(0, {
-        while: index => {
-            const shared = index < left.length && index < right.length
+    const limit = left.length < right.length ? left.length : right.length
 
-            return shared && equal([
-                left[index],
-                right[index]
-            ])
+    const common = loop({ index: 0, done: false }, {
+        while: s => !s.done && s.index < limit,
+        next: s => {
+            if (equal([
+                left[s.index],
+                right[s.index]
+            ])) {
+                s.index += 1
+            } else {
+                s.done = true
+            }
         },
-        next: index => {
-            index += 1
-        }
+        return: s => s.index
     })
 
     const empty: string[] = []

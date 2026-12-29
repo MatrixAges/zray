@@ -17,10 +17,10 @@ export default function (in: Input): Output {
     const expression_kind = source.table.kinds[id]
     const type_id = source.table.types[id]
 
-    if (
-        expression_kind == ExpressionKind.Field ||
-            expression_kind == ExpressionKind.TupleField
-    ) {
+    if ((
+        - expression_kind == ExpressionKind.Field
+        - or expression_kind == ExpressionKind.TupleField
+    )) {
         const parent: u64 = source.table.lhs[id]
         const parent_type: u64 = source.table.types[parent]
         const member: u64 = source.table.rhs[id]
@@ -41,11 +41,10 @@ export default function (in: Input): Output {
             _ => integer({ output: [], value: member })
         }
 
-        const buffered = source.inline_lists && kind(
-            source.types.kinds[
-                type_id
-            ]
-        ) == Kind.List
+        const buffered = (
+            - source.inline_lists
+            - and kind(source.types.kinds[type_id]) == Kind.List
+        )
 
         return {
             operation: Operation.Field,
@@ -66,7 +65,10 @@ export default function (in: Input): Output {
     const parent_type: u64 = source.table.types[parent]
 
     const buffered =
-        source.inline_lists && kind(source.types.kinds[parent_type]) == Kind.List
+        (
+            - source.inline_lists
+            - and kind(source.types.kinds[parent_type]) == Kind.List
+        )
 
     if (expression_kind == ExpressionKind.Index) {
         return {

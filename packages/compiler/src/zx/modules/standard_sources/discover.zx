@@ -39,9 +39,11 @@ export default function (in: Input): Output {
                     extra.some(raw => raw == spec || strings.startsWith(raw, prefix))
                 const referenced = by_rx || by_source
                 const needed =
-                    referenced ||
-                    configuredPackages(packages, spec, mod) ||
-                    configuredScopes(scopes, spec, mod)
+                    (
+                        - referenced
+                        - or configuredPackages(packages, spec, mod)
+                        - or configuredScopes(scopes, spec, mod)
+                    )
 
                 if (needed) {
                     state.discovered = state.discovered.push(idx).value
@@ -137,7 +139,11 @@ function configuredScopes(scopes: Scopes, spec: string, mod: string): bool {
                     )
 
                     const matches =
-                        pkg_spec == spec || pkg_entry == spec || pkg_entry == mod
+                        (
+                            - pkg_spec == spec
+                            - or pkg_entry == spec
+                            - or pkg_entry == mod
+                        )
 
                     if (matches) {
                         inner.matched = true

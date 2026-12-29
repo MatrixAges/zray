@@ -21,11 +21,12 @@ export default function (in: Input): Output {
         while: state => !state.done,
         next: state => {
             const entry = buckets[state.slot]
+            const is_match = match {
+                entry.is_zero => true,
+                _ => (memory.readTextColumn(names, entry - 1, false).or_empty) == name
+            }
 
-            if (
-                entry.is_zero ||
-                    (memory.readTextColumn(names, entry - 1, false).or_empty) == name
-            ) {
+            if (is_match) {
                 state.entry = entry
                 state.done = true
             } else {

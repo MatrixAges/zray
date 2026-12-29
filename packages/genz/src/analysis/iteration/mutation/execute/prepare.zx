@@ -40,9 +40,11 @@ export default function (in: Input): Output {
             )
 
         const needs_bounds =
-            operation == CollectionKind.Push ||
-            operation == CollectionKind.Append ||
-            operation == CollectionKind.Pop
+            (
+                - operation == CollectionKind.Push
+                - or operation == CollectionKind.Append
+                - or operation == CollectionKind.Pop
+            )
 
         columns.requireColumnBounds(needs_bounds)
     }
@@ -113,8 +115,10 @@ export default function (in: Input): Output {
             target: cursor.target ?? bound,
             index: cursor.index ?? blank,
             value: mode == Mode.Pop ? blank : bound,
-            detached: source.store_backed.is_not_empty &&
-                source.store_backed[target_id],
+            detached: (
+                - source.store_backed.is_not_empty
+                - and source.store_backed[target_id]
+            ),
             list_layout: list_res.id,
             result_layout: result_res.id,
             bases: current

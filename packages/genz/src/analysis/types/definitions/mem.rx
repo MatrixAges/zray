@@ -12,7 +12,10 @@
                 ...$in.pick("kinds", "first", "reachable_types"),
                 has_lists: $in.layout.abi.types.has_lists,
                 has_growth:
-                    $in.layout.growth.is_not_null && $in.layout.growth.needs_mem_copy,
+                    (
+                        - $in.layout.growth.is_not_null
+                        - and $in.layout.growth.needs_mem_copy
+                    ),
                 has_maps: $in.layout.maps.is_not_null
             }
         }}

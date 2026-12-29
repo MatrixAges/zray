@@ -20,9 +20,11 @@ export default function (in: Input): Output {
             const loaded = available[first]
             const next = loop({ next: position + 1, row: first + 1 }, {
                 while: state =>
-                    state.next < end &&
-                    memory.readColumnIndex(rows, state.next) == state.row &&
-                    available[state.row] == loaded,
+                    (
+                        - state.next < end
+                        - and memory.readColumnIndex(rows, state.next) == state.row
+                        - and available[state.row] == loaded
+                    ),
                 next: state => {
                     state.next += 1
                     state.row += 1

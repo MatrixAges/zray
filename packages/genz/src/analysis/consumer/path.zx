@@ -22,8 +22,10 @@ export default function (in: Input): Output {
                 current.id = next_id
             } else {
                 current.valid =
-                    kind == ExpressionKind.Reference &&
-                    current.table.lhs[current.id] == current.symbol
+                    (
+                        - kind == ExpressionKind.Reference
+                        - and current.table.lhs[current.id] == current.symbol
+                    )
                 current.done = true
             }
         },

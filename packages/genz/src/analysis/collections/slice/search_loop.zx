@@ -120,16 +120,21 @@ function binding(input: Input, id: u32): u32 {
 function projection(expressions: Expressions, id: u32, param: u32): bool {
     const base = expressions.lhs[id]
 
-    return expressions.kinds[id] == Kind.Field &&
-        expressions.kinds[base] == Kind.Reference && expressions.lhs[base] == param
+    return (
+        - expressions.kinds[id] == Kind.Field
+        - and expressions.kinds[base] == Kind.Reference
+        - and expressions.lhs[base] == param
+    )
 }
 
 function sameProjection(expressions: Expressions, pair: [u32, u32], param: u32): bool {
     const [left, right] = pair
 
-    return projection(expressions, left, param) &&
-        projection(expressions, right, param) &&
-        expressions.rhs[left] == expressions.rhs[right]
+    return (
+        - projection(expressions, left, param)
+        - and projection(expressions, right, param)
+        - and expressions.rhs[left] == expressions.rhs[right]
+    )
 }
 
 function invariantBinding(

@@ -26,9 +26,10 @@ export default function (in: Input): Output {
         while: s => s.f < in.functions.expressions.length,
         next: s => {
             const is_local = in.functions.externals[s.f].is_null
-            const hit =
-                is_local &&
-                exprDirectMatches(in.functions.expressions[s.f], in.mut_mode)
+            const hit = match is_local {
+                true => exprDirectMatches(in.functions.expressions[s.f], in.mut_mode),
+                _ => false
+            }
 
             s.flags = s.flags.push(hit).value
             if (hit) {
@@ -81,8 +82,10 @@ export default function (in: Input): Output {
     })
 
     const root =
-        exprDirectMatches(in.root, in.mut_mode) ||
-        exprCallsFlagged(in.root, fn_flags)
+        (
+            - exprDirectMatches(in.root, in.mut_mode)
+            - or exprCallsFlagged(in.root, fn_flags)
+        )
 
     return { fn_flags, root }
 }

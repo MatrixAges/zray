@@ -11,8 +11,10 @@
         <Switch on={$in.resume.pending}>
             <Case value={Parallel.PendingState.Object}>
                 <If
-                    on={$in.resume.pending.Object.work.is_not_null &&
-                        $in.resume.receipt.expression.is_not_null}
+                    on={(
+                        - $in.resume.pending.Object.work.is_not_null
+                        - and $in.resume.receipt.expression.is_not_null
+                    )}
                 >
                     <Call
                         module="@obj_emit/expression"

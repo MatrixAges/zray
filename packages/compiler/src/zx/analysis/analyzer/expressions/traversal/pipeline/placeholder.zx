@@ -41,9 +41,11 @@ export default function (in: Input): Output {
     const shadowed_scope = { local: in.state.local, frame }
 
     const shadowed = loop(shadowed_initial, {
-        while: state => !state.found &&
-            state.index > shadowed_scope.frame.scope_start &&
-            state.index > shadowed_scope.local.scope_floor,
+        while: state => (
+            - !state.found
+            - and state.index > shadowed_scope.frame.scope_start
+            - and state.index > shadowed_scope.local.scope_floor
+        ),
         next: state => {
             state.index -= 1
             state.found = shadowed_scope.local.symbols

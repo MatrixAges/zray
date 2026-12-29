@@ -31,23 +31,31 @@ import type {
 } from "./model"
 
 export default function (in: Input): Output {
-    const no_head = in.publication.function_request.is_null &&
-        in.publication.scoped_bindings.is_null &&
-        in.publication.iteration_spans.is_null
+    const no_head = (
+        - in.publication.function_request.is_null
+        - and in.publication.scoped_bindings.is_null
+        - and in.publication.iteration_spans.is_null
+    )
 
-    const no_flags = in.publication.module_span.is_null &&
-        in.publication.effects.is_null &&
-        in.publication.declaration.is_null
+    const no_flags = (
+        - in.publication.module_span.is_null
+        - and in.publication.effects.is_null
+        - and in.publication.declaration.is_null
+    )
 
     if (no_head && no_flags) {
         if (in.publication.expression.is_not_null) {
-            const no_other_head = in.publication.module_declarations.is_null &&
-                in.publication.span.is_null &&
-                in.publication.body.is_null
+            const no_other_head = (
+                - in.publication.module_declarations.is_null
+                - and in.publication.span.is_null
+                - and in.publication.body.is_null
+            )
 
-            const no_other_tail = in.publication.fresh_name.is_null &&
-                in.publication.statement.is_null &&
-                in.publication.field.is_null
+            const no_other_tail = (
+                - in.publication.fresh_name.is_null
+                - and in.publication.statement.is_null
+                - and in.publication.field.is_null
+            )
 
             if (no_other_head && no_other_tail) {
                 const next_log = match {
@@ -120,8 +128,10 @@ export default function (in: Input): Output {
         _ => with_scope
     }
 
-    const has_flags = in.publication.module_span.is_not_null ||
-        in.publication.effects.is_not_null
+    const has_flags = (
+        - in.publication.module_span.is_not_null
+        - or in.publication.effects.is_not_null
+    )
 
     const with_flags = match {
         has_flags => applyFlags(
@@ -138,15 +148,19 @@ export default function (in: Input): Output {
         _ => { lower: with_flags, name: [] }
     }
 
-    const is_direct_fn = in.publication.declaration.is_not_null &&
-        in.publication.declaration.functions.is_not_null &&
-        in.publication.declaration.parameter_base.is_null
+    const is_direct_fn = (
+        - in.publication.declaration.is_not_null
+        - and in.publication.declaration.functions.is_not_null
+        - and in.publication.declaration.parameter_base.is_null
+    )
 
-    const is_log_decl = is_direct_fn ||
-        (
-            in.publication.declaration.is_not_null &&
-                in.publication.declaration.module_constants.is_not_null
-        )
+    const mod_consts = match {
+        in.publication.declaration.is_not_null =>
+            in.publication.declaration.module_constants.is_not_null,
+        _ => false
+    }
+
+    const is_log_decl = is_direct_fn || mod_consts
 
     const log_res = match {
         in.publication.declaration.is_null || is_log_decl => appendPublication({
@@ -205,8 +219,8 @@ function applyFlags(
     effects: AstEffects?
 ): LowerState {
     const alloc_from_span = match {
-        module_span.is_not_null && module_span.uses_allocator.is_not_null =>
-            module_span.uses_allocator,
+        module_span.is_null => lower.flags.uses_allocator,
+        module_span.uses_allocator.is_not_null => module_span.uses_allocator,
         _ => lower.flags.uses_allocator
     }
 
@@ -260,9 +274,11 @@ function applyAuxiliaryDeclaration(
         }
     }
 
-    const no_constants = decl.module_constants.is_not_null ||
-        decl.functions.is_not_null ||
-        decl.constants.is_null
+    const no_constants = (
+        - decl.module_constants.is_not_null
+        - or decl.functions.is_not_null
+        - or decl.constants.is_null
+    )
 
     if (no_constants || decl.constants.offsets.is_empty) {
         return { lower, name: [] }

@@ -9,8 +9,10 @@ export type Output = Analysis
 export default function (in: Input): Output {
     return loop({ analysis: in.analysis, names: in.names, index: 0 }, {
         while: current =>
-            current.analysis.state.diagnostic.message.is_empty &&
-            current.index < current.names.length,
+            (
+                - current.analysis.state.diagnostic.message.is_empty
+                - and current.index < current.names.length
+            ),
         next: current => {
             const name = current.names[current.index]
             const diagnostic = check({

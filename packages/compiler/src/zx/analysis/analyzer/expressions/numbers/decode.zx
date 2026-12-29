@@ -96,8 +96,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const invalid = value > maximum({ id: selected.id, negative: in.negative }) ||
-        (in.negative && !selected.signed)
+    const invalid = (
+        - value > maximum({ id: selected.id, negative: in.negative })
+        - or (in.negative && !selected.signed)
+    )
 
     return {
         target: selected,

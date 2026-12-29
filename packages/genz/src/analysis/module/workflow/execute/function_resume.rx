@@ -46,9 +46,11 @@
     </If>
 
     <If
-        on={$in.resume.state.phase == Program.Phase.Regular ||
-            $in.resume.state.phase == Program.Phase.Value ||
-            $in.resume.state.phase == Program.Phase.Thread}
+        on={(
+            - $in.resume.state.phase == Program.Phase.Regular
+            - or $in.resume.state.phase == Program.Phase.Value
+            - or $in.resume.state.phase == Program.Phase.Thread
+        )}
     >
         <Call
             module="publish_body"

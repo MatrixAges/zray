@@ -3,10 +3,13 @@
 
     <Args in={Solve.LoopState} out={Solve.StepOutcome} />
 
-    <If
-        on={$in.outcome.cursor.phase == Solve.Phase.PropagateConstruction ||
-            $in.outcome.cursor.phase == Solve.Phase.PropagateSelection}
-    >
+    <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateConstruction}>
+        <Call module="step_obj_run" in={$in} />
+
+        <Return value={$ctx.step_obj_run} />
+    </If>
+
+    <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateSelection}>
         <Call module="step_obj_run" in={$in} />
 
         <Return value={$ctx.step_obj_run} />

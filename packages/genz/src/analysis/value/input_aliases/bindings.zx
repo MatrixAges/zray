@@ -49,7 +49,10 @@ export default function (in: Input): Output {
 
     const scopes = loop(scopes_initial, {
         while: state =>
-            state.index < readonly_expressions.kinds.length || state.position < state.end,
+            (
+                - state.index < readonly_expressions.kinds.length
+                - or state.position < state.end
+            ),
         next: state => {
             if (state.position < state.end) {
                 const symbol =

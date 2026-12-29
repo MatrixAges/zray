@@ -29,24 +29,27 @@ export default function (in: Input): Output {
             const kind = expressions.kinds[node]
             const lhs: u64 = expressions.lhs[node]
 
-            const is_sys_write = kind == ExpressionKind.SystemOp &&
-                match decodeSystemOpKind(expressions.extra[lhs]) {
-                    SystemOpKind.AlignedSliceWrite => true,
-                    SystemOpKind.AlignedSliceCopyFrom => true,
-                    SystemOpKind.AlignedSliceFill => true,
-                    _ => false
-                }
+            const is_sys_write = match kind {
+                ExpressionKind.SystemOp =>
+                    match decodeSystemOpKind(expressions.extra[lhs]) {
+                        SystemOpKind.AlignedSliceWrite => true,
+                        SystemOpKind.AlignedSliceCopyFrom => true,
+                        SystemOpKind.AlignedSliceFill => true,
+                        _ => false
+                    },
+                _ => false
+            }
 
-            const writable = is_sys_write || (
-                match kind {
+            const writable = match {
+                is_sys_write => true,
+                _ => match kind {
                     ExpressionKind.ListOperation => true,
-                    ExpressionKind.ListUpdate =>
-                        source.context.body
+                    ExpressionKind.ListUpdate => source.context.body
                         .counts[expressions.types[expressions.rhs[node]]].is_not_zero,
                     ExpressionKind.Transform => true,
                     _ => false
                 }
-            )
+            }
 
             if (writable) {
                 const target = match kind {
@@ -70,14 +73,21 @@ export default function (in: Input): Output {
                 const target_idx: u64 = target
 
                 const aligned_candidate =
-                    is_sys_write || kind == ExpressionKind.ListUpdate
+                    (
+                        - is_sys_write
+                        - or kind == ExpressionKind.ListUpdate
+                    )
 
-                const is_aligned = aligned_candidate &&
-                    kindOf(source.types.kinds[expressions.types[target_idx]]) ==
-                    Kind.AlignedSlice
+                const is_aligned = match {
+                    !aligned_candidate => false,
+                    _ => kindOf(source.types.kinds[expressions.types[target_idx]]) ==
+                        Kind.AlignedSlice
+                }
 
-                const input_aligned = is_aligned &&
-                    derivedFromInput(source.context.body, target)
+                const input_aligned = (
+                    - is_aligned
+                    - and derivedFromInput(source.context.body, target)
+                )
 
                 const raw_flag = updateFlags({
                     kind,
@@ -93,19 +103,21 @@ export default function (in: Input): Output {
                             )
                     },
                     target: value(result.value),
-                    prefix: kind == ExpressionKind.ListOperation && prefix({
-                        expressions,
-                        payload: integers.narrow(node)
-                    })
+                    prefix: (
+                        - kind == ExpressionKind.ListOperation
+                        - and prefix({ expressions, payload: integers.narrow(node) })
+                    )
                 })
 
                 const input_blocked =
                     (is_aligned || is_sys_write) && input_aligned
 
                 const non_unique_aligned =
-                    is_aligned &&
-                    kind == ExpressionKind.ListUpdate &&
-                    !value(result.value).unique
+                    (
+                        - is_aligned
+                        - and kind == ExpressionKind.ListUpdate
+                        - and !value(result.value).unique
+                    )
 
                 const flag = match {
                     input_blocked || non_unique_aligned => no_flags,
@@ -154,10 +166,10 @@ function derivedFromInput(body: Body, start: u32): bool {
                     st.fields = st.fields.push(expressions.rhs[idx]).value
                     st.cur = expressions.lhs[idx]
                     st.steps += 1
-                } else if (
-                    k == ExpressionKind.OptionalValue ||
-                        k == ExpressionKind.Some
-                ) {
+                } else if ((
+                    - k == ExpressionKind.OptionalValue
+                    - or k == ExpressionKind.Some
+                )) {
                     st.cur = expressions.lhs[idx]
                     st.steps += 1
                 } else if (k == ExpressionKind.Scope) {
@@ -193,10 +205,10 @@ function derivedFromInput(body: Body, start: u32): bool {
                             const start_off: u64 = expressions.lhs[idx]
                             const count: u64 = expressions.rhs[idx]
 
-                            if (
-                                fi >= count ||
-                                    start_off + fi >= expressions.extra.length
-                            ) {
+                            if ((
+                                - fi >= count
+                                - or start_off + fi >= expressions.extra.length
+                            )) {
                                 st.done = true
                             } else {
                                 st.cur = expressions.extra[start_off + fi]
@@ -225,11 +237,10 @@ function derivedFromInput(body: Body, start: u32): bool {
                         } else if (def == Definition.Carried) {
                             const iter: u64 = defs.value[sym]
 
-                            if (
-                                iter < expressions.kinds.length &&
-                                    expressions.kinds[iter] ==
-                                    ExpressionKind.Iteration
-                            ) {
+                            if ((
+                                - iter < expressions.kinds.length
+                                - and expressions.kinds[iter] == ExpressionKind.Iteration
+                            )) {
                                 st.cur =
                                     expressions.extra[expressions.lhs[iter]]
                                 st.steps += 1

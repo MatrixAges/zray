@@ -12,8 +12,10 @@
     </If>
 
     <If
-        on={$in.phase == Toolchain.CachePhase.ZigArchive ||
-            $in.phase == Toolchain.CachePhase.StandardArchive}
+        on={(
+            - $in.phase == Toolchain.CachePhase.ZigArchive
+            - or $in.phase == Toolchain.CachePhase.StandardArchive
+        )}
     >
         <Call fn="ops.extractArchive" in={$in.archive} />
 

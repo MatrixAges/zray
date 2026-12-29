@@ -41,8 +41,10 @@ export default function (in: Input): Output {
                         const first = delimiter + 1
 
                         state.seen[position] = true
-                        state.matched[position] = end - first == digest.length &&
-                            bytes.startsWith(previous, first, digest)
+                        state.matched[position] = (
+                            - end - first == digest.length
+                            - and bytes.startsWith(previous, first, digest)
+                        )
                     }
                 }
             }

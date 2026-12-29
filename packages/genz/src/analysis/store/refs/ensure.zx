@@ -45,7 +45,10 @@ export default function (in: Input): Output {
 
     return loop({ state: in, index: 0 }, {
         while: cur =>
-            cur.index < objects.count && cur.index < objects.ref_kinds.length,
+            (
+                - cur.index < objects.count
+                - and cur.index < objects.ref_kinds.length
+            ),
         next: cur => {
             cur.state = emitOne({ state: cur.state, index: cur.index })
 
@@ -63,11 +66,16 @@ function emitOne(req: { state: Input, index: u64 }): Output {
     }
 
     const has_io =
-        req.index < objects.ref_init_io.length && objects.ref_init_io[req.index]
+        (
+            - req.index < objects.ref_init_io.length
+            - and objects.ref_init_io[req.index]
+        )
 
     const has_proc =
-        req.index < objects.ref_init_process.length &&
-        objects.ref_init_process[req.index]
+        (
+            - req.index < objects.ref_init_process.length
+            - and objects.ref_init_process[req.index]
+        )
 
     const init_mod = identifier({
         state: req.state.context,

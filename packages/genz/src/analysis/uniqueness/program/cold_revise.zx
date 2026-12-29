@@ -117,11 +117,14 @@ export default function (in: Input): Output {
         while: state => state.body < state.visited.length,
         next: state => {
             if (state.visited[state.body].is_not_zero) {
-                const invalidated = next_outputs[state.body] == epoch ||
-                    loop({ position: 0, hit: false }, {
+                const invalidated = match {
+                    next_outputs[state.body] == epoch => true,
+                    _ => loop({ position: 0, hit: false }, {
                         while: inner =>
-                            !inner.hit &&
-                            inner.position < in.callees[state.body].length,
+                            (
+                                - !inner.hit
+                                - and inner.position < in.callees[state.body].length
+                            ),
                         next: inner => {
                             const callee: u64 = in.callees[state.body][inner.position]
 
@@ -133,6 +136,7 @@ export default function (in: Input): Output {
                         },
                         return: inner => inner.hit
                     })
+                }
 
                 if (invalidated) {
                     state.visited = state.visited.with(state.body, 0)

@@ -11,7 +11,10 @@ export default function (in: Input): Output {
 
     return loop({ index: 0, found: false }, {
         while: current =>
-            current.index < facts.nonnull.length && !current.found,
+            (
+                - current.index < facts.nonnull.length
+                - and !current.found
+            ),
         next: current => {
             if (facts.projected[current.index]) {
                 current.found = matches({

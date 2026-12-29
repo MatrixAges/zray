@@ -148,8 +148,10 @@ function scanFunction(
                 const str_idx: u64 = exprs.lhs[row]
 
                 s.ok =
-                    str_idx < exprs.strings.length &&
-                    exprs.strings[str_idx].bytes.is_empty
+                    (
+                        - str_idx < exprs.strings.length
+                        - and exprs.strings[str_idx].bytes.is_empty
+                    )
             } else if (ek == ExpressionKind.List) {
                 const count: u64 = exprs.rhs[row]
 
@@ -187,8 +189,10 @@ function scanFunction(
                 const c_row: u64 = callee
 
                 const has_mut =
-                    c_row < functions.mut_masks.length &&
-                    functions.mut_masks[c_row].is_not_zero
+                    (
+                        - c_row < functions.mut_masks.length
+                        - and functions.mut_masks[c_row].is_not_zero
+                    )
 
                 if (c_row >= fn_count) {
                     s.ok = false
@@ -220,7 +224,11 @@ function computeStorageFree(types: Table): bool[] {
             const t = s.t
             const form = kind(types.kinds[t])
             const compound =
-                form == Kind.Optional || form == Kind.FixedArray || aggregate(form)
+                (
+                    - form == Kind.Optional
+                    - or form == Kind.FixedArray
+                    - or aggregate(form)
+                )
 
             if (form == Kind.Scalar) {
                 if (types.first[t] != scalar_string) {

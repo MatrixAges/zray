@@ -41,8 +41,11 @@ export default function (in: Input): Output {
         }
     })
 
-    const valid = checked.valid && in.borrowed.changed &&
-        checked.borrowed.some(value => value)
+    const valid = (
+        - checked.valid
+        - and in.borrowed.changed
+        - and checked.borrowed.some(value => value)
+    )
 
     return {
         states: in.plan.states,

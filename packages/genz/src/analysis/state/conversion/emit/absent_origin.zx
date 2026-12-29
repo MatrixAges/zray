@@ -31,12 +31,17 @@ export default function (in: Input): Output {
     const count = source.plan.count[node]
 
     const origin: u32? = match {
-        kind == Operation.Object && shape.kind == ExpressionsKind.Object => member({
+        (
+            - kind == Operation.Object
+            - and shape.kind == ExpressionsKind.Object
+        ) => member({
             shape,
             name: source.origins[node]
         }),
-        kind == Operation.Tuple && shape.kind == ExpressionsKind.Tuple =>
-            count < shape.items.length ? shape.items[count] : null,
+        (
+            - kind == Operation.Tuple
+            - and shape.kind == ExpressionsKind.Tuple
+        ) => count < shape.items.length ? shape.items[count] : null,
         _ => null
     }
 

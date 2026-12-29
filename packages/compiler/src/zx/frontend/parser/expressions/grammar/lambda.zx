@@ -27,7 +27,10 @@ export default function (in: Input): Output {
         const updating = taken.frame.flag
 
         const block =
-            has_body && (updating || declarations)
+            (
+                - has_body
+                - and (updating || declarations)
+            )
 
         const frames = taken.state.frames.push({ ...taken.frame, flag: block }).value
 

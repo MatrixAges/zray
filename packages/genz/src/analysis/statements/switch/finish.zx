@@ -21,8 +21,12 @@ export default function (in: Input): Output {
 
     const root = in.value
 
-    const empty = in.source.total_count.is_zero ||
-        (in.source.total_count == 1 && in.source.cases.body_start.is_empty)
+    const empty_single = (
+        - in.source.total_count == 1
+        - and in.source.cases.body_start.is_empty
+    )
+
+    const empty = in.source.total_count.is_zero || empty_single
 
     const discard = root.is_not_null || empty
 

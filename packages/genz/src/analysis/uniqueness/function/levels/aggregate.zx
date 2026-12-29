@@ -29,10 +29,10 @@ export default function (in: Input): Output {
     const owner = in.body.layout.unwrapped[type_id]
     const offsets = in.body.layout.offsets[owner]
 
-    if (
-        offsets.is_empty ||
-            in.slot >= in.body.counts[type_id]
-    ) {
+    if ((
+        - offsets.is_empty
+        - or in.slot >= in.body.counts[type_id]
+    )) {
         return null
     }
 

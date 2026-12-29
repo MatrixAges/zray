@@ -167,12 +167,20 @@ function analyzeAliasList(
                         const target = table.lhs[cur]
 
                         const same_field =
-                            field_idx.is_not_null && table.rhs[cur] == field_idx
+                            (
+                                - field_idx.is_not_null
+                                - and table.rhs[cur] == field_idx
+                            )
                         const is_ref =
-                            target < table.kinds.length &&
-                            table.kinds[target] == ExpressionKind.Reference
+                            (
+                                - target < table.kinds.length
+                                - and table.kinds[target] == ExpressionKind.Reference
+                            )
                         const in_state =
-                            is_ref && state_syms.includes(table.lhs[target])
+                            (
+                                - is_ref
+                                - and state_syms.includes(table.lhs[target])
+                            )
                         const is_state_field = same_field && in_state
 
                         if (is_state_field) {
@@ -183,9 +191,8 @@ function analyzeAliasList(
                     } else if (k == ExpressionKind.Reference) {
                         const sym = table.lhs[cur]
 
-                        const is_source =
-                            (field_idx.is_null && state_syms.includes(sym)) ||
-                            list_syms.includes(sym)
+                        const is_state_sym = field_idx.is_null && state_syms.includes(sym)
+                        const is_source = is_state_sym || list_syms.includes(sym)
 
                         if (is_source) {
                             s.has_source = true
@@ -215,10 +222,10 @@ function unwrapTupleListOp(table: Expressions, cur: u32): u32? {
 
     const src = table.lhs[cur]
 
-    if (
-        src >= table.kinds.length ||
-            table.kinds[src] != ExpressionKind.ListOperation
-    ) {
+    if ((
+        - src >= table.kinds.length
+        - or table.kinds[src] != ExpressionKind.ListOperation
+    )) {
         return null
     }
 

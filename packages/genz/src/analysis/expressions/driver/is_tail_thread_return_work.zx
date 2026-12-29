@@ -23,7 +23,10 @@ export default function (in: Input): Output {
         PendingState.Scope(sc) => isTailScope(sc, in.work_id),
         PendingState.Match(m) => isTailMatch(m),
         PendingState.TaggedUnion(tu) =>
-            tu.match_cursor.is_not_null && tu.match_cursor.subject.is_not_null,
+            (
+                - tu.match_cursor.is_not_null
+                - and tu.match_cursor.subject.is_not_null
+            ),
         _ => false
     }
 }

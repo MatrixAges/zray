@@ -114,34 +114,37 @@ export default function (in: Input): Output {
                     fact: current.value
                 })
             } else if (frame.action == WorkAction.Result) {
-                if (
-                    current.returned == State.Borrowed || summary({
-                        forest: current.memory.forest,
-                        fact: current.value
-                    }) == State.Borrowed
-                ) {
+                const value_state = summary({
+                    forest: current.memory.forest,
+                    fact: current.value
+                })
+                const is_borrowed = (
+                    - current.returned == State.Borrowed
+                    - or value_state == State.Borrowed
+                )
+                const is_owned = (
+                    - current.returned == State.Owned
+                    - or value_state == State.Owned
+                )
+
+                if (is_borrowed) {
                     current.returned = State.Borrowed
-                } else if (
-                    current.returned == State.Owned || summary({
-                        forest: current.memory.forest,
-                        fact: current.value
-                    }) == State.Owned
-                ) {
+                } else if (is_owned) {
                     current.returned = State.Owned
                 } else {
-                    current.returned = summary({
-                        forest: current.memory.forest,
-                        fact: current.value
-                    })
+                    current.returned = value_state
                 }
             } else if (frame.action == WorkAction.Store) {
-                current.stores_owned = current.stores_owned && (
-                    summary({ forest: current.memory.forest, fact: current.value }) ==
-                        State.Owned || summary({
-                            forest: current.memory.forest,
-                            fact: current.value
-                        }) == State.Copy
+                const value_state = summary({
+                    forest: current.memory.forest,
+                    fact: current.value
+                })
+                const is_storable = (
+                    - value_state == State.Owned
+                    - or value_state == State.Copy
                 )
+
+                current.stores_owned = current.stores_owned && is_storable
                 current.memory = borrow({
                     types: current.program.types,
                     expressions: current.program.expressions,

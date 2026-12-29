@@ -24,9 +24,10 @@ export default function (in: Input): Output {
         while: s => s.matched && s.t < part.end,
         next: s => {
             const available = s.p < rule.end
-            const literal =
-                available &&
-                (pattern[s.p] == ascii_question || pattern[s.p] == path[s.t])
+            const literal = match available {
+                true => pattern[s.p] == ascii_question || pattern[s.p] == path[s.t],
+                _ => false
+            }
 
             if (literal) {
                 s.p += 1

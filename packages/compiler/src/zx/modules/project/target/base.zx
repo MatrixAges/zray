@@ -30,8 +30,10 @@ export default function (in: Input): Output {
         return { kind: PathBase.Relative, prefix: 0 }
     }
 
-    const relative = bytes.startsWithText(path, 0, relative_prefix) ||
-        bytes.startsWithText(path, 0, parent_prefix)
+    const relative = (
+        - bytes.startsWithText(path, 0, relative_prefix)
+        - or bytes.startsWithText(path, 0, parent_prefix)
+    )
 
     return { kind: relative ? PathBase.Relative : PathBase.Invalid, prefix: 0 }
 }

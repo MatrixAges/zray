@@ -1,0 +1,208 @@
+import bytes from "std:bytes"
+import {
+    ascii_carriage_return,
+    ascii_close_paren,
+    ascii_line_feed,
+    ascii_open_paren,
+    ascii_space,
+    ascii_tab
+} from "core/ascii/const"
+import { borrowU8Range } from "memory"
+
+import { ExprKind, Operator } from "@/syntax/model"
+
+import { msg_multiline_logical } from "./const"
+
+import type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type { CheckInput as Input, ShortcutIssue } from "./model"
+
+export type Output = ShortcutIssue?
+
+export default function (in: Input): Output {
+    if (in.match_arm_cond == true || in.in_logical_chain == true) {
+        return null
+    }
+
+    const node = in.body.expressions.nodes[in.row]
+    const list = node.condition_list || node.expression_list
+
+    if (node.kind != ExprKind.Binary || list) {
+        return null
+    }
+
+    const logical = node.operator == Operator.And || node.operator == Operator.Or
+
+    if (!logical) {
+        return null
+    }
+
+    if (in.in_branch_cond == true && node.condition_terms > 2) {
+        return null
+    }
+
+    if (node.condition_terms > 3) {
+        return null
+    }
+
+    if (node.span.end < node.span.start || node.span.end > in.source.length) {
+        return null
+    }
+
+    const text =
+        borrowU8Range(in.source, node.span.start, node.span.end - node.span.start)
+
+    const has_lf = bytes.indexOfScalar(text, 0, ascii_line_feed).is_not_null
+    const has_cr = bytes.indexOfScalar(text, 0, ascii_carriage_return).is_not_null
+
+    if (has_lf || has_cr) {
+        return { span: node.span, message: msg_multiline_logical }
+    }
+
+    if (node.condition_terms < 2) {
+        return null
+    }
+
+    if (in.check_slot_newline == true && hasLeadingNewline(in.source, node.span.start)) {
+        return { span: node.span, message: msg_multiline_logical }
+    }
+
+    if (hasMultilineGroupParens(in.source, node.span.start, node.span.end)) {
+        return { span: node.span, message: msg_multiline_logical }
+    }
+
+    return null
+}
+
+function hasLeadingNewline(source: u8[], start: u64): bool {
+    return loop({ pos: start, hit: false, done: false }, {
+        while: state => !state.done && state.pos.is_positive,
+        next: state => {
+            const ch = source[state.pos - 1]
+
+            if (ch == ascii_line_feed || ch == ascii_carriage_return) {
+                state.hit = true
+                state.done = true
+            } else if (ch == ascii_space || ch == ascii_tab) {
+                state.pos -= 1
+            } else {
+                state.done = true
+            }
+        },
+        return: state => state.hit
+    })
+}
+
+function hasMultilineGroupParens(source: u8[], start: u64, end: u64): bool {
+    const left = scanBackForOpenParen(source, start)
+
+    if (!left.found) {
+        return false
+    }
+
+    if (!scanForwardForCloseParen(source, end)) {
+        return false
+    }
+
+    return !precededByCallTail(source, left.open_idx)
+}
+
+function scanBackForOpenParen(source: u8[], start: u64): { found: bool, open_idx: u64 } {
+    return loop({
+        pos: start,
+        seen_nl: false,
+        found: false,
+        done: false,
+        open_idx: 0
+    }, {
+        while: state => !state.done && state.pos.is_positive,
+        next: state => {
+            const ch = source[state.pos - 1]
+
+            if (ch == ascii_line_feed || ch == ascii_carriage_return) {
+                state.seen_nl = true
+                state.pos -= 1
+            } else if (ch == ascii_space || ch == ascii_tab) {
+                state.pos -= 1
+            } else if (ch == ascii_open_paren && state.seen_nl) {
+                state.found = true
+                state.open_idx = state.pos - 1
+                state.done = true
+            } else {
+                state.done = true
+            }
+        },
+        return: state => { found: state.found, open_idx: state.open_idx }
+    })
+}
+
+function scanForwardForCloseParen(source: u8[], end: u64): bool {
+    return loop({
+        pos: end,
+        seen_nl: false,
+        found: false,
+        done: false
+    }, {
+        while: state => !state.done && state.pos < source.length,
+        next: state => {
+            const ch = source[state.pos]
+
+            if (ch == ascii_line_feed || ch == ascii_carriage_return) {
+                state.seen_nl = true
+                state.pos += 1
+            } else if (ch == ascii_space || ch == ascii_tab) {
+                state.pos += 1
+            } else if (ch == ascii_close_paren && state.seen_nl) {
+                state.found = true
+                state.done = true
+            } else {
+                state.done = true
+            }
+        },
+        return: state => state.found
+    })
+}
+
+function precededByCallTail(source: u8[], open_idx: u64): bool {
+    return loop({ pos: open_idx, result: false, done: false }, {
+        while: state => !state.done && state.pos.is_positive,
+        next: state => {
+            const ch = source[state.pos - 1]
+
+            const ws = match ch {
+                ascii_space => true,
+                ascii_tab => true,
+                ascii_line_feed => true,
+                ascii_carriage_return => true,
+                _ => false
+            }
+
+            if (ws) {
+                state.pos -= 1
+            } else {
+                state.result = isCallTailChar(ch)
+                state.done = true
+            }
+        },
+        return: state => state.result
+    })
+}
+
+function isCallTailChar(b: u8): bool {
+    const lower = b >= 'a' && b <= 'z'
+    const upper = b >= 'A' && b <= 'Z'
+    const digit = b >= '0' && b <= '9'
+
+    const alnum = lower || upper || digit
+
+    if (alnum) {
+        return true
+    }
+
+    return match b {
+        '_' => true,
+        ')' => true,
+        ']' => true,
+        _ => false
+    }
+}

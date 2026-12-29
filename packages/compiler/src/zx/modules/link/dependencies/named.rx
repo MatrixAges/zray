@@ -3,11 +3,10 @@
 
     <Args in={Link.Request} out={Link.Status} />
 
-    <If
-        on={$in.dependency.source_names.is_not_empty &&
-            $in.dependency.source_names.length != $in.dependency.names.length}
-    >
-        <Return value={Link.Status.Invalid} />
+    <If on={$in.dependency.source_names.is_not_empty}>
+        <If on={$in.dependency.source_names.length != $in.dependency.names.length}>
+            <Return value={Link.Status.Invalid} />
+        </If>
     </If>
 
     <Loop on={$in.running}>

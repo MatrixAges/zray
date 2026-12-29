@@ -33,8 +33,10 @@ export default function (in: Input): Output {
         signatures
     }, {
         while: current =>
-            current.index < current.functions.length &&
-            current.resolution.diagnostic.message.is_empty,
+            (
+                - current.index < current.functions.length
+                - and current.resolution.diagnostic.message.is_empty
+            ),
         next: current => {
             const declaration = current.functions[current.index]
             const inputs = input(

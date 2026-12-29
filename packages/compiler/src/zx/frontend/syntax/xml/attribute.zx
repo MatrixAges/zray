@@ -14,9 +14,10 @@ export type Output = string?
 export default function (in: Input): Output {
     const hits: string? = null
 
+    const end_row = in.node.attribute_start + in.node.attribute_count
+
     return loop({ row: in.node.attribute_start, done: false, raw: hits }, {
-        while: state => !state.done &&
-            state.row < in.node.attribute_start + in.node.attribute_count,
+        while: state => !state.done && state.row < end_row,
         next: state => {
             const attr = in.rows[state.row]
             const name = encoding.sliceBytes(in.source, attr.name.start, attr.name.end)

@@ -11,10 +11,11 @@ export default function (in: Input): Output {
 
     const forbidden = "#%/:<>?@[\\]^|".bytes
 
-    if (
-        domain.is_empty ||
-            domain.bytes.some(b => b <= 32 || b == 127 || forbidden.includes(b))
-    ) {
+    if (domain.is_empty) {
+        throw error.InvalidHost
+    }
+
+    if (domain.bytes.some(b => b <= 32 || b == 127 || forbidden.includes(b))) {
         throw error.InvalidHost
     }
 

@@ -61,7 +61,11 @@ export default function (in: Input): Output {
     const target: u64 = integers.narrowSigned(slot_signed)
 
     const out_of_range =
-        target >= h.length || target >= w.length || target >= r.length
+        (
+            - target >= h.length
+            - or target >= w.length
+            - or target >= r.length
+        )
 
     if (out_of_range) {
         return true
@@ -74,7 +78,10 @@ export default function (in: Input): Output {
     }
 
     const return_only =
-        callee < query.return_only.length && query.return_only[callee]
+        (
+            - callee < query.return_only.length
+            - and query.return_only[callee]
+        )
 
     const readonly_borrow = return_only && !h[target] && !w[target]
 

@@ -1,7 +1,7 @@
 <Module>
     <Type from="binding" as="Binding" />
-    <Type from="body/model" as="Body" />
-    <Type from="../native/model" as="Native" />
+    <Type from="body" as="Body" />
+    <Type from="../native" as="Native" />
     <Type from="../dependencies/model" as="Dependencies" />
 
     <Args in={Binding.Input} out={Binding.Output} />
@@ -113,7 +113,7 @@
     </If>
 
     <Call
-        fn="body/admission"
+        fn="body.admission"
         in={{
             ...$in.pick(
                 "entry",
@@ -139,11 +139,13 @@
 
     <If on={$in.source.is_not_null}>
         <If
-            on={$ctx.prepare == Body.Placement.Append ||
-                $ctx.prepare == Body.Placement.Retain}
+            on={(
+                - $ctx.prepare == Body.Placement.Append
+                - or $ctx.prepare == Body.Placement.Retain
+            )}
         >
             <Call
-                fn="body/request"
+                fn="body.request"
                 in={{
                     source: $in.source,
                     types: $in.types,

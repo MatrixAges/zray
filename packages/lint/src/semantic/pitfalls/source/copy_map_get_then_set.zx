@@ -1,15 +1,15 @@
 import bytes from "std:bytes"
 
-import { ExprKind, Operator, StatementKind } from "@/syntax/model"
+import { ExprKind, Operator, StatementKind } from "@/syntax"
 
-import { directChildExprs, sameText } from "../../generator/source"
+import { sameText } from "../../generator/source"
+import hasLaterSet from "./copy_map_later_set"
+import extractMethodCall from "./copy_map_method"
 
-import type { Span } from "@/source"
-import type { Block, BlockTree } from "@/syntax/model"
+import type { Block } from "@/syntax"
 import type { Output } from "@syntax/style/shortcut/model"
+import type { Lookup } from "./copy_map_later_set"
 import type { Context as Input } from "./model"
-
-export type Lookup = { copy_span: Span, map: Span, key: Span }
 
 export default function (in: Input): Output {
     const blocks = in.header.blocks
@@ -36,18 +36,19 @@ export default function (in: Input): Output {
                                     { pos: t.pos, rhs: stmt.first }
                                 )
 
-                                if (
-                                    hit.is_not_null && hasLaterSet(
-                                        in,
+                                if (hit.is_not_null) {
+                                    if (hasLaterSet({
+                                        ctx: in,
                                         block,
-                                        { start: t.pos + 1, lookup: hit }
-                                    )
-                                ) {
-                                    t.found = t.found.push({
-                                        span: hit.copy_span,
-                                        message:
-                                            "copy-map-get-then-set: copying a Map entry only to write it back triggers double hashing and allocation; use 'mut bucket = map.get(key) ?? default' for single-probe in-place updates"
-                                    }).value
+                                        start: t.pos + 1,
+                                        lookup: hit
+                                    })) {
+                                        t.found = t.found.push({
+                                            span: hit.copy_span,
+                                            message:
+                                                "copy-map-get-then-set: copying a Map entry only to write it back triggers double hashing and allocation; use 'mut bucket = map.get(key) ?? default' for single-probe in-place updates"
+                                        }).value
+                                    }
                                 }
                             }
                         }
@@ -80,16 +81,21 @@ function matchCopyLookup(ctx: Input, block: Block, at: { pos: u64, rhs: u64 }): 
 
     const callee = nodes[rhs.first]
 
-    const is_copy =
-        callee.kind == ExprKind.Identifier &&
-        bytes.equals(ctx.source.slice(callee.span.start, callee.span.end), "copy")
+    if (callee.kind != ExprKind.Identifier) {
+        return null
+    }
+
+    const is_copy = bytes.equals(
+        ctx.source.slice(callee.span.start, callee.span.end),
+        "copy"
+    )
 
     if (!is_copy || rhs.head >= exprs.extra_data.length) {
         return null
     }
 
     const arg_row = unwrapOptional(ctx, exprs.extra_data[rhs.head])
-    const direct = extractMethodCall(ctx, arg_row, false)
+    const direct = extractMethodCall({ ctx, row: arg_row, is_set: false })
 
     if (direct.is_not_null) {
         return { copy_span: rhs.span, map: direct.receiver, key: direct.first_arg }
@@ -113,27 +119,29 @@ function matchCopyLookup(ctx: Input, block: Block, at: { pos: u64, rhs: u64 }): 
             if (prev_row < blocks.statements.length) {
                 const prev = blocks.statements[prev_row]
                 const is_bind =
-                    prev.kind == StatementKind.Constant ||
-                    prev.kind == StatementKind.MutBind
+                    (
+                        - prev.kind == StatementKind.Constant
+                        - or prev.kind == StatementKind.MutBind
+                    )
 
-                if (
-                    is_bind && sameText({
-                        source: ctx.source,
-                        a: prev.name,
-                        b: arg.span
-                    })
-                ) {
-                    s.rem = 0
+                if (is_bind) {
+                    if (sameText({ source: ctx.source, a: prev.name, b: arg.span })) {
+                        s.rem = 0
 
-                    if (prev.kind == StatementKind.Constant) {
-                        const unwrapped = unwrapOptional(ctx, prev.first)
-                        const hit = extractMethodCall(ctx, unwrapped, false)
+                        if (prev.kind == StatementKind.Constant) {
+                            const unwrapped = unwrapOptional(ctx, prev.first)
+                            const hit = extractMethodCall({
+                                ctx,
+                                row: unwrapped,
+                                is_set: false
+                            })
 
-                        if (hit.is_not_null) {
-                            s.result = {
-                                copy_span: rhs.span,
-                                map: hit.receiver,
-                                key: hit.first_arg
+                            if (hit.is_not_null) {
+                                s.result = {
+                                    copy_span: rhs.span,
+                                    map: hit.receiver,
+                                    key: hit.first_arg
+                                }
                             }
                         }
                     }
@@ -175,181 +183,4 @@ function unwrapOptional(ctx: Input, start: u64): u64 {
         },
         return: s => s.row
     })
-}
-
-function hasLaterSet(
-    ctx: Input,
-    block: Block,
-    after: { start: u64, lookup: Lookup }
-): bool {
-    const blocks = ctx.header.blocks
-    const exprs = ctx.header.expressions
-    const empty_u64: u64[] = []
-
-    const seed = loop({ pos: after.start, out: empty_u64 }, {
-        while: s => s.pos < block.count,
-        next: s => {
-            s.out = s.out.push(blocks.extra_data[block.head + s.pos]).value
-            s.pos += 1
-        },
-        return: s => s.out
-    })
-
-    return loop({ stmt_work: seed, expr_work: empty_u64, found: false }, {
-        while: s => !s.found && (s.stmt_work.is_not_empty || s.expr_work.is_not_empty),
-        next: s => {
-            if (s.expr_work.is_not_empty) {
-                const [rest_e, e_row] = s.expr_work.pop()
-
-                s.expr_work = rest_e
-
-                if (e_row.is_not_null && e_row < exprs.nodes.length) {
-                    const hit = extractMethodCall(ctx, e_row, true)
-                    const matched =
-                        hit.is_not_null &&
-                        sameText({
-                            source: ctx.source,
-                            a: after.lookup.map,
-                            b: hit.receiver
-                        }) &&
-                        sameText({
-                            source: ctx.source,
-                            a: after.lookup.key,
-                            b: hit.first_arg
-                        })
-
-                    if (matched) {
-                        s.found = true
-                    } else {
-                        const kind = exprs.nodes[e_row].kind
-
-                        if (kind != ExprKind.Lambda && kind != ExprKind.StateBlock) {
-                            s.expr_work =
-                                s.expr_work.concat(
-                                    directChildExprs({ exprs, row: e_row })
-                                ).value
-                        }
-                    }
-                }
-            } else {
-                const [rest_s, s_row] = s.stmt_work.pop()
-
-                s.stmt_work = rest_s
-
-                if (s_row.is_not_null && s_row < blocks.statements.length) {
-                    const stmt = blocks.statements[s_row]
-                    const kind = stmt.kind
-                    const tail = match kind {
-                        StatementKind.Result => true,
-                        StatementKind.Throw => true,
-                        StatementKind.Yield => true,
-                        StatementKind.YieldAll => true,
-                        _ => false
-                    }
-
-                    if (tail) {
-                        if (stmt.first.is_positive) {
-                            s.expr_work = s.expr_work.push(stmt.first - 1).value
-                        }
-                    } else if (kind == StatementKind.Branch) {
-                        s.expr_work = s.expr_work.push(stmt.first).value
-                        s.stmt_work = pushBlockSlot(blocks, stmt.second, s.stmt_work)
-
-                        if (stmt.third.is_positive) {
-                            s.stmt_work =
-                                pushBlockSlot(blocks, stmt.third - 1, s.stmt_work)
-                        }
-                    } else if (kind == StatementKind.Switch) {
-                        s.expr_work = s.expr_work.push(stmt.first).value
-
-                        if (stmt.head + stmt.count <= blocks.extra_data.length) {
-                            s.stmt_work = loop({ k: 0, out: s.stmt_work }, {
-                                while: t => t.k < stmt.count,
-                                next: t => {
-                                    const cid: u64 = blocks.extra_data[stmt.head + t.k]
-
-                                    if (cid < blocks.cases.length) {
-                                        const cid_body = blocks.cases[cid].body
-
-                                        t.out = pushBlockSlot(blocks, cid_body, t.out)
-                                    }
-
-                                    t.k += 1
-                                },
-                                return: t => t.out
-                            })
-                        }
-                    } else if (kind == StatementKind.StateUpdate) {
-                        s.expr_work =
-                            s.expr_work.push(stmt.first).value.push(stmt.second).value
-                    } else {
-                        s.expr_work = s.expr_work.push(stmt.first).value
-                    }
-                }
-            }
-        },
-        return: s => s.found
-    })
-}
-
-function pushBlockSlot(blocks: BlockTree, block_row: u64, work: u64[]): u64[] {
-    if (block_row >= blocks.blocks.length) {
-        return work
-    }
-
-    const blk = blocks.blocks[block_row]
-
-    if (blk.head + blk.count > blocks.extra_data.length) {
-        return work
-    }
-
-    return loop({ k: 0, out: work }, {
-        while: s => s.k < blk.count,
-        next: s => {
-            s.out = s.out.push(blocks.extra_data[blk.head + s.k]).value
-            s.k += 1
-        },
-        return: s => s.out
-    })
-}
-
-function extractMethodCall(
-    ctx: Input,
-    row: u64,
-    is_set: bool
-): { receiver: Span, first_arg: Span }? {
-    const exprs = ctx.header.expressions
-    const nodes = exprs.nodes
-
-    if (row >= nodes.length) {
-        return null
-    }
-
-    const call = nodes[row]
-    const expected_count: u64 = is_set ? 2 : 1
-
-    if (call.kind != ExprKind.Call || call.count != expected_count) {
-        return null
-    }
-
-    if (call.head >= exprs.extra_data.length) {
-        return null
-    }
-
-    const callee = nodes[call.first]
-
-    if (callee.kind != ExprKind.Field) {
-        return null
-    }
-
-    const target = is_set ? "set" : "get"
-
-    if (!bytes.equals(ctx.source.slice(callee.name.start, callee.name.end), target)) {
-        return null
-    }
-
-    return {
-        receiver: nodes[callee.first].span,
-        first_arg: nodes[exprs.extra_data[call.head]].span
-    }
 }

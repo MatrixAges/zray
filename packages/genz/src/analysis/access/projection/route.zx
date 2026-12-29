@@ -120,8 +120,10 @@ function referenceRoute(source: Source, row: u64): Route {
     if (source.public_value_output.or_false || source.abi_state.or_false) {
         const type_id = source.types[row]
 
-        const nested = source.type_kinds[type_id] == kind_list &&
-            source.type_kinds[source.type_first[type_id]] == kind_list
+        const nested = (
+            - source.type_kinds[type_id] == kind_list
+            - and source.type_kinds[source.type_first[type_id]] == kind_list
+        )
 
         return nested ? Route.Anchor : Route.None
     }

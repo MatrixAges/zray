@@ -22,8 +22,11 @@ export default function (in: Input): Output {
 
     if (indexed.is_not_null) {
         const end = loop(indexed.count, {
-            while: end => graph_only && end.is_not_zero &&
-                !readBool({ column: indexed.graph, row: end - 1 }),
+            while: end => (
+                - graph_only
+                - and end.is_not_zero
+                - and !readBool({ column: indexed.graph, row: end - 1 })
+            ),
             next: end => {
                 end -= 1
             }

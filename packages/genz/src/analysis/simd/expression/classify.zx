@@ -66,9 +66,14 @@ export default function (in: Input): Output {
         return { ...initial, operation: Operation.Literal }
     }
 
-    const negate = in.signed &&
-        tag == ExpressionKind.Unary &&
-        decodeUnaryOperator(expressions.rhs[subject]) == UnaryOperator.Negate
+    const is_unary = tag == ExpressionKind.Unary
+    const is_neg = decodeUnaryOperator(expressions.rhs[subject]) == UnaryOperator.Negate
+
+    const negate = (
+        - in.signed
+        - and is_unary
+        - and is_neg
+    )
 
     if (negate) {
         return {

@@ -62,8 +62,10 @@ export default function (in: Input): Output {
         index: first
     }, {
         while: current =>
-            current.state.status == Status.Ready &&
-            current.index < current.request.source.kinds.length,
+            (
+                - current.state.status == Status.Ready
+                - and current.index < current.request.source.kinds.length
+            ),
         next: current => {
             const request = current.request
             const index = current.index
@@ -108,9 +110,15 @@ export default function (in: Input): Output {
                 const base_index = current.base_index
                 const delta_index = current.delta_index
                 const nominal_index = current.nominal_index
+                const has_index = (
+                    - base_index.is_not_null
+                    - or delta_index.is_not_null
+                )
                 const key = match {
-                    !is_nominal && (base_index.is_not_null || delta_index.is_not_null) =>
-                        hash(entry(value)),
+                    (
+                        - !is_nominal
+                        - and has_index
+                    ) => hash(entry(value)),
                     _ => 0
                 }
                 const identity_hash = match {

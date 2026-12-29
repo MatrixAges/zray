@@ -19,8 +19,10 @@ export default function (in: Input): Output {
 
             const admitted = loop(0, {
                 while: item =>
-                    item < seen.relative_paths.length &&
-                    seen.relative_paths[item] != target,
+                    (
+                        - item < seen.relative_paths.length
+                        - and seen.relative_paths[item] != target
+                    ),
                 next: item => {
                     item += 1
                 },

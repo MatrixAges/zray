@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Emit" />
     <Type from="sparse_setup" as="Sparse" />
-    <Type from="../traversal/execute/statement_plan" as="Plan" />
+    <Type from="../traversal/execute" as="Plan" />
 
     <Args
         in={Sparse.Input.Omit("values") & {
@@ -13,8 +13,11 @@
     />
 
     <If
-        on={$in.pending.is_not_null && $in.pending.write.is_not_null &&
-            $in.value.is_not_null}
+        on={(
+            - $in.pending.is_not_null
+            - and $in.pending.write.is_not_null
+            - and $in.value.is_not_null
+        )}
     >
         <Call
             fn="apply_store_write"
@@ -63,8 +66,11 @@
     </If>
 
     <If
-        on={$in.pending.is_not_null && $in.pending.operands.is_not_null &&
-            $in.value.is_not_null}
+        on={(
+            - $in.pending.is_not_null
+            - and $in.pending.operands.is_not_null
+            - and $in.value.is_not_null
+        )}
     >
         <Call
             fn="sparse_operand_result"

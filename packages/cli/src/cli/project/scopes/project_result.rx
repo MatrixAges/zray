@@ -13,8 +13,11 @@
     </If>
 
     <If
-        on={$in.owner.is_not_null && $in.bindings.is_not_null &&
-            $in.manifests.is_not_null}
+        on={(
+            - $in.owner.is_not_null
+            - and $in.bindings.is_not_null
+            - and $in.manifests.is_not_null
+        )}
     >
         <If on={$in.entry.is_not_null && $in.policies.is_not_null}>
             <Call

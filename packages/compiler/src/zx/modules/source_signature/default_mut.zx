@@ -55,8 +55,10 @@ export default function (in: Input): Output {
         diagnostic: empty_diag
     }, {
         while: cur =>
-            cur.diagnostic.message.is_empty &&
-            cur.index < syntax.default_parameters.length,
+            (
+                - cur.diagnostic.message.is_empty
+                - and cur.index < syntax.default_parameters.length
+            ),
         next: cur => {
             const param = syntax.default_parameters[cur.index]
             const res = resolveRef(cur.types, param.value)
@@ -99,9 +101,13 @@ export default function (in: Input): Output {
         }
     }
 
+    const has_multi_mut = (
+        - resolved_params.ids.length > 1
+        - and resolved_params.mut_mask.is_not_zero
+    )
+
     const mut_mask = match {
-        resolved_params.ids.length > 1 && resolved_params.mut_mask.is_not_zero =>
-            resolved_params.mut_mask | mut_multi_param_bit,
+        has_multi_mut => resolved_params.mut_mask | mut_multi_param_bit,
         _ => resolved_params.mut_mask
     }
 
@@ -211,11 +217,13 @@ function buildInputType(
 
     const tables = { base: types.context.base, delta: types.delta }
 
+    const needs_index = (
+        - types.delta_index.is_not_null
+        - or types.delta.kinds.length >= 64
+    )
+
     const delta_index: TypeHashIndex? = match {
-        types.delta_index.is_not_null || types.delta.kinds.length >= 64 => prepare([
-            types.delta,
-            types.delta_index ?? empty({})
-        ]),
+        needs_index => prepare([types.delta, types.delta_index ?? empty({})]),
         _ => null
     }
 

@@ -57,7 +57,10 @@ export default function (in: Input): Output {
         Mode.String => byte == ascii_double_quote,
         Mode.Char => byte == ascii_single_quote,
         Mode.LineComment =>
-            byte == ascii_line_feed || byte == ascii_carriage_return,
+            (
+                - byte == ascii_line_feed
+                - or byte == ascii_carriage_return
+            ),
         _ => byte == ascii_asterisk && next == ascii_slash
     }
 

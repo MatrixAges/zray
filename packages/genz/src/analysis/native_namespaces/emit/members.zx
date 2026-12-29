@@ -22,10 +22,15 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.valid && current.index < current.source.plan.groups.length,
+            (
+                - current.valid
+                - and current.index < current.source.plan.groups.length
+            ),
         next: current => {
             const group = current.source.plan.groups[current.index]
             const start = current.declarations.tags.length
+            const total_items = group.types.length + group.functions.length
+
             const selected = loop({
                 source: current.source,
                 group,
@@ -33,8 +38,10 @@ export default function (in: Input): Output {
                 declarations: current.declarations,
                 index: 0
             }, {
-                while: item => item.declarations.valid &&
-                    item.index < item.group.types.length + item.group.functions.length,
+                while: item => (
+                    - item.declarations.valid
+                    - and item.index < total_items
+                ),
                 next: item => {
                     const member =
                         resolve(

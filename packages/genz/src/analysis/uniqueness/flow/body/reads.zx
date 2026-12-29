@@ -55,7 +55,11 @@ export default function (in: Input): Output {
 
                 if (simple_read) {
                     const whole =
-                        kind == ExpressionKind.Unary || is_await || is_cancel
+                        (
+                            - kind == ExpressionKind.Unary
+                            - or is_await
+                            - or is_cancel
+                        )
 
                     const target = match kind {
                         ExpressionKind.ListUpdate => rhs,
@@ -63,8 +67,10 @@ export default function (in: Input): Output {
                     }
 
                     const push_target =
-                        kind != ExpressionKind.ListUpdate ||
-                        body.counts[expressions.types[target]].is_not_zero
+                        (
+                            - kind != ExpressionKind.ListUpdate
+                            - or body.counts[expressions.types[target]].is_not_zero
+                        )
 
                     if (push_target) {
                         state.roots = readsPush({

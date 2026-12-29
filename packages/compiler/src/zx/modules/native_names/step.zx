@@ -58,8 +58,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const structural = selected.kind == NodeKind.List ||
-        selected.kind == NodeKind.Application
+    const structural = (
+        - selected.kind == NodeKind.List
+        - or selected.kind == NodeKind.Application
+    )
 
     const condition = match {
         structural => !addressable({ source: in.source, reference: ref }),
@@ -92,8 +94,12 @@ export default function (in: Input): Output {
     if (condition_2) {
         const is_app = selected.kind == NodeKind.Application
 
-        const is_fixed_num = is_app &&
-            (selected.name.text == "Vec" || selected.name.text == "AlignedSlice")
+        const is_simd_name = (
+            - selected.name.text == "Vec"
+            - or selected.name.text == "AlignedSlice"
+        )
+
+        const is_fixed_num = is_app && is_simd_name
 
         const multi_arg = is_app && selected.count > 1 && !is_fixed_num
 
@@ -142,13 +148,17 @@ export default function (in: Input): Output {
             return { ...state, work: updated_work }
         }
 
+        const has_single_or_fixed = selected.count == 1 || is_fixed_num
+
         const arg = match {
-            selected.kind == NodeKind.Application &&
-                (selected.count == 1 || is_fixed_num) => item({
-                    source: state.source,
-                    position: selected.position,
-                    reference: ref
-                }).value,
+            (
+                - is_app
+                - and has_single_or_fixed
+            ) => item({
+                source: state.source,
+                position: selected.position,
+                reference: ref
+            }).value,
             _ => selected.child
         }
 

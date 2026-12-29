@@ -182,9 +182,10 @@ function prepareKeyedValue(
         has_prior_write: false
     })
 
-    const is_lam =
-        req.orig_expressions.nodes[req.arg_idx].kind == ExprKind.Lambda ||
-        refs.is_not_null
+    const is_lam_kind =
+        req.orig_expressions.nodes[req.arg_idx].kind == ExprKind.Lambda
+
+    const is_lam = is_lam_kind || refs.is_not_null
 
     if (!is_lam) {
         return { buf: req.buf, stmts: empty_u, next_val: req.arg_idx }

@@ -5,9 +5,10 @@ export type Input = u8[]
 export type Output = u64
 
 export default function (in: Input): Output {
-    if (
-        in.is_empty || in[0] == ascii_slash
-    ) {
+    if ((
+        - in.is_empty
+        - or in[0] == ascii_slash
+    )) {
         return in.length
     }
 
@@ -22,7 +23,11 @@ export default function (in: Input): Output {
             const byte = value.source[value.offset]
 
             value.valid =
-                byte != ascii_null && byte != ascii_colon && byte != ascii_backslash
+                (
+                    - byte != ascii_null
+                    - and byte != ascii_colon
+                    - and byte != ascii_backslash
+                )
 
             if (byte == ascii_slash) {
                 value.start = value.offset + 1

@@ -13,22 +13,30 @@ export default function (in: Input): Output {
     }
 
     return loop(in.state, {
-        while: current => current.phase == Phase.Candidate &&
-            current.position < source.symbols.length,
+        while: current => (
+            - current.phase == Phase.Candidate
+            - and current.position < source.symbols.length
+        ),
         next: current => {
             const position = current.position
             const symbol = decodeOptional(source.symbols[position])
 
-            if (symbol.is_not_null && candidate({
-                scan: { source, flags: current.flags, projected: current.projected },
-                index: current.index,
-                symbol,
-                value: source.values[position],
-                borrow: source.borrows[position].is_not_zero
-            })) {
-                current.symbol = symbol
-                current.value = source.values[position]
-                current.phase = Phase.Resolve
+            if (symbol.is_not_null) {
+                const is_candidate = candidate({
+                    scan: { source, flags: current.flags, projected: current.projected },
+                    index: current.index,
+                    symbol,
+                    value: source.values[position],
+                    borrow: source.borrows[position].is_not_zero
+                })
+
+                if (is_candidate) {
+                    current.symbol = symbol
+                    current.value = source.values[position]
+                    current.phase = Phase.Resolve
+                } else {
+                    current.position += 1
+                }
             } else {
                 current.position += 1
             }

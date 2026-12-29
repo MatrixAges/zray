@@ -22,7 +22,11 @@ export default function (in: Input): Output {
     const empty: u32[] = []
 
     const deep_unary =
-        kind == kind_list || kind == kind_task || kind == kind_set
+        (
+            - kind == kind_list
+            - or kind == kind_task
+            - or kind == kind_set
+        )
 
     const valid_deep = in.deep && deep_unary
 
@@ -44,7 +48,11 @@ export default function (in: Input): Output {
     }
 
     const has_fields =
-        kind == kind_object || kind == kind_tuple || kind == kind_tagged_union
+        (
+            - kind == kind_object
+            - or kind == kind_tuple
+            - or kind == kind_tagged_union
+        )
 
     if (!has_fields) {
         return empty

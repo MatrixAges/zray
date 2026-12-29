@@ -79,8 +79,10 @@ export default function (in: Input): Output {
             const idx: u64 = cur
 
             const invalid =
-                idx >= table.kinds.length ||
-                (idx < store_backed.length && store_backed[idx])
+                (
+                    - idx >= table.kinds.length
+                    - or (idx < store_backed.length && store_backed[idx])
+                )
 
             if (invalid) {
                 s.ok = false
@@ -180,10 +182,10 @@ export default function (in: Input): Output {
                         }
 
                         s.work = s.work.push(upd_target).value
-                    } else if (
-                        k == ExpressionKind.ListOperation ||
-                            k == ExpressionKind.TupleField
-                    ) {
+                    } else if ((
+                        - k == ExpressionKind.ListOperation
+                        - or k == ExpressionKind.TupleField
+                    )) {
                         const step = dropTargetStep(
                             TargetStepQuery.CollectionStep({ table, idx, k })
                         )

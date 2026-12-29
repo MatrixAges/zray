@@ -14,8 +14,10 @@ export default function (in: Input): Output {
         const parsed = parse({ expression: in.expression, tree: in.body })
 
         const failed =
-            parsed.control.expression_diagnostic ||
-            parsed.control.diagnostic.message.is_not_empty
+            (
+                - parsed.control.expression_diagnostic
+                - or parsed.control.diagnostic.message.is_not_empty
+            )
 
         const phase = failed ? HeaderPhase.Done : HeaderPhase.ContractClose
 

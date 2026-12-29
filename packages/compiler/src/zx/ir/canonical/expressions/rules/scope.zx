@@ -35,31 +35,40 @@ export default function (in: Input): Output {
                 current.valid = false
             } else if (symbol.is_not_null) {
                 const index: u64 = symbol
+                const in_bounds = index < context.symbols.types.length
 
-                current.valid = index < context.symbols.types.length && typed({
-                    expressions: context.expressions,
-                    index: context.index,
-                    id: value,
-                    type_id: context.symbols.types[index]
-                })
+                current.valid = match {
+                    in_bounds => typed({
+                        expressions: context.expressions,
+                        index: context.index,
+                        id: value,
+                        type_id: context.symbols.types[index]
+                    }),
+                    _ => false
+                }
             } else {
-                current.valid = typed({
+                const expr_typed = typed({
                     expressions: context.expressions,
                     index: context.index,
                     id: value,
                     type_id: 0
-                }) ||
+                })
+                const is_iter =
                     context.expressions.kinds[value] == ExpressionKind.Iteration
+
+                current.valid = expr_typed || is_iter
             }
 
             current.index += 1
         }
     })
 
-    return result.valid && typed({
+    const body_ok = typed({
         expressions,
         index: context.index,
         id: expressions.extra[lhs],
         type_id: in.type_id
     })
+
+    return result.valid && body_ok
 }

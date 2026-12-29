@@ -58,7 +58,10 @@ export default function (in: Input): Output {
 
 function native(manifest: ManifestData): bool {
     const bindings =
-        manifest.native_interfaces.is_not_empty || manifest.externals.is_not_empty
+        (
+            - manifest.native_interfaces.is_not_empty
+            - or manifest.externals.is_not_empty
+        )
 
     if (bindings || manifest.libraries.is_not_empty) {
         return true

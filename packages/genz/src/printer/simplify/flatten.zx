@@ -54,9 +54,10 @@ export default function (in: Input): Output {
                 const owner = first + n
                 const depth: u8 = item.depth + 1
 
-                const drop_unit =
-                    stmts.tags[item.id] == S.Discard &&
-                    tree.tags[unwrapExpr(tree, in.breaks, result.value)] == E.Unit
+                const drop_unit = match {
+                    stmts.tags[item.id] != S.Discard => false,
+                    _ => tree.tags[unwrapExpr(tree, in.breaks, result.value)] == E.Unit
+                }
 
                 if (!drop_unit) {
                     s.pending = s.pending.push({

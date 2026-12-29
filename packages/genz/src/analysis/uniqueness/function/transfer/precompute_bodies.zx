@@ -44,13 +44,12 @@ export default function (in: Input): Output {
             const owner_idx: u64 = owner
             const kind = expressions.kinds[owner_idx]
             const lhs: u64 = expressions.lhs[owner_idx]
-            const is_rep =
-                kind == ExpressionKind.Iteration ||
-                (
-                    kind == ExpressionKind.Transform &&
-                        decodeTransformKind(expressions.extra[lhs]) ==
-                        TransformKind.Reduce
-                )
+            const is_rep = match kind {
+                ExpressionKind.Iteration => true,
+                ExpressionKind.Transform =>
+                    decodeTransformKind(expressions.extra[lhs]) == TransformKind.Reduce,
+                _ => false
+            }
 
             const base = first[symbols + owner_idx]
             const end = first[symbols + owner_idx + 1]
@@ -82,9 +81,11 @@ export default function (in: Input): Output {
                 }
 
                 const body_ok = rep.valid && qualify({ ...query, self_owner: null })
-                const ok = !rep.matched ||
-                    body_ok ||
-                    emptyOrigin({ body, node: owner, slot: slot_u32 })
+                const ok = (
+                    - !rep.matched
+                    - or body_ok
+                    - or emptyOrigin({ body, node: owner, slot: slot_u32 })
+                )
 
                 const bit = (base - base_first) + state.slot
                 const word = bit / bits_per_word
@@ -103,8 +104,10 @@ export default function (in: Input): Output {
                         observe: false
                     })
 
-                    const local = linear &&
-                        (body_ok || qualify({ ...query, self_owner: owner }))
+                    const local = (
+                        - linear
+                        - and (body_ok || qualify({ ...query, self_owner: owner }))
+                    )
 
                     if (local) {
                         if (state.body_local.is_empty) {

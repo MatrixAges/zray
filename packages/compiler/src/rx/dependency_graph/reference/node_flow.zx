@@ -43,11 +43,10 @@ export type Output = {
 export default function (in: Input): Output {
     const { source, node, row, slot, tag, parents, view } = in
 
-    const parallel = tag == Tag.Task && parallelParent({
-        source,
-        nodes: in.nodes,
-        parents
-    })
+    const parallel = (
+        - tag == Tag.Task
+        - and parallelParent({ source, nodes: in.nodes, parents })
+    )
 
     const parallel_rank = in.parallel_tasks + (parallel ? 1 : 0)
     const has_output = tag == Tag.Task && in.facts[slot].is_not_zero
@@ -92,11 +91,14 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const loop_body = tag == Tag.Call && matches({
-        source,
-        ...in.nodes[parent - 1].name,
-        name: loop_tag
-    })
+    const loop_body = match tag == Tag.Call {
+        true => matches({
+            source,
+            ...in.nodes[parent - 1].name,
+            name: loop_tag
+        }),
+        _ => false
+    }
 
     const selection = tag == Tag.If || tag == Tag.Switch
 
@@ -121,14 +123,17 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const missing = call_row.is_not_zero && missingInput({
-        source,
-        nodes: in.nodes,
-        attributes: in.attributes,
-        parent: in.nodes[parent - 1],
-        call: in.nodes[call_row - 1],
-        previous: node.previous_sibling
-    })
+    const missing = match call_row.is_not_zero {
+        true => missingInput({
+            source,
+            nodes: in.nodes,
+            attributes: in.attributes,
+            parent: in.nodes[parent - 1],
+            call: in.nodes[call_row - 1],
+            previous: node.previous_sibling
+        }),
+        _ => false
+    }
 
     return {
         parallel,

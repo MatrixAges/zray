@@ -54,10 +54,10 @@ export default function (in: Input): Output {
                     field1: 0
                 }
 
-                if (
-                    base_kind == ExpressionKind.Tuple &&
-                        s.i < expressions.rhs[base_src.value]
-                ) {
+                if ((
+                    - base_kind == ExpressionKind.Tuple
+                    - and s.i < expressions.rhs[base_src.value]
+                )) {
                     const elem_expr =
                         expressions.extra[expressions.lhs[base_src.value] + s.i]
 
@@ -159,10 +159,10 @@ function copyElementFacts(
 
                 s.slot = index.prev_arr[pos]
 
-                if (
-                    sameKey({ a: fact.arr, b: elem_key }) &&
-                        !sameKey({ a: fact.idx, b: elem_key })
-                ) {
+                if ((
+                    - sameKey({ a: fact.arr, b: elem_key })
+                    - and !sameKey({ a: fact.idx, b: elem_key })
+                )) {
                     const mapped = remapDestructureFact(fact, elem_key, sym_key)
 
                     if (mapped.is_not_null) {

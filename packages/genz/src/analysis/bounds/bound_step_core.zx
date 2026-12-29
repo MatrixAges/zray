@@ -307,9 +307,11 @@ function stepUnary(
     }
 
     const bit_count =
-        uop == UnaryOperator.IntClz ||
-        uop == UnaryOperator.IntCtz ||
-        uop == UnaryOperator.IntPopCount
+        (
+            - uop == UnaryOperator.IntClz
+            - or uop == UnaryOperator.IntCtz
+            - or uop == UnaryOperator.IntPopCount
+        )
 
     if (bit_count && isUnsigned(operand_type)) {
         const width = unsignedLimits(operand_type).width

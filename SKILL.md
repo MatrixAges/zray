@@ -109,6 +109,7 @@ zray 把程序围绕同一业务模块和公开接口清晰划分为两层（绝
     - 位运算：`&` `|` `^` `~` `<<` `>>`（移位右侧操作数必须为无符号整数）。
     - 逻辑与空合并：`&&` `||` `!` `??`。
 - **强制加括号规则**：
+    - `&&` 与 `||` 不能无括号混用（ZX/RX 解析器与 `zxc lint` 对 `a || b && c`、`a && b || c` 及单个 `condition` 列表项内混用均报 `"&& cannot be mixed with || without parentheses"`），须显式加括号（如 `a || (b && c)` / `(a && b) || c`）、拆分为独立 `const` 绑定或拆为 `condition` 列表独立项。
     - `??` 不能与 `&&` / `||` 无括号混用。
     - 位运算不能与算术运算或逻辑运算无括号混用，必须写 `(1 << n) - 1`、`(a + b) & 7`、`(x & 1) != 0 && y`。
     - **行首负号避坑**：不要在 `(` 换行后直接以 `-` 写负号表达式（如 `(\n -a + b\n)`），以免误触发条件列表或表达式列表语法。
@@ -257,18 +258,21 @@ zray 把程序围绕同一业务模块和公开接口清晰划分为两层（绝
 
 #### `if`、条件列表、表达式列表、`match`、`switch`、三元与管道 `->`
 
-- **`if` 与条件列表**：`if` 直接条件最多 **2** 个逻辑项；普通布尔表达式最多 **3** 个逻辑项（含括号内）；超过时先声明命名布尔变量，或使用条件列表（每项单行 ≤30 列，支持 `and`/`or`/`xor`/`nand`/`nor`，严格从上到下左结合，保留短路与非空收窄）：
-    ```zx
-    const ready = (
-        - in.enabled
-        - and !in.cancelled
-        - and in.payload.is_not_null
-    )
+- **`if` 与条件列表**：
+    - `if` 直接条件最多 **2** 个逻辑项（写成 `if (( - a - and b ))` 时同样受最多 2 项限制）；普通布尔表达式最多 **3** 个逻辑项（含括号内）；超过时先声明命名布尔变量，或使用条件列表（支持 `and`/`or`/`xor`/`nand`/`nor`，严格从上到下左结合，保留短路与非空收窄）：
+        ```zx
+        const ready = (
+            - in.enabled
+            - and !in.cancelled
+            - and in.payload.is_not_null
+        )
 
-    if (ready) {
-        return in.payload.length
-    }
-    ```
+        if (ready) {
+            return in.payload.length
+        }
+        ```
+    - 条件列表每项必须单行且宽度 **≤60** 列（UTF-8 列数，不含缩进、`-` 与连接词 `and`/`or`/`xor`/`nand`/`nor`），单项最多包含 3 个逻辑子项（且禁止无括号混用 `&&` 与 `||`）；超 60 列或跨行的项必须拉平为外层具名 `const` 绑定（禁止嵌套条件列表）。
+    - **禁止多行 `&&`/`||` 折行（`multiline-logical-expression`）**：含 ≥2 个逻辑项的 `&&`/`||` 表达式若在运算符处折行、包含跨行操作数，或在 `=` / `:` / `=>` / `return` / `if (` / 独立 `(` 后换行，`zxc lint` 报错并引导改用竖排条件列表 `( - a - and/or b )`（单布尔项如 `const eq =\n    sameText(...)`、`a ==\n    b` 换行，以及多行数组/元组/多参调用内保持单行的 `a && b` 项豁免）。
 - **`const expression` 表达式列表**：算术、位运算或空合并的中缀表达式在运算符处折行（如 `a +\n    b`）时，`zxc lint` 报 `error[shortcut]`（`multiline-binary-expression`）。同一列表只用一个家族的小写连接词，不接受 `- +`、`- &`、`- ??` 等符号别名。至少 2 项，每项单行，含缩进、`-` 和连接词的整行 ≤90 列。表达式列表与条件列表都不能嵌套。
     - 算术（左结合）：`add`、`sub`、`mul`、`div`、`rem`、`wrap_add`、`wrap_sub`、`wrap_mul`、`sat_sub`。
     - 位运算（左结合）：`bit_and`、`bit_or`、`bit_xor`、`shl`、`shr`。
@@ -294,6 +298,7 @@ zray 把程序围绕同一业务模块和公开接口清晰划分为两层（绝
     - 模式直接写值，如 `match flag { true => A, _ => B }`。重复写主体或用它做 `==`、`!=` 比较（任一侧）会触发 `zxc lint` 的 `error[shortcut]`。尤其注意，布尔模式 `flag == true` 实际检查 `flag == (flag == true)`，两种输入都命中，换成 `flag == false` 则永不命中。
     - 至少两个非默认分支都在顶层用 `==` 比较同一个纯值（左右不限）时，用值匹配，否则 `zxc lint --semantic` 报 `error[shortcut]`。适用类型为标量（含字符串、布尔、整数）、枚举、错误集和标签联合。
     - 可选值（`T?`）、列表（`u8[]`）、对象、元组、有副作用的调用、不同主体或混合条件（`&&`、`||`、`!=`、大小比较）保留条件式，如 `match { a > 10 => 1, b.is_empty => 2, _ => 3 }`。
+    - **条件式 `match { ... }` 分支长度与折行**：单行、≤60 列且 ≤3 个逻辑项的分支可直接写；当 ≥2 个逻辑项的分支条件跨行或超过 60 列时，**允许且优先**直接在分支左侧使用内联条件列表 `( - a - and/or b ) => ...`（列表内各项仍须单行 ≤60 列、≤3 项，超 60 列项拉平为外层具名 `const` 绑定）；单逻辑项跨行/超 60 列或分支左侧出现 `expression` 列表时，必须拉平为外层具名 `const` 绑定。
     - 语句级多路分派用 `switch (kind) { case Kind.A: ... }`。
     - 三元 `c ? a : b` 仅限单行简单二选一，禁嵌套三元、`match`、对象/数组构造或回调。
 - **管道 `->`**：
@@ -682,7 +687,7 @@ Gateway 对外服务入口（`*.gateway.rx`，`Route.service` 指向普通 `.rx`
 
 - **引号 vs 花括号**：引号表示字面字符串（`in="hello"`；写 `in="$in"` 只会传入字面量 `"$in"`），花括号表示表达式（`in={$in}`），对象用双花括号（`in={{ user: $ctx.load, items: $in.items }}`），整数属性用花括号（`max_body_bytes={65536}`）。
 - 花括号内直接写 `<`、`&&`、模板，**不要做 XML 实体转义**；普通字符串属性中的特殊字符按 XML 转义。
-- **白名单（允许）**：`$in`、`$ctx.<name>`、`$ctx.task.<name>`、`$state.<alias>`、对象/数组/元组字面量与展开（含点路径 `{ ...$in, user.age: 18 }`）、静态 `obj.pick("a", "b")` / `obj.omit("c")`、标签联合构造 `Order.Result.Ok(val)`、枚举成员 `Order.Status.Ready`、全部内建 `snake_case` 快捷属性、简单算术/比较/逻辑/单行三元。
+- **白名单（允许）**：`$in`、`$ctx.<name>`、`$ctx.task.<name>`、`$state.<alias>`、对象/数组/元组字面量与展开（含点路径 `{ ...$in, user.age: 18 }`）、静态 `obj.pick("a", "b")` / `obj.omit("c")`、标签联合构造 `Order.Result.Ok(val)`、枚举成员 `Order.Status.Ready`、全部内建 `snake_case` 快捷属性、简单算术/比较/逻辑（禁止无括号混用 `&&` 与 `||`）/单行三元。
 - **禁区（编译直接报错）**：普通函数或方法调用（如 `fn($in)`、`xs.push(1)`）、lambda 回调、状态更新块、`loop`、嵌套三元或内联 `match`。一切计算放到 ZX 中，用 `<Call fn="..." />` 接入。
 
 ### 3.4 RX 驱动 ZX 双向 `Cursor` 标准模式
@@ -755,19 +760,20 @@ export type * from "./types"
 
 #### 常规 `zxc lint` 直接阻断报错
 
-| 规则类别             | 禁止 / 报错写法                                                                                                                                                          | 必须改用                                                                                                                   |
-| :------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------- |
-| 数值比较             | `x == 0` / `!= 0` / `> 0` / `< 0` / `% 2 == 0` / `% 2 != 0`                                                                                                              | `.is_zero` / `.is_not_zero` / `.is_positive` / `.is_negative` / `.is_even` / `.is_odd`                                     |
-| 空值与回退           | `x == null` / `!= null` / `?? 0` / `?? ""` / `?? []` / `?? false` / `?? true`                                                                                            | `.is_null` / `.is_not_null` / `.or_zero` / `.or_empty` / `.or_false` / `.or_true`                                          |
-| 集合长度与切片       | `xs.length == 0` / `> 0` / `== 1` / `xs[xs.length - 1]` / `xs.slice(1, xs.length)`                                                                                       | `.is_empty` / `.is_not_empty` / `.is_single` / `.last` / `.tail` / `.init`                                                 |
-| 二元组下标           | `.push(v)[0]` / `.pop()[1]` / `pair[0]`                                                                                                                                  | `.value` / `.part`                                                                                                         |
-| 嵌套对象展开         | `{ ...s, a: { ...s.a, b: 1 } }`                                                                                                                                          | `{ ...s, a.b: 1 }`                                                                                                         |
-| 冗余标准包装         | `bytes.fromText`、`strings.trim`、`math.abs/floor/ceil/round/sqrt`、`floats.bits/isFinite/widen/narrow`、`utils.isNil/head/last/drop`                                    | 对应内建 `snake_case` 属性                                                                                                 |
-| 布尔与三元           | `if` 条件 >2 项、普通布尔 >3 项、条件列表 >30 列或换行；多行/嵌套三元                                                                                                    | 命名布尔变量或单行 ≤30 列条件列表；单行简单三元或 `if`/`match`/RX `<If>`/`<Switch>`                                        |
-| 表达式列表与二元折行 | 算术、位运算或空合并折行（`multiline-binary-expression`），列表不足 2 项、嵌套、单项跨行或整行超过 90 列                                                                 | 提取具名常量或使用同一族连接词的 `const expression` 列表                                                                   |
-| 管道与循环           | 少于 3 步或跨行单步的 `->`；`loop(...).value`                                                                                                                            | 管道 ≥3 步且单行；后处理写进 `loop` 的 `return: s => ...`                                                                  |
-| 模块路径与前缀       | 原始 `≥3` 层 `../`（`deep-relative-import`）；局部与包级重名遮蔽（`prefix-shadow-conflict`）；声明未用（`unused-prefix`）；重名祖先未消歧（`ambiguous-ancestor-prefix`） | 改用 `..N/`（`zxc format` 自动折叠）、`^<dir>/`（重名改 `^<parent>/<dir>/`）、`@/` 或 `@<prefix>/`；避免重名并清理未用前缀 |
-| 文件/顺序/杂项       | 私有函数在默认导出前；注释；超 360 行（`*.const.zx` 例外但禁函数）；单行微包装；命名违例；未用导出/导入                                                                  | 按顺序重排；删注释；按职责拆分或直调；遵守命名与 6 条 Barrel 规则                                                          |
+| 规则类别             | 禁止 / 报错写法                                                                                                                                                            | 必须改用                                                                                                                                                                                                      |
+| :------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 数值比较             | `x == 0` / `!= 0` / `> 0` / `< 0` / `% 2 == 0` / `% 2 != 0`                                                                                                                | `.is_zero` / `.is_not_zero` / `.is_positive` / `.is_negative` / `.is_even` / `.is_odd`                                                                                                                        |
+| 空值与回退           | `x == null` / `!= null` / `?? 0` / `?? ""` / `?? []` / `?? false` / `?? true`                                                                                              | `.is_null` / `.is_not_null` / `.or_zero` / `.or_empty` / `.or_false` / `.or_true`                                                                                                                             |
+| 集合长度与切片       | `xs.length == 0` / `> 0` / `== 1` / `xs[xs.length - 1]` / `xs.slice(1, xs.length)`                                                                                         | `.is_empty` / `.is_not_empty` / `.is_single` / `.last` / `.tail` / `.init`                                                                                                                                    |
+| 二元组下标           | `.push(v)[0]` / `.pop()[1]` / `pair[0]`                                                                                                                                    | `.value` / `.part`                                                                                                                                                                                            |
+| 嵌套对象展开         | `{ ...s, a: { ...s.a, b: 1 } }`                                                                                                                                            | `{ ...s, a.b: 1 }`                                                                                                                                                                                            |
+| 冗余标准包装         | `bytes.fromText`、`strings.trim`、`math.abs/floor/ceil/round/sqrt`、`floats.bits/isFinite/widen/narrow`、`utils.isNil/head/last/drop`                                      | 对应内建 `snake_case` 属性                                                                                                                                                                                    |
+| 逻辑混用与折行       | `a \|\| b && c` / `a && b \|\| c` 无括号混用；≥2 项 `&&`/`\|\|` 折行、含跨行操作数或在 `=` / `:` / `=>` / `return` / `if (` / `(` 后换行（`multiline-logical-expression`） | 显式加括号、拆独立 `const` 或条件列表独立项；多行逻辑改用 `( - a - and/or b )` 条件列表（单布尔项换行及多行数组/元组/调用内单行 `a && b` 豁免）                                                               |
+| 布尔、`match` 与三元 | `if` 条件 >2 项（含 `if (( - a - and b ))`）、普通布尔 >3 项、条件列表项换行、>60 列或嵌套；条件式 `match` 分支换行或 >60 列；多行/嵌套三元                                | 命名布尔变量或单行 ≤60 列条件列表（超 60 列拉平为外层 `const`）；`match` 多项条件用内联条件列表 `( - a - and/or b ) => ...`（单项或 `expression` 列表拉平）；单行简单三元或 `if`/`match`/RX `<If>`/`<Switch>` |
+| 表达式列表与二元折行 | 算术、位运算或空合并折行（`multiline-binary-expression`），列表不足 2 项、嵌套、单项跨行或整行超过 90 列                                                                   | 提取具名常量或使用同一族连接词的 `const expression` 列表                                                                                                                                                      |
+| 管道与循环           | 少于 3 步或跨行单步的 `->`；`loop(...).value`                                                                                                                              | 管道 ≥3 步且单行；后处理写进 `loop` 的 `return: s => ...`                                                                                                                                                     |
+| 模块路径与前缀       | 原始 `≥3` 层 `../`（`deep-relative-import`）；局部与包级重名遮蔽（`prefix-shadow-conflict`）；声明未用（`unused-prefix`）；重名祖先未消歧（`ambiguous-ancestor-prefix`）   | 改用 `..N/`（`zxc format` 自动折叠）、`^<dir>/`（重名改 `^<parent>/<dir>/`）、`@/` 或 `@<prefix>/`；避免重名并清理未用前缀                                                                                    |
+| 文件/顺序/杂项       | 私有函数在默认导出前；注释；超 360 行（`*.const.zx` 例外但禁函数）；单行微包装；命名违例；未用导出/导入                                                                    | 按顺序重排；删注释；按职责拆分或直调；遵守命名与 6 条 Barrel 规则                                                                                                                                             |
 
 #### 语义快捷与生成器检查（`zxc check` 警告 / `zxc lint --semantic` 报错）
 

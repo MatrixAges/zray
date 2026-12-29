@@ -63,9 +63,11 @@ export default function (in: Input): Output {
         return known(scalar_bool)
     }
 
-    const signed_cmp = in.name == "is_negative" ||
-        in.name == "is_non_negative" ||
-        in.name == "is_non_positive"
+    const signed_cmp = (
+        - in.name == "is_negative"
+        - or in.name == "is_non_negative"
+        - or in.name == "is_non_positive"
+    )
 
     if (signed_cmp) {
         return is_signed ? known(scalar_bool) : rejected(signed_only_message)

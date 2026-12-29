@@ -211,8 +211,10 @@ function selfImport(val: u8[]): bool {
     const dot = bytes.equals(val, ".") || bytes.equals(val, "./")
     const index = bytes.equals(val, "index") || bytes.equals(val, "./index")
 
-    const prefixed = bytes.startsWithText(val, 0, "index.") ||
-        bytes.startsWithText(val, 0, "./index.")
+    const prefixed = (
+        - bytes.startsWithText(val, 0, "index.")
+        - or bytes.startsWithText(val, 0, "./index.")
+    )
 
     return dot || index || prefixed
 }

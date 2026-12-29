@@ -65,7 +65,10 @@ export default function (in: Input): Output {
                         diagnostic: cur.diagnostic
                     }, {
                         while: inner =>
-                            inner.idx < imp.count && inner.diagnostic.is_null,
+                            (
+                                - inner.idx < imp.count
+                                - and inner.diagnostic.is_null
+                            ),
                         next: inner => {
                             const slot = imp.first + inner.idx
                             const src_span = parsed.import_sources[slot]

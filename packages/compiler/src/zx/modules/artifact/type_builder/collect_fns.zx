@@ -56,7 +56,10 @@ export default function (in: Input): Output {
 
                 it.cur = loop({ cur: it.cur, nidx: 0 }, {
                     while: inner =>
-                        inner.cur.valid && inner.nidx < natives.specifiers.length,
+                        (
+                            - inner.cur.valid
+                            - and inner.nidx < natives.specifiers.length
+                        ),
                     next: inner => {
                         const nspec = natives.specifiers[inner.nidx]
                         const nident = natives.identities[inner.nidx]
@@ -83,14 +86,16 @@ export default function (in: Input): Output {
     })
 
     const s4 = match {
-        record.body_kind == BodyKind.Function && record.body_function.is_not_null =>
-            markFn({
-                state: s3,
-                id: record.body_function,
-                functions,
-                natives,
-                type_count
-            }),
+        (
+            - record.body_kind == BodyKind.Function
+            - and record.body_function.is_not_null
+        ) => markFn({
+            state: s3,
+            id: record.body_function,
+            functions,
+            natives,
+            type_count
+        }),
         _ => s3
     }
 
@@ -107,7 +112,10 @@ export default function (in: Input): Output {
     }
 
     const entry_full =
-        record.body_kind == BodyKind.Entry && record.own_function.is_null
+        (
+            - record.body_kind == BodyKind.Entry
+            - and record.own_function.is_null
+        )
 
     const s5_in = match {
         entry_full =>

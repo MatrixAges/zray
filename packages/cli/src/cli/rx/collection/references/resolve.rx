@@ -22,9 +22,15 @@
                 fn="../compiled_reference_issue"
                 in={{
                     type_import:
-                        $in.reference_owner.is_not_null && $ctx.current.type_import,
+                        (
+                            - $in.reference_owner.is_not_null
+                            - and $ctx.current.type_import
+                        ),
                     module_call:
-                        $in.reference_owner.is_not_null && $ctx.current.module_call,
+                        (
+                            - $in.reference_owner.is_not_null
+                            - and $ctx.current.module_call
+                        ),
                     executable: $in.reference_target.executable
                 }}
             />

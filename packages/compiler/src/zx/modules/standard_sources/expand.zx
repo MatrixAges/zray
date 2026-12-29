@@ -163,16 +163,17 @@ function discoverTransitive(req: {
                     false
                 ).or_empty
 
-                if (
-                    !compiled_specifiers.includes(spec) &&
-                        referencesAdded({
-                            catalog,
-                            bundle,
-                            candidate_added,
-                            spec
-                        })
-                ) {
-                    state.pkg_indices = state.pkg_indices.push(idx).value
+                if (!compiled_specifiers.includes(spec)) {
+                    const has_ref = referencesAdded({
+                        catalog,
+                        bundle,
+                        candidate_added,
+                        spec
+                    })
+
+                    if (has_ref) {
+                        state.pkg_indices = state.pkg_indices.push(idx).value
+                    }
                 }
             }
 

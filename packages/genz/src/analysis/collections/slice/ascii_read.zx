@@ -50,8 +50,11 @@ export default function (in: Input): Output {
 }
 
 function unwiden(expressions: Expressions, id: u32): u32 {
-    const widen = expressions.kinds[id] == Kind.Unary &&
-        decodeUnaryOperator(expressions.rhs[id]) == UnaryOperator.Widen
+    if (expressions.kinds[id] != Kind.Unary) {
+        return id
+    }
 
-    return widen ? expressions.lhs[id] : id
+    const op = decodeUnaryOperator(expressions.rhs[id])
+
+    return op == UnaryOperator.Widen ? expressions.lhs[id] : id
 }

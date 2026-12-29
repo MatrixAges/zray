@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Walk" />
-    <Type from="../unification/model" as="Admission" />
+    <Type from="../unification" as="Admission" />
     <Type from="../unification/application/model" as="Application" />
 
     <Args in={Walk.StartInput} out={Walk.StepState} />
@@ -64,8 +64,10 @@
     </If>
 
     <If
-        on={$ctx.prepare.frame.action == Application.Action.Object ||
-            $ctx.prepare.frame.action == Application.Action.KnownObject}
+        on={(
+            - $ctx.prepare.frame.action == Application.Action.Object
+            - or $ctx.prepare.frame.action == Application.Action.KnownObject
+        )}
     >
         <Call
             module="align_fields"

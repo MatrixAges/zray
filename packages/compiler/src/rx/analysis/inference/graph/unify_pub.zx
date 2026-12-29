@@ -80,8 +80,10 @@ export default function (in: Input): Output {
         _ => state.watch.events.push(publish.child).value
     }
 
-    const watch_parent = prev_kind != publish.kind &&
-        (prev_kind == Kind.Unknown || prev_kind == Kind.Sequence)
+    const watch_parent = (
+        - prev_kind != publish.kind
+        - and (prev_kind == Kind.Unknown || prev_kind == Kind.Sequence)
+    )
 
     const next_events = match {
         watch_parent => with_child_event.push(publish.parent).value,

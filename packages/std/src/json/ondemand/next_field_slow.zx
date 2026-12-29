@@ -90,11 +90,17 @@ export default function (in: Input): Output {
     const last = colon_off - 1
     const quoted = last >= first && last < raw.length && raw[last] == 34
 
-    const clean = quoted && doc.count + 3 <= doc.indexes.length && hasNoSlash({
-        slashes: doc.indexes.slice(doc.count + 3, doc.indexes.length),
-        first,
-        end: last
-    })
+    const has_slashes = doc.count + 3 <= doc.indexes.length
+
+    const clean = match {
+        !quoted => false,
+        !has_slashes => false,
+        _ => hasNoSlash({
+            slashes: doc.indexes.slice(doc.count + 3, doc.indexes.length),
+            first,
+            end: last
+        })
+    }
 
     const key = match {
         clean => encoding.trustValidatedUtf8Slice(raw.slice(first, last)),

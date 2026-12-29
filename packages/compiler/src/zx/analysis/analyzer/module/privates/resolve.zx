@@ -41,8 +41,10 @@ export default function (in: Input): Output {
 
     return loop({ state: in.state, index: 0, signatures: empty_sigs }, {
         while: cur =>
-            cur.state.diagnostic.message.is_empty &&
-            cur.index < syntax.private_functions.length,
+            (
+                - cur.state.diagnostic.message.is_empty
+                - and cur.index < syntax.private_functions.length
+            ),
         next: cur => {
             const pf = syntax.private_functions[cur.index]
 
@@ -210,7 +212,10 @@ export default function (in: Input): Output {
 
                             const bad_in_cap = !is_hook && in_cap.has_capability
                             const bad_out_cap =
-                                !is_hook && out_cap.has_capability
+                                (
+                                    - !is_hook
+                                    - and out_cap.has_capability
+                                )
                             const cap_bad = (
                                 - invalid_container
                                 - or return_cap.has_capability
@@ -225,8 +230,10 @@ export default function (in: Input): Output {
                                 !pf.c_extern || c_gen_bad => "",
                                 _ => loop({ pos: 0, err: "" }, {
                                     while: s =>
-                                        s.err.is_empty &&
-                                        s.pos < param_res.type_ids.length,
+                                        (
+                                            - s.err.is_empty
+                                            - and s.pos < param_res.type_ids.length
+                                        ),
                                     next: s => {
                                         s.err = cAbiType({
                                             tables,
@@ -249,9 +256,11 @@ export default function (in: Input): Output {
                                 })
                             }
 
-                            const gen_has_mut =
-                                (pf.generator || cursor) &&
-                                param_res.mut_mask.is_not_zero
+                            const is_gen_or_cursor = pf.generator || cursor
+                            const gen_has_mut = (
+                                - is_gen_or_cursor
+                                - and param_res.mut_mask.is_not_zero
+                            )
 
                             if (gen_has_mut) {
                                 const bad_idx =

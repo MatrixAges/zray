@@ -22,8 +22,10 @@ export default function (in: Input): Output {
     })
 
     return match kind(types.kinds[index]) {
-        Kind.Scalar => types.first[index] != scalar_string &&
-            types.first[index] != scalar_void,
+        Kind.Scalar => (
+            - types.first[index] != scalar_string
+            - and types.first[index] != scalar_void
+        ),
         Kind.Enumeration => true,
         Kind.ErrorSet => true,
         _ => false

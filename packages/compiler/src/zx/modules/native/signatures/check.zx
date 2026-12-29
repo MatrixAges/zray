@@ -37,13 +37,15 @@ export default function (in: Input): Output {
         end: in.declaration.name.end
     }
 
-    const unsync_in =
-        input_reference &&
+    const has_unowned_in =
         hasUnownedRef({ tables, id: in.input, owned_ref_ids: in.sync_ref_ids })
 
-    const unsync_out =
-        output_reference &&
+    const unsync_in = input_reference && has_unowned_in
+
+    const has_unowned_out =
         hasUnownedRef({ tables, id: in.state.result, owned_ref_ids: in.sync_ref_ids })
+
+    const unsync_out = output_reference && has_unowned_out
 
     const condition = (
         - in.declaration.concurrent
@@ -59,10 +61,14 @@ export default function (in: Input): Output {
         })
     }
 
-    const unowned =
-        output_reference &&
-        !input_reference &&
+    const has_unowned_result =
         hasUnownedRef({ tables, id: in.state.result, owned_ref_ids: in.owned_ref_ids })
+
+    const unowned = (
+        - output_reference
+        - and !input_reference
+        - and has_unowned_result
+    )
 
     if (unowned) {
         return fail({

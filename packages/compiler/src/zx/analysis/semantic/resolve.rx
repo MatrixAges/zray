@@ -7,8 +7,11 @@
     <Call module="resolving/resolve" in={$in.request} />
 
     <If
-        on={$in.request.initialize && $in.shared &&
-            $ctx.resolve.diagnostic.message.is_empty}
+        on={(
+            - $in.request.initialize
+            - and $in.shared
+            - and $ctx.resolve.diagnostic.message.is_empty
+        )}
     >
         <Call
             module="normalizing/normalize"
@@ -34,7 +37,7 @@
         />
 
         <Else>
-            <Call fn="merging/empty_origins" in={{}} />
+            <Call fn="merging.emptyOrigins" in={{}} />
 
             <Return
                 value={{
@@ -44,7 +47,7 @@
                     id: $ctx.resolve.id,
                     diagnostic: $ctx.resolve.diagnostic,
                     publish: true,
-                    origins: $ctx.empty_origins
+                    origins: $ctx.emptyOrigins
                 }}
             />
         </Else>

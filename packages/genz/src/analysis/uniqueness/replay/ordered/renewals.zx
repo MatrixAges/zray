@@ -18,10 +18,13 @@ export default function (in: Input): Output {
             const left = in.left.keys[index]
             const right = in.right.keys[index]
 
-            state.equal = left == right && integers({
-                left: in.left.paths[index],
-                right: in.right.paths[index]
-            })
+            state.equal = match {
+                left != right => false,
+                _ => integers({
+                    left: in.left.paths[index],
+                    right: in.right.paths[index]
+                })
+            }
             state.index += 1
         },
         return: state => state.equal

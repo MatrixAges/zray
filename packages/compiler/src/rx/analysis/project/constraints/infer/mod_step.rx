@@ -17,17 +17,17 @@
     />
 
     <Call
-        fn="flow/prepare_step"
+        fn="flow.prepareStep"
         in={{ flow: $in.flow, mod: $in.mod }}
     />
 
-    <Call module="../../flow/traversal/run" in={$ctx.prepare_step.traversal} />
+    <Call module="../../flow/traversal/run" in={$ctx.prepareStep.traversal} />
 
     <Call
         module="flow_effect"
         in={{
             collect: $in.collect,
-            flow: $ctx.prepare_step.flow,
+            flow: $ctx.prepareStep.flow,
             mod: $in.mod,
             active: $ctx.run.active,
             outcome: $ctx.run.effects,
@@ -37,7 +37,7 @@
 
     <If on={$ctx.flow_effect.flow.eval_req.is_not_null}>
         <Call
-            fn="flow/build_expr_req"
+            fn="flow.buildExprReq"
             in={{
                 mod: $in.mod,
                 input_node:
@@ -53,9 +53,9 @@
         <Call
             module="flow_eval"
             in={{
-                ...$ctx.build_expr_req.omit("env"),
+                ...$ctx.buildExprReq.omit("env"),
                 env: {
-                    ...$ctx.build_expr_req.env,
+                    ...$ctx.buildExprReq.env,
                     bindings: $ctx.flow_effect.flow.bindings
                 }
             }}

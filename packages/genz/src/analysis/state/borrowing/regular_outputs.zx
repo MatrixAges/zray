@@ -23,14 +23,18 @@ export default function (in: Input): Output {
     const regular_caller: bool[] = Array.filled(fn_count, false)
     const work: u32[] = []
 
-    const entry_grows = growthBody({
+    const entry_direct_grows = growthBody({
         expressions: program.expressions,
         grows,
         limit: fn_count
-    }) || program.contracts.expressions.some(
-        expressions =>
-            growthBody({ expressions, grows, limit: fn_count })
-    )
+    })
+
+    const entry_grows = match entry_direct_grows {
+        true => true,
+        _ => program.contracts.expressions.some(
+            expressions => growthBody({ expressions, grows, limit: fn_count })
+        )
+    }
 
     const entry = match {
         entry_grows => { regular_caller, work },

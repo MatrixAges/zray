@@ -43,18 +43,18 @@ export default function (in: Input): Output {
                         in.expressions
                         .extra[in.expressions.lhs[id]]
                     state.depth += 1
-                } else if (
-                    kind == ExpressionKind.Object ||
-                        kind == ExpressionKind.Tuple
-                ) {
+                } else if ((
+                    - kind == ExpressionKind.Object
+                    - or kind == ExpressionKind.Tuple
+                )) {
                     const type_id: u64 = in.expressions.types[id]
                     const owner: u64 = in.layout.unwrapped[type_id]
                     const offsets = in.layout.offsets[owner]
 
-                    if (
-                        offsets.is_empty ||
-                            state.slot >= in.counts[type_id]
-                    ) {
+                    if ((
+                        - offsets.is_empty
+                        - or state.slot >= in.counts[type_id]
+                    )) {
                         state.done = true
                     } else {
                         const member_index = locate({ offsets, slot: state.slot })
@@ -62,11 +62,10 @@ export default function (in: Input): Output {
                         const member_offset = offsets[mi]
                         const member_type: u64 = in.layout.members[owner][mi]
 
-                        if (
-                            state.slot < member_offset ||
-                                state.slot >=
-                                member_offset + in.counts[member_type]
-                        ) {
+                        if ((
+                            - state.slot < member_offset
+                            - or state.slot >= member_offset + in.counts[member_type]
+                        )) {
                             state.done = true
                         } else if (kind == ExpressionKind.Object) {
                             const count = in.expressions.rhs[id]
@@ -103,9 +102,11 @@ export default function (in: Input): Output {
                     const members = in.layout.members[owner]
 
                     const has_variant =
-                        payload.is_not_null &&
-                        variant < offsets.length &&
-                        variant < members.length
+                        (
+                            - payload.is_not_null
+                            - and variant < offsets.length
+                            - and variant < members.length
+                        )
 
                     if (has_variant) {
                         const v_off = offsets[variant]

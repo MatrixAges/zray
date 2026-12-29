@@ -96,7 +96,10 @@ export default function parseNumber(in: Input): Output {
             underscores: int_scan.underscores
         }, {
             while: s =>
-                s.pos < len && (isBaseDigit(in[s.pos], base) || in[s.pos] == '_'),
+                (
+                    - s.pos < len
+                    - and (isBaseDigit(in[s.pos], base) || in[s.pos] == '_')
+                ),
             next: s => {
                 const ch = in[s.pos]
 
@@ -133,8 +136,10 @@ export default function parseNumber(in: Input): Output {
     }
 
     const has_exp =
-        frac_scan.pos < len &&
-        (in[frac_scan.pos] == exp_lo || in[frac_scan.pos] == exp_hi)
+        (
+            - frac_scan.pos < len
+            - and (in[frac_scan.pos] == exp_lo || in[frac_scan.pos] == exp_hi)
+        )
 
     const exp_res = match has_exp {
         true => scanExponent(in, frac_scan.pos + 1, frac_scan.underscores),
@@ -150,13 +155,17 @@ export default function parseNumber(in: Input): Output {
         return invalidNumber(0)
     }
 
-    if (exp_res.underscores.is_not_zero && !validUnderscores({
-        raw: in,
-        start: slice_start,
-        end: len,
-        base
-    })) {
-        return invalidNumber(0)
+    if (exp_res.underscores.is_not_zero) {
+        const valid_underscores = validUnderscores({
+            raw: in,
+            start: slice_start,
+            end: len,
+            base
+        })
+
+        if (!valid_underscores) {
+            return invalidNumber(0)
+        }
     }
 
     const frac_digits_i: i64 = frac_scan.digits.try_u32.or_zero
@@ -231,7 +240,10 @@ function scanExponent(raw: u8[], start: u64, underscores_in: u64): {
 
     const scanned = loop({ pos, exp: zero_i, underscores: underscores_in }, {
         while: s =>
-            s.pos < len && (isBaseDigit(raw[s.pos], 10) || raw[s.pos] == '_'),
+            (
+                - s.pos < len
+                - and (isBaseDigit(raw[s.pos], 10) || raw[s.pos] == '_')
+            ),
         next: s => {
             const ch = raw[s.pos]
 
@@ -268,10 +280,10 @@ function validUnderscores(span: UnderscoreSpan): bool {
             if (raw[s.pos] == '_') {
                 if (s.pos == start || s.pos + 1 >= end) {
                     s.ok = false
-                } else if (
-                    !isBaseDigit(raw[s.pos - 1], base) ||
-                        !isBaseDigit(raw[s.pos + 1], base)
-                ) {
+                } else if ((
+                    - !isBaseDigit(raw[s.pos - 1], base)
+                    - or !isBaseDigit(raw[s.pos + 1], base)
+                )) {
                     s.ok = false
                 } else {
                     s.pos += 1

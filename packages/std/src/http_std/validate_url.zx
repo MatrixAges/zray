@@ -30,7 +30,11 @@ export default function validateUrl(in: Input): Output {
     }
 
     const has_authority =
-        colon + 2 < raw.length && raw[colon + 1] == '/' && raw[colon + 2] == '/'
+        (
+            - colon + 2 < raw.length
+            - and raw[colon + 1] == '/'
+            - and raw[colon + 2] == '/'
+        )
 
     if (!has_authority) {
         throw error.UriMissingHost
@@ -118,7 +122,11 @@ function hasEmptyHost(authority: u8[]): bool {
     }
 
     const empty_ipv6 =
-        authority[0] == '[' && authority.length > 1 && authority[1] == ']'
+        (
+            - authority[0] == '['
+            - and authority.length > 1
+            - and authority[1] == ']'
+        )
 
     if (empty_ipv6) {
         return true

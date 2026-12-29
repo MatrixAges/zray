@@ -17,10 +17,12 @@ export type Input = {
 export type Output = { state: Prepared, blocks: Blocks }
 
 export default function (in: Input): Output {
+    const is_iteration =
+        in.state.local.expressions.kinds[in.value] == ExpressionKind.Iteration
+
     const result =
         match {
-            in.state.local.expressions.kinds[in.value] ==
-                ExpressionKind.Iteration => { state: in.state, value: in.value },
+            is_iteration => { state: in.state, value: in.value },
             _ => coerce({
                 state: in.state,
                 value: in.value,

@@ -22,7 +22,11 @@ export default function (in: Input): Output {
     const yes = nodes[in.yes_row]
 
     const slice_call =
-        yes.kind == ExprKind.Call && yes.type_argument.is_zero && yes.count == 2
+        (
+            - yes.kind == ExprKind.Call
+            - and yes.type_argument.is_zero
+            - and yes.count == 2
+        )
 
     if (!slice_call) {
         return null
@@ -69,8 +73,11 @@ export default function (in: Input): Output {
 function isLit(req: Input, row: u64, expected: u8[]): bool {
     const node = req.body.expressions.nodes[row]
 
-    return node.kind == ExprKind.Number &&
-        bytes.equals(sliceSpan({ source: req.source, span: node.span }), expected)
+    if (node.kind != ExprKind.Number) {
+        return false
+    }
+
+    return bytes.equals(sliceSpan({ source: req.source, span: node.span }), expected)
 }
 
 function isLenOf(req: Input, row: u64, recv: u8[]): bool {

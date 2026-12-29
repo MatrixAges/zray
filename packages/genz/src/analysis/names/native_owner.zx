@@ -46,8 +46,10 @@ export default function (in: Input): Output {
         next: current => {
             const size = current.modules.type_names[current.index].length
 
-            current.valid = size <= index_limit &&
-                size == current.modules.type_ids[current.index].length
+            current.valid = (
+                - size <= index_limit
+                - and size == current.modules.type_ids[current.index].length
+            )
             current.index += 1
         }
     })
@@ -67,7 +69,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.valid && current.index < current.source.modules.specifiers.length,
+            (
+                - current.valid
+                - and current.index < current.source.modules.specifiers.length
+            ),
         next: current => {
             const saved = current.source.modules.identities[current.index]
 
@@ -91,8 +96,10 @@ export default function (in: Input): Output {
                         items.valid = !items.found || items.identity == items.key
                         items.found = true
                         items.identity = items.key
-                        items.declared = items.declared ||
-                            items.names[items.index] == items.name
+                        items.declared = (
+                            - items.declared
+                            - or items.names[items.index] == items.name
+                        )
                     }
 
                     items.index += 1

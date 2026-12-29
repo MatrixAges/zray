@@ -32,8 +32,10 @@ export default function (in: Input): Output {
             folded.state.local.expressions.kinds[folded.value]
 
         const lo_int =
-            lo_kind == ExpressionKind.Integer ||
-            lo_kind == ExpressionKind.NegativeInteger
+            (
+                - lo_kind == ExpressionKind.Integer
+                - or lo_kind == ExpressionKind.NegativeInteger
+            )
 
         if (!folded.folded || !lo_int) {
             return {
@@ -77,8 +79,10 @@ export default function (in: Input): Output {
         folded.state.local.expressions.kinds[folded.value]
 
     const hi_int =
-        hi_kind == ExpressionKind.Integer ||
-        hi_kind == ExpressionKind.NegativeInteger
+        (
+            - hi_kind == ExpressionKind.Integer
+            - or hi_kind == ExpressionKind.NegativeInteger
+        )
 
     if (!folded.folded || !hi_int) {
         return {

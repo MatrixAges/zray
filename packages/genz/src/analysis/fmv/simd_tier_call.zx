@@ -40,7 +40,11 @@ export default function (in: Input): Output {
         const has_effects = ext_info.io[ext] || ext_info.process[ext]
 
         const has_runtime =
-            ext_info.fallible[ext] || ext_info.allocators[ext] || has_effects
+            (
+                - ext_info.fallible[ext]
+                - or ext_info.allocators[ext]
+                - or has_effects
+            )
 
         if (has_runtime) {
             return null
@@ -61,10 +65,10 @@ export default function (in: Input): Output {
     } else {
         const function_files = body.transaction.source.function_files
 
-        if (
-            callee >= function_files.length ||
-                !isStdOsSimdTierFile(function_files[callee])
-        ) {
+        if ((
+            - callee >= function_files.length
+            - or !isStdOsSimdTierFile(function_files[callee])
+        )) {
             return null
         }
     }

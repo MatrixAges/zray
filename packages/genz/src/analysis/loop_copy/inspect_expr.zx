@@ -195,8 +195,9 @@ export default function (in: Input): Output {
     const entry_ok = !entry_shared && !discarded
     const transferred = entry_ok && base_transferred && aliased_return == Alias.None
 
-    const append = classified.warn_kind == WarningKind.AppendAssumeCapacity ||
-        classified.warn_kind == WarningKind.AppendSliceAssumeCapacity
+    const is_assume_cap = classified.warn_kind == WarningKind.AppendAssumeCapacity
+    const is_slice_cap = classified.warn_kind == WarningKind.AppendSliceAssumeCapacity
+    const append = is_assume_cap || is_slice_cap
 
     const capacity = match {
         append => isEmptyList({
@@ -209,23 +210,27 @@ export default function (in: Input): Output {
 
     const unsafe_append = capacity.empty || capacity.exhausted
 
-    if (
-        !unsafe_append && exclusivePlace({
-            expressions: in.expressions,
-            node: classified.target,
-            symbols: in.mut_symbols
-        })
-    ) {
-        return null
+    if (!unsafe_append) {
+        if (
+            exclusivePlace({
+                expressions: in.expressions,
+                node: classified.target,
+                symbols: in.mut_symbols
+            })
+        ) {
+            return null
+        }
     }
 
     const skip_in_place = classified.in_place && transferred && !unsafe_append
 
     if (in.include_non_loop && !classified.requires_unique) {
-        const is_copy =
-            in.expressions.kinds[t_idx] == ExpressionKind.Unary &&
-            decodeUnaryOperator(in.expressions.rhs[t_idx]) ==
-            UnaryOperator.Copy
+        const is_copy = match in.expressions.kinds[t_idx] == ExpressionKind.Unary {
+            true =>
+                decodeUnaryOperator(in.expressions.rhs[t_idx]) ==
+                UnaryOperator.Copy,
+            _ => false
+        }
 
         if (is_copy || transferred) {
             return null
@@ -259,9 +264,11 @@ export default function (in: Input): Output {
 
     const shared = !witness.found && witness.reason == ConflictReason.SharedStorage
 
-    const can_detach = capture.is_null &&
-        aliased_return == Alias.Snapshot &&
-        !classified.requires_unique
+    const can_detach = (
+        - capture.is_null
+        - and aliased_return == Alias.Snapshot
+        - and !classified.requires_unique
+    )
 
     if (can_detach && shared) {
         return null
@@ -278,29 +285,39 @@ export default function (in: Input): Output {
         - and aliased_return == Alias.None
     )
 
-    const reuses_buffer = captured_update &&
-        eligible({
+    const reuses_buffer = match captured_update {
+        true => eligible({
             first: in.plan.slot_first,
             transfers: in.plan.transfers,
             node: classified.target,
             slot: 0,
             plane: loop_reuse_plane
-        })
+        }),
+        _ => false
+    }
 
     if (reuses_buffer) {
         return null
     }
 
     const missing_capacity =
-        classified.requires_capacity &&
-        !classified.in_place &&
-        transferred
+        (
+            - classified.requires_capacity
+            - and !classified.in_place
+            - and transferred
+        )
+
+    const missing_target = match witness.found {
+        false => true,
+        _ => witness.reason == ConflictReason.ReadonlyConstant
+    }
 
     const reason = match {
         unsafe_append => ConflictReason.MissingCapacity,
-        missing_capacity &&
-            (!witness.found || witness.reason == ConflictReason.ReadonlyConstant) =>
-            ConflictReason.MissingCapacity,
+        (
+            - missing_capacity
+            - and missing_target
+        ) => ConflictReason.MissingCapacity,
         _ => witness.reason
     }
 

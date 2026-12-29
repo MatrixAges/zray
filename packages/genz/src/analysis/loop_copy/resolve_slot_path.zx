@@ -30,35 +30,41 @@ export default function (in: Input): Output {
         next: state => {
             const tid: u64 = state.type_id
             const tid_invalid =
-                tid >= in.types.kinds.length ||
-                tid >= in.layout.unwrapped.length ||
-                tid >= in.counts.length
+                (
+                    - tid >= in.types.kinds.length
+                    - or tid >= in.layout.unwrapped.length
+                    - or tid >= in.counts.length
+                )
 
             if (tid_invalid) {
                 state.done = true
             } else {
                 const owner: u64 = in.layout.unwrapped[tid]
                 const owner_invalid =
-                    owner >= in.types.kinds.length ||
-                    owner >= in.layout.offsets.length ||
-                    owner >= in.layout.members.length
+                    (
+                        - owner >= in.types.kinds.length
+                        - or owner >= in.layout.offsets.length
+                        - or owner >= in.layout.members.length
+                    )
 
                 if (owner_invalid) {
                     state.done = true
                 } else {
                     const k = kind(in.types.kinds[owner])
                     const is_aggregate =
-                        k == Kind.Object ||
-                        k == Kind.TaggedUnion ||
-                        k == Kind.Tuple
+                        (
+                            - k == Kind.Object
+                            - or k == Kind.TaggedUnion
+                            - or k == Kind.Tuple
+                        )
 
                     if (is_aggregate) {
                         const offsets = in.layout.offsets[owner]
 
-                        if (
-                            offsets.is_empty ||
-                                state.slot >= in.counts[tid]
-                        ) {
+                        if ((
+                            - offsets.is_empty
+                            - or state.slot >= in.counts[tid]
+                        )) {
                             state.done = true
                         } else {
                             const member_index = locate({ offsets, slot: state.slot })
@@ -70,29 +76,29 @@ export default function (in: Input): Output {
                             } else {
                                 const member_offset = offsets[mi]
                                 const member_type: u64 = members[mi]
-                                const slot_invalid =
-                                    member_type >= in.counts.length ||
-                                    state.slot < member_offset ||
-                                    state.slot >=
-                                    member_offset + in.counts[member_type]
-
-                                if (slot_invalid) {
+                                if (member_type >= in.counts.length) {
+                                    state.done = true
+                                } else if (state.slot < member_offset) {
+                                    state.done = true
+                                } else if (
+                                    state.slot >= member_offset + in.counts[member_type]
+                                ) {
                                     state.done = true
                                 } else {
                                     if (k == Kind.Object || k == Kind.TaggedUnion) {
                                         const f_offset =
                                             in.types.first[owner] + mi
 
-                                        if (
-                                            mi < in.types.second[owner] &&
-                                                f_offset <
-                                                in.types.field_names.length
-                                        ) {
-                                            const f_name =
-                                                in.types.field_names[f_offset]
+                                        if (mi < in.types.second[owner]) {
+                                            if (f_offset < in.types.field_names.length) {
+                                                const f_name =
+                                                    in.types.field_names[f_offset]
 
-                                            state.suffix =
-                                                `${state.suffix}.${f_name}`
+                                                state.suffix =
+                                                    `${state.suffix}.${f_name}`
+                                            } else {
+                                                state.done = true
+                                            }
                                         } else {
                                             state.done = true
                                         }

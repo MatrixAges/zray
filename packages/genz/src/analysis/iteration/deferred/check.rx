@@ -4,13 +4,15 @@
     <Args in={Deferred.Input} out={Deferred.Output} />
 
     <Call
-        fn="../../uniqueness/renewals/range"
+        fn="../../uniqueness/renewals.range"
         in={{ keys: $in.records.keys, owner: $in.owner, value: false }}
     />
 
     <If
-        on={$ctx.range.first == $ctx.range.end ||
-            (!$in.classify && !$in.inline_lists)}
+        on={(
+            - $ctx.range.first == $ctx.range.end
+            - or (!$in.classify && !$in.inline_lists)
+        )}
     >
         <Call
             fn="unclassified"

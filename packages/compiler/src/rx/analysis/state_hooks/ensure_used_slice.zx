@@ -14,8 +14,10 @@ export default function (in: Input): Output {
 
     const found = in.used.findIndex(
         u =>
-            u.slice_index < in.all_slices.length &&
-            in.all_slices[u.slice_index].identity == target_identity
+            (
+                - u.slice_index < in.all_slices.length
+                - and in.all_slices[u.slice_index].identity == target_identity
+            )
     )
 
     if (found.is_not_null) {

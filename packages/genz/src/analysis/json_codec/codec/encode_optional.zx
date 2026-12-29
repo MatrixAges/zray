@@ -25,7 +25,10 @@ export default function (
     const ind_id = identifier(s.rt.context, "j_indent".bytes)
 
     const inner_scalar =
-        inner_idx < types.kinds.length && kind(types.kinds[inner_idx]) == Kind.Scalar
+        (
+            - inner_idx < types.kinds.length
+            - and kind(types.kinds[inner_idx]) == Kind.Scalar
+        )
 
     const yes_start = stmtPos(s.rt.context)
 

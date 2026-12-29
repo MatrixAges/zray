@@ -37,7 +37,11 @@ export default function (in: Input): Output {
 
     const result = loop(work, {
         while: current =>
-            current.index < count && current.context.valid && current.statements.valid,
+            (
+                - current.index < count
+                - and current.context.valid
+                - and current.statements.valid
+            ),
         next: current => { current = item({ work: current, changes }) }
     })
 

@@ -16,10 +16,11 @@ export default function (in: Input): Output {
 
     const observed = in.observation
 
-    if (
-        observed.is_null ||
-            observed.response.response.status == ProtocolStatus.BackendFailed
-    ) {
+    if (observed.is_null) {
+        return { phase: Phase.Done, status: Status.BackendFailed }
+    }
+
+    if (observed.response.response.status == ProtocolStatus.BackendFailed) {
         return { phase: Phase.Done, status: Status.BackendFailed }
     }
 

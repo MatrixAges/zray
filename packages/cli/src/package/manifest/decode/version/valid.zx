@@ -24,12 +24,15 @@ export default function (in: Input): Output {
             const end = dot < pre ? dot : pre
             const has_room = state.parts < version_fields
 
-            state.valid = has_room && number({
-                text,
-                start: state.start,
-                end,
-                limit
-            })
+            state.valid = match has_room {
+                true => number({
+                    text,
+                    start: state.start,
+                    end,
+                    limit
+                }),
+                _ => false
+            }
             state.parts += 1
             state.start = end + 1
         },

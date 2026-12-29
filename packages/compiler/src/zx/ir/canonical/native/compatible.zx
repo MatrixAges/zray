@@ -16,15 +16,22 @@ export default function (in: Input): Output {
     const left_ext: u64 = left_ext_id
     const right_ext: u64 = right_ext_id
 
-    const condition = match {
-        functions.input_types[in.left] != functions.input_types[in.right] => true,
-        functions.output_types[in.left] != functions.output_types[in.right] => true,
-        functions.external.fallible[left_ext] !=
-            functions.external.fallible[right_ext] => true,
-        _ =>
-            functions.external.concurrent[left_ext] !=
-            functions.external.concurrent[right_ext]
-    }
+    const in_diff = functions.input_types[in.left] != functions.input_types[in.right]
+    const out_diff = functions.output_types[in.left] != functions.output_types[in.right]
+
+    const fallible_diff =
+        functions.external.fallible[left_ext] != functions.external.fallible[right_ext]
+
+    const conc_diff =
+        functions.external.concurrent[left_ext] !=
+        functions.external.concurrent[right_ext]
+
+    const condition = (
+        - in_diff
+        - or out_diff
+        - or fallible_diff
+        - or conc_diff
+    )
 
     if (condition) {
         return false

@@ -9,10 +9,10 @@ export type { Output } from "./clip_value"
 export type Input = Query & Output & { borrowed?: bool[] }
 
 export default function (in: Input): Output {
-    if (
-        !in.emit.lower.flags.state_active ||
-            !in.ownership_facts.selected[in.type_id]
-    ) {
+    if ((
+        - !in.emit.lower.flags.state_active
+        - or !in.ownership_facts.selected[in.type_id]
+    )) {
         return in.pick("emit", "value")
     }
 

@@ -43,9 +43,11 @@ export default function (in: Input): Output {
     }
 
     const is_text_kind =
-        opt.kind == OptionKind.String ||
-        opt.kind == OptionKind.Positional ||
-        opt.kind == OptionKind.StringList
+        (
+            - opt.kind == OptionKind.String
+            - or opt.kind == OptionKind.Positional
+            - or opt.kind == OptionKind.StringList
+        )
 
     if (is_text_kind) {
         return { value: ParsedValue.Text(raw), issue: none_err }

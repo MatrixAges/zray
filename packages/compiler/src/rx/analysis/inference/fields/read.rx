@@ -109,8 +109,10 @@
 
         <Default>
             <If
-                on={$ctx.plan.route != Fields.Route.Length &&
-                    $ctx.plan.route != Fields.Route.KnownMember}
+                on={(
+                    - $ctx.plan.route != Fields.Route.Length
+                    - and $ctx.plan.route != Fields.Route.KnownMember
+                )}
             >
                 <Call fn="diagnostic" in={$ctx.plan.route} />
 

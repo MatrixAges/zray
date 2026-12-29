@@ -88,15 +88,17 @@ export default function (in: Input): Output {
                             const previous = item.carried_values[dep_idx]
                             const row_deps = item.item_deps[dep_idx]
 
-                            const active =
-                                slots_scope.first ||
-                                (
-                                    previous != Knowledge.Deferred &&
-                                        integers.andBits(
-                                            row_deps,
-                                            slots_scope.active_mask
-                                        ).is_not_zero
-                                )
+                            const mask_overlaps = integers.andBits(
+                                row_deps,
+                                slots_scope.active_mask
+                            ).is_not_zero
+
+                            const dep_active = (
+                                - previous != Knowledge.Deferred
+                                - and mask_overlaps
+                            )
+
+                            const active = slots_scope.first || dep_active
 
                             if (active) {
                                 const step = settleSlot({

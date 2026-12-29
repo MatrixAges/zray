@@ -9,8 +9,10 @@
     />
 
     <If
-        on={$ctx.classify.kind == Snapshot.PathKind.Directory ||
-            $ctx.classify.kind == Snapshot.PathKind.File}
+        on={(
+            - $ctx.classify.kind == Snapshot.PathKind.Directory
+            - or $ctx.classify.kind == Snapshot.PathKind.File
+        )}
     >
         <Call
             module="read_content"

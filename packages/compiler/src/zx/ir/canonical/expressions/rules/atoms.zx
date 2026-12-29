@@ -68,31 +68,37 @@ export default function (in: Input): Output {
     if (in.kind == ExpressionKind.StoreGet) {
         const slot: u64 = expressions.lhs[in.payload]
 
-        return slot < in.context.stores.paths.length &&
-            in.context.stores.readable[slot] &&
-            in.context.stores.types[slot] == in.type_id
+        return (
+            - slot < in.context.stores.paths.length
+            - and in.context.stores.readable[slot]
+            - and in.context.stores.types[slot] == in.type_id
+        )
     }
 
     if (in.kind == ExpressionKind.Reference) {
         const symbol: u64 = expressions.lhs[in.payload]
 
-        return symbol < in.context.symbols.names.length &&
-            in.context.symbols.types[symbol] == in.type_id
+        return (
+            - symbol < in.context.symbols.names.length
+            - and in.context.symbols.types[symbol] == in.type_id
+        )
     }
+
+    const len = in.context.table.second[in.type_id]
+    const in_bounds = expressions.lhs[in.payload] < len
+
+    const enum_or_union = (
+        - in.target == Kind.Enumeration
+        - or in.target == Kind.TaggedUnion
+    )
 
     return match in.kind {
         ExpressionKind.String => in.type_id == type_id_string,
         ExpressionKind.Boolean => in.type_id == type_id_bool,
         ExpressionKind.Unit => in.type_id == type_id_void,
         ExpressionKind.None => in.target == Kind.Optional,
-        ExpressionKind.EnumValue =>
-            (in.target == Kind.Enumeration || in.target == Kind.TaggedUnion) &&
-            expressions.lhs[in.payload] <
-            in.context.table.second[in.type_id],
-        ExpressionKind.ErrorValue =>
-            in.target == Kind.ErrorSet &&
-            expressions.lhs[in.payload] <
-            in.context.table.second[in.type_id],
+        ExpressionKind.EnumValue => enum_or_union && in_bounds,
+        ExpressionKind.ErrorValue => in.target == Kind.ErrorSet && in_bounds,
         _ => false
     }
 }

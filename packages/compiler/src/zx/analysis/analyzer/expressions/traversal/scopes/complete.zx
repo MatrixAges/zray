@@ -37,7 +37,10 @@ export default function (in: Input): Output {
     const pair_block = !frame.value_block && frame.result.is_null
 
     const has_gen_state =
-        frame.gen_symbol.is_not_null && frame.gen_symbol != frame.state_symbol
+        (
+            - frame.gen_symbol.is_not_null
+            - and frame.gen_symbol != frame.state_symbol
+        )
 
     if (pair_block && has_gen_state) {
         const paired = pairState({ state: work.state, frame, span })

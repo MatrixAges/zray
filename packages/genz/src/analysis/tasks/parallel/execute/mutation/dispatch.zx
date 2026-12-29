@@ -122,7 +122,10 @@ export default function (in: Input): Output {
                 value: plan.values[ready.offset]
             }
         ),
-        kind == ExpressionKind.MutProject && table.rhs[in.id].is_not_zero => project({
+        (
+            - kind == ExpressionKind.MutProject
+            - and table.rhs[in.id].is_not_zero
+        ) => project({
             emit: ready.emit,
             pointer: ready.args[0],
             key: plan.values[ready.offset],
@@ -142,7 +145,10 @@ export default function (in: Input): Output {
     const type_id = table.types[in.id]
 
     const is_void =
-        in.types.kinds[type_id] == kind_scalar && in.types.first[type_id] == scalar_void
+        (
+            - in.types.kinds[type_id] == kind_scalar
+            - and in.types.first[type_id] == scalar_void
+        )
 
     return {
         emit: {
@@ -243,7 +249,11 @@ function writeTargetLayout(
         const owner_view = owner_type < selected.length && !selected[owner_type]
 
         const field_view =
-            field_agg && field_type < selected.length && !selected[field_type]
+            (
+                - field_agg
+                - and field_type < selected.length
+                - and !selected[field_type]
+            )
 
         return owner_view || field_view
     }
@@ -254,7 +264,10 @@ function writeTargetLayout(
         const is_list = typeKind(types.kinds[owner_type]) == Kind.List
 
         const elem_view =
-            owner_type < state_elements.length && !state_elements[owner_type]
+            (
+                - owner_type < state_elements.length
+                - and !state_elements[owner_type]
+            )
 
         return is_list && elem_view
     }

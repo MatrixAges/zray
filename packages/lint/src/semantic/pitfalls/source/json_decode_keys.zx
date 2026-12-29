@@ -1,12 +1,12 @@
 import bytes from "std:bytes"
 
-import { ExprKind, Operator, StatementKind } from "@/syntax/model"
+import { ExprKind, Operator, StatementKind } from "@/syntax"
 
 import { sameText } from "../../generator/source"
 import jsonKeyUsage from "./json_key_usage"
 
 import type { Span } from "@/source"
-import type { ExprNode, ExprTree, Statement } from "@/syntax/model"
+import type { ExprNode, ExprTree, Statement } from "@/syntax"
 import type { Context } from "./model"
 
 export type Input = { ctx: Context, scope: Span, doc: Span }
@@ -42,10 +42,11 @@ function isDocStaticMatch(
     const co = sub.kind == ExprKind.Binary && sub.operator == Operator.Coalesce
     const root = co ? ns[sub.first] : sub
 
-    if (
-        root.kind != ExprKind.Identifier ||
-            !sameText({ source: req.ctx.source, a: req.doc, b: root.span })
-    ) {
+    if (root.kind != ExprKind.Identifier) {
+        return false
+    }
+
+    if (!sameText({ source: req.ctx.source, a: req.doc, b: root.span })) {
         return false
     }
 
@@ -92,22 +93,27 @@ function isStaticArm(
 
     const res = ns[arm.result]
 
-    const res_is_id = res.kind == ExprKind.Identifier && sameText({
-        source: req.ctx.source,
-        a: a.span,
-        b: res.span
-    })
-
-    const fw = res_is_id && req.ctx.header.blocks.statements.some(
-        st => isBoundExtractStatic(
-            req,
-            ns,
-            match_span,
-            st
-        )
+    const res_is_id = (
+        - res.kind == ExprKind.Identifier
+        - and sameText({ source: req.ctx.source, a: a.span, b: res.span })
     )
 
-    return fw || jsonKeyUsage({ ctx: req.ctx, scope: res.span, mem: a.span })
+    if (res_is_id) {
+        const fw = req.ctx.header.blocks.statements.some(
+            st => isBoundExtractStatic(
+                req,
+                ns,
+                match_span,
+                st
+            )
+        )
+
+        if (fw) {
+            return true
+        }
+    }
+
+    return jsonKeyUsage({ ctx: req.ctx, scope: res.span, mem: a.span })
 }
 
 function isBoundExtractStatic(

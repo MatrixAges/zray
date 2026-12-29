@@ -59,8 +59,10 @@ export default function (in: Input): Output {
 
             const next_buf = loop({ buf: raw_buf }, {
                 while: trim =>
-                    trim.buf.length > start &&
-                    trim.buf[trim.buf.length - 1] == ascii_line_feed,
+                    (
+                        - trim.buf.length > start
+                        - and trim.buf[trim.buf.length - 1] == ascii_line_feed
+                    ),
                 next: trim => {
                     trim.buf = trim.buf.pop().value
                 },

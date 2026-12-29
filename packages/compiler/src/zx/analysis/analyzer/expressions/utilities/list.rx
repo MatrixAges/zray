@@ -6,8 +6,10 @@
     <Args in={Utility.List} out={Expressions.Result} />
 
     <If
-        on={$in.operation == Intrinsic.Operation.Head ||
-            $in.operation == Intrinsic.Operation.Last}
+        on={(
+            - $in.operation == Intrinsic.Operation.Head
+            - or $in.operation == Intrinsic.Operation.Last
+        )}
     >
         <Call fn="edge" in={$in} />
 

@@ -84,9 +84,11 @@ function checkSingleIter(
 
             const visited = s.seen.some(
                 v =>
-                    v.id == id &&
-                    v.projected == step.projected &&
-                    v.target_field == step.target_field
+                    (
+                        - v.id == id
+                        - and v.projected == step.projected
+                        - and v.target_field == step.target_field
+                    )
             )
 
             if (!visited) {
@@ -103,17 +105,22 @@ function checkSingleIter(
                     const kind = expressions.kinds[id]
                     const first: u64 = expressions.lhs[id]
 
-                    const aggregate = kind == ExpressionKind.Object ||
-                        kind == ExpressionKind.Tuple
+                    const aggregate = (
+                        - kind == ExpressionKind.Object
+                        - or kind == ExpressionKind.Tuple
+                    )
                     const update =
-                        step.projected && req.length_only &&
-                        kind == ExpressionKind.ListUpdate
-                    const proj_cand =
-                        step.projected &&
                         (
-                            kind == ExpressionKind.Field ||
-                                kind == ExpressionKind.TupleField
+                            - step.projected
+                            - and req.length_only
+                            - and kind == ExpressionKind.ListUpdate
                         )
+                    const is_field_kind = kind == ExpressionKind.Field
+                    const is_tuple_field = kind == ExpressionKind.TupleField
+                    const proj_cand = (
+                        - step.projected
+                        - and (is_field_kind || is_tuple_field)
+                    )
 
                     const compound_base = match proj_cand {
                         true => isCompoundBase(expressions, s.aliases, id),
@@ -186,9 +193,11 @@ function checkSingleIter(
                         const bk = expressions.kinds[base.value]
 
                         const struct_base =
-                            bk == ExpressionKind.Conditional ||
-                            bk == ExpressionKind.Object ||
-                            bk == ExpressionKind.Tuple
+                            (
+                                - bk == ExpressionKind.Conditional
+                                - or bk == ExpressionKind.Object
+                                - or bk == ExpressionKind.Tuple
+                            )
 
                         const iter_id: u32? = match bk {
                             ExpressionKind.Iteration => base.value,
@@ -211,7 +220,10 @@ function checkSingleIter(
                             }
 
                             const can_spawn =
-                                req.allow_nested && s.spawned.length < req.budget
+                                (
+                                    - req.allow_nested
+                                    - and s.spawned.length < req.budget
+                                )
 
                             const cand: IterCandidate? = match can_spawn {
                                 true => innerIterCandidate(
@@ -251,23 +263,36 @@ function checkSingleIter(
                         const key = resolved.key
                         const same = key.valid && key.symbol == param
 
-                        s.valid = same && match {
-                            step.projected =>
-                                key.field_depth == 1 && key.field0 == field,
-                            _ =>
-                                key.field_depth.is_zero && step.target_field == field
+                        if (!same) {
+                            s.valid = false
+                        } else {
+                            s.valid = match {
+                                step.projected =>
+                                    (
+                                        - key.field_depth == 1
+                                        - and key.field0 == field
+                                    ),
+                                _ =>
+                                    (
+                                        - key.field_depth.is_zero
+                                        - and step.target_field == field
+                                    )
+                            }
                         }
                     }
                 }
             }
         },
         return: s => ({
-            valid: s.valid && preservesField({
-                expressions,
-                body,
-                param,
-                field
-            }),
+            valid: match {
+                s.valid => preservesField({
+                    expressions,
+                    body,
+                    param,
+                    field
+                }),
+                _ => false
+            },
             spawned: s.spawned
         })
     })

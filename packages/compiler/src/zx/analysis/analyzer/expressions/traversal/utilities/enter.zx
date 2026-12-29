@@ -34,10 +34,10 @@ export default function (in: Input): Output {
     const operation = interpret(binding.intrinsic)
 
     if (operation.is_null) {
-        if (
-            binding.intrinsic.is_not_null &&
-                binding.intrinsic == capability_hook_intrinsic
-        )
+        if ((
+            - binding.intrinsic.is_not_null
+            - and binding.intrinsic == capability_hook_intrinsic
+        ))
         {
             return capabilityHook({ work, binding })
         }
@@ -54,10 +54,10 @@ export default function (in: Input): Output {
             return jsonEnter({ work, index: in.index, op: raw_op })
         }
 
-        if (
-            binding.intrinsic.is_not_null &&
-                binding.intrinsic >= utility_intrinsic_count
-        )
+        if ((
+            - binding.intrinsic.is_not_null
+            - and binding.intrinsic >= utility_intrinsic_count
+        ))
         {
             return {
                 ...work,

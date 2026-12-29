@@ -121,7 +121,10 @@ export default function (in: Input): Output {
         }
 
         const slice_borrow =
-            op_kind == CollectionKind.Slice && table.rhs[payload] == 2
+            (
+                - op_kind == CollectionKind.Slice
+                - and table.rhs[payload] == 2
+            )
 
         const target_role = match op_kind {
             CollectionKind.MapGet => Role.observe,

@@ -1,12 +1,11 @@
 import bytes from "std:bytes"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
-import { borrowU8Range } from "memory"
 
 import boundConst from "./bound_const"
 import exprText from "./expr_text"
+import isNarrowCallee from "./narrow_callee"
 import collectStdIntegerNarrowTargets from "./narrow_targets"
-import readIdent from "./read_ident"
 
 import type { Span } from "@/source"
 import type { ShortcutIssue } from "../../syntax/style/shortcut/model"
@@ -14,8 +13,6 @@ import type { Input, PushSite, SelfPushCheck } from "./model"
 import type { NarrowTarget } from "./narrow_targets"
 
 export type InspectCtx = { push_sites: PushSite[], targets: NarrowTarget[] }
-
-export type CalleeCtx = { fn_index: u64, call_span: Span, targets: NarrowTarget[] }
 
 export type Output = ShortcutIssue[]
 
@@ -35,19 +32,21 @@ export default function (in: Input): Output {
         next: state => {
             const candidate = inspectCall(in, state.index, ctx)
 
-            if (
-                candidate.is_not_null &&
-                    !state.issues.some(
-                        item =>
-                            item.span.start == candidate.start &&
-                            item.span.end == candidate.end
+            if (candidate.is_not_null) {
+                const seen = state.issues.some(
+                    item => (
+                        - item.span.start == candidate.start
+                        - and item.span.end == candidate.end
                     )
-            ) {
-                state.issues = state.issues.push({
-                    span: candidate,
-                    message:
-                        "use xs.append(v) instead of integers.narrow(xs.length) paired with push"
-                }).value
+                )
+
+                if (!seen) {
+                    state.issues = state.issues.push({
+                        span: candidate,
+                        message:
+                            "use xs.append(v) instead of integers.narrow(xs.length) paired with push"
+                    }).value
+                }
             }
 
             state.index += 1
@@ -66,18 +65,21 @@ function collectPushSites(req: Input): PushSite[] {
 
             if (req.expr_kinds[row] == ExpressionKind.ListOperation) {
                 const first: u64 = req.expr_lhs[row]
-                const ready =
-                    first + 2 < req.expr_extra.length && req.expr_rhs[row] == 1
+                const ready = (
+                    - first + 2 < req.expr_extra.length
+                    - and req.expr_rhs[row] == 1
+                )
 
                 if (ready) {
                     const kind = decodeCollectionKind(req.expr_extra[first])
                     const target: u64 = req.expr_extra[first + 1]
                     const arg0: u64 = req.expr_extra[first + 2]
 
-                    const concat_one =
-                        kind == CollectionKind.Concat &&
-                        arg0 < req.expr_kinds.length &&
-                        req.expr_kinds[arg0] == ExpressionKind.List
+                    const concat_one = (
+                        - kind == CollectionKind.Concat
+                        - and arg0 < req.expr_kinds.length
+                        - and req.expr_kinds[arg0] == ExpressionKind.List
+                    )
 
                     const item_row: u64? = match {
                         kind == CollectionKind.Push => arg0,
@@ -97,10 +99,11 @@ function collectPushSites(req: Input): PushSite[] {
 
                         if (target_expr.text.is_not_empty && item_span.is_not_null) {
                             const exists = state.sites.some(
-                                item =>
-                                    item.item_start == item_span.start &&
-                                    item.item_end == item_span.end &&
-                                    bytes.equals(item.target, target_expr.text)
+                                item => (
+                                    - item.item_start == item_span.start
+                                    - and item.item_end == item_span.end
+                                    - and bytes.equals(item.target, target_expr.text)
+                                )
                             )
 
                             if (!exists) {
@@ -143,7 +146,7 @@ function inspectCall(req: Input, row: u64, ctx: InspectCtx): Span? {
         return null
     }
 
-    if (!isNarrowCallee(req, { fn_index: callee, call_span, targets })) {
+    if (!isNarrowCallee({ req, ctx: { fn_index: callee, call_span, targets } })) {
         return null
     }
 
@@ -166,16 +169,15 @@ function inspectCall(req: Input, row: u64, ctx: InspectCtx): Span? {
 
     const bound = boundConst({ source: req.source, call_start: call_span.start })
 
-    const has_independent = push_sites.some(
-        site =>
-            bytes.equals(site.target, recv_expr.text) &&
-            !isSelfPush({
-                req,
-                site,
-                call_span,
-                bound
-            })
-    )
+    const has_independent = push_sites.some(site => match {
+        !bytes.equals(site.target, recv_expr.text) => false,
+        _ => !isSelfPush({
+            req,
+            site,
+            call_span,
+            bound
+        })
+    })
 
     return has_independent ? call_span : null
 }
@@ -200,9 +202,10 @@ function isSelfPush(check: SelfPushCheck): bool {
                 const rspan = validSpan(req, s.row)
 
                 if (rspan.is_not_null) {
-                    const inside =
-                        rspan.start >= site.item_start &&
-                        rspan.end <= site.item_end
+                    const inside = (
+                        - rspan.start >= site.item_start
+                        - and rspan.end <= site.item_end
+                    )
 
                     if (inside && rspan.end - rspan.start == bound_len) {
                         const same = loop({ idx: 0, ok: true }, {
@@ -248,92 +251,4 @@ function validSpan(req: Input, index: u64): Span? {
     }
 
     return { start, end }
-}
-
-function isNarrowCallee(req: Input, ctx: CalleeCtx): bool {
-    const fn_index = ctx.fn_index
-    const call_span = ctx.call_span
-    const targets = ctx.targets
-
-    if (fn_index < req.fn_externals.length) {
-        const ext_id = req.fn_externals[fn_index]
-
-        if (ext_id.is_not_null) {
-            const ext: u64 = ext_id
-            const in_bounds = ext < req.ext_modules.length && ext < req.ext_members.length
-
-            if (!in_bounds) {
-                return false
-            }
-
-            const mod: u64 = req.ext_modules[ext]
-
-            const is_std_integer =
-                mod < req.native_specifiers.length &&
-                req.native_specifiers[mod] == "std:integer"
-
-            if (!is_std_integer) {
-                return false
-            }
-
-            const members = req.ext_members[ext]
-
-            return members.is_not_empty && members[members.length - 1] == "narrow"
-        }
-    }
-
-    if (targets.is_empty) {
-        return false
-    }
-
-    return matchesNarrowTarget(req.source, call_span, targets)
-}
-
-function matchesNarrowTarget(
-    source: u8[],
-    call_span: Span,
-    targets: NarrowTarget[]
-): bool {
-    const start = skipWsRange(source, call_span.start, call_span.end)
-    const id1 = readIdent({ source, start, end: call_span.end })
-
-    if (id1.start == id1.end) {
-        return false
-    }
-
-    const after1 = skipWsRange(source, id1.end, call_span.end)
-
-    if (after1 >= call_span.end) {
-        return false
-    }
-
-    const name = borrowU8Range(source, id1.start, id1.end - id1.start)
-    const is_ns = source[after1] == '.'
-
-    if (is_ns) {
-        const mem_start = skipWsRange(source, after1 + 1, call_span.end)
-        const id2 = readIdent({ source, start: mem_start, end: call_span.end })
-        const member = borrowU8Range(source, id2.start, id2.end - id2.start)
-
-        if (!bytes.equals(member, "narrow".bytes)) {
-            return false
-        }
-
-        const after2 = skipWsRange(source, id2.end, call_span.end)
-
-        if (after2 >= call_span.end || source[after2] != '(') {
-            return false
-        }
-    } else if (source[after1] != '(') {
-        return false
-    }
-
-    return targets.some(t => t.is_ns == is_ns && bytes.equals(name, t.name))
-}
-
-function skipWsRange(source: u8[], start: u64, end: u64): u64 {
-    return loop(start, {
-        while: pos => pos < end && source[pos].is_whitespace,
-        next: pos => { pos += 1 }
-    })
 }

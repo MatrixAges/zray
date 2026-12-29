@@ -93,8 +93,10 @@ export default function (in: Input): Output {
                 index: 0
             }, {
                 while: current =>
-                    current.index < current.names.length &&
-                    current.names[current.index] != current.name,
+                    (
+                        - current.index < current.names.length
+                        - and current.names[current.index] != current.name
+                    ),
                 next: current => { current.index += 1 }
             })
 
@@ -125,8 +127,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.index < current.count &&
-            current.names[current.first + current.index] != current.name,
+            (
+                - current.index < current.count
+                - and current.names[current.first + current.index] != current.name
+            ),
         next: current => { current.index += 1 }
     })
 

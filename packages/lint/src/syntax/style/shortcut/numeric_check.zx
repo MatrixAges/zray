@@ -81,8 +81,10 @@ function isZeroLit(node: ExprNode, source: u8[]): bool {
 
     const text = sliceSpan({ source, span: node.span })
 
-    return bytes.equals(text, "0") ||
-        bytes.equals(text, "0.0")
+    return (
+        - bytes.equals(text, "0")
+        - or bytes.equals(text, "0.0")
+    )
 }
 
 function isOneLit(node: ExprNode, source: u8[]): bool {
@@ -116,6 +118,8 @@ function isLengthOrSizeField(node: ExprNode, source: u8[]): bool {
 
     const field = sliceSpan({ source, span: node.name })
 
-    return bytes.equals(field, "length") ||
-        bytes.equals(field, "size")
+    return (
+        - bytes.equals(field, "length")
+        - or bytes.equals(field, "size")
+    )
 }

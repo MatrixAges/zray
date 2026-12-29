@@ -76,7 +76,10 @@ export default function (in: Input): Output {
         ...after_effects,
         lower.serial: output.serial,
         lower.flags.uses_allocator:
-            after_effects.lower.flags.uses_allocator || output.uses_allocator
+            (
+                - after_effects.lower.flags.uses_allocator
+                - or output.uses_allocator
+            )
     }
 
     return {

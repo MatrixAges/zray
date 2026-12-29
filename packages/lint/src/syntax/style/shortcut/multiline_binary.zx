@@ -70,10 +70,10 @@ export default function (in: Input): Output {
 
     const gap = borrowU8Range(between, op_start, op_end - op_start)
 
-    const multiline = bytes.indexOfScalar(gap, 0, ascii_line_feed).is_not_null ||
-        bytes.indexOfScalar(gap, 0, ascii_carriage_return).is_not_null
+    const has_lf = bytes.indexOfScalar(gap, 0, ascii_line_feed).is_not_null
+    const has_cr = bytes.indexOfScalar(gap, 0, ascii_carriage_return).is_not_null
 
-    if (multiline) {
+    if (has_lf || has_cr) {
         return { span: node.span, message: msg_multiline_binary }
     }
 

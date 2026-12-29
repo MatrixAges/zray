@@ -84,7 +84,10 @@ export default function (in: Input): Output {
     }
 
     const result = match {
-        in.kind == TransformOp.Map || in.kind == TransformOp.ParallelMap => construct({
+        (
+            - in.kind == TransformOp.Map
+            - or in.kind == TransformOp.ParallelMap
+        ) => construct({
             state,
             candidate: {
                 kind: Kind.List,
@@ -97,7 +100,10 @@ export default function (in: Input): Output {
             },
             span: in.span
         }),
-        in.kind == TransformOp.Find || in.kind == TransformOp.FindIndex => construct({
+        (
+            - in.kind == TransformOp.Find
+            - or in.kind == TransformOp.FindIndex
+        ) => construct({
             state,
             candidate: {
                 kind: Kind.Optional,

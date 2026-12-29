@@ -41,13 +41,15 @@ export default function (in: Input): Output {
                 }
 
                 if (name(previous) == target_name) {
-                    const same_ports = row.input_types == in.input_type &&
-                        row.output_types == in.output_type &&
-                        row.ownership == owner
-                    const same = same_ports && compatible({
-                        left: previous,
-                        right: value
-                    })
+                    const same_ports = (
+                        - row.input_types == in.input_type
+                        - and row.output_types == in.output_type
+                        - and row.ownership == owner
+                    )
+                    const same = (
+                        - same_ports
+                        - and compatible({ left: previous, right: value })
+                    )
 
                     state.status = same ? Status.Reuse : Status.Conflict
                 }

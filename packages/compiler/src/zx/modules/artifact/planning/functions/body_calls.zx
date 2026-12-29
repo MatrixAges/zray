@@ -44,8 +44,10 @@ export default function (in: Input): Output {
 
     return loop({ plan: after_body, ci: 0 }, {
         while: state =>
-            state.plan.state.status == Status.Ready &&
-            state.ci < contract_exprs.length,
+            (
+                - state.plan.state.status == Status.Ready
+                - and state.ci < contract_exprs.length
+            ),
         next: state => {
             state.plan = scanExpressions({
                 request: in.request,
@@ -73,8 +75,10 @@ function scanExpressions(req: {
 
     return loop({ plan: req.plan, row: 0 }, {
         while: state =>
-            state.plan.state.status == Status.Ready &&
-            state.row < kinds.length,
+            (
+                - state.plan.state.status == Status.Ready
+                - and state.row < kinds.length
+            ),
         next: state => {
             if (kinds[state.row] == ExpressionKind.Call) {
                 const slot: u64 = lhs[state.row]

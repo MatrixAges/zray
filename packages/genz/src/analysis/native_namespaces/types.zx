@@ -49,8 +49,10 @@ export default function (in: Input): Output {
                             while: bindings => bindings.index < bindings.bindings.length,
                             next: bindings => {
                                 const type_id: u64 = ids[bindings.index]
-                                const used = reachable.is_null ||
-                                    (type_id < reachable.length && reachable[type_id])
+                                const used = match {
+                                    reachable.is_null => true,
+                                    _ => type_id < reachable.length && reachable[type_id]
+                                }
 
                                 if (used) {
                                     const slot = position({

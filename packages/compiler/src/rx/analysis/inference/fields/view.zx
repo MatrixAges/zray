@@ -90,8 +90,10 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const revised = previous.is_not_null &&
-        (kind != previous.kind || count != previous.count)
+    const revised = (
+        - previous.is_not_null
+        - and (kind != previous.kind || count != previous.count)
+    )
 
     const inferred_names: string[] = match {
         inferred.is_not_null => inferred.names,

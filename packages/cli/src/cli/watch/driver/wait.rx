@@ -6,8 +6,11 @@
     <State from="state" as="watch_state" />
 
     <Loop
-        on={$in.request.is_null && $in.phase != Driver.Phase.Compile &&
-            $in.phase != Driver.Phase.Done}
+        on={(
+            - $in.request.is_null
+            - and $in.phase != Driver.Phase.Compile
+            - and $in.phase != Driver.Phase.Done
+        )}
     >
         <Call module="poll" in={$in} />
     </Loop>

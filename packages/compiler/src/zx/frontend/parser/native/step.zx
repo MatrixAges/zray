@@ -30,8 +30,10 @@ export default function (in: Input): Output {
             tokens: in.lexed.tokens
         })
 
-        const failed = declarations.control.diagnostic.message.is_not_empty ||
-            declarations.types.control.diagnostic.message.is_not_empty
+        const failed = (
+            - declarations.control.diagnostic.message.is_not_empty
+            - or declarations.types.control.diagnostic.message.is_not_empty
+        )
 
         const phase = match {
             (failed) => Phase.Done,

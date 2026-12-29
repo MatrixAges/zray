@@ -13,8 +13,10 @@ export default function (in: Input): Output {
     const child_index: u64 = child
 
     const byte_child = match target {
-        Kind.List => kind(in.types.kinds[child_index]) == Kind.Scalar &&
-            in.types.first[child_index] == scalar_u8,
+        Kind.List => (
+            - kind(in.types.kinds[child_index]) == Kind.Scalar
+            - and in.types.first[child_index] == scalar_u8
+        ),
         _ => false
     }
 

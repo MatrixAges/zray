@@ -28,13 +28,17 @@ export default function (in: Input): Output {
     }
 
     if (mapping.is_null) {
-        return headers.input_types[row] == in.input_type &&
-            headers.output_types[row] == in.output_type
+        return (
+            - headers.input_types[row] == in.input_type
+            - and headers.output_types[row] == in.output_type
+        )
     }
 
     const input_type = mapping[in.input_type]
     const output_type = mapping[in.output_type]
 
-    return headers.input_types[row] == input_type && headers.output_types[row] ==
-        output_type
+    return (
+        - headers.input_types[row] == input_type
+        - and headers.output_types[row] == output_type
+    )
 }

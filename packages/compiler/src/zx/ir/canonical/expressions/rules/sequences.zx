@@ -98,15 +98,18 @@ export default function (in: Input): Output {
                         const type_id = context.expressions.types[index]
 
                         current.valid =
-                            type_id.is_not_zero &&
-                            kind(
-                                table.kinds[type_id]
-                            ) == Kind.Scalar
+                            (
+                                - type_id.is_not_zero
+                                - and kind(table.kinds[type_id]) == Kind.Scalar
+                            )
                     }
                 } else {
+                    const is_uniform = (
+                        - check.kind == ExpressionKind.List
+                        - or check.target == Kind.Vector
+                    )
                     const expected = match {
-                        check.kind == ExpressionKind.List ||
-                            check.target == Kind.Vector => first,
+                        is_uniform => first,
                         _ => table.children[first + current.index]
                     }
 

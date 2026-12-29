@@ -54,28 +54,30 @@ export default function (in: Input): Output {
             const u = wc.used_idx
             const later_same = hasLaterSameSlice(stmt_calls, st.pos, u)
 
-            const uncond_next =
-                later_same ||
-                nextUncondSetter({
+            const uncond_next = match later_same {
+                true => true,
+                _ => nextUncondSetter({
                     blocks,
                     write_calls: analyzed.write_calls,
                     blk_idx: in.blk_idx,
                     pos: in.stmt_pos,
                     used_idx: u
                 })
+            }
 
             const span = st.buf.blocks.statements[wc.stmt_idx].span
             const no_u: u64? = null
 
-            const direct_commit =
-                !uncond_next &&
-                canDirectCommit({
+            const direct_commit = match uncond_next {
+                true => false,
+                _ => canDirectCommit({
                     analyzed,
                     orig_expressions,
                     blocks,
                     facts: in.facts,
                     u
                 })
+            }
 
             const res = match {
                 wc.is_dispatch => emitDispatchWrite(st.buf, {

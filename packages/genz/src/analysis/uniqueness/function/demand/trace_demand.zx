@@ -46,9 +46,11 @@ export default function trace(in: Input): Output {
                     const type_kind = typeKind(source.kinds[type_id])
 
                     const is_collection =
-                        type_kind == Kind.List ||
-                        type_kind == Kind.Map ||
-                        type_kind == Kind.Set
+                        (
+                            - type_kind == Kind.List
+                            - or type_kind == Kind.Map
+                            - or type_kind == Kind.Set
+                        )
 
                     const root_collection = request.slot.is_zero && is_collection
                     const leaf: u32? = root_collection ? request.node : request.outer
@@ -63,13 +65,15 @@ export default function trace(in: Input): Output {
                     }
 
                     const selection =
-                        kind == ExpressionKind.Match ||
-                        kind == ExpressionKind.UnionMatch
+                        (
+                            - kind == ExpressionKind.Match
+                            - or kind == ExpressionKind.UnionMatch
+                        )
 
-                    if (
-                        kind == ExpressionKind.Field ||
-                            kind == ExpressionKind.TupleField
-                    ) {
+                    if ((
+                        - kind == ExpressionKind.Field
+                        - or kind == ExpressionKind.TupleField
+                    )) {
                         const selected = projection({
                             body,
                             slot: request.slot,
@@ -91,10 +95,10 @@ export default function trace(in: Input): Output {
                                 ...selected.pick("node", "slot")
                             }
                         }
-                    } else if (
-                        kind == ExpressionKind.OptionalValue ||
-                            kind == ExpressionKind.Scope
-                    ) {
+                    } else if ((
+                        - kind == ExpressionKind.OptionalValue
+                        - or kind == ExpressionKind.Scope
+                    )) {
                         state.current = {
                             ...nested,
                             node: match kind {
@@ -112,10 +116,10 @@ export default function trace(in: Input): Output {
 
                         state.working = carried.working
                         state.current = carried.request
-                    } else if (
-                        kind == ExpressionKind.Object ||
-                            kind == ExpressionKind.Tuple
-                    ) {
+                    } else if ((
+                        - kind == ExpressionKind.Object
+                        - or kind == ExpressionKind.Tuple
+                    )) {
                         const object = kind == ExpressionKind.Object
                         const first = object ? lhs + 1 : lhs
                         const count: u64 = rhs
@@ -157,9 +161,11 @@ export default function trace(in: Input): Output {
                         const members = body.layout.members[owner]
 
                         const has_variant =
-                            value.is_not_null &&
-                            variant < offsets.length &&
-                            variant < members.length
+                            (
+                                - value.is_not_null
+                                - and variant < offsets.length
+                                - and variant < members.length
+                            )
 
                         if (has_variant) {
                             const v_off = offsets[variant]

@@ -37,10 +37,12 @@ export default function (in: Input): Output {
     if (matched.kind == Kind.Elementwise) {
         const dst_type: u64 = matched.dst_list_type
 
-        if (dst_type >= source.facts.selected.length ||
-            !source.facts.selected[dst_type]) {
-                return null
-            }
+        if ((
+            - dst_type >= source.facts.selected.length
+            - or !source.facts.selected[dst_type]
+        )) {
+            return null
+        }
     }
 
     const first: u64 = source.facts.types.first[source.storage.type_id]

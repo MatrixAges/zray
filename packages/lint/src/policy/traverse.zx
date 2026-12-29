@@ -8,7 +8,7 @@ import finding from "./finding"
 import { Kind } from "./model"
 import statement from "./statement"
 
-import type { Body } from "@/syntax/model"
+import type { Body } from "@/syntax"
 import type { ExprNode, ExprTree } from "../../zx/frontend/parser/expressions/state"
 import type { Aliases, Finding, Visit } from "./model"
 
@@ -142,8 +142,10 @@ function forbidden(aliases: Aliases, name: u8[], member: u8[]): bool {
     }
 
     return suffixes.some(
-        suffix =>
-            member.length >= suffix.length &&
-            bytes.startsWithText(member, member.length - suffix.length, suffix)
+        suffix => match {
+            member.length >= suffix.length =>
+                bytes.startsWithText(member, member.length - suffix.length, suffix),
+            _ => false
+        }
     )
 }

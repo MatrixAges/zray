@@ -38,10 +38,13 @@ export default function (in: Input): Output {
 
                     const called = functions.source.called_functions
                     const used = called.is_null || called[functions.index]
-                    const matches = ext.is_not_null && key({
-                        modules: functions.source.modules,
-                        index: functions.source.functions.external.modules[ext]
-                    }) == functions.key
+                    const matches = match {
+                        ext.is_null => false,
+                        _ => key({
+                            modules: functions.source.modules,
+                            index: functions.source.functions.external.modules[ext]
+                        }) == functions.key
+                    }
 
                     if (used && matches) {
                         const slot = position({

@@ -35,8 +35,10 @@ export default function (in: Input): Output {
     const table = target.delta ? tables.delta : tables.base
     const count: u64 = target.second
 
-    const enough_fields = in.entries.names.length >= indexed_field_minimum &&
-        count >= indexed_field_minimum
+    const enough_fields = (
+        - in.entries.names.length >= indexed_field_minimum
+        - and count >= indexed_field_minimum
+    )
 
     const use_sorted_lookup = target.label.is_empty && enough_fields
 
@@ -62,36 +64,55 @@ export default function (in: Input): Output {
         last_default: missing
     }, {
         while: current =>
-            current.index < current.count && current.state.diagnostic.message.is_empty,
+            (
+                - current.index < current.count
+                - and current.state.diagnostic.message.is_empty
+            ),
         next: current => {
             const name = current.names[current.first + current.index]
             const type_id = current.types[current.first + current.index]
 
             if (use_sorted_lookup) {
                 current.cursor = loop(current.cursor, {
-                    while: index => index < indices.length && bytes.lessThan(
-                        current.entries.names[indices[index]].bytes,
-                        name.bytes
-                    ),
+                    while: index => match {
+                        index >= indices.length => false,
+                        _ => bytes.lessThan(
+                            current.entries.names[indices[index]].bytes,
+                            name.bytes
+                        )
+                    },
                     next: index => { index += 1 }
                 })
             }
 
             const previous = current.last_default
 
+            const cursor_match: u64? = match {
+                !use_sorted_lookup => null,
+                current.cursor >= indices.length => null,
+                current.entries.names[indices[current.cursor]] == name =>
+                    indices[current.cursor],
+                _ => null
+            }
+
+            const prev_match: u64? = match {
+                !use_sorted_lookup => null,
+                previous.is_null => null,
+                current.entries.names[previous] == name => previous,
+                _ => null
+            }
+
             const found: u64? = match {
                 !use_sorted_lookup => loop(0, {
-                    while: index => index < current.entries.names.length &&
-                        current.entries.names[index] != name,
+                    while: index => (
+                        - index < current.entries.names.length
+                        - and current.entries.names[index] != name
+                    ),
                     next: index => { index += 1 },
                     return: index => index < current.entries.names.length ? index : null
                 }),
-                current.cursor < indices.length &&
-                    current.entries.names[indices[current.cursor]] == name =>
-                    indices[current.cursor],
-                previous.is_not_null && current.entries.names[previous] == name =>
-                    previous,
-                _ => null
+                cursor_match.is_not_null => cursor_match,
+                _ => prev_match
             }
 
             if (found.is_not_null) {
@@ -141,8 +162,10 @@ export default function (in: Input): Output {
         }
     })
 
-    const extra = result.state.diagnostic.message.is_empty &&
-        result.entries.names.length != count
+    const extra = (
+        - result.state.diagnostic.message.is_empty
+        - and result.entries.names.length != count
+    )
 
     const extra_name = match {
         extra => firstExtraField({
@@ -194,7 +217,10 @@ function firstExtraField(req: {
         found: none
     }, {
         while: current =>
-            current.index < current.actual.length && current.found.is_null,
+            (
+                - current.index < current.actual.length
+                - and current.found.is_null
+            ),
         next: current => {
             const name = current.actual[current.index]
 
@@ -206,8 +232,10 @@ function firstExtraField(req: {
                 pos: 0
             }, {
                 while: inner =>
-                    inner.pos < inner.count &&
-                    inner.expected[inner.first + inner.pos] != inner.name,
+                    (
+                        - inner.pos < inner.count
+                        - and inner.expected[inner.first + inner.pos] != inner.name
+                    ),
                 next: inner => { inner.pos += 1 }
             })
 

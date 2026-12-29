@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="M" />
-    <Type from="../optional/query" as="Q" />
-    <Type from="@/zx/frontend/parser/expressions/state/model" as="Syntax" />
+    <Type from="../optional" as="Q" />
+    <Type from="@/zx/frontend/parser/expressions/state" as="Syntax" />
 
     <Args
         in={{ loop: M.LoopState, rest: M.Frame[], frame: M.Frame }}
@@ -10,7 +10,7 @@
 
     <If on={$in.loop.env.attr.tree.is_not_null}>
         <Call
-            fn="head/eval_span"
+            fn="head.evalSpan"
             in={[$in.loop.env, $in.loop.env.attr.tree, $in.frame.node]}
         />
 
@@ -36,20 +36,20 @@
 
         <If on={$ctx.eval_ref.require_message.is_not_null}>
             <Call
-                fn="stack/fail_state"
+                fn="stack.failState"
                 in={[
                     $in.loop,
                     {
                         type_construction: false,
                         code: "name",
                         message: $ctx.eval_ref.require_message,
-                        start: $ctx.eval_span.start,
-                        end: $ctx.eval_span.end
+                        start: $ctx.evalSpan.start,
+                        end: $ctx.evalSpan.end
                     }
                 ]}
             />
 
-            <Return value={$ctx.fail_state} />
+            <Return value={$ctx.failState} />
         </If>
 
         <If on={$ctx.eval_ref.candidates.is_not_null}>
@@ -62,65 +62,65 @@
                     implicit_input: $ctx.eval_ref.implicit_input,
                     refined: $ctx.eval_ref.refined,
                     require_pending: $ctx.eval_ref.require_pending,
-                    span: $ctx.eval_span
+                    span: $ctx.evalSpan
                 }}
             />
 
             <Call
-                fn="head/push_post"
+                fn="head.pushPost"
                 in={[
                     $in.rest,
                     $in.frame.expected,
                     $ctx.push_lookup.ref.refined,
                     $ctx.push_lookup.ref.require_pending,
-                    $ctx.eval_span
+                    $ctx.evalSpan
                 ]}
             />
 
             <Call
-                fn="stack/finish_direct"
+                fn="stack.finishDirect"
                 in={[
                     {
                         ...$in.loop.omit("state", "spans"),
                         state: $ctx.push_lookup.state,
                         spans: $ctx.push_lookup.spans
                     },
-                    $ctx.push_post,
+                    $ctx.pushPost,
                     $ctx.push_lookup.ref.value ?? $in.loop.result
                 ]}
             />
 
-            <Return value={$ctx.finish_direct} />
+            <Return value={$ctx.finishDirect} />
         </If>
 
         <If on={$ctx.eval_ref.value.is_not_null}>
             <Call
-                fn="head/push_post"
+                fn="head.pushPost"
                 in={[
                     $in.rest,
                     $in.frame.expected,
                     $ctx.eval_ref.refined,
                     $ctx.eval_ref.require_pending,
-                    $ctx.eval_span
+                    $ctx.evalSpan
                 ]}
             />
 
             <Call
-                fn="stack/finish_direct"
-                in={[$in.loop, $ctx.push_post, $ctx.eval_ref.value]}
+                fn="stack.finishDirect"
+                in={[$in.loop, $ctx.pushPost, $ctx.eval_ref.value]}
             />
 
-            <Return value={$ctx.finish_direct} />
+            <Return value={$ctx.finishDirect} />
         </If>
 
         <Call
-            fn="head/push_post"
+            fn="head.pushPost"
             in={[
                 $in.rest,
                 $in.frame.expected,
                 $ctx.eval_ref.refined,
                 $ctx.eval_ref.require_pending,
-                $ctx.eval_span
+                $ctx.evalSpan
             ]}
         />
 
@@ -157,18 +157,18 @@
             </If>
 
             <Call
-                fn="../graph/opt_node_span"
-                in={[$in.loop.spans.nodes, $ctx.optional.hint_root, $ctx.eval_span]}
+                fn="../graph.optNodeSpan"
+                in={[$in.loop.spans.nodes, $ctx.optional.hint_root, $ctx.evalSpan]}
             />
 
             <Call
-                fn="../graph/sync_spans"
+                fn="../graph.syncSpans"
                 in={{
                     spans: $in.loop.spans,
                     nodes_len: $ctx.optional.state.buf.core.parents.length,
                     assigns_len: $ctx.optional.state.pending.assignments.left.length,
                     lengths_len: $ctx.optional.state.pending.lengths.targets.length,
-                    span: $ctx.opt_node_span
+                    span: $ctx.optNodeSpan
                 }}
             />
 
@@ -178,15 +178,15 @@
                     loop: {
                         ...$in.loop.omit("state", "spans"),
                         state: $ctx.optional.state,
-                        spans: $ctx.sync_spans
+                        spans: $ctx.syncSpans
                     },
-                    stack: $ctx.push_post,
+                    stack: $ctx.pushPost,
                     tree: $in.loop.env.attr.tree,
                     node_idx: $in.frame.node,
                     expected: $in.frame.expected,
                     hint: $ctx.optional.value,
                     implicit_input: $ctx.eval_ref.implicit_input,
-                    span: $ctx.eval_span
+                    span: $ctx.evalSpan
                 }}
             />
 
@@ -197,13 +197,13 @@
             module="eval_branch"
             in={{
                 loop: $in.loop,
-                stack: $ctx.push_post,
+                stack: $ctx.pushPost,
                 tree: $in.loop.env.attr.tree,
                 node_idx: $in.frame.node,
                 expected: null,
                 hint: null,
                 implicit_input: $ctx.eval_ref.implicit_input,
-                span: $ctx.eval_span
+                span: $ctx.evalSpan
             }}
         />
 

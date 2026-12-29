@@ -4,8 +4,10 @@
     <Args in={Discovery.Exchange} out={Discovery.Exchange} />
 
     <Loop
-        on={$in.phase == Discovery.Phase.OpenHeader ||
-            $in.phase == Discovery.Phase.AdvanceImport}
+        on={(
+            - $in.phase == Discovery.Phase.OpenHeader
+            - or $in.phase == Discovery.Phase.AdvanceImport
+        )}
     >
         <Call module="next_import" in={$in} />
     </Loop>

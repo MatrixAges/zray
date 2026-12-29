@@ -33,18 +33,20 @@ export default function (in: Input): Output {
         next: current => {
             const ext = current.source.functions.externals[current.index]
 
-            if (ext.is_not_null && key({
-                modules: current.source.modules,
-                index:
-                    current.source.functions.external
-                    .modules[ext]
-            }) == current.key) {
-                current.names = current.names.push(
-                    exportName({
-                        functions: current.source.functions,
-                        index: current.index
-                    })
-                ).value
+            if (ext.is_not_null) {
+                const mod_key = key({
+                    modules: current.source.modules,
+                    index: current.source.functions.external.modules[ext]
+                })
+
+                if (mod_key == current.key) {
+                    current.names = current.names.push(
+                        exportName({
+                            functions: current.source.functions,
+                            index: current.index
+                        })
+                    ).value
+                }
             }
 
             current.index += 1

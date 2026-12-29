@@ -15,11 +15,13 @@ export default function walk(in: Input): Output {
             const variant = in.variants[current.position]
 
             if (in.source.owners[index] != in.scope) {
-                const seed = in.source.seed && in.source.callees[index].length <= 1
-                const inline = seed || contains({
+                const callee_list = in.source.callees[index]
+                const is_inline_seed = in.source.seed && callee_list.length <= 1
+                const in_names = contains({
                     names: in.source.inline_names[index],
                     value: variant
                 })
+                const inline = is_inline_seed || in_names
                 const encoded = key({ scope: in.scope, callee })
 
                 if (inline) {

@@ -1,24 +1,20 @@
 import integers from "std:integer"
-import { StatementKind } from "core/control_table/model"
 
 import collectAllocTypes from "./alloc_types"
+import buildSlots from "./build_slots"
 import collectProgramDefs from "./defs"
 import buildCallIndex from "./index_calls"
-import pushTypeSlots from "./push_slots"
 import scanCalls from "./scan_calls"
 import isHeapExpr from "./slot"
 import buildSlotCounts from "./slot_count"
 
-import type { Control } from "core/control_table/model"
 import type {
     CallSites,
     ExprQuery,
     HeapProvenance,
     ProvenanceInput,
-    RejectedInput,
-    SlotCounts
+    RejectedInput
 } from "./model"
-import type { Output as CallFlags } from "./scan_calls"
 
 export type Input = ProvenanceInput
 
@@ -43,7 +39,12 @@ export default function (in: Input): Output {
         "entry_value"
     )
 
-    const initial = buildSlots(in, scanCalls(source), { alloc_types, slot_counts })
+    const initial = buildSlots({
+        arg: in,
+        calls: scanCalls(source),
+        alloc_types,
+        slot_counts
+    })
 
     const { heap_first } = initial
 
@@ -143,8 +144,9 @@ export default function (in: Input): Output {
 
                         u.flags = applied.flags
                         u.dirty = applied.dirty
-                        u.changed =
-                            u.changed || inputs.is_not_empty || outputs.is_not_empty
+                        const any_change = inputs.is_not_empty || outputs.is_not_empty
+
+                        u.changed = u.changed || any_change
 
                         if (outputs.is_not_empty) {
                             u.flags = loop({ flags: u.flags, j: 0 }, {
@@ -188,97 +190,6 @@ export default function (in: Input): Output {
             s.changed => ({ heap_first: [], heap_flags: [] }),
             _ => ({ heap_first: copy(heap_first), heap_flags: copy(s.flags) })
         }
-    })
-}
-
-function hasResult(control: Control): bool {
-    return control.statement_kinds.some(
-        (kind, i) => kind == StatementKind.Result &&
-            control.results[control.statement_payloads[i]].is_not_null
-    )
-}
-
-function buildSlots(
-    arg: Input,
-    calls: CallFlags,
-    storage: { alloc_types: bool[], slot_counts: SlotCounts }
-): HeapProvenance {
-    const { program, boundaries, local, values, selected } = arg
-
-    const n = program.functions.expressions.length
-    const exported: bool[] = Array.filled(n, false)
-
-    const exported_flags = loop({ flags: exported, i: 0 }, {
-        while: s => s.i < boundaries.exported.length,
-        next: s => {
-            const id = boundaries.exported[s.i]
-
-            if (id < n) {
-                s.flags[id] = true
-            }
-
-            s.i += 1
-        },
-        return: s => s.flags
-    })
-
-    const empty_first: u32[] = Array.withCapacity(n * 2 + 1)
-    const empty_flags: bool[] = []
-
-    return loop({ first: empty_first, flags: empty_flags, side: 0 }, {
-        while: os => os.side < 2,
-        next: os => {
-            const is_output = os.side == 1
-
-            const side_res = loop({ first: os.first, flags: os.flags, f: 0 }, {
-                while: s => s.f < n,
-                next: s => {
-                    const f = s.f
-                    const external = program.functions.externals[f].is_not_null
-                    const fn_ok = !external && local[f] && values[f]
-                    const extra_ok = match {
-                        !fn_ok => false,
-                        is_output => hasResult(program.functions.control[f]),
-                        _ => !exported_flags[f] &&
-                            calls.called[f] &&
-                            !calls.poisoned[f]
-                    }
-                    const row_ok = fn_ok && extra_ok
-
-                    s.first = s.first.push(integers.narrow(s.flags.length)).value
-
-                    if (row_ok) {
-                        const type_id = match {
-                            is_output => program.functions.output_types[f],
-                            _ => program.functions.input_types[f]
-                        }
-                        const row_flags = pushTypeSlots({
-                            types: program.types,
-                            type_id,
-                            ok_fn: true,
-                            selected,
-                            alloc_types: storage.alloc_types,
-                            slot_counts: storage.slot_counts,
-                            depth: 0
-                        })
-
-                        if (row_flags.is_not_empty) {
-                            s.flags = s.flags.concat(row_flags).value
-                        }
-                    }
-
-                    s.f += 1
-                }
-            })
-
-            os.first = side_res.first
-            os.flags = side_res.flags
-            os.side += 1
-        },
-        return: os => ({
-            heap_first: os.first.push(integers.narrow(os.flags.length)).value,
-            heap_flags: os.flags
-        })
     })
 }
 

@@ -4,9 +4,11 @@
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
 
     <If
-        on={$in.growth.is_not_null ||
-            $in.transform.is_not_null ||
-            $in.loop_mode.is_not_null}
+        on={(
+            - $in.growth.is_not_null
+            - or $in.transform.is_not_null
+            - or $in.loop_mode.is_not_null
+        )}
     >
         <Call module="dispatch_override" in={$in} />
 
@@ -14,9 +16,11 @@
     </If>
 
     <If
-        on={$in.task_start.is_not_null ||
-            $in.materialize.is_not_null ||
-            $in.call.direct}
+        on={(
+            - $in.task_start.is_not_null
+            - or $in.materialize.is_not_null
+            - or $in.call.direct
+        )}
     >
         <Call module="dispatch_override" in={$in} />
 
@@ -47,9 +51,11 @@
     </If>
 
     <If
-        on={$in.match_layout.is_not_null ||
-            $in.object.layout_only ||
-            $in.scope.iteration_locals.is_not_null}
+        on={(
+            - $in.match_layout.is_not_null
+            - or $in.object.layout_only
+            - or $in.scope.iteration_locals.is_not_null
+        )}
     >
         <Call module="dispatch_layout" in={$in} />
 
@@ -62,8 +68,10 @@
     />
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.SystemOp ||
-            $ctx.header.kind == Parallel.ExpressionKind.Transform}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.SystemOp
+            - or $ctx.header.kind == Parallel.ExpressionKind.Transform
+        )}
     >
         <Call module="dispatch_control_a" in={$in} />
 
@@ -71,8 +79,10 @@
     </If>
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.Template &&
-            $in.string_append_loops.is_not_empty}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.Template
+            - and $in.string_append_loops.is_not_empty
+        )}
     >
         <Call module="dispatch_collection" in={$in} />
 
@@ -80,9 +90,11 @@
     </If>
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.Map ||
-            $ctx.header.kind == Parallel.ExpressionKind.Length ||
-            $ctx.header.kind == Parallel.ExpressionKind.ListOperation}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.Map
+            - or $ctx.header.kind == Parallel.ExpressionKind.Length
+            - or $ctx.header.kind == Parallel.ExpressionKind.ListOperation
+        )}
     >
         <Call module="dispatch_collection" in={$in} />
 
@@ -90,8 +102,10 @@
     </If>
 
     <If
-        on={$in.collection_layout.is_not_null ||
-            ($in.collection_removed.or_false)}
+        on={(
+            - $in.collection_layout.is_not_null
+            - or ($in.collection_removed.or_false)
+        )}
     >
         <Call module="dispatch_collection" in={$in} />
 
@@ -99,9 +113,11 @@
     </If>
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.Scope ||
-            $ctx.header.kind == Parallel.ExpressionKind.Iteration ||
-            $ctx.header.kind == Parallel.ExpressionKind.Match}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.Scope
+            - or $ctx.header.kind == Parallel.ExpressionKind.Iteration
+            - or $ctx.header.kind == Parallel.ExpressionKind.Match
+        )}
     >
         <Call module="dispatch_control_a" in={$in} />
 
@@ -115,9 +131,11 @@
     </If>
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.Capture ||
-            $ctx.header.kind == Parallel.ExpressionKind.Task ||
-            $ctx.header.kind == Parallel.ExpressionKind.Parallel}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.Capture
+            - or $ctx.header.kind == Parallel.ExpressionKind.Task
+            - or $ctx.header.kind == Parallel.ExpressionKind.Parallel
+        )}
     >
         <Call module="dispatch_control_b" in={$in} />
 
@@ -125,8 +143,10 @@
     </If>
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.AwaitTask ||
-            $ctx.header.kind == Parallel.ExpressionKind.CancelTask}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.AwaitTask
+            - or $ctx.header.kind == Parallel.ExpressionKind.CancelTask
+        )}
     >
         <Call module="dispatch_control_b" in={$in} />
 
@@ -134,9 +154,11 @@
     </If>
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.List ||
-            $ctx.header.kind == Parallel.ExpressionKind.Tuple ||
-            $ctx.header.kind == Parallel.ExpressionKind.Template}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.List
+            - or $ctx.header.kind == Parallel.ExpressionKind.Tuple
+            - or $ctx.header.kind == Parallel.ExpressionKind.Template
+        )}
     >
         <Call module="dispatch_expr_ops_a" in={$in} />
 
@@ -144,8 +166,10 @@
     </If>
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.Index ||
-            $ctx.header.kind == Parallel.ExpressionKind.StoreGet}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.Index
+            - or $ctx.header.kind == Parallel.ExpressionKind.StoreGet
+        )}
     >
         <Call module="dispatch_expr_ops_a" in={$in} />
 
@@ -153,8 +177,10 @@
     </If>
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.ListUpdate ||
-            $ctx.header.kind == Parallel.ExpressionKind.ListOperation}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.ListUpdate
+            - or $ctx.header.kind == Parallel.ExpressionKind.ListOperation
+        )}
     >
         <Call module="dispatch_expr_ops_a" in={$in} />
 
@@ -162,9 +188,11 @@
     </If>
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.Binary ||
-            $ctx.header.kind == Parallel.ExpressionKind.Conditional ||
-            $ctx.header.kind == Parallel.ExpressionKind.Unary}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.Binary
+            - or $ctx.header.kind == Parallel.ExpressionKind.Conditional
+            - or $ctx.header.kind == Parallel.ExpressionKind.Unary
+        )}
     >
         <Call module="dispatch_expr_ops_b" in={$in} />
 

@@ -1,8 +1,8 @@
 import bytes from "std:bytes"
 
-import { ExprKind } from "@/syntax/model"
+import { ExprKind } from "@/syntax"
 
-import type { ExprTree } from "@/syntax/model"
+import type { ExprTree } from "@/syntax"
 import type { LoopParts } from "./model"
 
 export type Input = { source: u8[], exprs: ExprTree, row: u64 }
@@ -98,8 +98,10 @@ function findField(arg: {
     const node = exprs.nodes[obj_row]
 
     const bad =
-        node.kind != ExprKind.Object ||
-        node.head + node.count > exprs.extra_data.length
+        (
+            - node.kind != ExprKind.Object
+            - or node.head + node.count > exprs.extra_data.length
+        )
 
     if (bad) {
         return null
@@ -118,7 +120,10 @@ function findField(arg: {
 
                 const span_ok = sp.start < sp.end && sp.end <= source.length
                 const text_ok =
-                    span_ok && bytes.equals(source.slice(sp.start, sp.end), target)
+                    (
+                        - span_ok
+                        - and bytes.equals(source.slice(sp.start, sp.end), target)
+                    )
                 const matched = !field.spread && text_ok
 
                 if (matched) {

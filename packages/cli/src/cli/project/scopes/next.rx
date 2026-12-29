@@ -26,8 +26,11 @@
 
         <Case value={Scopes.Phase.Interfaces}>
             <If
-                on={$in.window.is_not_null && $in.manifest.is_not_null &&
-                    $in.window.declarations.is_not_zero}
+                on={(
+                    - $in.window.is_not_null
+                    - and $in.manifest.is_not_null
+                    - and $in.window.declarations.is_not_zero
+                )}
             >
                 <Call
                     module="read_interfaces"

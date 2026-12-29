@@ -1,0 +1,96 @@
+import integers from "std:integer"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import fieldMasks from "../uniqueness/function/summary/field_masks"
+import { locate } from "../uniqueness/slots"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Layout } from "../uniqueness/slots"
+
+export type Input = {
+    types: TypeTable,
+    slot_counts: u32[],
+    slot_layout: Layout,
+    expressions: Expressions,
+    written: bool[][],
+    arg_expr: u32,
+    offender: u32,
+    off_slot: u32,
+    callee: u64
+}
+
+export type Output = { suppressed: bool, field?: u32 }
+
+export default function (in: Input): Output {
+    const empty_u32: u32? = null
+    const no_field: Output = { suppressed: false, field: empty_u32 }
+
+    const { arg_expr, offender, off_slot, callee } = in
+
+    const off_i: u64 = offender
+
+    if (callee >= in.written.length || off_i >= in.expressions.types.length) {
+        return no_field
+    }
+
+    const off_type: u64 = in.expressions.types[off_i]
+
+    const owner: u64 = match {
+        off_type < in.slot_layout.unwrapped.length =>
+            in.slot_layout.unwrapped[off_type],
+        _ => off_type
+    }
+
+    const type_ok = (
+        - owner < in.types.kinds.length
+        - and typeKind(in.types.kinds[owner]) == Kind.Object
+    )
+
+    const offsets_ok = (
+        - owner < in.slot_layout.offsets.length
+        - and in.slot_layout.offsets[owner].is_not_empty
+    )
+
+    if (!type_ok || !offsets_ok) {
+        return no_field
+    }
+
+    const field_idx = locate({
+        offsets: in.slot_layout.offsets[owner],
+        slot: off_slot
+    })
+
+    if (offender == arg_expr) {
+        const arg_i: u64 = arg_expr
+
+        const masks = fieldMasks({
+            types: in.types,
+            layout: in.slot_layout,
+            counts: in.slot_counts,
+            input_type: in.expressions.types[arg_i],
+            written: in.written[callee]
+        })
+
+        if (!masks.wide && masks.write_mask.is_zero) {
+            return { suppressed: true, field: empty_u32 }
+        }
+
+        const in_mask = match field_idx < 64 {
+            true => integers.andBits(
+                masks.write_mask,
+                integers.shiftLeft(1, field_idx)
+            ).is_not_zero,
+            _ => false
+        }
+
+        const field_written = masks.wide || in_mask
+
+        if (!field_written) {
+            return { suppressed: true, field: empty_u32 }
+        }
+    }
+
+    return { suppressed: false, field: field_idx }
+}

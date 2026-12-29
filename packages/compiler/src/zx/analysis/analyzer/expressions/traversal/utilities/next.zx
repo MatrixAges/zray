@@ -45,8 +45,10 @@ export default function (in: Input): Output {
 
     const expected: u32? = match {
         frame.index.is_zero => null,
-        operation == Operation.Clamp || operation == Operation.InRange =>
-            in.state.local.expressions.types[frame.values[0]],
+        (
+            - operation == Operation.Clamp
+            - or operation == Operation.InRange
+        ) => in.state.local.expressions.types[frame.values[0]],
         _ => type_id_u64
     }
 

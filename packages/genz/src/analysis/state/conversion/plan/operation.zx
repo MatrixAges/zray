@@ -22,20 +22,27 @@ export default function (in: Input): Output {
 
     const abi_view_pair = in.mode == Mode.AbiView || in.mode == Mode.ViewAbi
 
+    const is_rows = match target {
+        Kind.Optional => false,
+        Kind.Object => false,
+        Kind.Tuple => false,
+        _ => stateStored({
+            ...in.pick(
+                "types",
+                "selected",
+                "element_storage",
+                "state_elements"
+            ),
+            list: in.root
+        })
+    }
+
     return match target {
         Kind.Optional => Operation.Optional,
         Kind.Object => Operation.Object,
         Kind.Tuple => Operation.Tuple,
         _ => match {
-            stateStored({
-                ...in.pick(
-                    "types",
-                    "selected",
-                    "element_storage",
-                    "state_elements"
-                ),
-                list: in.root
-            }) => Operation.Rows,
+            is_rows => Operation.Rows,
             abi_view_pair => Operation.Value,
             _ => Operation.Borrowed
         }

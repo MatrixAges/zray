@@ -126,9 +126,11 @@ function resolveDispatch(
     const cid = plan.dispatch_cid
     const idx: u64 = cid
 
-    const is_val = !req.force_regular &&
-        idx < src.value_functions.length &&
-        src.value_functions[idx]
+    const is_val = (
+        - !req.force_regular
+        - and idx < src.value_functions.length
+        - and src.value_functions[idx]
+    )
 
     const mod: string? = match {
         src.function_modules.is_not_null => src.function_modules[idx],
@@ -142,8 +144,10 @@ function resolveDispatch(
         _ => fnName({ id: cid, variant })
     }
 
-    const has_stores = idx < src.function_stores.length &&
-        src.function_stores[idx].paths.is_not_empty
+    const has_stores = (
+        - idx < src.function_stores.length
+        - and src.function_stores[idx].paths.is_not_empty
+    )
 
     const eff_has_stores = plan.tx_op == 5 ? has_stores : plan.eff_has_stores
 

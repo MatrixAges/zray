@@ -29,7 +29,10 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.expressions.kinds.length,
+            (
+                - current.valid
+                - and current.index < current.expressions.kinds.length
+            ),
         next: current => {
             const kind = current.expressions.kinds[current.index]
 
@@ -58,7 +61,10 @@ export default function (in: Input): Output {
                         .extra[current.expressions.lhs[payload]]
 
                     const stores_ok =
-                        current.allow_stores || current.expressions.rhs[payload].is_zero
+                        (
+                            - current.allow_stores
+                            - or current.expressions.rhs[payload].is_zero
+                        )
                     const self_call = match {
                         !stores_ok => false,
                         current.self_function.is_null => false,

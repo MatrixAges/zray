@@ -37,7 +37,7 @@ export default function (in: Input, { prefix }: Context): Output {
 | 分岐         | `if`、早期 `return`、条件式                                                                                                                        |
 | 束縛         | `const`、タプルの分解、`_` による破棄                                                                                                              |
 | 可変束縛     | `mut name = place`、`mut bucket = m.get(k) ?? init`、`mut param: T`、`step(mut x)`                                                                 |
-| ブール演算   | 短絡評価する `&&` と `\|\|`                                                                                                                        |
+| ブール演算   | 短絡評価する `&&` と `\|\|`（混在時は括弧必須）；縦並び `condition` リスト `( - a - and/or b )`                                                    |
 | 文字列       | バイト単位の等値比較。対応するスカラーのテンプレート展開                                                                                           |
 | コピー       | `copy(value)`                                                                                                                                      |
 | 変換         | `map`、`filter`、`reduce` の、キャプチャしない式コールバック                                                                                       |
@@ -61,6 +61,49 @@ export default function (in: Input, { prefix }: Context): Output {
 
 詳細は[型と値](/docs/types-and-values)、[コレクションと所有権](/docs/collections-and-ownership)、[現在のコンパイラ契約](https://github.com/MatrixAges/zray/blob/master/packages/compiler/README.md)を参照してください。
 
+### ブール式グループ化と condition リスト
+
+`&&` と `||` を明示的な括弧なしで混在させることはできません（`??`、ビット演算、算術演算と同じ規則です）。`a || (b && c)` や `(a && b) || c` のように括弧で囲むか、名前付き `const` 束縛または `condition` リストの項目に分けて記述してください。
+
+インラインの `&&` と `||` 式は 1 行に収めます（通常は最大 3 項、`if (...)` の直接条件は最大 2 項）。複数項の論理式が改行をまたぐ場合（`=`、`:`、`=>`、`return`、`if (` の直後での折り返しを含む）は、縦並びの `condition` リスト `( - a - and/or b )` に書き換えてください（`and`、`or`、`xor`、`nand`、`nor`、および別名 `&&`/`||` が使え、上から下への左結合で評価され、`xor` 以外は短絡評価し、入れ子は不可です）。各項目の式は **60 列以内** の 1 行（かつ最大 3 論理項）に保ち、長い項目は別の名前付き `const` 束縛へ展開します。単一項の比較や関数呼び出しの折り返し、および複数行の配列・呼び出し引数内の 1 行項目は引き続き有効です。
+
+`match { ... }` 式では、複数項の分岐条件が改行をまたぐか **60 列** を超える場合、分岐内で直接インライン `condition` リスト `( - a - and/or b ) => result` を使うことが許可・推奨されます。単一項の分岐条件が改行をまたぐ・60 列を超える場合、またはリスト項目が 60 列を超える場合は、外側の `const` 束縛へ展開してください。
+
+```zx
+export type Input = {
+    enabled: bool,
+    cancelled: bool,
+    override: bool,
+    amount: u64,
+    minimum: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const can_ship = in.override || (in.enabled && !in.cancelled)
+
+    const eligible = (
+        - in.enabled
+        - and !in.cancelled
+        - or in.override
+    )
+
+    if (!can_ship || !eligible) {
+        return "blocked"
+    }
+
+    return match {
+        (
+            - in.amount >= in.minimum
+            - and !in.cancelled
+            - and in.enabled
+        ) => "approved",
+        _ => "override"
+    }
+}
+```
+
 ### match 式
 
 match 式には二つの形式があります。`match { ... }` は完全な真偽条件で結果を選び、`match value { ... }` は対象の値で結果を選びます。`=>` の右側が結果、`_` が既定分岐です。
@@ -78,7 +121,7 @@ const label = match status {
 }
 ```
 
-条件は記述順に確認し、選ばれた結果だけを評価します。値モードの対象は一度だけ評価し、void 以外のスカラーまたは列挙型に限定します。末尾に唯一の `_` 分岐が必要で、末尾カンマを許可します。結果の型は一致する必要があります。論理積には `&&` を使います。範囲、構造分解、連鎖比較には対応しません。
+条件は記述順に確認し、選ばれた結果だけを評価します。値モードの対象は一度だけ評価し、void 以外のスカラーまたは列挙型に限定します。末尾に唯一の `_` 分岐が必要で、末尾カンマを許可します。結果の型は一致する必要があります。`&&` と `||` を括弧なしで混在させず、複数項の分岐条件が改行をまたぐか 60 列を超える場合はインライン `condition` リスト `( - a - and/or b ) => result` を使ってください（改行をまたぐ・60 列を超える単一項分岐、および 60 列を超えるリスト項目は外側の `const` 束縛へ展開します）。連鎖比較およびオブジェクト/タプルの構造分解パターンには対応しません。
 
 ### 型付き JSON (std:json)
 

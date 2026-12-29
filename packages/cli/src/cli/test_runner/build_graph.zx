@@ -285,7 +285,10 @@ function findMatch(canon: string[], target: string): u64? {
         next: s => {
             const f = canon[s.i]
             const is_barrel =
-                path.basename(f) == "index.zx" && path.dirname(f) == target
+                (
+                    - path.basename(f) == "index.zx"
+                    - and path.dirname(f) == target
+                )
 
             const matched = (
                 - f == target

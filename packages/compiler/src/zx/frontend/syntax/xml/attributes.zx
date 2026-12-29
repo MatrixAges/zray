@@ -1,6 +1,10 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
-import { ascii_open_bracket } from "core/ascii/const"
+import {
+    ascii_minus,
+    ascii_open_bracket,
+    ascii_open_paren
+} from "core/ascii/const"
 
 import defaultInput from "./default_input"
 import whitespace from "./whitespace"
@@ -47,9 +51,7 @@ export default function (in: Input): Output {
 
                 const start = match {
                     remove => loop({ index: attr.location.offset }, {
-                        while: state =>
-                            state.index.is_positive &&
-                            whitespace(source[state.index - 1]),
+                        while: state => moreSpace(source, state.index),
                         next: state => {
                             state.index -= 1
                         },
@@ -58,11 +60,16 @@ export default function (in: Input): Output {
                     _ => value_offset
                 }
 
-                const type_attribute = in.name == "Args" ||
-                    (in.name == "Field" && name == "type")
-                const list =
-                    bytes.indexOfScalar(raw.bytes, 0, ascii_open_bracket)
-                const parse_list = !type_attribute && list.is_not_null
+                const field_type = in.name == "Field" && name == "type"
+                const type_attribute = in.name == "Args" || field_type
+                const has_bracket =
+                    bytes.indexOfScalar(raw.bytes, 0, ascii_open_bracket).is_not_null
+                const has_paren =
+                    bytes.indexOfScalar(raw.bytes, 0, ascii_open_paren).is_not_null
+                const has_minus =
+                    bytes.indexOfScalar(raw.bytes, 0, ascii_minus).is_not_null
+                const has_list = has_bracket || (has_paren && has_minus)
+                const parse_list = !type_attribute && has_list
 
                 state.edits = state.edits.push({
                     span: { start, end: value_offset + raw.length + (remove ? 1 : 0) },
@@ -78,4 +85,12 @@ export default function (in: Input): Output {
         },
         return: state => state.edits
     })
+}
+
+function moreSpace(source: u8[], index: u64): bool {
+    if (index.is_zero) {
+        return false
+    }
+
+    return whitespace(source[index - 1])
 }

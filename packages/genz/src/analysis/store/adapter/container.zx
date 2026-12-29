@@ -56,7 +56,11 @@ export default function (in: Input): Output {
     })
 
     const containers_valid =
-        state.context.valid && zx_container.valid && zx_declared.valid
+        (
+            - state.context.valid
+            - and zx_container.valid
+            - and zx_declared.valid
+        )
 
     return {
         id: value.id,

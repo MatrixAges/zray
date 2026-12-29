@@ -26,7 +26,10 @@ export default function (in: Input): Output {
         pending: { ids, ready }
     }, {
         while: current =>
-            current.plan.status == Status.Ready && current.pending.ids.is_not_empty,
+            (
+                - current.plan.status == Status.Ready
+                - and current.pending.ids.is_not_empty
+            ),
         next: current => {
             const last = current.pending.ids.length - 1
             const index = current.pending.ids[last]

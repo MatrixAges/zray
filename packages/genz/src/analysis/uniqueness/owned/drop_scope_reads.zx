@@ -76,9 +76,13 @@ function isScalarReadChain(
                         ExpressionKind.Field => true,
                         ExpressionKind.TupleField => true,
                         ExpressionKind.Length => true,
-                        ExpressionKind.Unary =>
-                            decodeUnaryOperator(table.rhs[p_idx]) != UnaryOperator.Copy &&
-                            decodeUnaryOperator(table.rhs[p_idx]) != UnaryOperator.Throw,
+                        ExpressionKind.Unary => match decodeUnaryOperator(
+                            table.rhs[p_idx]
+                        ) {
+                            UnaryOperator.Copy => false,
+                            UnaryOperator.Throw => false,
+                            _ => true
+                        },
                         _ => false
                     }
 
@@ -195,9 +199,7 @@ function stepParentLhs(
         return null
     }
 
-    const valid =
-        table.kinds[parent] == expected &&
-        table.lhs[parent] == node
+    const valid = table.kinds[parent] == expected && table.lhs[parent] == node
 
     return valid ? parent : null
 }

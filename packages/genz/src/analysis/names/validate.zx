@@ -30,12 +30,12 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < current.origins.ids.length,
         next: current => {
             const code = current.origins.kinds[current.index]
+            const empty_members = current.origins.members[current.index].is_empty
 
-            current.valid = code <= external_origin &&
-                (
-                    code == external_origin ||
-                        current.origins.members[current.index].is_empty
-                )
+            current.valid = (
+                - code <= external_origin
+                - and (code == external_origin || empty_members)
+            )
             current.index += 1
         }
     })
@@ -53,35 +53,46 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.source.origins.ids.length,
+            (
+                - current.valid
+                - and current.index < current.source.origins.ids.length
+            ),
         next: current => {
             const origins = current.source.origins
             const id = origins.ids[current.index]
             const target: u64 = id
 
-            if (
-                target >= current.positions.length ||
-                    current.positions[target].is_not_null
-            ) {
+            if ((
+                - target >= current.positions.length
+                - or current.positions[target].is_not_null
+            )) {
                 current.valid = false
             } else {
                 const tag = kind(current.source.types.kinds[target])
                 const nominal =
-                    tag == Kind.Enumeration ||
-                    tag == Kind.TaggedUnion ||
-                    tag == Kind.NativeReference
+                    (
+                        - tag == Kind.Enumeration
+                        - or tag == Kind.TaggedUnion
+                        - or tag == Kind.NativeReference
+                    )
 
-                current.valid = nominal &&
-                    origins.names[current.index] == current.source.types.labels[target]
+                const origin_name = origins.names[current.index]
+                const label_match = origin_name == current.source.types.labels[target]
+
+                current.valid = nominal && label_match
 
                 if (current.valid && tag == Kind.NativeReference) {
-                    current.valid = origins.kinds[current.index] == native_origin &&
-                        nativeOwner({
+                    const is_native = origins.kinds[current.index] == native_origin
+
+                    current.valid = match {
+                        !is_native => false,
+                        _ => nativeOwner({
                             modules: current.source.modules,
                             id,
                             name: origins.names[current.index],
                             owner: origins.owners[current.index]
                         })
+                    }
                 }
 
                 current.positions[target] = current.index

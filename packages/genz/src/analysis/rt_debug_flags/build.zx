@@ -52,12 +52,15 @@ export default function buildDebugFlags(
 
     const decl_id = spec.declaration_base + decls.tags.length
 
-    const declared = decl_id < max_u32 && variable(decls, {
-        name: spec.cache_name,
-        type_expr: atomic,
-        value: init,
-        exported: false
-    })
+    const declared = match {
+        decl_id >= max_u32 => false,
+        _ => variable(decls, {
+            name: spec.cache_name,
+            type_expr: atomic,
+            value: init,
+            exported: false
+        })
+    }
 
     const cache_id = identifier(ctx, spec.cache_name)
     const acquire = text(ctx, K.EnumLiteral, "acquire")

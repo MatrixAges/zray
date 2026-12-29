@@ -22,7 +22,10 @@ export default function (in: Input): Output {
     }
 
     const return_input =
-        in.session.lexer.tokens.is_not_empty && in.session.lexer.line_break
+        (
+            - in.session.lexer.tokens.is_not_empty
+            - and in.session.lexer.line_break
+        )
 
     const return_step = in.session.lexer.tokens.push({
         kind: Kind.Eof,

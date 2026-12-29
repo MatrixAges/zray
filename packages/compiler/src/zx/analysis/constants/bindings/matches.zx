@@ -41,14 +41,19 @@ export default function (in: Input): Output {
             const previous_value = state.previous.values[state.index]
             const current_value = state.current.values[state.index]
 
-            state.valid =
+            const same_name =
                 state.previous.names[state.index] ==
-                state.current.names[state.index] && literalMatches({
+                state.current.names[state.index]
+
+            state.valid = match {
+                !same_name => false,
+                _ => literalMatches({
                     left: previous_value,
                     right: current_value,
                     mapping: state.mapping,
                     current_mapping: state.current_mapping
                 })
+            }
 
             state.index += 1
         },

@@ -19,6 +19,8 @@ export default function (in: Input): Output {
         return bytes.equals(path.slice(1, path.length), name)
     }
 
-    return path[1 + name.length] == '/' &&
-        bytes.equals(path.slice(1, 1 + name.length), name)
+    return (
+        - path[1 + name.length] == '/'
+        - and bytes.equals(path.slice(1, 1 + name.length), name)
+    )
 }

@@ -92,7 +92,10 @@
                         object: {
                             ...$in.object,
                             layout_only:
-                                $in.object.layout_only || $in.value_mode.is_not_null
+                                (
+                                    - $in.object.layout_only
+                                    - or $in.value_mode.is_not_null
+                                )
                         }
                     }}
                 />

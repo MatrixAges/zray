@@ -81,15 +81,17 @@ export default function (in: Input): Output {
             const base = expressions.lhs[id]
 
             if (expressions.kinds[id] == ExpressionKind.TupleField) {
-                if (expressions.kinds[base] == ExpressionKind.Reference &&
-                    expressions.lhs[base].is_zero) {
-                        const k = expressions.rhs[id]
-                        const sym = control.constant_symbols[s.i]
+                if ((
+                    - expressions.kinds[base] == ExpressionKind.Reference
+                    - and expressions.lhs[base].is_zero
+                )) {
+                    const k = expressions.rhs[id]
+                    const sym = control.constant_symbols[s.i]
 
-                        s.names[sym] = parameterName(k)
-                        s.pointers[sym] = isParamMut([mut_mask, k])
-                        s.params = s.params.push(sym).value
-                    }
+                    s.names[sym] = parameterName(k)
+                    s.pointers[sym] = isParamMut([mut_mask, k])
+                    s.params = s.params.push(sym).value
+                }
             }
 
             s.i += 1

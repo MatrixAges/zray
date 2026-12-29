@@ -86,8 +86,10 @@ function encodeCompact(value: JsonValue): u8[] {
                 }
                 const stack = s.frames
                 const closed = loop(cursor, {
-                    while: w => w.depth.is_not_zero &&
-                        w.idx == (w.object ? w.fields.length : w.items.length),
+                    while: w => (
+                        - w.depth.is_not_zero
+                        - and w.idx == (w.object ? w.fields.length : w.items.length)
+                    ),
                     next: w => {
                         const close: u8 = w.object ? '}' : ']'
 
@@ -209,8 +211,10 @@ function encodePretty(value: JsonValue, indent: u64): u8[] {
                 }
                 const stack = s.frames
                 const closed = loop(cursor, {
-                    while: w => w.depth.is_not_zero &&
-                        w.idx == (w.object ? w.fields.length : w.items.length),
+                    while: w => (
+                        - w.depth.is_not_zero
+                        - and w.idx == (w.object ? w.fields.length : w.items.length)
+                    ),
                     next: w => {
                         const close: u8 = w.object ? '}' : ']'
 

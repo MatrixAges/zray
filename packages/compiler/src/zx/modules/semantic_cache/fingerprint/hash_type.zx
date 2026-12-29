@@ -180,10 +180,16 @@ export default function hashType(in: Input): Output {
     }
 
     const types_ok =
-        first <= table.field_types.length && second <= table.field_types.length - first
+        (
+            - first <= table.field_types.length
+            - and second <= table.field_types.length - first
+        )
 
     const names_ok =
-        first <= table.field_names.length && second <= table.field_names.length - first
+        (
+            - first <= table.field_names.length
+            - and second <= table.field_names.length - first
+        )
 
     if (!types_ok || !names_ok) {
         return crypto.sha256Parts(["zxc.type.oob".bytes])
@@ -225,9 +231,11 @@ function originParts(id: u32, origins: Bindings, origin_names: string[]): u8[][]
     }
 
     const ok =
-        slot < origins.kinds.length
-    && slot < origins.owners.length
-    && slot < origins.members.length
+        (
+            - slot < origins.kinds.length
+            - and slot < origins.owners.length
+            - and slot < origins.members.length
+        )
 
     if (!ok) {
         return [[2]]

@@ -44,10 +44,8 @@ export default function (in: Input): Output {
     const source = cur.prepared.source
     const next_bytes = source.slice(next.span.start, next.span.end)
 
-    const is_context = cur.context_callees.some(
-        item =>
-            bytes.equals(source.slice(item.start, item.end), next_bytes)
-    ) || bytes.equals(next_bytes, "createContext")
+    const has_ctx_callee = matchesCallee(source, cur.context_callees, next_bytes)
+    const is_context = has_ctx_callee || bytes.equals(next_bytes, "createContext")
 
     if (is_context) {
         const parsed_ctx = parseContext({
@@ -75,10 +73,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_root = cur.root_callees.some(
-        item =>
-            bytes.equals(source.slice(item.start, item.end), next_bytes)
-    ) || bytes.equals(next_bytes, "configureState")
+    const has_root_callee = matchesCallee(source, cur.root_callees, next_bytes)
+    const is_root = has_root_callee || bytes.equals(next_bytes, "configureState")
 
     if (is_root) {
         const parsed_root = parseRoot({
@@ -103,10 +99,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_ref = cur.ref_callees.some(
-        item =>
-            bytes.equals(source.slice(item.start, item.end), next_bytes)
-    ) || bytes.equals(next_bytes, "createRef")
+    const has_ref_callee = matchesCallee(source, cur.ref_callees, next_bytes)
+    const is_ref = has_ref_callee || bytes.equals(next_bytes, "createRef")
 
     if (is_ref) {
         const parsed_ref = parseRef({
@@ -134,10 +128,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_listener = cur.listener_callees.some(
-        item =>
-            bytes.equals(source.slice(item.start, item.end), next_bytes)
-    ) || bytes.equals(next_bytes, "createListener")
+    const has_listener_callee = matchesCallee(source, cur.listener_callees, next_bytes)
+    const is_listener = has_listener_callee || bytes.equals(next_bytes, "createListener")
 
     if (is_listener) {
         const parsed_lst = parseListener({
@@ -203,6 +195,10 @@ export default function (in: Input): Output {
 
 function tokenAt(tokens: Token[], index: u64): Token {
     return tokens[index < tokens.length ? index : tokens.length - 1]
+}
+
+function matchesCallee(source: u8[], callees: Span[], target: u8[]): bool {
+    return callees.some(item => bytes.equals(source.slice(item.start, item.end), target))
 }
 
 function fail(cur: Cursor, diag: Diagnostic): Output {

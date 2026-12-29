@@ -153,8 +153,10 @@ export default function inflateBlockFast(in: Input): Output {
                         const len = l_base + ((f.bitbuf >> (l_clen & 63)) & l_mask)
 
                         const d_is_sub =
-                            (d_root & offset_exceptional).is_not_zero &&
-                            (d_root & huffdec_subtable_pointer).is_not_zero
+                            (
+                                - (d_root & offset_exceptional).is_not_zero
+                                - and (d_root & huffdec_subtable_pointer).is_not_zero
+                            )
                         const d_entry = match {
                             d_is_sub => subLookup({
                                 table: dist_table,

@@ -208,13 +208,19 @@ function isImpureCall(req: {
     const extra = ctx.extra_functions
 
     const has_stores = match {
-        is_self => ctx.state.local.stores.paths.is_not_empty ||
-            ctx.state.local.stores.types.is_not_empty,
-        callee < base_len => ctx.functions.stores[callee].paths.is_not_empty ||
-            ctx.functions.stores[callee].types.is_not_empty,
+        is_self => (
+            - ctx.state.local.stores.paths.is_not_empty
+            - or ctx.state.local.stores.types.is_not_empty
+        ),
+        callee < base_len => (
+            - ctx.functions.stores[callee].paths.is_not_empty
+            - or ctx.functions.stores[callee].types.is_not_empty
+        ),
         extra.is_not_null && callee - base_len < extra.stores.length =>
-            extra.stores[callee - base_len].paths.is_not_empty ||
-            extra.stores[callee - base_len].types.is_not_empty,
+            (
+                - extra.stores[callee - base_len].paths.is_not_empty
+                - or extra.stores[callee - base_len].types.is_not_empty
+            ),
         _ => false
     }
 

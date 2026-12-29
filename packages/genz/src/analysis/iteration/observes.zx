@@ -34,14 +34,19 @@ export default function (in: Input): Output {
             return true
         }
 
-        return descendant({ types: in.types, parent: left, root: in.root }) ||
-            descendant({ types: in.types, parent: right, root: in.root })
+        const left_desc = descendant({ types: in.types, parent: left, root: in.root })
+
+        if (left_desc) {
+            return true
+        }
+
+        return descendant({ types: in.types, parent: right, root: in.root })
     }
 
-    if (
-        in.table.kinds[in.index] == ExpressionKind.Match ||
-            in.table.kinds[in.index] == ExpressionKind.UnionMatch
-    ) {
+    if ((
+        - in.table.kinds[in.index] == ExpressionKind.Match
+        - or in.table.kinds[in.index] == ExpressionKind.UnionMatch
+    )) {
         const subject = match in.table.kinds[in.index] {
             ExpressionKind.Match =>
                 decodeOptional(
@@ -53,11 +58,11 @@ export default function (in: Input): Output {
         if (subject.is_not_null) {
             const type_id = in.table.types[subject]
 
-            return type_id == in.root || descendant({
-                types: in.types,
-                parent: type_id,
-                root: in.root
-            })
+            if (type_id == in.root) {
+                return true
+            }
+
+            return descendant({ types: in.types, parent: type_id, root: in.root })
         }
     }
 

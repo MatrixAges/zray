@@ -33,8 +33,10 @@ export default function (in: Input): Output {
 
     const is_export = tok.word == Keyword.Export
 
-    const is_type_decl = is_export &&
-        (next_word == Keyword.Type || next_word == Keyword.Enum)
+    const is_type_decl = (
+        - is_export
+        - and (next_word == Keyword.Type || next_word == Keyword.Enum)
+    )
 
     if (is_type_decl) {
         const base_decl = declInitial({ start: in.index, depth: 0 })
@@ -49,7 +51,10 @@ export default function (in: Input): Output {
             control.start: in.index
         }, {
             while: ds =>
-                ds.control.phase != DeclPhase.Done && ds.control.index < tokens.length,
+                (
+                    - ds.control.phase != DeclPhase.Done
+                    - and ds.control.index < tokens.length
+                ),
             next: ds => {
                 ds = declStep({
                     state: ds,

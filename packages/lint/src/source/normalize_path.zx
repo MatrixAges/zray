@@ -23,8 +23,10 @@ export default function (in: Input): Output {
 function foldDeepRelative(path: u8[]): u8[] {
     const counted = loop({ pos: 0, count: 0 }, {
         while: state =>
-            state.pos + 3 <= path.length &&
-            bytes.startsWithText(path, state.pos, "../"),
+            (
+                - state.pos + 3 <= path.length
+                - and bytes.startsWithText(path, state.pos, "../")
+            ),
         next: state => {
             state.count += 1
             state.pos += 3

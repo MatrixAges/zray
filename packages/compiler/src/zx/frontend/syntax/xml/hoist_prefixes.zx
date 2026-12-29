@@ -71,8 +71,10 @@ export default function (in: Input): Output {
                     }
 
                     const out_of_order =
-                        state.has_prev_prefix &&
-                        bytes.lessThan(as_val.bytes, state.prev_as.bytes)
+                        (
+                            - state.has_prev_prefix
+                            - and bytes.lessThan(as_val.bytes, state.prev_as.bytes)
+                        )
 
                     if (state.saw_non_prefix || out_of_order) {
                         state.needs_hoist = true
@@ -177,7 +179,10 @@ function findTagEnd(source: u8[], node: Node, attrs: Attribute[]): u64? {
 
     const open_gt = loop({ pos: after_attrs }, {
         while: state =>
-            state.pos < source.length && source[state.pos] != ascii_greater_than,
+            (
+                - state.pos < source.length
+                - and source[state.pos] != ascii_greater_than
+            ),
         next: state => {
             state.pos += 1
         },
@@ -246,7 +251,10 @@ function lineIndent(source: u8[], offset: u64): string {
 
     const ws_end = loop({ pos: start }, {
         while: state =>
-            state.pos < offset && (source[state.pos] == ' ' || source[state.pos] == '\t'),
+            (
+                - state.pos < offset
+                - and (source[state.pos] == ' ' || source[state.pos] == '\t')
+            ),
         next: state => {
             state.pos += 1
         },
@@ -266,9 +274,7 @@ function removalSpan(
     tag_end: u64
 ): { start: u64, end: u64 } {
     const rem_start = loop({ pos: tag_start }, {
-        while: state =>
-            state.pos.is_positive &&
-            (source[state.pos - 1] == ' ' || source[state.pos - 1] == '\t'),
+        while: state => isPriorHorizontalSpace(source, state.pos),
         next: state => {
             state.pos -= 1
         },
@@ -283,8 +289,10 @@ function removalSpan(
 
     const after = loop({ pos: tag_end }, {
         while: state =>
-            state.pos < source.length &&
-            (source[state.pos] == ' ' || source[state.pos] == '\t'),
+            (
+                - state.pos < source.length
+                - and (source[state.pos] == ' ' || source[state.pos] == '\t')
+            ),
         next: state => {
             state.pos += 1
         },
@@ -302,4 +310,14 @@ function removalSpan(
     }
 
     return { start: tag_start, end: tag_end }
+}
+
+function isPriorHorizontalSpace(source: u8[], pos: u64): bool {
+    if (pos.is_zero) {
+        return false
+    }
+
+    const ch = source[pos - 1]
+
+    return ch == ' ' || ch == '\t'
 }

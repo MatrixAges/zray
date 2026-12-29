@@ -44,9 +44,11 @@ export default function exec(in: Input): Output {
 
     const no_empty = dfa.anchored_accept.is_not_empty && !dfa.anchored_accept[0]
 
-    const is_single_inner = pf.kind == pf_inner_literal &&
-        pf.literal.bytes.is_single &&
-        !pf.literal.case_insensitive
+    const is_single_inner = (
+        - pf.kind == pf_inner_literal
+        - and pf.literal.bytes.is_single
+        - and !pf.literal.case_insensitive
+    )
 
     if (no_empty && is_single_inner) {
         const cnt = countMatchesInner(dfa, pf, { text, start: in.start })

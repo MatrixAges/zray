@@ -41,22 +41,23 @@ export default function (in: Input): Output {
             }
 
             const ext_id = current.functions.externals[current.index]
-            const allowed =
-                stores_ok &&
-                (match {
-                    ext_id.is_not_null =>
-                        current.concurrent &&
-                        current.functions.external.concurrent[ext_id],
-                    _ => calls({
-                        expressions: current.functions.expressions[current.index],
-                        allowed: prefix ?? current.values,
-                        suffix: prefix.is_null ? null : current.values,
-                        self_function: first + current.index,
-                        limit: first + current.index,
-                        concurrent: current.concurrent,
-                        readonly_stores: current.allow_stores
-                    })
+            const allowed = match {
+                !stores_ok => false,
+                ext_id.is_not_null =>
+                    (
+                        - current.concurrent
+                        - and current.functions.external.concurrent[ext_id]
+                    ),
+                _ => calls({
+                    expressions: current.functions.expressions[current.index],
+                    allowed: prefix ?? current.values,
+                    suffix: prefix.is_null ? null : current.values,
+                    self_function: first + current.index,
+                    limit: first + current.index,
+                    concurrent: current.concurrent,
+                    readonly_stores: current.allow_stores
                 })
+            }
 
             current.values[current.index] = allowed
             current.index += 1

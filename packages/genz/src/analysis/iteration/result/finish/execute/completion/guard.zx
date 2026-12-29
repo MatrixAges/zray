@@ -17,9 +17,11 @@ export default function (in: Input): Output {
     const { emit, changed_name } = request
 
     const skip =
-        completion == Completion.Prepared ||
-        completion == Completion.State ||
-        changed_name.is_empty
+        (
+            - completion == Completion.Prepared
+            - or completion == Completion.State
+            - or changed_name.is_empty
+        )
 
     if (skip) {
         return { emit, condition: null }

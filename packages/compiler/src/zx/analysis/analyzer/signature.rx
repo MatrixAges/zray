@@ -46,8 +46,10 @@
 
             <If on={$ctx.task.output.diagnostic.message.is_empty}>
                 <If
-                    on={$in.syntax.context_name.is_not_null ||
-                        $in.syntax.context_pattern.is_not_null}
+                    on={(
+                        - $in.syntax.context_name.is_not_null
+                        - or $in.syntax.context_pattern.is_not_null
+                    )}
                 >
                     <Call fn="signature.contextSpan" in={$in.syntax} />
 
@@ -108,7 +110,10 @@
                                     output_type: $ctx.task.output.id,
                                     span: $in.syntax.blocks.blocks[$in.syntax.body].span,
                                     allow_capability_output:
-                                        !$in.syntax.generator && $ctx.isHookModule
+                                        (
+                                            - !$in.syntax.generator
+                                            - and $ctx.isHookModule
+                                        )
                                 }}
                             />
 
@@ -197,7 +202,10 @@
                                 output_type: $ctx.task.output.id,
                                 span: $in.syntax.blocks.blocks[$in.syntax.body].span,
                                 allow_capability_output:
-                                    !$in.syntax.generator && $ctx.isHookModule
+                                    (
+                                        - !$in.syntax.generator
+                                        - and $ctx.isHookModule
+                                    )
                             }}
                         />
 

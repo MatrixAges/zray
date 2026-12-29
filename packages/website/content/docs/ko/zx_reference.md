@@ -37,7 +37,7 @@ export default function (in: Input, { prefix }: Context): Output {
 | 분기        | `if`, 조기 `return`, 조건 표현식                                                                                                              |
 | 바인딩      | `const`, 튜플 구조 분해, `_`로 버리기                                                                                                         |
 | 가변 바인딩 | `mut name = place`, `mut bucket = m.get(k) ?? init`, `mut param: T`, `step(mut x)`                                                            |
-| 불리언      | 단락 평가하는 `&&`와 `\|\|`                                                                                                                   |
+| 불리언      | 단락 평가하는 `&&`와 `\|\|`(혼용 시 괄호 필수); 세로 `condition` 리스트 `( - a - and/or b )`                                                  |
 | 문자열      | 바이트 동등성, 지원 스칼라 값의 템플릿 보간                                                                                                   |
 | 복사        | `copy(value)`                                                                                                                                 |
 | 변환        | 외부 값을 캡처하지 않는 `map`, `filter`, `reduce` 표현식 콜백                                                                                 |
@@ -61,6 +61,49 @@ export default function (in: Input, { prefix }: Context): Output {
 
 상세 경계는 [타입과 값](/docs/types-and-values), [컬렉션과 소유권](/docs/collections-and-ownership), [현재 컴파일러 계약](https://github.com/MatrixAges/zray/blob/master/packages/compiler/README.md)을 읽으세요.
 
+### 불리언 그룹화와 condition 리스트
+
+`&&`와 `||`는 명시적 괄호 없이 섞어 쓸 수 없습니다(`??`, 비트 연산, 산술 연산과 같은 그룹화 규칙입니다). `a || (b && c)` 또는 `(a && b) || c`처럼 괄호로 묶거나, 이름 있는 `const` 바인딩 또는 `condition` 리스트 항목으로 분리하세요.
+
+인라인 `&&`와 `||` 표현식은 한 줄에 유지해야 합니다(일반적으로 논리 항 최대 3개, `if (...)` 직접 조건은 최대 2개). 여러 논리 항이 포함된 표현식이 줄바꿈되는 경우(`=`, `:`, `=>`, `return`, `if (` 뒤에서 줄바꿈하는 경우 포함) 세로 `condition` 리스트 `( - a - and/or b )`로 작성하세요(`and`, `or`, `xor`, `nand`, `nor` 및 별칭 `&&`/`||` 지원, 위에서 아래로 왼쪽 결합 평가, `xor` 제외 단락 평가, 중첩 불가). 각 항목은 **60컬럼** 이내의 한 줄(논리 항 최대 3개)로 유지하고, 더 긴 항목은 별도의 이름 있는 `const` 바인딩으로 평탄화하세요. 단일 항 비교나 호출의 줄바꿈, 그리고 여러 줄 배열이나 호출 인수 안의 한 줄 항목은 계속 유효합니다.
+
+`match { ... }` 표현식에서는 여러 항으로 이루어진 분기 조건이 줄바꿈되거나 **60컬럼**을 넘을 때 분기 안에서 인라인 `condition` 리스트 `( - a - and/or b ) => result`를 직접 사용할 수 있으며 권장됩니다. 줄바꿈되거나 60컬럼을 넘는 단일 항 분기, 그리고 60컬럼을 넘는 리스트 항목은 바깥 `const` 바인딩으로 평탄화하세요.
+
+```zx
+export type Input = {
+    enabled: bool,
+    cancelled: bool,
+    override: bool,
+    amount: u64,
+    minimum: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const can_ship = in.override || (in.enabled && !in.cancelled)
+
+    const eligible = (
+        - in.enabled
+        - and !in.cancelled
+        - or in.override
+    )
+
+    if (!can_ship || !eligible) {
+        return "blocked"
+    }
+
+    return match {
+        (
+            - in.amount >= in.minimum
+            - and !in.cancelled
+            - and in.enabled
+        ) => "approved",
+        _ => "override"
+    }
+}
+```
+
 ### match 표현식
 
 match 표현식에는 두 형태가 있습니다. `match { ... }`는 완전한 불리언 조건으로 결과를 선택하고 `match value { ... }`는 대상 값으로 선택합니다. `=>` 오른쪽은 결과이며 `_`는 기본 분기입니다.
@@ -78,7 +121,7 @@ const label = match status {
 }
 ```
 
-조건은 소스 순서대로 확인하며 선택된 결과만 평가합니다. 값 모드의 대상은 한 번만 평가하고 void가 아닌 스칼라 또는 열거형이어야 합니다. 마지막에 유일한 `_` 분기가 필요하며 후행 쉼표를 허용합니다. 결과 타입은 일치해야 합니다. 논리곱에는 `&&`를 사용합니다. 범위, 구조 분해, 연쇄 비교는 지원하지 않습니다.
+조건은 소스 순서대로 확인하며 선택된 결과만 평가합니다. 값 모드의 대상은 한 번만 평가하고 void가 아닌 스칼라 또는 열거형이어야 합니다. 마지막에 유일한 `_` 분기가 필요하며 후행 쉼표를 허용합니다. 결과 타입은 일치해야 합니다. `&&`와 `||`를 괄호 없이 섞어 쓰지 말고, 다항 분기 조건이 줄바꿈되거나 60컬럼을 넘으면 인라인 `condition` 리스트 `( - a - and/or b ) => result`를 사용하세요(줄바꿈되거나 60컬럼을 넘는 단일 항 분기와 60컬럼을 넘는 리스트 항목은 바깥 `const` 바인딩으로 평탄화합니다). 연쇄 비교와 객체/튜플 패턴 구조 분해는 지원하지 않습니다.
 
 ### 타입 지정 JSON (std:json)
 

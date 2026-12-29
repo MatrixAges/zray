@@ -7,16 +7,18 @@
     <Call module="boundary/scan" in={$in} />
 
     <If
-        on={$ctx.scan.lexed.diagnostic.message.is_empty &&
-            $ctx.scan.templates.is_not_empty}
+        on={(
+            - $ctx.scan.lexed.diagnostic.message.is_empty
+            - and $ctx.scan.templates.is_not_empty
+        )}
     >
         <Call
-            fn="streams/initial"
+            fn="streams.initial"
             in={{ events: $ctx.scan.events, length: $in.source.length }}
         />
 
         <Call
-            fn="streams/interpolations"
+            fn="streams.interpolations"
             in={[$in.source, $ctx.initial]}
         />
 

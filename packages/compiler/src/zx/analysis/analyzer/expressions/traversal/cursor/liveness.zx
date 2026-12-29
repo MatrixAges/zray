@@ -22,16 +22,24 @@ export default function (in: Input): Output {
                 while: a => a.j < arm.inputs.length,
                 next: a => {
                     const id = arm.inputs[a.j]
-                    const read = s.i.is_zero || loop({k: arm.first, found: false}, {
-                        while: r => r.k < arm.end && !r.found,
-                        next: r => {
-                            r.found =
-                                expr.kinds[r.k] == ExpressionKind.Reference &&
-                                expr.lhs[r.k] == id
-                            r.k += 1
-                        },
-                        return: r => r.found
-                    })
+                    const read = match {
+                        s.i.is_zero => true,
+                        _ => loop({k: arm.first, found: false}, {
+                            while: r => (
+                                - r.k < arm.end
+                                - and !r.found
+                            ),
+                            next: r => {
+                                r.found =
+                                    (
+                                        - expr.kinds[r.k] == ExpressionKind.Reference
+                                        - and expr.lhs[r.k] == id
+                                    )
+                                r.k += 1
+                            },
+                            return: r => r.found
+                        })
+                    }
 
                     if (read) {
                         a.ids = a.ids.push(a.j).value
@@ -68,11 +76,16 @@ export default function (in: Input): Output {
                         while: t => t.i < successors.length,
                         next: t => {
                             const slot = successors[t.i]
-                            const produced = captures && t.i >= s.live[yes].length &&
-                                slot + 2 == arm.inputs.length
-                            const carried = !produced &&
-                                slot < arm.inputs.length &&
-                                arm.inputs[slot] == arm.outputs[slot]
+                            const produced = (
+                                - captures
+                                - and t.i >= s.live[yes].length
+                                - and slot + 2 == arm.inputs.length
+                            )
+                            const carried = (
+                                - !produced
+                                - and slot < arm.inputs.length
+                                - and arm.inputs[slot] == arm.outputs[slot]
+                            )
 
                             if (carried && !t.ids.some(id => id == slot)) {
                                 t.ids = t.ids.push(slot).value

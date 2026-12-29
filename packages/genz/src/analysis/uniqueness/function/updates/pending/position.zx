@@ -28,7 +28,11 @@ export default function (in: Input): Output {
             } else {
                 const entry = updates[index - 1]
                 const same =
-                    entry.row == row && entry.slot == slot && entry.output == output
+                    (
+                        - entry.row == row
+                        - and entry.slot == slot
+                        - and entry.output == output
+                    )
 
                 if (same) {
                     state.done = true

@@ -26,8 +26,8 @@ export default function (in: Input): Output {
         _ => absolute.length - module_extension.length
     }
 
-    const indexed = source.store_start.is_null &&
-        bytes.startsWithText(absolute.bytes, suffix, module_extension)
+    const is_zx = bytes.startsWithText(absolute.bytes, suffix, module_extension)
+    const indexed = source.store_start.is_null && is_zx
 
     if (member_width.is_null && !indexed) {
         return { path: absolute, named: false }

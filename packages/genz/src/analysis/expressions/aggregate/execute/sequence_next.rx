@@ -68,21 +68,20 @@
         />
     </If>
 
-    <If
-        on={$ctx.next_step.cursor.source.kind == Sequence.ExpressionKind.List &&
-            !$ctx.next_step.cursor.source.fixed_array}
-    >
-        <Call
-            module="sequence_list"
-            in={{ emit: $in.emit, cursor: $ctx.next_step.cursor }}
-        />
+    <If on={$ctx.next_step.cursor.source.kind == Sequence.ExpressionKind.List}>
+        <If on={!$ctx.next_step.cursor.source.fixed_array}>
+            <Call
+                module="sequence_list"
+                in={{ emit: $in.emit, cursor: $ctx.next_step.cursor }}
+            />
 
-        <Return
-            value={{
-                emit: $ctx.sequence_list.emit,
-                expression: $ctx.sequence_list.value
-            }}
-        />
+            <Return
+                value={{
+                    emit: $ctx.sequence_list.emit,
+                    expression: $ctx.sequence_list.value
+                }}
+            />
+        </If>
     </If>
 
     <Call
@@ -131,9 +130,11 @@
             type_id: $ctx.next_step.cursor.source.type_id,
             value: $ctx.sequence.root,
             unboxed:
-                $ctx.next_step.cursor.source.vector ||
-                $ctx.next_step.cursor.source.fixed_array ||
-                $ctx.next_step.cursor.source.unboxed
+                (
+                    - $ctx.next_step.cursor.source.vector
+                    - or $ctx.next_step.cursor.source.fixed_array
+                    - or $ctx.next_step.cursor.source.unboxed
+                )
         }}
     />
 

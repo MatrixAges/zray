@@ -10,8 +10,10 @@ export default function (in: Input): Output {
     const [expressions, id] = in
 
     return loop({ id }, {
-        while: s => expressions.kinds[s.id] == E.Field ||
-            expressions.kinds[s.id] == E.TupleField,
+        while: s => (
+            - expressions.kinds[s.id] == E.Field
+            - or expressions.kinds[s.id] == E.TupleField
+        ),
         next: s => {
             s.id = expressions.lhs[s.id]
         },

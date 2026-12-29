@@ -26,61 +26,76 @@ export default function (in: Input): Output {
 
     return loop({ index: 0, plan: { status: Status.Selected, additions } }, {
         while: state =>
-            state.index < catalog.count && state.plan.status == Status.Selected,
+            (
+                - state.index < catalog.count
+                - and state.plan.status == Status.Selected
+            ),
         next: state => {
             const name =
                 (memory.readTextColumn(catalog.names, state.index, false).or_empty)
 
             const required_root = required.includes(name)
 
-            if (
-                required_root && !existing({
+            if (required_root) {
+                const is_existing = existing({
                     configured,
                     additions: state.plan.additions,
                     name
                 })
-            ) {
-                const path =
-                    (memory.readTextColumn(catalog.paths, state.index, false).or_empty)
 
-                if (name == standard_module) {
-                    const reserved = existing({
-                        configured,
-                        additions: state.plan.additions,
-                        name: sha256_backend
-                    }) || existing({
-                        configured,
-                        additions: state.plan.additions,
-                        name: bytes_backend
-                    })
+                if (!is_existing) {
+                    const path =
+                        (
+                            memory.readTextColumn(
+                                catalog.paths,
+                                state.index,
+                                false
+                            ).or_empty
+                        )
 
-                    if (reserved) {
-                        state.plan.status = Status.ReservedNativeModule
+                    if (name == standard_module) {
+                        const has_sha = existing({
+                            configured,
+                            additions: state.plan.additions,
+                            name: sha256_backend
+                        })
+                        const reserved = match {
+                            has_sha => true,
+                            _ => existing({
+                                configured,
+                                additions: state.plan.additions,
+                                name: bytes_backend
+                            })
+                        }
+
+                        if (reserved) {
+                            state.plan.status = Status.ReservedNativeModule
+                        } else {
+                            state.plan.additions = state.plan.additions.push({
+                                name,
+                                path,
+                                dependencies: [sha256_backend, bytes_dependency]
+                            }).value
+
+                            state.plan.additions = state.plan.additions.push({
+                                name: sha256_backend,
+                                path: sha256_path,
+                                dependencies: []
+                            }).value
+
+                            state.plan.additions = state.plan.additions.push({
+                                name: bytes_backend,
+                                path: bytes_path,
+                                dependencies: []
+                            }).value
+                        }
                     } else {
                         state.plan.additions = state.plan.additions.push({
                             name,
                             path,
-                            dependencies: [sha256_backend, bytes_dependency]
-                        }).value
-
-                        state.plan.additions = state.plan.additions.push({
-                            name: sha256_backend,
-                            path: sha256_path,
-                            dependencies: []
-                        }).value
-
-                        state.plan.additions = state.plan.additions.push({
-                            name: bytes_backend,
-                            path: bytes_path,
                             dependencies: []
                         }).value
                     }
-                } else {
-                    state.plan.additions = state.plan.additions.push({
-                        name,
-                        path,
-                        dependencies: []
-                    }).value
                 }
             }
 

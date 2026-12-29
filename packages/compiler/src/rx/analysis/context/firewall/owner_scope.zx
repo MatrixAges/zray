@@ -70,13 +70,10 @@ export default function (in: Input): Output {
 
             const preferred = st.index.is_null || root.length > st.width
 
-            if (
-                preferred && contains({
-                    path: target.bytes,
-                    root,
-                    windows: in.windows
-                })
-            ) {
+            if ((
+                - preferred
+                - and contains({ path: target.bytes, root, windows: in.windows })
+            )) {
                 st.index = st.pos
                 st.width = root.length
             }
@@ -89,11 +86,13 @@ export default function (in: Input): Output {
     if (scope.is_not_null) {
         const policy = in.scopes[scope]
 
-        const internal = policy.package_name.is_empty || contains({
+        const is_std = contains({
             path: policy.root.bytes,
             root: "std/src",
             windows: in.windows
         })
+
+        const internal = policy.package_name.is_empty || is_std
 
         if (!policy.external && internal) {
             return { path, leaf: false }

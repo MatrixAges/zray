@@ -32,9 +32,11 @@ export default function (in: Input): Output {
     const target_kind = kind(in.types.kinds[target_index])
 
     const aggregate =
-        target_kind == Kind.Object ||
-        target_kind == Kind.Tuple ||
-        target_kind == Kind.TaggedUnion
+        (
+            - target_kind == Kind.Object
+            - or target_kind == Kind.Tuple
+            - or target_kind == Kind.TaggedUnion
+        )
 
     if (!aggregate || in.types.second[target_index].is_zero) {
         return false
@@ -277,10 +279,10 @@ function tryLeafWidth(
     parent_index: u64,
     child_index: u64
 ): u64 {
-    if (
-        child_index == parent_index ||
-            ancestors.some(ancestor => ancestor == child_index)
-    ) {
+    if ((
+        - child_index == parent_index
+        - or ancestors.some(ancestor => ancestor == child_index)
+    )) {
         return 1
     }
 
@@ -293,9 +295,11 @@ function leafWidthOf(types: Table, child_index: u64): u64 {
     const count: u64 = types.second[child_index]
 
     const is_composite =
-        current_kind == Kind.Object ||
-        current_kind == Kind.Tuple ||
-        current_kind == Kind.TaggedUnion
+        (
+            - current_kind == Kind.Object
+            - or current_kind == Kind.Tuple
+            - or current_kind == Kind.TaggedUnion
+        )
 
     if (is_composite) {
         return count.is_zero ? 1 : unknown_width

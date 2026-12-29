@@ -16,9 +16,11 @@ export default function (in: Input): Output {
 
     if (in.kind == ExpressionKind.ListUpdate) {
         const updatable =
-            in.target == Kind.List ||
-            in.target == Kind.FixedArray ||
-            in.target == Kind.AlignedSlice
+            (
+                - in.target == Kind.List
+                - or in.target == Kind.FixedArray
+                - or in.target == Kind.AlignedSlice
+            )
 
         if (!updatable) {
             return false
@@ -109,6 +111,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    return context.symbols.types[parameter] == in.type_id &&
-        context.symbols.types[condition_parameter] == in.type_id
+    return (
+        - context.symbols.types[parameter] == in.type_id
+        - and context.symbols.types[condition_parameter] == in.type_id
+    )
 }

@@ -13,8 +13,10 @@ export default function (in: Input): Output {
     const element = in.context.element
 
     if (element.is_not_null) {
-        return expressions.kinds[subject] == ExpressionKind.Reference &&
-            expressions.lhs[subject] == element
+        return (
+            - expressions.kinds[subject] == ExpressionKind.Reference
+            - and expressions.lhs[subject] == element
+        )
     }
 
     const iteration = in.context.iteration
@@ -33,10 +35,14 @@ export default function (in: Input): Output {
         subject: expressions.rhs[subject]
     })
 
-    return field({ expressions, subject: target, symbol: iteration.symbol }) ==
-        iteration.source && field({
-            expressions,
-            subject: index,
-            symbol: iteration.symbol
-        }) == iteration.index
+    const same_source = field({
+        expressions,
+        subject: target,
+        symbol: iteration.symbol
+    }) == iteration.source
+
+    const same_index = field({ expressions, subject: index, symbol: iteration.symbol }) ==
+        iteration.index
+
+    return same_source && same_index
 }

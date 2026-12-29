@@ -39,7 +39,10 @@ export default function (in: Input): Output {
     })
 
     const has_value =
-        function_id < source.values.length && source.values[function_id]
+        (
+            - function_id < source.values.length
+            - and source.values[function_id]
+        )
 
     if (!has_value) {
         return { ...in.state, expressions: value.state, declarations }

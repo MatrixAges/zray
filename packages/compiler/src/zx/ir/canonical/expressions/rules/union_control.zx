@@ -74,16 +74,17 @@ export default function (in: Input): Output {
 
     const fallback = decodeOptional(expressions.extra[lhs + 1])
 
-    if (
-        fallback.is_not_null &&
-            !typed({
-                expressions,
-                index: context.index,
-                id: fallback,
-                type_id: in.type_id
-            })
-    ) {
-        return false
+    if (fallback.is_not_null) {
+        const fb_ok = typed({
+            expressions,
+            index: context.index,
+            id: fallback,
+            type_id: in.type_id
+        })
+
+        if (!fb_ok) {
+            return false
+        }
     }
 
     const first = lhs + 2
@@ -140,13 +141,16 @@ export default function (in: Input): Output {
                     _ => ctx.symbols.types[sym] == payload_type
                 }
 
-                current.valid = valid_symbol &&
-                    typed({
+                if (valid_symbol) {
+                    current.valid = typed({
                         expressions: exps,
                         index: ctx.index,
                         id: exps.extra[pos + 2 * current.count],
                         type_id: current.result_type
                     })
+                } else {
+                    current.valid = false
+                }
                 current.index += 1
             }
         }

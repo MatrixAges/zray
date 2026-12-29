@@ -28,8 +28,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.diagnostic.message.is_empty &&
-            current.index < current.input.context.store_bindings.count,
+            (
+                - current.diagnostic.message.is_empty
+                - and current.index < current.input.context.store_bindings.count
+            ),
         next: current => {
             const bindings = current.input.context.store_bindings
             const selected = binding({

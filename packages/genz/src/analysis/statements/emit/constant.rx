@@ -7,8 +7,10 @@
 
     <If on={$ctx.binding_task.is_not_null}>
         <If
-            on={$in.prepared.receipt.is_not_null &&
-                $in.prepared.receipt.task.is_not_null}
+            on={(
+                - $in.prepared.receipt.is_not_null
+                - and $in.prepared.receipt.task.is_not_null
+            )}
         >
             <Call
                 fn="publish"
@@ -65,8 +67,10 @@
     </If>
 
     <If
-        on={$in.prepared.receipt.is_not_null &&
-            $in.prepared.receipt.expression.is_not_null}
+        on={(
+            - $in.prepared.receipt.is_not_null
+            - and $in.prepared.receipt.expression.is_not_null
+        )}
     >
         <Call
             module="publish_binding"
@@ -86,8 +90,10 @@
     </If>
 
     <If
-        on={$in.prepared.receipt.is_not_null &&
-            $in.prepared.receipt.borrowed.is_not_null}
+        on={(
+            - $in.prepared.receipt.is_not_null
+            - and $in.prepared.receipt.borrowed.is_not_null
+        )}
     >
         <If on={!$in.prepared.receipt.borrowed.prepared}>
             <Return

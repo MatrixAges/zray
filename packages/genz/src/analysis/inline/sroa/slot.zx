@@ -28,8 +28,10 @@ export default function (in: Input): Output {
         found: in.arg_count
     }, {
         while: search =>
-            search.found == search.arg_count &&
-            search.pos < search.arg_count,
+            (
+                - search.found == search.arg_count
+                - and search.pos < search.arg_count
+            ),
         next: search => {
             const idx = search.exprs.extra[search.arg_first + search.pos]
 

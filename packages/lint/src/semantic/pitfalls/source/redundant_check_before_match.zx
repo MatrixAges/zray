@@ -1,11 +1,11 @@
 import bytes from "std:bytes"
 
-import { ExprKind, Operator, StatementKind } from "@/syntax/model"
+import { ExprKind, Operator, StatementKind } from "@/syntax"
 
 import { sameText } from "../../generator/source"
 
 import type { Span } from "@/source"
-import type { ExprNode } from "@/syntax/model"
+import type { ExprNode } from "@/syntax"
 import type { ShortcutIssue } from "@syntax/style/shortcut/model"
 import type { Position as Input } from "./model"
 
@@ -29,21 +29,27 @@ export default function (in: Input): Output {
     const tree = header.blocks
     const block = tree.blocks[stmt.second]
 
-    const inside = block.count == 1 && repeats(
-        in,
-        block.head,
-        guard,
-        false
-    )
+    const inside = match {
+        block.count == 1 => repeats(
+            in,
+            block.head,
+            guard,
+            false
+        ),
+        _ => false
+    }
 
     const adjacent = guard.present && next_row < end
 
-    const follows = adjacent && repeats(
-        in,
-        next_row,
-        guard,
-        true
-    )
+    const follows = match {
+        adjacent => repeats(
+            in,
+            next_row,
+            guard,
+            true
+        ),
+        _ => false
+    }
 
     if (!inside && !follows) {
         return null

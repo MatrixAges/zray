@@ -25,8 +25,10 @@ export default function (in: Input): Output {
     const target = kind(in.types.kinds[index])
     const first = in.types.first[index]
 
-    const equality = in.operator == BinaryOperator.Equal ||
-        in.operator == BinaryOperator.NotEqual
+    const equality = (
+        - in.operator == BinaryOperator.Equal
+        - or in.operator == BinaryOperator.NotEqual
+    )
 
     const optional = target == Kind.Optional
     const scalar = target == Kind.Scalar
@@ -51,8 +53,10 @@ export default function (in: Input): Output {
     const wide_remainder = remainder && signed
     const builtin = remainder || (division && !floating)
 
-    const shift = in.operator == BinaryOperator.ShiftLeft ||
-        in.operator == BinaryOperator.ShiftRight
+    const shift = (
+        - in.operator == BinaryOperator.ShiftLeft
+        - or in.operator == BinaryOperator.ShiftRight
+    )
 
     const shift_width = match {
         first == scalar_u8 => ExpressionsPrimitive.U3,

@@ -20,8 +20,11 @@ export default function (in: Input): Output {
         done: false
     }, {
         while: current =>
-            !current.done && current.width <= current.input.budget &&
-            current.index < current.input.graph.input.tokens.length,
+            (
+                - !current.done
+                - and current.width <= current.input.budget
+                - and current.index < current.input.graph.input.tokens.length
+            ),
         next: current => {
             const token = current.input.graph.input.tokens[current.index]
             const newline = current.index > current.input.index && token.newline
@@ -51,10 +54,11 @@ export default function (in: Input): Output {
                     const token_width = token.text.length + gap
 
                     if (end) {
+                        const has_tail =
+                            current.index + 1 < current.input.graph.trailers.length
+
                         const tail = match {
-                            current.index + 1 <
-                                current.input.graph.trailers.length =>
-                                current.input.graph.trailers[current.index + 1],
+                            has_tail => current.input.graph.trailers[current.index + 1],
                             _ => 0
                         }
 
@@ -75,12 +79,23 @@ export default function (in: Input): Output {
                         const forced =
                             current.input.graph.forced_wraps[current.index]
                         const nonempty =
-                            partner.is_not_null && partner > current.index + 1
+                            (
+                                - partner.is_not_null
+                                - and partner > current.index + 1
+                            )
                         const obj_container = token.object && nonempty
                         const list_container =
-                            token.text == open_list && !token.block && nonempty
+                            (
+                                - token.text == open_list
+                                - and !token.block
+                                - and nonempty
+                            )
                         const stop_token =
-                            forced || obj_container || list_container
+                            (
+                                - forced
+                                - or obj_container
+                                - or list_container
+                            )
 
                         current.done = stop_token || priority_end
                         current.index += 1

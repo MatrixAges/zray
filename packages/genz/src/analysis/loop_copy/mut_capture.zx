@@ -69,8 +69,10 @@ export default function (in: Input): Output {
     const state = expressions.lhs[unwrapped]
     const initial = expressions.extra[base]
 
-    const param = expressions.kinds[state] == ExpressionKind.Reference &&
-        expressions.lhs[state] == loop_param
+    const param = (
+        - expressions.kinds[state] == ExpressionKind.Reference
+        - and expressions.lhs[state] == loop_param
+    )
 
     if (!param || expressions.kinds[initial] != ExpressionKind.Object) {
         return null
@@ -103,8 +105,15 @@ export default function (in: Input): Output {
         slot: in.slot_layout.offsets[owner][index]
     }
 
-    const transferred = eligible({ ...query, node: initial, plane: null }) &&
-        !eligible({ ...query, node: loop_expr, plane: shared_entry_plane })
+    const init_eligible = eligible({ ...query, node: initial, plane: null })
+
+    const entry_shared = eligible({
+        ...query,
+        node: loop_expr,
+        plane: shared_entry_plane
+    })
+
+    const transferred = init_eligible && !entry_shared
 
     return { symbol, transferred }
 }

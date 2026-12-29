@@ -74,14 +74,16 @@ export default function (in: Input): Output {
                 }
 
                 const follow_alias =
-                    in.follow_aliases &&
-                    info.alias_is_ref[lhs] &&
-                    info.alias_expr[lhs].is_not_null
+                    (
+                        - in.follow_aliases
+                        - and info.alias_is_ref[lhs]
+                        - and info.alias_expr[lhs].is_not_null
+                    )
 
-                if (
-                    info.classes[lhs] == RootClass.MutLocal &&
-                        info.mut_parent_expr[lhs].is_not_null
-                ) {
+                if ((
+                    - info.classes[lhs] == RootClass.MutLocal
+                    - and info.mut_parent_expr[lhs].is_not_null
+                )) {
                     st.cur = info.mut_parent_expr[lhs].or_zero
                 } else if (follow_alias) {
                     st.cur = info.alias_expr[lhs].or_zero
@@ -139,7 +141,11 @@ function effectiveRootClass(
     const captured = info.sym_depth[sym] < closure_depth
 
     const readonly_cap =
-        captured && cls != RootClass.MutParam && cls != RootClass.MutLocal
+        (
+            - captured
+            - and cls != RootClass.MutParam
+            - and cls != RootClass.MutLocal
+        )
 
     if (readonly_cap) {
         return RootClass.ReadOnlyCapture

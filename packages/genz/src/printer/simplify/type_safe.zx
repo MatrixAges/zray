@@ -34,18 +34,20 @@ export default function (in: Input): Output {
     if (kind == S.Assignment) {
         const target = stmts.assignment_target[next_row]
 
-        if (
-            next.field_id.is_not_null ||
-                !simpleAssignTarget(tree, input.breaks, target)
-        ) {
+        if ((
+            - next.field_id.is_not_null
+            - or !simpleAssignTarget(tree, input.breaks, target)
+        )) {
             return false
         }
 
         const value = next.value ?? stmts.assignment_value[next_row]
         const operand = unwrapExpr(tree, input.breaks, value)
 
-        return referencesBinding(tree, operand, stmts.constant_name[row]) &&
-            safeAssignRhs(input, rhs, annotation)
+        return (
+            - referencesBinding(tree, operand, stmts.constant_name[row])
+            - and safeAssignRhs(input, rhs, annotation)
+        )
     }
 
     const defines_type = match tree.tags[rhs] {
@@ -91,10 +93,11 @@ export default function (in: Input): Output {
             _ => stmts.variable_type_expr[next_row]
         }
 
-        if (
-            next_ty.is_null ||
-                !exprEquals(tree, ty, unwrapExpr(tree, input.breaks, next_ty))
-        ) {
+        if (next_ty.is_null) {
+            return false
+        }
+
+        if (!exprEquals(tree, ty, unwrapExpr(tree, input.breaks, next_ty))) {
             return false
         }
     }
@@ -123,8 +126,10 @@ export default function (in: Input): Output {
 }
 
 function referencesBinding(tree: Expressions, id: u32, name: u8[]): bool {
-    return tree.tags[id] == E.Identifier &&
-        bytes.equals(name, tree.identifier[tree.offsets[id]])
+    return (
+        - tree.tags[id] == E.Identifier
+        - and bytes.equals(name, tree.identifier[tree.offsets[id]])
+    )
 }
 
 function simpleAssignTarget(tree: Expressions, breaks: Breaks, target: u32): bool {
@@ -181,15 +186,20 @@ function matchesType(input: Plan, ty: u32, value: u32): bool {
     if (tree.tags[rhs] == E.Object) {
         const object = tree.object_type_expr[offset]
 
-        return object.is_not_null &&
-            exprEquals(tree, ty, unwrapExpr(tree, input.breaks, object))
+        return (
+            - object.is_not_null
+            - and exprEquals(tree, ty, unwrapExpr(tree, input.breaks, object))
+        )
     }
 
     if (tree.tags[rhs] == E.Builtin && tree.builtin_name[offset] == B.As) {
         const args = tree.builtin_arguments[offset]
 
-        return args.length == 2 &&
-            exprEquals(tree, ty, unwrapExpr(tree, input.breaks, args[0]))
+        if (args.length != 2) {
+            return false
+        }
+
+        return exprEquals(tree, ty, unwrapExpr(tree, input.breaks, args[0]))
     }
 
     return constructorMatches(

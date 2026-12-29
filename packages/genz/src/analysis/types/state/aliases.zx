@@ -53,8 +53,10 @@ export default function (in: Input): Output {
                     forward: current.forward
                 }, {
                     while: children =>
-                        children.index < children.end &&
-                        (!children.different || !children.forward),
+                        (
+                            - children.index < children.end
+                            - and (!children.different || !children.forward)
+                        ),
                     next: children => {
                         const raw = match {
                             children.object =>
@@ -83,8 +85,10 @@ export default function (in: Input): Output {
             const different = branch.different
 
             const pruned =
-                index < current.source.element_storage.length &&
-                current.source.element_storage[index]
+                (
+                    - index < current.source.element_storage.length
+                    - and current.source.element_storage[index]
+                )
 
             const has_origin = (
                 - selected
@@ -202,8 +206,10 @@ export default function (in: Input): Output {
                             _ => in.types.children
                         }
                         const children = items.slice(first, first + in.types.second[i])
-                        const val = !final_changed[i] &&
-                            children.every(child => s.val_same[child])
+                        const val = (
+                            - !final_changed[i]
+                            - and children.every(child => s.val_same[child])
+                        )
                         const view = children.every(child => s.view_same[child])
 
                         s.val_same[i] = val
@@ -220,7 +226,10 @@ export default function (in: Input): Output {
                 }
 
                 const updated =
-                    previous_val != s.val_same[i] || previous_view != s.view_same[i]
+                    (
+                        - previous_val != s.val_same[i]
+                        - or previous_view != s.view_same[i]
+                    )
 
                 s.updated = s.updated || updated
                 s.index += 1
@@ -250,7 +259,12 @@ export default function (in: Input): Output {
 }
 
 function hasCustomLayout(label: u8[]): bool {
-    return bytes.startsWithText(label, 0, c_abi_label_prefix) ||
-        bytes.startsWithText(label, 0, align_label_prefix) ||
+    const has_align_sep =
         bytes.indexOfText(label, 0, align_label_separator).is_not_null
+
+    return (
+        - bytes.startsWithText(label, 0, c_abi_label_prefix)
+        - or bytes.startsWithText(label, 0, align_label_prefix)
+        - or has_align_sep
+    )
 }

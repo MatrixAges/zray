@@ -23,13 +23,17 @@ export default function (in: Input): Output {
             const a = read([left, state.left])
             const b = read([right, state.right])
 
-            state.equal = a.value == b.value ||
-                uppercase(a.value) == uppercase(b.value)
+            state.equal = (
+                - a.value == b.value
+                - or uppercase(a.value) == uppercase(b.value)
+            )
             state.left = a.after
             state.right = b.after
         },
-        return: state => state.equal &&
-            state.left == left.length &&
-            state.right == right.length
+        return: state => (
+            - state.equal
+            - and state.left == left.length
+            - and state.right == right.length
+        )
     })
 }

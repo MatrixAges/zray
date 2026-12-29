@@ -77,7 +77,10 @@ export default function (in: Input): Output {
     const default_params = in.state.local.default_params
 
     const base_state = match {
-        default_params.length > 1 && expression.state.diagnostic.message.is_empty =>
+        (
+            - default_params.length > 1
+            - and expression.state.diagnostic.message.is_empty
+        ) =>
             bindTupleParams({
                 state: expression.state,
                 blocks,

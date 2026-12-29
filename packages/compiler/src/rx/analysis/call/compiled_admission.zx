@@ -19,13 +19,24 @@ export type Output = { status: CompiledCallStatus, code: string, message?: strin
 export default function (in: Input): Output {
     const { member, setter } = in
 
+    if (member.is_null) {
+        const issue = explain(CompiledCallStatus.MissingFunction)
+
+        return {
+            status: CompiledCallStatus.MissingFunction,
+            code: issue.code,
+            message: issue.message
+        }
+    }
+
+    const has_stores = member.store_count.is_not_zero
+    const non_orch = member.store_mode != ColumnStoreMode.orchestration
+    const needs_tx = has_stores && non_orch
+
     const status = match {
-        member.is_null => CompiledCallStatus.MissingFunction,
         member.mut_mask.is_not_zero => CompiledCallStatus.MutFunction,
         setter => CompiledCallStatus.Setter,
-        member.store_count.is_not_zero &&
-            member.store_mode != ColumnStoreMode.orchestration =>
-            CompiledCallStatus.Transaction,
+        needs_tx => CompiledCallStatus.Transaction,
         _ => CompiledCallStatus.Ready
     }
 

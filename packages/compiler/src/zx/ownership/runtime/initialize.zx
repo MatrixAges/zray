@@ -23,8 +23,10 @@ export default function (in: Input): Output {
         expressions: in.program.expressions.kinds.length
     }, {
         while: current =>
-            current.states.length < current.places ||
-            current.memo.length < current.expressions,
+            (
+                - current.states.length < current.places
+                - or current.memo.length < current.expressions
+            ),
         next: current => {
             if (current.states.length < current.places) {
                 current.states = current.states.push(State.Copy).value

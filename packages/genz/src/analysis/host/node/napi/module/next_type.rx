@@ -16,8 +16,10 @@
                 state: $ctx.member,
                 index: $in.index + 1,
                 running:
-                    $in.index + 1 < $ctx.member.aliases.length &&
-                    $ctx.member.codec.supported
+                    (
+                        - $in.index + 1 < $ctx.member.aliases.length
+                        - and $ctx.member.codec.supported
+                    )
             }}
         />
 

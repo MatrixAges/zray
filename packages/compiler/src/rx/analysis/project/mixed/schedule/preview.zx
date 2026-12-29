@@ -43,13 +43,16 @@ export default function (in: Input): Output {
                 }
 
                 if (eligible) {
-                    const reusable = history.is_not_null && probe({
-                        history,
-                        sources,
-                        index,
-                        position: state.next,
-                        entry
-                    })
+                    const reusable = match {
+                        history.is_not_null => probe({
+                            history,
+                            sources,
+                            index,
+                            position: state.next,
+                            entry
+                        }),
+                        _ => false
+                    }
 
                     if (!reusable) {
                         state.candidates = state.candidates.push({

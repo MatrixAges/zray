@@ -34,10 +34,10 @@ export default function (in: Input): Output {
     const output = expressions.types[consumer.result]
     const output_position: u64 = output
 
-    if (
-        expressions.rhs[subject].is_not_zero ||
-            kind(in.types.kinds[output_position]) != Kind.List
-    ) {
+    if ((
+        - expressions.rhs[subject].is_not_zero
+        - or kind(in.types.kinds[output_position]) != Kind.List
+    )) {
         return rejected
     }
 
@@ -62,10 +62,11 @@ export default function (in: Input): Output {
         return rejected
     }
 
-    if (
-        expressions.kinds[condition] != ExpressionKind.Binary ||
-            decodeBinaryOperator(expressions.rhs[condition]) != BinaryOperator.Less
-    ) {
+    if (expressions.kinds[condition] != ExpressionKind.Binary) {
+        return rejected
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[condition]) != BinaryOperator.Less) {
         return rejected
     }
 
@@ -84,10 +85,10 @@ export default function (in: Input): Output {
         expressions
         .extra[comparison + 1]
 
-    if (
-        index_index.is_null ||
-            expressions.kinds[bound_id] != ExpressionKind.Length
-    ) {
+    if ((
+        - index_index.is_null
+        - or expressions.kinds[bound_id] != ExpressionKind.Length
+    )) {
         return rejected
     }
 
@@ -111,10 +112,10 @@ export default function (in: Input): Output {
     const initial = expressions.extra[iteration_first]
     const body = expressions.extra[iteration_first + 5]
 
-    if (
-        expressions.kinds[initial] != ExpressionKind.Object ||
-            expressions.kinds[body] != ExpressionKind.Scope
-    ) {
+    if ((
+        - expressions.kinds[initial] != ExpressionKind.Object
+        - or expressions.kinds[body] != ExpressionKind.Scope
+    )) {
         return rejected
     }
 
@@ -122,11 +123,10 @@ export default function (in: Input): Output {
     const next = expressions.extra[expressions.lhs[body_row]]
     const bindings: u64 = expressions.rhs[body_row]
 
-    if (
-        expressions.kinds[next] != ExpressionKind.Object ||
-            expressions.rhs[next] !=
-            expressions.rhs[initial]
-    ) {
+    if ((
+        - expressions.kinds[next] != ExpressionKind.Object
+        - or expressions.rhs[next] != expressions.rhs[initial]
+    )) {
         return rejected
     }
 
@@ -144,27 +144,27 @@ export default function (in: Input): Output {
         return rejected
     }
 
-    if (
-        expressions.types[source] != output ||
-            !integer({ expressions, subject: start, expected: 0 })
-    ) {
+    if ((
+        - expressions.types[source] != output
+        - or !integer({ expressions, subject: start, expected: 0 })
+    )) {
         return rejected
     }
 
     const index_type: u64 = expressions.types[start]
     const empty_id: u64 = empty
 
-    if (
-        kind(in.types.kinds[index_type]) != Kind.Scalar ||
-            in.types.first[index_type] != type_id_u64
-    ) {
+    if ((
+        - kind(in.types.kinds[index_type]) != Kind.Scalar
+        - or in.types.first[index_type] != type_id_u64
+    )) {
         return rejected
     }
 
-    if (
-        expressions.kinds[empty_id] != ExpressionKind.List ||
-            expressions.rhs[empty_id].is_not_zero
-    ) {
+    if ((
+        - expressions.kinds[empty_id] != ExpressionKind.List
+        - or expressions.rhs[empty_id].is_not_zero
+    )) {
         return rejected
     }
 

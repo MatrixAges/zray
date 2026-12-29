@@ -15,8 +15,10 @@ export default function (in: Input): Output {
     const null_value = in.control.token.word == Keyword.Null
 
     const boolean =
-        in.control.token.word == Keyword.True ||
-        in.control.token.word == Keyword.False
+        (
+            - in.control.token.word == Keyword.True
+            - or in.control.token.word == Keyword.False
+        )
 
     const number = in.control.token.kind == Kind.Number
     const string = in.control.token.kind == Kind.String
@@ -54,8 +56,10 @@ export default function (in: Input): Output {
         }),
         name: { start, end },
         flag:
-            in.control.token.word == Keyword.True ||
-            in.control.token.word == Keyword.Loop
+            (
+                - in.control.token.word == Keyword.True
+                - or in.control.token.word == Keyword.Loop
+            )
     }
 
     return emit({ state: consume({ state: in, phase: Phase.Postfix }), node: value })

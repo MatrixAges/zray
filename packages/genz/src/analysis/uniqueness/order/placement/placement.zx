@@ -62,10 +62,11 @@ export default function (in: Input): Output {
     const { parent: parents, owner: owners } = order.graph.repeated
     const { kinds, extra, lhs } = expressions
 
-    const pm_regions: bool[] = owners.map(owner =>
-        kinds[owner] == ExpressionKind.Transform &&
-        decodeTransformKind(extra[lhs[owner]]) == TransformKind.ParallelMap
-    ).value
+    const pm_regions: bool[] = owners.map(owner => match kinds[owner] {
+        ExpressionKind.Transform =>
+            decodeTransformKind(extra[lhs[owner]]) == TransformKind.ParallelMap,
+        _ => false
+    }).value
 
     const iter_targets = match {
         !pm_regions.some(flag => flag) => targets,
@@ -206,13 +207,15 @@ function hasTopScope(arg: { source: Source, time: u32[] }): bool {
                     const callee: u64 = extra[lhs[s.row]]
 
                     const ext_or_impure =
-                        source.externals[callee].is_not_null ||
-                        (!source.pure[callee] && !source.local[callee])
+                        (
+                            - source.externals[callee].is_not_null
+                            - or (!source.pure[callee] && !source.local[callee])
+                        )
 
-                    if (
-                        ext_or_impure &&
-                            callEligible([source, integers.narrow(callee)])
-                    ) {
+                    if ((
+                        - ext_or_impure
+                        - and callEligible([source, integers.narrow(callee)])
+                    )) {
                         s.found = true
                     }
                 }
@@ -251,8 +254,10 @@ function ephemeralCalls(arg: {
 
             if (child < n) {
                 const is_top_bind =
-                    edges.parent[s.edge] == max_u32 &&
-                    edges.role[s.edge] == Role.bind
+                    (
+                        - edges.parent[s.edge] == max_u32
+                        - and edges.role[s.edge] == Role.bind
+                    )
 
                 if (is_top_bind) {
                     if (s.has_top_bind[child]) {

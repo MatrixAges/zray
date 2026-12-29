@@ -97,21 +97,23 @@ export default function (in: Input): Output {
                     _ => false
                 }
                 const append = kind == ExpressionKind.ListOperation && grows
-                const is_list_update =
-                    kind == ExpressionKind.ListUpdate &&
-                    state.working.context.body
-                    .counts[expressions.types[expressions.rhs[node]]].is_not_zero
+                const is_list_update = match kind {
+                    ExpressionKind.ListUpdate => state.working.context.body
+                        .counts[expressions.types[expressions.rhs[node]]].is_not_zero,
+                    _ => false
+                }
 
-                const is_sys_write =
-                    kind == ExpressionKind.SystemOp &&
-                    match decodeSystemOpKind(
+                const is_sys_write = match kind {
+                    ExpressionKind.SystemOp => match decodeSystemOpKind(
                         expressions.extra[expressions.lhs[node]]
                     ) {
                         SystemOpKind.AlignedSliceWrite => true,
                         SystemOpKind.AlignedSliceCopyFrom => true,
                         SystemOpKind.AlignedSliceFill => true,
                         _ => false
-                    }
+                    },
+                    _ => false
+                }
 
                 const op_write = match operation {
                     CollectionKind.AssumeCapacitySlice => true,

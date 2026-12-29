@@ -95,8 +95,10 @@ export default function (in: Input): Output {
             _ => streams[state.expression.control.stream - 1].lexed.tokens
         }
 
-        const place_assign = is_identifier &&
-            startsPlaceAssign(tokens, state.expression.control.index)
+        const place_assign = (
+            - is_identifier
+            - and startsPlaceAssign(tokens, state.expression.control.index)
+        )
 
         const updating = state.control.state_block || place_assign
 

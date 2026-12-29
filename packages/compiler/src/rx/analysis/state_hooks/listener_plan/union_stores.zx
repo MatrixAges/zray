@@ -23,8 +23,10 @@ export default function (in: Input): Output {
         b_slots
     }, {
         while: st =>
-            st.a_slots.length < in.a_paths.length ||
-            st.b_slots.length < in.b_paths.length,
+            (
+                - st.a_slots.length < in.a_paths.length
+                - or st.b_slots.length < in.b_paths.length
+            ),
         next: st => {
             const from_a = st.a_slots.length < in.a_paths.length
             const row = from_a ? st.a_slots.length : st.b_slots.length

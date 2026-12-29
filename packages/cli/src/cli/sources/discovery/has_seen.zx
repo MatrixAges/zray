@@ -9,8 +9,10 @@ export default function (in: Input): Output {
 
     return loop(0, {
         while: i =>
-            i < in.paths.length &&
-            !bytes.equals(in.paths[i].bytes, wanted),
+            (
+                - i < in.paths.length
+                - and !bytes.equals(in.paths[i].bytes, wanted)
+            ),
         next: i => {
             i += 1
         },

@@ -28,13 +28,13 @@ export default function (in: Input): Output {
         data[0],
         windows
     ])) {
-        const unc = windows && data.length > 1 && separator([
-            data[1],
-            true
-        ])
-
-        if (unc) {
-            return windowsNetworkRoot([path, data])
+        if (windows && data.length > 1) {
+            if (separator([
+                data[1],
+                true
+            ])) {
+                return windowsNetworkRoot([path, data])
+            }
         }
 
         return {
@@ -53,10 +53,13 @@ export default function (in: Input): Output {
     if (width.is_not_zero) {
         const after_colon = width + 1
 
-        const absolute = data.length > after_colon && separator([
-            data[after_colon],
-            true
-        ])
+        const absolute = match {
+            data.length > after_colon => separator([
+                data[after_colon],
+                true
+            ]),
+            _ => false
+        }
 
         const letter = slice([path, 0, width])
 

@@ -18,10 +18,13 @@ export default function (in: Input): Output {
     const target = extra[lhs + 1]
 
     if (request.slot != buffer_slot) {
-        const retained = request.slot == splice_retained_slot && prefix({
-            expressions: in.environment.context.body.expressions,
-            payload: integers.narrow(node)
-        })
+        const retained = match {
+            request.slot != splice_retained_slot => false,
+            _ => prefix({
+                expressions: in.environment.context.body.expressions,
+                payload: integers.narrow(node)
+            })
+        }
 
         return match {
             retained => { ...in.base, child_node: target, child_slot: buffer_slot },

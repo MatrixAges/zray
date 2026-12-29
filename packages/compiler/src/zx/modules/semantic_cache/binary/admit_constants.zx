@@ -47,16 +47,19 @@ export default function (in: Input): Output {
                         return: p => p.ok
                     })
 
-                    const lit_ok = unique && literalValid({
-                        types: tables,
-                        type_id: tid,
-                        kind: row.value.kind,
-                        integer: row.value.integer,
-                        negative: row.value.negative,
-                        floating: row.value.floating,
-                        enumeration: row.value.enumeration,
-                        items: row.value.items
-                    })
+                    const lit_ok = match {
+                        unique => literalValid({
+                            types: tables,
+                            type_id: tid,
+                            kind: row.value.kind,
+                            integer: row.value.integer,
+                            negative: row.value.negative,
+                            floating: row.value.floating,
+                            enumeration: row.value.enumeration,
+                            items: row.value.items
+                        }),
+                        _ => false
+                    }
 
                     state.ok = lit_ok
                     state.row += 1

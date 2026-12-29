@@ -47,8 +47,10 @@ export default function (in: Input): Output {
             return consume({ state: updated, phase: Phase.Member })
         }
 
-        const is_payload = in.control.token.symbol == Symbol.OpenParen ||
-            in.control.token.symbol == Symbol.Colon
+        const is_payload = (
+            - in.control.token.symbol == Symbol.OpenParen
+            - or in.control.token.symbol == Symbol.Colon
+        )
 
         if (is_payload && in.control.c_extern) {
             return fail({ state: in, message: "extern \"c\" enum cannot have payloads" })
@@ -124,8 +126,15 @@ export default function (in: Input): Output {
         return consume({ state: in, phase: Phase.Member })
     }
 
-    const is_member_name = in.control.token.kind == Kind.Identifier ||
-        (in.control.capability && in.control.token.kind == Kind.Keyword)
+    const is_cap_keyword = (
+        - in.control.capability
+        - and in.control.token.kind == Kind.Keyword
+    )
+
+    const is_member_name = (
+        - in.control.token.kind == Kind.Identifier
+        - or is_cap_keyword
+    )
 
     if (!is_member_name) {
         return fail({ state: in, message: "expected an identifier" })

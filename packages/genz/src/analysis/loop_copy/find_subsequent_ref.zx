@@ -30,8 +30,10 @@ export default function (in: Input): Output {
             while: s => s.idx < count,
             next: s => {
                 const is_field =
-                    in.reachable[s.idx] &&
-                    in.expressions.kinds[s.idx] == ExpressionKind.Field
+                    (
+                        - in.reachable[s.idx]
+                        - and in.expressions.kinds[s.idx] == ExpressionKind.Field
+                    )
 
                 if (is_field && in.expressions.rhs[s.idx] != s.target_field) {
                     const base: u64 = in.expressions.lhs[s.idx]
@@ -42,8 +44,10 @@ export default function (in: Input): Output {
                 }
 
                 const is_object =
-                    in.reachable[s.idx] &&
-                    in.expressions.kinds[s.idx] == ExpressionKind.Object
+                    (
+                        - in.reachable[s.idx]
+                        - and in.expressions.kinds[s.idx] == ExpressionKind.Object
+                    )
 
                 if (is_object) {
                     const offset: u64 = in.expressions.lhs[s.idx]
@@ -69,16 +73,20 @@ export default function (in: Input): Output {
 
                             s.mask = loop({ j: 0, mask: s.mask }, {
                                 while: inner =>
-                                    inner.j < eval_count &&
-                                    eval_start + inner.j < extra_len,
+                                    (
+                                        - inner.j < eval_count
+                                        - and eval_start + inner.j < extra_len
+                                    ),
                                 next: inner => {
                                     const eval_raw =
                                         in.expressions.extra[eval_start + inner.j]
                                     const eval_node: u64 = eval_raw
-                                    const is_ref =
-                                        eval_node < count &&
-                                        in.expressions.kinds[eval_node] ==
-                                        ExpressionKind.Reference
+                                    const is_ref = match eval_node < count {
+                                        true =>
+                                            in.expressions.kinds[eval_node] ==
+                                            ExpressionKind.Reference,
+                                        _ => false
+                                    }
 
                                     if (is_ref && !val_slots.includes(eval_raw)) {
                                         inner.mask[eval_node] = true
@@ -110,12 +118,12 @@ export default function (in: Input): Output {
     }, {
         while: s => s.idx < count,
         next: s => {
-            const is_excluded =
-                excluded[s.idx] ||
-                (
-                    s.idx < in.excluded_branch.length &&
-                        in.excluded_branch[s.idx]
-                )
+            const in_excluded_branch = match s.idx < in.excluded_branch.length {
+                true => in.excluded_branch[s.idx],
+                _ => false
+            }
+
+            const is_excluded = excluded[s.idx] || in_excluded_branch
 
             const is_live = in.reachable[s.idx] && !in.in_op_subtree[s.idx]
 
@@ -131,9 +139,10 @@ export default function (in: Input): Output {
                     const sym_opt: u32? = match kind {
                         ExpressionKind.Reference => in.expressions.lhs[s.idx],
                         ExpressionKind.Field => match {
-                            in.root_field.is_not_null &&
-                                in.expressions.rhs[s.idx] == in.root_field =>
-                                fieldBaseRef(in.expressions, s.idx, count),
+                            (
+                                - in.root_field.is_not_null
+                                - and in.expressions.rhs[s.idx] == in.root_field
+                            ) => fieldBaseRef(in.expressions, s.idx, count),
                             _ => null
                         },
                         _ => null
@@ -152,8 +161,10 @@ export default function (in: Input): Output {
                             const is_synthetic = strings.startsWith(raw, "$")
                             const better_tier = s.synthetic && !is_synthetic
                             const same_tier =
-                                s.synthetic == is_synthetic &&
-                                e_start < s.span_start
+                                (
+                                    - s.synthetic == is_synthetic
+                                    - and e_start < s.span_start
+                                )
                             const beats = !s.found || better_tier || same_tier
 
                             if (beats) {

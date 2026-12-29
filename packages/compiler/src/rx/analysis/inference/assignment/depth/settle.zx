@@ -31,7 +31,10 @@ export default function (in: Input): Output {
         upper,
         prefer_lower: nodes.kinds.map(
             (kind, index) =>
-                kind != Kind.Unknown || nodes.allowed[index].is_not_null
+                (
+                    - kind != Kind.Unknown
+                    - or nodes.allowed[index].is_not_null
+                )
         ).value,
         stage: Stage.Minimum,
         issue: Issue.None,

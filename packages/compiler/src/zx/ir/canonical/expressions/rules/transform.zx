@@ -9,6 +9,7 @@ import parallelMap from "./parallel_map"
 import sorting from "./sorting"
 import typed from "./typed"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Check } from "./model"
 
 export type Input = Check
@@ -68,10 +69,10 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (
-        kind(table.kinds[source_type]) != Kind.List ||
-            count != (initial.is_not_null ? 2 : 1)
-    ) {
+    if ((
+        - kind(table.kinds[source_type]) != Kind.List
+        - or count != (initial.is_not_null ? 2 : 1)
+    )) {
         return false
     }
 
@@ -103,8 +104,10 @@ export default function (in: Input): Output {
             }
 
             current.valid =
-                symbol < current.context.symbols.types.length &&
-                current.context.symbols.types[symbol] == expected
+                (
+                    - symbol < current.context.symbols.types.length
+                    - and current.context.symbols.types[symbol] == expected
+                )
             current.index += 1
         }
     })
@@ -114,34 +117,66 @@ export default function (in: Input): Output {
     }
 
     return match operation {
-        TransformKind.Map => in.target == Kind.List && typed({
-            expressions,
-            index: context.index,
-            id: body,
-            type_id: table.first[in.type_id]
-        }),
-        TransformKind.Filter => in.type_id == source_id && typed({
-            expressions,
-            index: context.index,
-            id: body,
-            type_id: scalar_bool
-        }),
-        TransformKind.Reduce => initial.is_not_null && typed({
-            expressions,
-            index: context.index,
-            id: initial,
-            type_id: in.type_id
-        }) && typed({
-            expressions,
-            index: context.index,
-            id: body,
-            type_id: in.type_id
-        }),
-        _ => in.type_id == scalar_bool && typed({
-            expressions,
-            index: context.index,
-            id: body,
-            type_id: scalar_bool
-        })
+        TransformKind.Map => match {
+            in.target == Kind.List => typed({
+                expressions,
+                index: context.index,
+                id: body,
+                type_id: table.first[in.type_id]
+            }),
+            _ => false
+        },
+        TransformKind.Filter => match {
+            in.type_id == source_id => typed({
+                expressions,
+                index: context.index,
+                id: body,
+                type_id: scalar_bool
+            }),
+            _ => false
+        },
+        TransformKind.Reduce => match {
+            initial.is_not_null => reduceTyped({
+                expressions,
+                index: context.index,
+                initial,
+                body,
+                type_id: in.type_id
+            }),
+            _ => false
+        },
+        _ => match {
+            in.type_id == scalar_bool => typed({
+                expressions,
+                index: context.index,
+                id: body,
+                type_id: scalar_bool
+            }),
+            _ => false
+        }
     }
+}
+
+function reduceTyped(req: {
+    expressions: Expressions,
+    index: u64,
+    initial: u32,
+    body: u32,
+    type_id: u32
+}): bool {
+    const init_ok = typed({
+        expressions: req.expressions,
+        index: req.index,
+        id: req.initial,
+        type_id: req.type_id
+    })
+
+    const body_ok = typed({
+        expressions: req.expressions,
+        index: req.index,
+        id: req.body,
+        type_id: req.type_id
+    })
+
+    return init_ok && body_ok
 }

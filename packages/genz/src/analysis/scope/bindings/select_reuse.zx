@@ -19,8 +19,10 @@ export default function (in: Input): Output {
     const type_index: u64 = type_id
 
     const pruned =
-        type_index < in.source.element_storage.length &&
-        in.source.element_storage[type_index]
+        (
+            - type_index < in.source.element_storage.length
+            - and in.source.element_storage[type_index]
+        )
 
     return {
         previous,

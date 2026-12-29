@@ -78,16 +78,19 @@ function recognizeMatch(spec: {
 
     const fallback = expressions.extra[offset + 1]
 
-    if (tier_sym.is_not_null &&
-        usesSymbol({
+    if (tier_sym.is_not_null) {
+        const uses_tier = usesSymbol({
             expressions,
             control,
             target_symbol: tier_sym,
             root_expr: fallback,
             root_block: null
-        })) {
+        })
+
+        if (uses_tier) {
             return null
         }
+    }
 
     const empty_arms: Arm[] = []
 
@@ -111,34 +114,40 @@ function recognizeMatch(spec: {
             const cond = expressions.extra[offset + 2 + s.idx]
             const res = expressions.extra[offset + 2 + arm_count + s.idx]
 
-            if (expressions.kinds[cond] != ExpressionKind.EnumValue ||
-                expressions.types[cond] != resolved_type) {
+            if ((
+                - expressions.kinds[cond] != ExpressionKind.EnumValue
+                - or expressions.types[cond] != resolved_type
+            )) {
+                s.valid = false
+            } else {
+                const variant = expressions.lhs[cond]
+
+                const tier_conflict = match {
+                    tier_sym.is_not_null => usesSymbol({
+                        expressions,
+                        control,
+                        target_symbol: tier_sym,
+                        root_expr: res,
+                        root_block: null
+                    }),
+                    _ => false
+                }
+
+                if (variant >= simd_tier_count || s.seen[variant]) {
+                    s.valid = false
+                } else if (tier_conflict) {
                     s.valid = false
                 } else {
-                    const variant = expressions.lhs[cond]
-
-                    if (variant >= simd_tier_count || s.seen[variant]) {
-                        s.valid = false
-                    } else if (tier_sym.is_not_null &&
-                        usesSymbol({
-                            expressions,
-                            control,
-                            target_symbol: tier_sym,
-                            root_expr: res,
-                            root_block: null
-                        })) {
-                            s.valid = false
-                        } else {
-                            s.seen = s.seen.with(variant, true)
-                            s.arms = s.arms.push({
-                                literals: [variant],
-                                is_fallback: false,
-                                expr: res,
-                                block_first: 0,
-                                block_count: 0
-                            }).value
-                        }
+                    s.seen = s.seen.with(variant, true)
+                    s.arms = s.arms.push({
+                        literals: [variant],
+                        is_fallback: false,
+                        expr: res,
+                        block_first: 0,
+                        block_count: 0
+                    }).value
                 }
+            }
 
             s.idx += 1
         },
@@ -216,50 +225,56 @@ function recognizeSwitch(spec: {
             const val = control.case_values[first_case + s.idx]
             const blk = control.case_bodies[first_case + s.idx]
 
-            if (!block_returns[blk]) {
-                s.valid = false
-            } else if (tier_sym.is_not_null &&
-                usesSymbol({
+            const tier_conflict = match {
+                tier_sym.is_not_null => usesSymbol({
                     expressions,
                     control,
                     target_symbol: tier_sym,
                     root_expr: null,
                     root_block: blk
-                })) {
-                    s.valid = false
-                } else if (val.is_null) {
-                    if (s.has_fallback) {
-                        s.valid = false
-                    } else {
-                        s.has_fallback = true
-                        s.arms = s.arms.push({
-                            literals: [],
-                            is_fallback: true,
-                            expr: null,
-                            block_first: control.block_first[blk],
-                            block_count: control.block_count[blk]
-                        }).value
-                    }
-                } else if (expressions.kinds[val] != ExpressionKind.EnumValue ||
-                    expressions.types[val] != resolved_type) {
-                        s.valid = false
-                    } else {
-                        const variant = expressions.lhs[val]
+                }),
+                _ => false
+            }
 
-                        if (variant >= simd_tier_count || s.seen[variant]) {
-                            s.valid = false
-                        } else {
-                            s.seen = s.seen.with(variant, true)
-                            s.literal_count += 1
-                            s.arms = s.arms.push({
-                                literals: [variant],
-                                is_fallback: false,
-                                expr: null,
-                                block_first: control.block_first[blk],
-                                block_count: control.block_count[blk]
-                            }).value
-                        }
-                    }
+            if (!block_returns[blk]) {
+                s.valid = false
+            } else if (tier_conflict) {
+                s.valid = false
+            } else if (val.is_null) {
+                if (s.has_fallback) {
+                    s.valid = false
+                } else {
+                    s.has_fallback = true
+                    s.arms = s.arms.push({
+                        literals: [],
+                        is_fallback: true,
+                        expr: null,
+                        block_first: control.block_first[blk],
+                        block_count: control.block_count[blk]
+                    }).value
+                }
+            } else if ((
+                - expressions.kinds[val] != ExpressionKind.EnumValue
+                - or expressions.types[val] != resolved_type
+            )) {
+                s.valid = false
+            } else {
+                const variant = expressions.lhs[val]
+
+                if (variant >= simd_tier_count || s.seen[variant]) {
+                    s.valid = false
+                } else {
+                    s.seen = s.seen.with(variant, true)
+                    s.literal_count += 1
+                    s.arms = s.arms.push({
+                        literals: [variant],
+                        is_fallback: false,
+                        expr: null,
+                        block_first: control.block_first[blk],
+                        block_count: control.block_count[blk]
+                    }).value
+                }
+            }
 
             s.idx += 1
         },

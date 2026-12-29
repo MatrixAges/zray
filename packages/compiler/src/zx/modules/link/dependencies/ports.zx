@@ -15,7 +15,10 @@ export type Output = Status
 export default function (in: Input): Output {
     return loop({ row: 0, status: Status.Ready }, {
         while: state =>
-            state.status == Status.Ready && state.row < in.imports.count,
+            (
+                - state.status == Status.Ready
+                - and state.row < in.imports.count
+            ),
         next: state => {
             state.status = port({ ...in, row: state.row })
             state.row += 1

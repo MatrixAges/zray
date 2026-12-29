@@ -21,9 +21,12 @@ export type Output = { tree: Tree, id: u32 }
 export default function (in: Input): Output {
     const child_index: u64 = in.child
 
-    const is_void =
-        kind(in.state.source.types.kinds[child_index]) == Kind.Scalar &&
-        in.state.source.types.first[child_index] == scalar_void
+    const child_kind = kind(in.state.source.types.kinds[child_index])
+
+    const is_void = (
+        - child_kind == Kind.Scalar
+        - and in.state.source.types.first[child_index] == scalar_void
+    )
 
     if (is_void) {
         const empty = unit(in.tree.ast.context)

@@ -5,8 +5,10 @@
     <Args in={Ap.DriverState} out={Ap.DriverState} />
 
     <If
-        on={$in.outcome.action != Solve.Action.Done ||
-            $in.outcome.cursor.phase != Solve.Phase.FinalizeValidation}
+        on={(
+            - $in.outcome.action != Solve.Action.Done
+            - or $in.outcome.cursor.phase != Solve.Phase.FinalizeValidation
+        )}
     >
         <Return value={$in} />
 

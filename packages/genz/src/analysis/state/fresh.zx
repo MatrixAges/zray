@@ -40,9 +40,11 @@ export default function (in: Input): Output {
                 if (state.pos < state.end) {
                     const child = expressions.extra[state.pos]
                     const seen_child =
-                        state.seen.is_not_empty &&
-                        child < state.seen.length &&
-                        state.seen[child]
+                        (
+                            - state.seen.is_not_empty
+                            - and child < state.seen.length
+                            - and state.seen[child]
+                        )
 
                     if (seen_child) {
                         state.ok = false
@@ -138,10 +140,10 @@ export default function (in: Input): Output {
 
                         if (!resolved.ok) {
                             state.ok = false
-                        } else if (
-                            resolved.def_rhs >= state.seen.length ||
-                                state.seen[resolved.def_rhs]
-                        ) {
+                        } else if ((
+                            - resolved.def_rhs >= state.seen.length
+                            - or state.seen[resolved.def_rhs]
+                        )) {
                             state.ok = false
                         } else {
                             state.stack =

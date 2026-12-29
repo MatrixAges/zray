@@ -58,30 +58,44 @@ export default function (in: Input): Output {
             const input_idx: u64 = input
             const flat_list_input = isFlatListInput(types, current.queries, input_idx)
             const non_growing =
-                index < current.grows.length && !current.grows[index]
+                (
+                    - index < current.grows.length
+                    - and !current.grows[index]
+                )
             const is_pure =
-                index < current.pure.length && current.pure[index]
+                (
+                    - index < current.pure.length
+                    - and current.pure[index]
+                )
             const readonly_fn = non_growing && is_pure
             const readonly_slice_scalar =
-                flat_list_input &&
-                readonly_fn &&
-                isScalarOutput(types, output, output_state)
+                (
+                    - flat_list_input
+                    - and readonly_fn
+                    - and isScalarOutput(types, output, output_state)
+                )
             const input_represented = input_state || inline_rows
             const represented =
-                output_state || (input_represented && !readonly_slice_scalar)
+                (
+                    - output_state
+                    - or (input_represented && !readonly_slice_scalar)
+                )
             const native = functions.externals[index].is_not_null
             const has_mut_param =
-                index < functions.mut_masks.length &&
-                functions.mut_masks[index].is_not_zero
+                (
+                    - index < functions.mut_masks.length
+                    - and functions.mut_masks[index].is_not_zero
+                )
 
-            const mutable =
-                has_mut_param ||
+            const has_mut_expr =
                 functions.expressions[index].kinds.some(tag => match tag {
                     ExpressionKind.MutRef => true,
                     ExpressionKind.MutWrite => true,
                     ExpressionKind.MutProject => true,
                     _ => false
                 })
+
+            const mutable = has_mut_param || has_mut_expr
 
             const state = object || represented || mutable
 

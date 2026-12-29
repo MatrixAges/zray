@@ -37,9 +37,11 @@ export default function (in: Input): Output {
             const index = current.index
 
             current.valid =
-                current.origins.kinds[index] == nominal_kind_native &&
-                current.origins.members[index].is_empty &&
-                current.origins.owners[index] == current.key
+                (
+                    - current.origins.kinds[index] == nominal_kind_native
+                    - and current.origins.members[index].is_empty
+                    - and current.origins.owners[index] == current.key
+                )
             current.index += 1
         },
         return: state => state.valid

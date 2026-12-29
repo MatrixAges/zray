@@ -39,10 +39,11 @@ export default function (in: Input): Output {
 
     const idx = access.index_val
 
-    if (
-        expressions.kinds[idx] != ExpressionKind.Binary ||
-            decodeBinaryOperator(expressions.rhs[idx]) != BinaryOperator.Remainder
-    ) {
+    if (expressions.kinds[idx] != ExpressionKind.Binary) {
+        return null
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[idx]) != BinaryOperator.Remainder) {
         return null
     }
 
@@ -50,10 +51,10 @@ export default function (in: Input): Output {
     const rem_lhs = expressions.extra[first]
     const rem_rhs = expressions.extra[first + 1]
 
-    if (
-        !isUnsigned(expressions.types[rem_lhs]) ||
-            !isUnsigned(expressions.types[rem_rhs])
-    ) {
+    if ((
+        - !isUnsigned(expressions.types[rem_lhs])
+        - or !isUnsigned(expressions.types[rem_rhs])
+    )) {
         return null
     }
 
@@ -166,9 +167,11 @@ function matchModFact(
     }
 
     const direct_mod =
-        fact.kind == FactKind.LengthEqVar ||
-        fact.kind == FactKind.LessEqLen ||
-        fact.kind == FactKind.UpperBound
+        (
+            - fact.kind == FactKind.LengthEqVar
+            - or fact.kind == FactKind.LessEqLen
+            - or fact.kind == FactKind.UpperBound
+        )
 
     if (direct_mod) {
         if (sameKey({ a: fact.arr, b: req.target_key })) {
@@ -247,9 +250,11 @@ function findLengthEqVar(
                 s.slot = index.prev_idx[pos]
 
                 const match_eq =
-                    f.kind == FactKind.LengthEqVar &&
-                    sameKey({ a: f.idx, b: var_key }) &&
-                    sameKey({ a: f.arr, b: target_key })
+                    (
+                        - f.kind == FactKind.LengthEqVar
+                        - and sameKey({ a: f.idx, b: var_key })
+                        - and sameKey({ a: f.arr, b: target_key })
+                    )
 
                 if (match_eq) {
                     s.found = integers.narrow(pos)
@@ -266,9 +271,11 @@ function findLengthEqVar(
             const f = facts[s.pos]
 
             const match_eq =
-                f.kind == FactKind.LengthEqVar &&
-                sameKey({ a: f.idx, b: var_key }) &&
-                sameKey({ a: f.arr, b: target_key })
+                (
+                    - f.kind == FactKind.LengthEqVar
+                    - and sameKey({ a: f.idx, b: var_key })
+                    - and sameKey({ a: f.arr, b: target_key })
+                )
 
             if (match_eq) {
                 s.found = integers.narrow(s.pos)

@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Link" />
-    <Type from="@/zx/analysis/constants/bindings/model" as="Constants" />
+    <Type from="@/zx/analysis/constants" as="Constants" />
 
     <Args in={Link.Item} out={Link.Status} />
 
@@ -25,11 +25,13 @@
     </If>
 
     <If
-        on={$in.request.dependency.kind == Link.Kind.Enumeration &&
-            $in.request.provider.constants.count.is_not_zero}
+        on={(
+            - $in.request.dependency.kind == Link.Kind.Enumeration
+            - and $in.request.provider.constants.count.is_not_zero
+        )}
     >
         <Call
-            fn="@/zx/analysis/constants/bindings/borrowed"
+            fn="@/zx/analysis/constants.borrowedBinding"
             in={{
                 previous: $in.request.provider.constants,
                 current: $in.request.consumer.constants,
@@ -39,11 +41,11 @@
             }}
         />
 
-        <If on={$ctx.borrowed == Constants.Comparison.Equal}>
+        <If on={$ctx.borrowedBinding == Constants.Comparison.Equal}>
             <Return value={Link.Status.Ready} />
         </If>
 
-        <If on={$ctx.borrowed == Constants.Comparison.Different}>
+        <If on={$ctx.borrowedBinding == Constants.Comparison.Different}>
             <Return value={Link.Status.Conflict} />
         </If>
     </If>

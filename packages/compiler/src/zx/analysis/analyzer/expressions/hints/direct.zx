@@ -35,8 +35,10 @@ export default function (in: Input): Output {
     }
 
     const symbol = match {
-        in.context.pipeline.is_not_null && node.kind == ExprKind.Identifier =>
-            pipelineSymbol({ context: in.context, node: in.node }),
+        (
+            - in.context.pipeline.is_not_null
+            - and node.kind == ExprKind.Identifier
+        ) => pipelineSymbol({ context: in.context, node: in.node }),
         _ => match {
             binding.symbol.is_not_null => binding.symbol,
             node.kind == ExprKind.Identifier => lookup({
@@ -135,10 +137,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        node.kind == ExprKind.Field &&
-            source.tree.nodes[node.first].kind == ExprKind.Identifier
-    ) {
+    if ((
+        - node.kind == ExprKind.Field
+        - and source.tree.nodes[node.first].kind == ExprKind.Identifier
+    )) {
         const owner = readName({
             source,
             kind: NameKind.Expression,
@@ -157,13 +159,15 @@ export default function (in: Input): Output {
             type_id: missing
         }, {
             while: current =>
-                current.index < current.stores.types.length &&
-                current.type_id.is_null,
+                (
+                    - current.index < current.stores.types.length
+                    - and current.type_id.is_null
+                ),
             next: current => {
-                if (
-                    current.name == "value" &&
-                        current.stores.handles[current.index] == current.owner
-                ) {
+                if ((
+                    - current.name == "value"
+                    - and current.stores.handles[current.index] == current.owner
+                )) {
                     current.type_id = current.stores.types[current.index]
                 }
 

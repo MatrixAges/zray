@@ -7,14 +7,21 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const paired =
-        in.action == RewriteAction.Join || in.action == RewriteAction.ReleaseNewLoans
+        (
+            - in.action == RewriteAction.Join
+            - or in.action == RewriteAction.ReleaseNewLoans
+        )
 
     const identical = paired && in.left == in.right
+
+    const left_kept = (
+        - in.left < first_product_fact
+        - and in.left != fact_loaned
+    )
 
     return match {
         identical => true,
         in.action != RewriteAction.ReleaseNewLoans => false,
-        _ => (in.left < first_product_fact && in.left != fact_loaned) ||
-            in.right == fact_loaned
+        _ => left_kept || in.right == fact_loaned
     }
 }

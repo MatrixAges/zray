@@ -4,8 +4,10 @@
     <Args in={Lifecycle.State} out={Lifecycle.State} />
 
     <If
-        on={$in.source.objects.root_count > 1 &&
-            $in.policy == Lifecycle.Policy.Independent}
+        on={(
+            - $in.source.objects.root_count > 1
+            - and $in.policy == Lifecycle.Policy.Independent
+        )}
     >
         <Call fn="multi_initialize" in={$in} />
 

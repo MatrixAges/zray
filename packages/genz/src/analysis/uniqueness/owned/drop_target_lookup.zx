@@ -64,9 +64,11 @@ function lookupSymSource(
 
     const scanned = loop({ row: 0, iter_row: empty_u32, rhs: empty_u32 }, {
         while: s =>
-            s.iter_row.is_null &&
-            s.rhs.is_null &&
-            s.row < table.kinds.length,
+            (
+                - s.iter_row.is_null
+                - and s.rhs.is_null
+                - and s.row < table.kinds.length
+            ),
         next: s => {
             const k = table.kinds[s.row]
 
@@ -100,10 +102,11 @@ function lookupSymSource(
 
     const c_rhs = irLookup(LookupQuery.FindUniqueConstant({ control, sym })).expr
 
-    if (
-        c_rhs.is_null ||
-            irLookup(LookupQuery.InsideIterBody({ table, target: ref_node })).ok
-    ) {
+    if (c_rhs.is_null) {
+        return scanned
+    }
+
+    if (irLookup(LookupQuery.InsideIterBody({ table, target: ref_node })).ok) {
         return scanned
     }
 

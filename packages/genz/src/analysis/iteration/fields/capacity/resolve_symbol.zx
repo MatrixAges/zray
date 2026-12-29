@@ -13,8 +13,11 @@ export default function (in: Input): Output {
     const expressions = in.expressions
 
     return loop({ cur: in.value, steps: 0, done: false }, {
-        while: state => !state.done && state.steps < 8 &&
-            expressions.kinds[state.cur] == ExpressionKind.Reference,
+        while: state => (
+            - !state.done
+            - and state.steps < 8
+            - and expressions.kinds[state.cur] == ExpressionKind.Reference
+        ),
         next: state => {
             const sym = expressions.lhs[state.cur]
 

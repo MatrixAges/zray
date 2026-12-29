@@ -31,7 +31,10 @@ export default function (in: Input): Output {
         scan: integers.andBits(slot + 1, mask)
     }, {
         while: current =>
-            current.scan != slot && current.states[current.scan] != slot_free,
+            (
+                - current.scan != slot
+                - and current.states[current.scan] != slot_free
+            ),
         next: current => {
             const { hole, scan } = current
             const key = current.keys[scan]

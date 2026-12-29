@@ -26,9 +26,10 @@ export default function (in: Input): Output {
             const r = source({ expressions, aliases, id: s.id })
             const cur = r.value
 
-            const is_not =
-                expressions.kinds[cur] == ExpressionKind.Unary &&
+            const is_unary = expressions.kinds[cur] == ExpressionKind.Unary
+            const is_not_op =
                 decodeUnaryOperator(expressions.rhs[cur]) == UnaryOperator.Not
+            const is_not = is_unary && is_not_op
 
             if (is_not) {
                 s.id = expressions.lhs[cur]

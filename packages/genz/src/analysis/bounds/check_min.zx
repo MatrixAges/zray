@@ -42,10 +42,17 @@ export default function (in: Input): Output {
             s.slot = scan.prev.is_not_null ? scan.prev[pos] : pos
 
             const is_min =
-                fact.kind == FactKind.Positive || fact.kind == FactKind.LessVar
+                (
+                    - fact.kind == FactKind.Positive
+                    - or fact.kind == FactKind.LessVar
+                )
 
             const ok =
-                is_min && fact.len >= req_amount && sameKey({ a: fact.arr, b: key })
+                (
+                    - is_min
+                    - and fact.len >= req_amount
+                    - and sameKey({ a: fact.arr, b: key })
+                )
 
             if (ok) {
                 s.found = integers.narrow(pos)

@@ -46,12 +46,15 @@ export default function (in: Input): Output {
                     return: scan => scan.index
                 })
 
-                state.settled = first == state.index &&
-                    target.action == Action.Reuse && contains([
+                if (first == state.index && target.action == Action.Reuse) {
+                    state.settled = contains([
                         graph.assignments,
                         values[state.index],
                         target.value
                     ])
+                } else {
+                    state.settled = false
+                }
             }
 
             state.index += 1

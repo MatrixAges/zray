@@ -11,11 +11,18 @@ export type Output = Table
 
 export default function (in: Input): Output {
     const named =
-        in.candidate.kind == Kind.ErrorSet || in.candidate.kind == Kind.Enumeration
+        (
+            - in.candidate.kind == Kind.ErrorSet
+            - or in.candidate.kind == Kind.Enumeration
+        )
 
     const fields =
-        in.candidate.kind == Kind.Object || in.candidate.kind == Kind.TaggedUnion
+        (
+            - in.candidate.kind == Kind.Object
+            - or in.candidate.kind == Kind.TaggedUnion
+        )
 
+    const is_tuple = in.candidate.kind == Kind.Tuple
     const row = layout({ table: in.delta, candidate: in.candidate })
 
     return {
@@ -25,8 +32,7 @@ export default function (in: Input): Output {
         labels: in.delta.labels.push(in.candidate.label).value,
         children:
             match {
-                in.candidate.kind ==
-                    Kind.Tuple => in.delta.children.concat(in.candidate.children).value,
+                is_tuple => in.delta.children.concat(in.candidate.children).value,
                 _ => in.delta.children
             },
         field_types:

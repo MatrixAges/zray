@@ -185,9 +185,11 @@ export default function (in: Input): Output {
     })
 
     const upper_fits =
-        upper.is_not_null &&
-        access.width <= tlen.len &&
-        upper.bound <= tlen.len - access.width
+        (
+            - upper.is_not_null
+            - and access.width <= tlen.len
+            - and upper.bound <= tlen.len - access.width
+        )
 
     if (upper_fits) {
         const fb = match {

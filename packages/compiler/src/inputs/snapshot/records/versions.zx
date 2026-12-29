@@ -97,10 +97,11 @@ export default function (in: Input): Output {
                 return: cursor => cursor.first
             })
 
-            const version: Version? = match {
-                selected < ordered.length &&
-                    ordered[selected].document.path == fact.key =>
-                    ordered[selected].document.version,
+            const version: Version? = match selected < ordered.length {
+                true => match ordered[selected].document.path == fact.key {
+                    true => ordered[selected].document.version,
+                    _ => null
+                },
                 _ => null
             }
 

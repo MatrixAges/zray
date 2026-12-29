@@ -38,8 +38,10 @@ export default function (in: Input): Output {
 
             const field = loop({ index: 0 }, {
                 while: position =>
-                    position.index < names.length &&
-                    names[position.index] != in.name,
+                    (
+                        - position.index < names.length
+                        - and names[position.index] != in.name
+                    ),
                 next: position => {
                     position.index += 1
                 },

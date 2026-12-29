@@ -122,12 +122,16 @@ export default function (in: Input): Output {
             if (local_input) {
                 const target = kind(in.types.kinds[row])
 
-                if (target == Kind.Object && shared({
-                    types: in.types,
-                    input,
-                    output: in.functions.output_types[state.index]
-                })) {
-                    state.built[row] = true
+                if (target == Kind.Object) {
+                    const is_shared = shared({
+                        types: in.types,
+                        input,
+                        output: in.functions.output_types[state.index]
+                    })
+
+                    if (is_shared) {
+                        state.built[row] = true
+                    }
                 }
             }
 

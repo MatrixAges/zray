@@ -66,12 +66,14 @@ export default function (in: Input): Output {
                 types: in.types
             })
             const okind = expressions.kinds[origin.value]
-            const aggregate =
-                okind == ExpressionKind.Tuple || okind == ExpressionKind.Object
+            const aggregate = (
+                - okind == ExpressionKind.Tuple
+                - or okind == ExpressionKind.Object
+            )
             const alloc = isAllocOrUpdate(expressions, origin.value)
-            const is_copy =
-                okind == ExpressionKind.Unary &&
+            const is_copy_op =
                 decodeUnaryOperator(expressions.rhs[origin.value]) == UnaryOperator.Copy
+            const is_copy = okind == ExpressionKind.Unary && is_copy_op
 
             const candidate = (
                 - length.is_not_null
@@ -90,13 +92,16 @@ export default function (in: Input): Output {
                     length_only: false
                 })
 
-                const len_inv = full_inv || invariant({
-                    expressions,
-                    body,
-                    param,
-                    field,
-                    length_only: true
-                })
+                const len_inv = match {
+                    full_inv => true,
+                    _ => invariant({
+                        expressions,
+                        body,
+                        param,
+                        field,
+                        length_only: true
+                    })
+                }
 
                 const alias_eligible = (
                     - full_inv
@@ -166,6 +171,9 @@ function isAllocOrUpdate(expressions: Expressions, id: u32): bool {
         return true
     }
 
-    return k == ExpressionKind.Binary &&
-        decodeBinaryOperator(expressions.rhs[id]) == BinaryOperator.ArrayFilled
+    if (k != ExpressionKind.Binary) {
+        return false
+    }
+
+    return decodeBinaryOperator(expressions.rhs[id]) == BinaryOperator.ArrayFilled
 }

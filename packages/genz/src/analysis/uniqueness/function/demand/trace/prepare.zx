@@ -23,13 +23,17 @@ export default function (in: Input): Output {
     const current = value(result.value)
     const desired = value(request.wanted)
 
+    const needs_unique = desired.unique && !current.unique
+
+    const unique = match {
+        !needs_unique => false,
+        _ => linear({ context: evaluated.context, ...request.pick("node", "slot") })
+    }
+
     const wanted = knowledge({
         ...desired,
         headered: desired.headered && !current.headered && !current.deferred,
-        unique: desired.unique && !current.unique && linear({
-            context: evaluated.context,
-            ...request.pick("node", "slot")
-        })
+        unique
     })
 
     if (wanted == Knowledge.None) {

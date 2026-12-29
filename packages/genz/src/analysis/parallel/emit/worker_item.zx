@@ -18,12 +18,14 @@ export default function (in: Input): Output {
     })
 
     const with_context_binding = match {
-        in.record.context_expr.is_not_null && in.record.context_name.is_not_null =>
-            binding({
-                state: input,
-                name: in.record.context_name,
-                value: in.record.context_expr
-            }),
+        (
+            - in.record.context_expr.is_not_null
+            - and in.record.context_name.is_not_null
+        ) => binding({
+            state: input,
+            name: in.record.context_name,
+            value: in.record.context_expr
+        }),
         _ => input
     }
 

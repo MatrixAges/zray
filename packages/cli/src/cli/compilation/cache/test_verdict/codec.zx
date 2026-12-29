@@ -69,8 +69,10 @@ function decodeRecord(req: DecodeInput): CodecOutput {
     }
 
     const expected_cacheable =
-        req.expected_tier != TestTier.HostEffectful &&
-        req.expected_tier != TestTier.Uncacheable
+        (
+            - req.expected_tier != TestTier.HostEffectful
+            - and req.expected_tier != TestTier.Uncacheable
+        )
 
     if (!expected_cacheable) {
         return miss

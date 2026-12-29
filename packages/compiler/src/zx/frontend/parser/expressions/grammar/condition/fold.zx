@@ -93,8 +93,10 @@ export default function (in: Input): Output {
     })
 
     return match {
-        in.frame.connector == Connector.Nand || in.frame.connector == Connector.Nor =>
-            negate(combined),
+        (
+            - in.frame.connector == Connector.Nand
+            - or in.frame.connector == Connector.Nor
+        ) => negate(combined),
         _ => combined
     }
 }

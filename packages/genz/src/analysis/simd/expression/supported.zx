@@ -20,10 +20,10 @@ export default function (in: Input): Output {
                 current.valid = false
             } else if (item.operation == Operation.Negate) {
                 current.roots = current.roots.push(item.left).value
-            } else if (
-                item.operation != Operation.Element &&
-                    item.operation != Operation.Literal
-            ) {
+            } else if ((
+                - item.operation != Operation.Element
+                - and item.operation != Operation.Literal
+            )) {
                 current.roots =
                     current.roots.push(item.right).value.push(item.left).value
             }

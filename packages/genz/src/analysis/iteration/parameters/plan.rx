@@ -30,8 +30,10 @@
         value={{
             add_condition: $in.layout == Layouts.Layout.Deep,
             add_step:
-                $in.layout == Layouts.Layout.Deep &&
-                $in.condition != $in.step,
+                (
+                    - $in.layout == Layouts.Layout.Deep
+                    - and $in.condition != $in.step
+                ),
             remove_state_condition: false,
             remove_state_step: false,
             remove_stack_condition: false,

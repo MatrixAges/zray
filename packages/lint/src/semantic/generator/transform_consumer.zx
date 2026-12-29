@@ -18,13 +18,13 @@ export default function (in: Input): Output {
             if (req.expr_kinds[state.row] == ExpressionKind.Transform) {
                 const lhs: u64 = req.expr_lhs[state.row]
 
-                const matched =
-                    lhs + 1 < req.expr_extra.length &&
-                    req.expr_extra[lhs + 1] == ref_row &&
-                    decodeTransformKind(req.expr_extra[lhs]) != TransformKind.Sort
-
-                if (matched) {
-                    state.found = true
+                if (lhs + 1 < req.expr_extra.length) {
+                    if (req.expr_extra[lhs + 1] == ref_row) {
+                        if (decodeTransformKind(req.expr_extra[lhs]) !=
+                            TransformKind.Sort) {
+                                state.found = true
+                            }
+                    }
                 }
             }
 
@@ -48,7 +48,10 @@ export default function (in: Input): Output {
                 const lhs: u64 = req.expr_lhs[state.row]
                 const count: u64 = req.expr_rhs[state.row]
                 const has_bind =
-                    count >= 1 && lhs + 1 + 2 * count <= req.expr_extra.length
+                    (
+                        - count >= 1
+                        - and lhs + 1 + 2 * count <= req.expr_extra.length
+                    )
 
                 if (has_bind && req.expr_extra[lhs + 1 + count] == ref_row) {
                     state.found = true
@@ -111,14 +114,18 @@ function followsWithCollectionTransform(req: Req, ref_row: u64): bool {
     const name = req.source.slice(name_start, name_end)
 
     const seq_op =
-        bytes.equals(name, "map") ||
-        bytes.equals(name, "filter") ||
-        bytes.equals(name, "reduce")
+        (
+            - bytes.equals(name, "map")
+            - or bytes.equals(name, "filter")
+            - or bytes.equals(name, "reduce")
+        )
 
     const pred_op =
-        bytes.equals(name, "every") ||
-        bytes.equals(name, "some") ||
-        bytes.equals(name, "find")
+        (
+            - bytes.equals(name, "every")
+            - or bytes.equals(name, "some")
+            - or bytes.equals(name, "find")
+        )
 
     return seq_op || pred_op || bytes.equals(name, "findIndex")
 }

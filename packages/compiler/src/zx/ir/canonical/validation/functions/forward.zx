@@ -14,7 +14,10 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.expressions.kinds.length,
+            (
+                - current.valid
+                - and current.index < current.expressions.kinds.length
+            ),
         next: current => {
             if (
                 current.expressions.kinds[current.index] == ExpressionKind.Call

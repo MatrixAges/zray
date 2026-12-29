@@ -115,14 +115,19 @@ export default function (in: Input): Output {
                         id: cond
                     })
 
-                    const slot: BranchSlot = {
-                        ops: walk.ops,
-                        max_base: walk.base,
-                        minimum: walk.proj_field.is_null && minimumOperands({
+                    const has_min = match {
+                        walk.proj_field.is_null => minimumOperands({
                             expressions: in.expressions,
                             aliases: in.aliases,
                             id: walk.id
                         }).is_not_null,
+                        _ => false
+                    }
+
+                    const slot: BranchSlot = {
+                        ops: walk.ops,
+                        max_base: walk.base,
+                        minimum: has_min,
                         cond,
                         cond_key: ck,
                         no: in.expressions.extra[first + 1],

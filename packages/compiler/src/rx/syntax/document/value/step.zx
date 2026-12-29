@@ -97,8 +97,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const valid_kind = kind == ValueKind.Attribute &&
-        (byte == ascii_line_feed || byte == ascii_tab)
+    const valid_kind = (
+        - kind == ValueKind.Attribute
+        - and (byte == ascii_line_feed || byte == ascii_tab)
+    )
 
     const condition = (
         - byte == ascii_carriage_return

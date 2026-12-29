@@ -25,19 +25,22 @@ export default function (in: Input): Output {
 
     const scope = in.scope
 
-    const duplicate = scope.is_not_null && loop({
-        names: scope.names,
-        name: name.text,
-        index: 0,
-        found: false
-    }, {
-        while: current => !current.found && current.index < current.names.length,
-        next: current => {
-            current.found = current.names[current.index] == current.name
-            current.index += 1
-        },
-        return: state => state.found
-    })
+    const duplicate = match {
+        scope.is_null => false,
+        _ => loop({
+            names: scope.names,
+            name: name.text,
+            index: 0,
+            found: false
+        }, {
+            while: current => !current.found && current.index < current.names.length,
+            next: current => {
+                current.found = current.names[current.index] == current.name
+                current.index += 1
+            },
+            return: state => state.found
+        })
+    }
 
     const types = {
         ...in.types,

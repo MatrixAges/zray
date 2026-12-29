@@ -26,11 +26,16 @@ export default function (in: Input): Output {
             const member = current.values[position]
 
             if (current.errors) {
-                current.valid = checkName({ name: member, kind: NameKind.TypeDecl }) &&
-                    (current.index.is_zero || ascending({
+                const valid_name = checkName({ name: member, kind: NameKind.TypeDecl })
+
+                current.valid = match {
+                    !valid_name => false,
+                    current.index.is_zero => true,
+                    _ => ascending({
                         left: current.values[position - 1],
                         right: member
-                    }))
+                    })
+                }
             } else if (member.is_empty) {
                 current.valid = false
             } else {

@@ -108,19 +108,31 @@ export default function (in: Input): Output {
                         ...visit,
                         row: node.first,
                         kind: prev_kind,
-                        mut_bind_rhs: null
+                        mut_bind_rhs: null,
+                        match_arm_cond: null,
+                        check_slot_newline: null,
+                        in_logical_chain: null,
+                        in_branch_cond: null
                     }).value.push({
                         ...visit,
                         row: node.second,
                         kind: Kind.Expression,
-                        mut_bind_rhs: null
+                        mut_bind_rhs: null,
+                        match_arm_cond: null,
+                        check_slot_newline: null,
+                        in_logical_chain: null,
+                        in_branch_cond: null
                     }).value
                 } else {
                     const checked = checkNode({
                         body,
                         source,
                         row: visit.row,
-                        mut_bind_rhs: visit.mut_bind_rhs
+                        mut_bind_rhs: visit.mut_bind_rhs,
+                        match_arm_cond: visit.match_arm_cond,
+                        check_slot_newline: visit.check_slot_newline,
+                        in_logical_chain: visit.in_logical_chain,
+                        in_branch_cond: visit.in_branch_cond
                     })
 
                     if (checked.issue.is_not_null) {

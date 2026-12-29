@@ -26,9 +26,11 @@ export default function (in: Input): Output {
             const op = port.intrinsic
 
             const in_json_range =
-                op.is_not_null &&
-                op >= first_json_intrinsic &&
-                op <= last_json_intrinsic
+                (
+                    - op.is_not_null
+                    - and op >= first_json_intrinsic
+                    - and op <= last_json_intrinsic
+                )
 
             const is_intrinsic =
                 (op.is_not_null && op < utility_intrinsic_count) || in_json_range

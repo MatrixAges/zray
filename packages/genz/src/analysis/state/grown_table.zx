@@ -80,10 +80,10 @@ export default function (in: Input): Output {
                         state.grown[
                             expressions.types[state.index]
                         ] = true
-                    } else if (
-                        expr_kind == ExpressionKind.ListOperation ||
-                            expr_kind == ExpressionKind.ListUpdate
-                    ) {
+                    } else if ((
+                        - expr_kind == ExpressionKind.ListOperation
+                        - or expr_kind == ExpressionKind.ListUpdate
+                    )) {
                         const op_kind = decodeCollectionKind(
                             expressions
                                 .extra[
@@ -92,12 +92,13 @@ export default function (in: Input): Output {
                         )
 
                         const slice_op =
-                            expr_kind == ExpressionKind.ListOperation &&
-                            op_kind == CollectionKind.Slice
+                            (
+                                - expr_kind == ExpressionKind.ListOperation
+                                - and op_kind == CollectionKind.Slice
+                            )
 
-                        const map_set_op =
-                            expr_kind == ExpressionKind.ListOperation &&
-                            match op_kind {
+                        const map_set_op = match expr_kind {
+                            ExpressionKind.ListOperation => match op_kind {
                                 CollectionKind.MapGet => true,
                                 CollectionKind.MapHas => true,
                                 CollectionKind.MapSet => true,
@@ -106,11 +107,16 @@ export default function (in: Input): Output {
                                 CollectionKind.SetHas => true,
                                 CollectionKind.SetDelete => true,
                                 _ => false
-                            }
+                            },
+                            _ => false
+                        }
 
-                        const slice_view =
-                            (slice_op && expressions.rhs[state.index] == 2) ||
-                            map_set_op
+                        const is_slice_two = match slice_op {
+                            true => expressions.rhs[state.index] == 2,
+                            _ => false
+                        }
+
+                        const slice_view = is_slice_two || map_set_op
 
                         if (!slice_view) {
                             if (expr_kind == ExpressionKind.ListOperation) {

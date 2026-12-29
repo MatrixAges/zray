@@ -21,8 +21,10 @@ export default function (in: Input): Output {
     }
 
     return in.functions.expressions.some((table, i) =>
-        (reachable.is_null || reachable[i]) &&
-        needsGrowth(in.types, in.function_symbols[i], table)
+        (
+            - (reachable.is_null || reachable[i])
+            - and needsGrowth(in.types, in.function_symbols[i], table)
+        )
     )
 }
 

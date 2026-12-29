@@ -60,7 +60,10 @@ export default function (in: Input): Output {
     const assign = whitespace({ source: named.source, offset: end })
 
     const missing =
-        assign == named.source.length || named.source[assign] != ascii_equals
+        (
+            - assign == named.source.length
+            - or named.source[assign] != ascii_equals
+        )
 
     const assigned = advance({ state: named, count: assign - end })
 

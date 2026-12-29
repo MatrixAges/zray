@@ -20,17 +20,19 @@ export default function (in: Input): Output {
 
     const selected = operation({ ...in.step.source, root: in.type_id })
 
+    const child_represented = match selected {
+        Operation.Buffer => query({
+            value:
+                in.step.source
+                .layouts[in.step.source.types.first[in.type_id]],
+            property: Property.Represented
+        }),
+        _ => false
+    }
+
     const count: u64 = match selected {
         Operation.Optional => 1,
-        Operation.Buffer => match {
-            query({
-                value:
-                    in.step.source
-                    .layouts[in.step.source.types.first[in.type_id]],
-                property: Property.Represented
-            }) => 1,
-            _ => 0
-        },
+        Operation.Buffer => child_represented ? 1 : 0,
         Operation.Object => in.step.source.types.second[in.type_id],
         Operation.Tuple => in.step.source.types.second[in.type_id],
         _ => 0

@@ -1,4 +1,4 @@
-import { ExprKind } from "@/syntax/model"
+import { ExprKind, Operator } from "@/syntax/model"
 
 import { NameKind } from "../../naming"
 import binding from "./binding"
@@ -19,13 +19,36 @@ export type Output = State
 export default function (in: Input): Output {
     const { body, visit } = in
 
-    const child_visit: Visit = { ...visit, mut_bind_rhs: null }
-
     const tree = body.expressions
     const node = tree.nodes[visit.row]
     const kind = node.kind
     const count = node.count
     const first_edge = node.head
+
+    const logical_op = node.operator == Operator.And || node.operator == Operator.Or
+
+    const is_logical_binary = (
+        - kind == ExprKind.Binary
+        - and !node.condition_list
+        - and logical_op
+    )
+
+    const unary_chain = visit.in_logical_chain == true && kind == ExprKind.Unary
+
+    const keep_logical = (
+        - is_logical_binary
+        - or visit.match_arm_cond == true
+        - or unary_chain
+    )
+
+    const child_visit: Visit = {
+        ...visit,
+        mut_bind_rhs: null,
+        match_arm_cond: null,
+        check_slot_newline: null,
+        in_branch_cond: null,
+        in_logical_chain: keep_logical ? true : null
+    }
 
     if (kind == ExprKind.Lambda) {
         const empty: Issue[] = []
@@ -53,7 +76,8 @@ export default function (in: Input): Output {
         const next_work = in.work.push({
             ...child_visit,
             row: node.first,
-            nested: false
+            nested: false,
+            check_slot_newline: true
         }).value
 
         if (issues.is_not_empty) {
@@ -89,7 +113,8 @@ export default function (in: Input): Output {
     const initial = match {
         match_value && node.flag => in.work.push({
             ...child_visit,
-            row: node.second
+            row: node.second,
+            check_slot_newline: true
         }).value,
         _ => in.work
     }
@@ -107,11 +132,24 @@ export default function (in: Input): Output {
             if (match_value) {
                 const arm = tree.arms[edge]
 
+                const arm_cond: Visit = {
+                    ...child_visit,
+                    row: arm.condition,
+                    match_arm_cond: node.first.is_zero ? true : null,
+                    in_logical_chain: null
+                }
+
                 state.work = state.work.push({
                     ...child_visit,
-                    row: arm.result
-                }).value.push({ ...child_visit, row: arm.condition }).value
+                    row: arm.result,
+                    check_slot_newline: true
+                }).value.push(arm_cond).value
             } else {
+                const slot_newline: bool? = match kind {
+                    ExprKind.Object => true,
+                    _ => null
+                }
+
                 const row: u64? = match kind {
                     ExprKind.Call => edge,
                     ExprKind.List => edge,
@@ -123,7 +161,11 @@ export default function (in: Input): Output {
                 }
 
                 if (row.is_not_null) {
-                    state.work = state.work.push({ ...child_visit, row }).value
+                    state.work = state.work.push({
+                        ...child_visit,
+                        row,
+                        check_slot_newline: slot_newline
+                    }).value
                 }
             }
         },

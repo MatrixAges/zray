@@ -113,7 +113,10 @@ function matchesSliceFact(
 ): bool {
     const matches = match {
         req.length =>
-            fact.kind == FactKind.LessEqLen || fact.kind == FactKind.UpperBound,
+            (
+                - fact.kind == FactKind.LessEqLen
+                - or fact.kind == FactKind.UpperBound
+            ),
         _ => fact.kind == FactKind.LessVar
     }
 

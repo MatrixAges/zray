@@ -9,8 +9,10 @@
 
     <If on={$ctx.inspectDirectory.inode.is_not_null}>
         <Loop
-            on={$in.visited < $in.tree.length &&
-                $in.status == Receipt.Status.Valid}
+            on={(
+                - $in.visited < $in.tree.length
+                - and $in.status == Receipt.Status.Valid
+            )}
         >
             <Call
                 module="step"

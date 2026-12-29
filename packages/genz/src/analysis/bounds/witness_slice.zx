@@ -77,7 +77,10 @@ export default function (in: Input): Output {
     }
 
     const same_pair =
-        sameKey({ a: fact.idx, b: key }) && sameKey({ a: fact.arr, b: bound })
+        (
+            - sameKey({ a: fact.idx, b: key })
+            - and sameKey({ a: fact.arr, b: bound })
+        )
 
     return matches && amt <= fact.len && same_pair
 }

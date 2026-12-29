@@ -149,8 +149,11 @@
     </If>
 
     <If
-        on={$in.prepared.body.is_not_null && $in.prepared.receipt.is_not_null &&
-            $in.prepared.receipt.expression.is_not_null}
+        on={(
+            - $in.prepared.body.is_not_null
+            - and $in.prepared.receipt.is_not_null
+            - and $in.prepared.receipt.expression.is_not_null
+        )}
     >
         <If on={$in.prepared.body.name.is_not_null}>
             <Call
@@ -261,9 +264,11 @@
     </If>
 
     <If
-        on={$in.prepared.atomic_write.is_not_null &&
-            $in.prepared.receipt.is_not_null &&
-            $in.prepared.receipt.expression.is_not_null}
+        on={(
+            - $in.prepared.atomic_write.is_not_null
+            - and $in.prepared.receipt.is_not_null
+            - and $in.prepared.receipt.expression.is_not_null
+        )}
     >
         <Call
             fn="apply_atomic_write"
@@ -295,9 +300,11 @@
     </If>
 
     <If
-        on={$in.prepared.store_write.is_not_null &&
-            $in.prepared.receipt.is_not_null &&
-            $in.prepared.receipt.expression.is_not_null}
+        on={(
+            - $in.prepared.store_write.is_not_null
+            - and $in.prepared.receipt.is_not_null
+            - and $in.prepared.receipt.expression.is_not_null
+        )}
     >
         <Call
             fn="apply_store_write"

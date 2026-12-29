@@ -4,8 +4,10 @@ import type { Prepared as Input, Prepared as Output } from "./model"
 
 export default function (in: Input): Output {
     const functions = loop({ state: in.state, position: 0 }, {
-        while: current => in.source.seed &&
-            current.position < in.source.owners.length,
+        while: current => (
+            - in.source.seed
+            - and current.position < in.source.owners.length
+        ),
         next: current => {
             current.state = walk({
                 source: in.source,

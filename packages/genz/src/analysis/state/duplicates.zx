@@ -130,7 +130,10 @@ export default function (in: Input): Output {
                 const n = types.second[idx]
                 const small_mutated = has_list[idx] && n <= max_fields
                 const keep =
-                    kind(k) == Kind.Object && (mut_owned[idx] || small_mutated)
+                    (
+                        - kind(k) == Kind.Object
+                        - and (mut_owned[idx] || small_mutated)
+                    )
 
                 if (!state.boxed[idx] && !keep) {
                     state.boxed[idx] = true
@@ -153,13 +156,21 @@ export default function (in: Input): Output {
 
                 if (!state.boxed[idx] && !small[idx]) {
                     const aggregate =
-                        node_kind == Kind.Object ||
-                        node_kind == Kind.Tuple
+                        (
+                            - node_kind == Kind.Object
+                            - or node_kind == Kind.Tuple
+                        )
                     const repeated =
-                        aggregate && state.seen[idx] == state.generation
+                        (
+                            - aggregate
+                            - and state.seen[idx] == state.generation
+                        )
                     const cycle_node = node_kind == Kind.TaggedUnion
                     const revisited_union =
-                        cycle_node && state.seen[idx] == state.generation
+                        (
+                            - cycle_node
+                            - and state.seen[idx] == state.generation
+                        )
 
                     const duplicate_object = (
                         - repeated

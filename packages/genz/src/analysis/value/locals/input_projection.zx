@@ -12,16 +12,20 @@ export default function (in: Input): Output {
         next: current => {
             const position: u64 = current.value
             const target = in.expressions.kinds[position]
-            const projection = target == ExpressionKind.Field ||
-                target == ExpressionKind.TupleField
+            const projection = (
+                - target == ExpressionKind.Field
+                - or target == ExpressionKind.TupleField
+            )
 
             if (projection) {
                 current.value = in.expressions.lhs[position]
             } else if (target == ExpressionKind.OptionalValue) {
                 current.value = in.expressions.lhs[position]
             } else {
-                current.found = target == ExpressionKind.Reference &&
-                    in.expressions.lhs[position] == input_symbol
+                current.found = (
+                    - target == ExpressionKind.Reference
+                    - and in.expressions.lhs[position] == input_symbol
+                )
                 current.complete = true
             }
         },

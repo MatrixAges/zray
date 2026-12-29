@@ -71,12 +71,15 @@ export default function (in: Input): Output {
         return { emit: in.emit, span: in.span }
     }
 
-    const valid_rhs =
-        context.expressions.kinds[rhs_u64] == ExpressionKind.Call &&
-        placementStorageFree([
+    const is_call = context.expressions.kinds[rhs_u64] == ExpressionKind.Call
+
+    const valid_rhs = match {
+        !is_call => false,
+        _ => placementStorageFree([
             context.types,
             context.expressions.types[rhs_u64]
         ])
+    }
 
     if (!valid_rhs) {
         return { emit: in.emit, span: in.span }

@@ -73,8 +73,10 @@ export default function (in: Input): Output {
     }
 
     const is_int =
-        kind == ExpressionKind.Integer ||
-        kind == ExpressionKind.NegativeInteger
+        (
+            - kind == ExpressionKind.Integer
+            - or kind == ExpressionKind.NegativeInteger
+        )
 
     if (is_int) {
         const checked = checkInterval({

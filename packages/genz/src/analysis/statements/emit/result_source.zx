@@ -16,8 +16,10 @@ export default function (in: Input): Output {
     const payload: u64 = control.statement_payloads[statement]
     const source = control.results[payload]
 
-    const is_error = source.is_not_null &&
-        context.types.kinds[context.expressions.types[source]] == kind_error_set
+    const is_error = match {
+        source.is_null => false,
+        _ => context.types.kinds[context.expressions.types[source]] == kind_error_set
+    }
 
     const bits: u64 = route
     const fuse = !is_error && integers.andBits(bits, fuse_route).is_not_zero

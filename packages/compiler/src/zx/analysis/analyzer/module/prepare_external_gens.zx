@@ -18,9 +18,11 @@ export default function (in: Input): Output {
     const imp_targets = in.module.context.gen_import_targets
 
     const skip =
-        in.analysis.state.diagnostic.message.is_not_empty ||
-        in.analysis.type_only ||
-        ext_mods.is_empty
+        (
+            - in.analysis.state.diagnostic.message.is_not_empty
+            - or in.analysis.type_only
+            - or ext_mods.is_empty
+        )
 
     if (skip) {
         return in.analysis

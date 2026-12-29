@@ -108,9 +108,9 @@ export default function (in: Input): Output {
         const has_direct = req.regular.is_not_null || req.term.is_not_null
 
         const has_sub = (
-            req.call.is_not_null ||
-                req.branches.is_not_null ||
-                req.unpack.is_not_null
+            - req.call.is_not_null
+            - or req.branches.is_not_null
+            - or req.unpack.is_not_null
         )
 
         if (has_direct || has_sub) {

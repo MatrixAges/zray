@@ -24,11 +24,13 @@ export default function (in: Input): Output {
         frame,
         span
     }, {
-        while: current =>
-            current.state.diagnostic.message.is_empty &&
-            current.frame.index < current.frame.parts.length &&
-            !current.source.tree.parts[current.frame.parts[current.frame.index]]
-            .expression,
+        while: current => match {
+            current.state.diagnostic.message.is_not_empty => false,
+            current.frame.index >= current.frame.parts.length => false,
+            _ => !current.source.tree.parts[
+                current.frame.parts[current.frame.index]
+            ].expression
+        },
         next: current => {
             const value = string({
                 state: current.state,

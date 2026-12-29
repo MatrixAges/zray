@@ -21,11 +21,17 @@ export default function (in: Input): Output {
 
     const inline_union = child_kind == Kind.TaggedUnion
 
-    const stored = source.element_storage[index] &&
-        (source.selected[child] || inline_union)
+    const stored = (
+        - source.element_storage[index]
+        - and (source.selected[child] || inline_union)
+    )
 
     const inline_aggregate =
-        child_kind == Kind.Object || child_kind == Kind.Tuple || inline_union
+        (
+            - child_kind == Kind.Object
+            - or child_kind == Kind.Tuple
+            - or inline_union
+        )
 
     const flags = source.state_elements
 

@@ -192,8 +192,10 @@ function startExpr(
     const probe: Probe = req.ev.probe ?? { checked: false, value: null }
     const is_sys = body.expressions.kinds[id] == ExpressionKind.SystemOp
 
-    const local_scope = body.expressions.kinds[id] == ExpressionKind.Scope &&
-        req.lower.symbols.project_symbols.is_not_empty
+    const local_scope = (
+        - body.expressions.kinds[id] == ExpressionKind.Scope
+        - and req.lower.symbols.project_symbols.is_not_empty
+    )
 
     if (local_scope || isMutation([body.expressions, masks, id])) {
         return {

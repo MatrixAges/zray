@@ -85,10 +85,10 @@ function validPairs(label: u8[], start: u64, field_count: u64): bool {
                 } else if (after_pos == label.length) {
                     state.pos = after_pos
                     state.done = true
-                } else if (
-                    label[after_pos] == ascii_comma &&
-                        after_pos + 1 < label.length
-                ) {
+                } else if ((
+                    - label[after_pos] == ascii_comma
+                    - and after_pos + 1 < label.length
+                )) {
                     state.pos = after_pos + 1
                 } else {
                     state.valid = false
@@ -107,9 +107,11 @@ function scanDecimal(raw: u8[], start: u64, max_value: u64): [u64, u64, bool] {
         overflow: false
     }, {
         while: cur =>
-            cur.pos < raw.length &&
-            raw[cur.pos] >= ascii_digit_first &&
-            raw[cur.pos] <= ascii_digit_last,
+            (
+                - cur.pos < raw.length
+                - and raw[cur.pos] >= ascii_digit_first
+                - and raw[cur.pos] <= ascii_digit_last
+            ),
         next: cur => {
             const digit: u64 = raw[cur.pos] - ascii_digit_first
             const limit = (max_value - digit) / decimal_radix

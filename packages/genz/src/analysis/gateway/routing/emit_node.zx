@@ -51,7 +51,11 @@ export default function emitNode(in: Input): Output {
 
     const after_body = loop({ state: after_term, done: false }, {
         while: current =>
-            !current.done && !current.state.invalid_route && children.is_not_empty,
+            (
+                - !current.done
+                - and !current.state.invalid_route
+                - and children.is_not_empty
+            ),
         next: current => {
             const child_scope = open(current.state.statements)
 
@@ -60,7 +64,10 @@ export default function emitNode(in: Input): Output {
                 index: 0
             }, {
                 while: inner =>
-                    !inner.state.invalid_route && inner.index < children.length,
+                    (
+                        - !inner.state.invalid_route
+                        - and inner.index < children.length
+                    ),
                 next: inner => {
                     inner.state = emitNode({
                         state: inner.state,

@@ -73,10 +73,15 @@ export default function (in: Input): Output {
                         }
                     case StatementKind.Switch:
                         const has_bounds =
-                            statement.first.is_not_null && statement.count.is_not_null
+                            (
+                                - statement.first.is_not_null
+                                - and statement.count.is_not_null
+                            )
                         const has_meta =
-                            statement.value.is_not_null &&
-                            statement.exhaustive.is_not_null
+                            (
+                                - statement.value.is_not_null
+                                - and statement.exhaustive.is_not_null
+                            )
 
                         if (has_bounds && has_meta) {
                             state.selection_subjects[row] = statement.value
@@ -99,9 +104,10 @@ export default function (in: Input): Output {
                 state.cursors[base + statement_lane] = header.next_statement
                 state.cursors[base + header.lane] = header.next_row
 
-                if (
-                    statement.member_lane.is_not_null && statement.next_member.is_not_null
-                ) {
+                if ((
+                    - statement.member_lane.is_not_null
+                    - and statement.next_member.is_not_null
+                )) {
                     state.cursors[base + statement.member_lane] = statement.next_member
                 }
             }

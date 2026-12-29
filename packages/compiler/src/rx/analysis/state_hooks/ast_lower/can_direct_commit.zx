@@ -29,9 +29,12 @@ export default function (in: Input): Output {
                 if (w.is_dispatch) {
                     it.disallowed = true
                 } else {
-                    const is_lambda =
-                        w.arg_node.is_not_null &&
-                        orig_expressions.nodes[w.arg_node].kind == ExprKind.Lambda
+                    const is_lambda = match {
+                        w.arg_node.is_not_null =>
+                            orig_expressions.nodes[w.arg_node].kind ==
+                            ExprKind.Lambda,
+                        _ => false
+                    }
 
                     const hook = analyzed.hooks[w.hook_idx]
                     const has_field = hook.field_path.is_not_empty
@@ -98,10 +101,10 @@ function hasCondWriteBeforeLaterWrite(blocks: BlockTree, facts: ControlFacts): b
                         } else {
                             const kind = blocks.statements[si].kind
 
-                            if (
-                                kind == StatementKind.Branch ||
-                                    kind == StatementKind.Switch
-                            ) {
+                            const is_branch = kind == StatementKind.Branch
+                            const is_switch = kind == StatementKind.Switch
+
+                            if (is_branch || is_switch) {
                                 s.saw_cond_write = true
                             }
                         }

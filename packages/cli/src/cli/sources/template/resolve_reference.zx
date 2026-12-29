@@ -60,8 +60,10 @@ export default function (in: Input): Output {
             scope_root ?? root,
             slice([path, 2, data.length])
         ]),
-        bytes.startsWithText(data, 0, "./") || bytes.startsWithText(data, 0, "../") =>
-            resolve([parent(owner) ?? ".", path]),
+        (
+            - bytes.startsWithText(data, 0, "./")
+            - or bytes.startsWithText(data, 0, "../")
+        ) => resolve([parent(owner) ?? ".", path]),
         _ => ""
     }
 

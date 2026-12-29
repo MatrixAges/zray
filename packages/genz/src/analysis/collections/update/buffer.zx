@@ -24,9 +24,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        in.store_backed.is_not_empty && in.store_backed[in.target]
-    ) {
+    if ((
+        - in.store_backed.is_not_empty
+        - and in.store_backed[in.target]
+    )) {
         return {
             deferred: in.represented,
             in_place: false,
@@ -42,11 +43,10 @@ export default function (in: Input): Output {
 
     const transfer = eligible({ ...query, slot: 0, plane: null })
 
-    const guarded = in.represented && eligible({
-        ...query,
-        slot: 0,
-        plane: loop_reuse_plane
-    })
+    const guarded = match {
+        !in.represented => false,
+        _ => eligible({ ...query, slot: 0, plane: loop_reuse_plane })
+    }
 
     const heap_index = in.table.kinds.length + in.target
     const heap = heap_index < in.store_backed.length && in.store_backed[heap_index]
@@ -54,14 +54,15 @@ export default function (in: Input): Output {
     const can_reuse = transfer && !in.iteration
     const needs_origin = !in.in_place || deferred
 
-    const fresh = can_reuse && needs_origin && freshBuffer(
-        in.pick(
+    const fresh = match {
+        !can_reuse || !needs_origin => false,
+        _ => freshBuffer(in.pick(
             "types",
             "table",
             "cache",
             "target"
-        )
-    )
+        ))
+    }
 
     const in_place = in.in_place || fresh
     const reusable = in_place || in.iteration

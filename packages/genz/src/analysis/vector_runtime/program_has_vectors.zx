@@ -49,19 +49,25 @@ export default function (in: Input): Output {
     const has_vec = vectorTypes(scan.types)
     const functions = scan.functions
 
-    const body = scan.body_expressions.types.some(ty => has_vec[ty]) ||
-        scan.body_symbols.types.some(ty => has_vec[ty])
+    const body = (
+        - scan.body_expressions.types.some(ty => has_vec[ty])
+        - or scan.body_symbols.types.some(ty => has_vec[ty])
+    )
 
     const reachable = scan.reachable_functions
 
-    const any = body || functions.expressions.some((exprs, i) => {
-        const used = reachable.is_null || reachable[i]
+    const any = match {
+        body => true,
+        _ => functions.expressions.some((exprs, i) => {
+            const used = reachable.is_null || reachable[i]
 
-        return used && (
-            exprs.types.some(ty => has_vec[ty]) ||
-                scan.function_symbols[i].types.some(ty => has_vec[ty])
-        )
-    })
+            return match {
+                !used => false,
+                exprs.types.some(ty => has_vec[ty]) => true,
+                _ => scan.function_symbols[i].types.some(ty => has_vec[ty])
+            }
+        })
+    }
 
     if (!any) {
         return needs
@@ -133,26 +139,31 @@ function scanExpressions(
                     s.needs.reduce = s.needs.reduce || reduce
                     s.needs.unary = s.needs.unary || unary
                 }
-            } else if (tag == ExpressionKind.Binary &&
-                kinds[exprs.types[exprs.extra[lhs]]] == kind_vector) {
-                    const op = decodeBinary(rhs)
-                    const equal =
-                        op == BinaryOperator.Equal || op == BinaryOperator.NotEqual
+            } else if ((
+                - tag == ExpressionKind.Binary
+                - and kinds[exprs.types[exprs.extra[lhs]]] == kind_vector
+            )) {
+                const op = decodeBinary(rhs)
+                const equal =
+                    (
+                        - op == BinaryOperator.Equal
+                        - or op == BinaryOperator.NotEqual
+                    )
 
-                    const compare = match op {
-                        BinaryOperator.VecEq => true,
-                        BinaryOperator.VecNe => true,
-                        BinaryOperator.VecLt => true,
-                        BinaryOperator.VecLe => true,
-                        BinaryOperator.VecGt => true,
-                        BinaryOperator.VecGe => true,
-                        _ => false
-                    }
-
-                    s.needs.eql = s.needs.eql || equal
-                    s.needs.compare = s.needs.compare || compare
-                    s.needs.binary = s.needs.binary || (!equal && !compare)
+                const compare = match op {
+                    BinaryOperator.VecEq => true,
+                    BinaryOperator.VecNe => true,
+                    BinaryOperator.VecLt => true,
+                    BinaryOperator.VecLe => true,
+                    BinaryOperator.VecGt => true,
+                    BinaryOperator.VecGe => true,
+                    _ => false
                 }
+
+                s.needs.eql = s.needs.eql || equal
+                s.needs.compare = s.needs.compare || compare
+                s.needs.binary = s.needs.binary || (!equal && !compare)
+            }
 
             s.i += 1
         },
@@ -178,7 +189,10 @@ function isLoad16(source: Source, id: u32): bool {
     const module = external.modules[ext]
 
     const standard =
-        native.is_null || native.modules.import_names[module] == "zxc_standard"
+        (
+            - native.is_null
+            - or native.modules.import_names[module] == "zxc_standard"
+        )
 
     return standard && member[0] == "simd" && member[1] == "loadVec16"
 }

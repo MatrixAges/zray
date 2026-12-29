@@ -41,8 +41,10 @@ export default function (in: Input): Output {
                     state.valid = false
                 } else {
                     const digit: u64 = byte - ascii_digit_first
-                    const fits = state.value < cutoff ||
-                        (state.value == cutoff && digit <= last)
+                    const fits = (
+                        - state.value < cutoff
+                        - or (state.value == cutoff && digit <= last)
+                    )
 
                     state.valid = fits && (!negative || digit.is_zero)
 

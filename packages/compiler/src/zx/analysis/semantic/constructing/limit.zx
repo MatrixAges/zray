@@ -19,10 +19,10 @@ export default function (in: Input): Output {
         )
 
         const children = integers.narrow(children_count)
-    } else if (
-        in.candidate.kind == Kind.Object ||
-            in.candidate.kind == Kind.TaggedUnion
-    ) {
+    } else if ((
+        - in.candidate.kind == Kind.Object
+        - or in.candidate.kind == Kind.TaggedUnion
+    )) {
         const field_types_count = (
             - in.tables.base.field_types.length
             - add in.tables.delta.field_types.length
@@ -38,10 +38,10 @@ export default function (in: Input): Output {
         )
 
         const field_names = integers.narrow(field_names_count)
-    } else if (
-        in.candidate.kind == Kind.ErrorSet ||
-            in.candidate.kind == Kind.Enumeration
-    ) {
+    } else if ((
+        - in.candidate.kind == Kind.ErrorSet
+        - or in.candidate.kind == Kind.Enumeration
+    )) {
         const names_count = (
             - in.tables.base.names.length
             - add in.tables.delta.names.length

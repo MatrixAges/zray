@@ -16,8 +16,10 @@ export default function (in: Input): Output {
     const zero: u32 = 0
 
     return loop({ start: 0, count: zero, entries }, {
-        while: s => s.start < query.length &&
-            (in.max_keys.is_zero || s.count < in.max_keys),
+        while: s => (
+            - s.start < query.length
+            - and (in.max_keys.is_zero || s.count < in.max_keys)
+        ),
         next: s => {
             const end = bytes.indexOfText(query, s.start, separator) ?? query.length
 

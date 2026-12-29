@@ -113,9 +113,9 @@ export default function (in: Input): Output {
                         })
 
                         if (!drop.matched) {
-                            const dup =
-                                f.region == rb.merged_frame.region &&
-                                sameArms({
+                            const dup = match {
+                                f.region != rb.merged_frame.region => false,
+                                _ => sameArms({
                                     left_pool: rb.arm_pool,
                                     left_first: f.arm_first,
                                     left_count: f.arms,
@@ -123,6 +123,7 @@ export default function (in: Input): Output {
                                     right_first: rb.merged_frame.arm_first,
                                     right_count: rb.merged_frame.arms
                                 })
+                            }
 
                             if (dup) {
                                 rb.seen_merged = true

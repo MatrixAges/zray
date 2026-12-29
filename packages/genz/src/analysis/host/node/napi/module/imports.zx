@@ -40,7 +40,10 @@ export default function (in: Input): Output {
             current.state.codec.tree.ast.context = imported.state
             current.state.codec.tree.ast.declarations = declared.state
             current.state.codec.tree.ast.valid =
-                tree.ast.valid && declared.valid
+                (
+                    - tree.ast.valid
+                    - and declared.valid
+                )
             current.index += 1
         },
         return: current => current.state

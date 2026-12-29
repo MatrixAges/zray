@@ -14,8 +14,10 @@ export default function (in: Input): Output {
 
     const parsed = loop({ tokens, state: { ...start, control.index: in.index } }, {
         while: current =>
-            !done(current.state.control.phase) &&
-            current.state.control.index < current.tokens.length,
+            (
+                - !done(current.state.control.phase)
+                - and current.state.control.index < current.tokens.length
+            ),
         next: current => {
             current.state = step({
                 state: current.state,

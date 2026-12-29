@@ -1,11 +1,11 @@
-import { ExprKind, StatementKind } from "@/syntax/model"
+import { ExprKind, StatementKind } from "@/syntax"
 
 import loopPush from "./loop_push"
 import sameText from "./same_text"
 import walkScope from "./walk_scope"
 
 import type { Span } from "@/source"
-import type { BlockTree, ExprTree, Program } from "@/syntax/model"
+import type { BlockTree, ExprTree, Program } from "@/syntax"
 
 export type Input = { source: u8[], header: Program, body_block: u64 }
 
@@ -50,10 +50,10 @@ export default function (in: Input): Output {
         return true
     }
 
-    if (
-        ret_expr >= exprs.nodes.length ||
-            exprs.nodes[ret_expr].kind != ExprKind.Identifier
-    ) {
+    if ((
+        - ret_expr >= exprs.nodes.length
+        - or exprs.nodes[ret_expr].kind != ExprKind.Identifier
+    )) {
         return false
     }
 
@@ -83,18 +83,17 @@ function hasConstPushLoop(arg: {
         next: st => {
             const stmt = blocks.statements[stmts[st.i]]
 
-            const is_const_loop =
-                stmt.kind == StatementKind.Constant &&
-                sameText({ source, a: stmt.name, b: ret_name }) &&
-                loopPush({
+            const is_const = stmt.kind == StatementKind.Constant
+
+            if (is_const && sameText({ source, a: stmt.name, b: ret_name })) {
+                if (loopPush({
                     source,
                     blocks,
                     exprs,
                     row: stmt.first
-                }).push
-
-            if (is_const_loop) {
-                st.found = true
+                }).push) {
+                    st.found = true
+                }
             }
 
             st.i += 1

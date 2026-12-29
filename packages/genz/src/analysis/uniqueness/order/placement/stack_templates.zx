@@ -46,73 +46,77 @@ export default function (in: Input): Output {
         next: s => {
             const row = s.row
 
-            if (expressions.kinds[row] == ExpressionKind.Template &&
-                time[row] != max_u32) {
-                    const norm = analyzeTemplate({
-                        source: {
-                            types,
-                            expression_types: expressions.types,
-                            expression_kinds: expressions.kinds,
-                            expression_lhs: expressions.lhs,
-                            expression_strings: expressions.strings,
-                            items: expressions.extra,
-                            first_item: expressions.lhs[row],
-                            item_count: expressions.rhs[row]
-                        },
-                        values: null
+            if ((
+                - expressions.kinds[row] == ExpressionKind.Template
+                - and time[row] != max_u32
+            )) {
+                const norm = analyzeTemplate({
+                    source: {
+                        types,
+                        expression_types: expressions.types,
+                        expression_kinds: expressions.kinds,
+                        expression_lhs: expressions.lhs,
+                        expression_strings: expressions.strings,
+                        items: expressions.extra,
+                        first_item: expressions.lhs[row],
+                        item_count: expressions.rhs[row]
+                    },
+                    values: null
+                })
+
+                const pieces = norm.pieces
+                const static_max = norm.static_max
+                const no_piece: Piece? = null
+                const single: Piece? = pieces.is_single ? pieces[0] : no_piece
+
+                if (isZeroAllocTemplate(norm, single)) {
+                    s.skip_scratch[row] = true
+                } else if (!isSingleFloat(single)) {
+                    const rep = repeated[row]
+
+                    const loop_ok = isLoopEligible({
+                        rep,
+                        parents: repeats.parent,
+                        concurrent: repeats.concurrent,
+                        owners: repeats.owner,
+                        kinds: expressions.kinds
                     })
 
-                    const pieces = norm.pieces
-                    const static_max = norm.static_max
-                    const no_piece: Piece? = null
-                    const single: Piece? = pieces.is_single ? pieces[0] : no_piece
+                    const eligible = (
+                        - !in.block_scratch[row]
+                        - and !in.thread
+                        - and in.live[row] != func_escape
+                        - and in.live[row] == rep
+                        - and loop_ok
+                    )
 
-                    if (isZeroAllocTemplate(norm, single)) {
-                        s.skip_scratch[row] = true
-                    } else if (!isSingleFloat(single)) {
-                        const rep = repeated[row]
+                    if (eligible) {
+                        const stack_only =
+                            (
+                                - !norm.has_float
+                                - and static_max.is_not_null
+                                - and static_max <= max_cap
+                            )
 
-                        const loop_ok = isLoopEligible({
-                            rep,
-                            parents: repeats.parent,
-                            concurrent: repeats.concurrent,
-                            owners: repeats.owner,
-                            kinds: expressions.kinds
-                        })
+                        const cap: u32 = match {
+                            pieces.is_single => 24,
+                            stack_only => integers.narrow(static_max),
+                            _ => 128
+                        }
 
-                        const eligible = (
-                            - !in.block_scratch[row]
-                            - and !in.thread
-                            - and in.live[row] != func_escape
-                            - and in.live[row] == rep
-                            - and loop_ok
-                        )
+                        const cap_u64: u64 = cap
 
-                        if (eligible) {
-                            const stack_only =
-                                !norm.has_float &&
-                                static_max.is_not_null &&
-                                static_max <= max_cap
+                        if (s.total_bytes + cap_u64 <= max_stack_bytes) {
+                            s.stack_templates[row] = cap
+                            s.total_bytes += cap_u64
 
-                            const cap: u32 = match {
-                                pieces.is_single => 24,
-                                stack_only => integers.narrow(static_max),
-                                _ => 128
-                            }
-
-                            const cap_u64: u64 = cap
-
-                            if (s.total_bytes + cap_u64 <= max_stack_bytes) {
-                                s.stack_templates[row] = cap
-                                s.total_bytes += cap_u64
-
-                                if (stack_only) {
-                                    s.skip_scratch[row] = true
-                                }
+                            if (stack_only) {
+                                s.skip_scratch[row] = true
                             }
                         }
                     }
                 }
+            }
 
             s.row += 1
         },
@@ -125,7 +129,10 @@ export default function (in: Input): Output {
 
 function isZeroAllocTemplate(norm: Normalized, single: Piece?): bool {
     const empty_static =
-        norm.static_max.is_not_null && norm.static_max.is_zero
+        (
+            - norm.static_max.is_not_null
+            - and norm.static_max.is_zero
+        )
 
     if (norm.pieces.is_empty || empty_static) {
         return true

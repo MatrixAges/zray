@@ -25,11 +25,16 @@ export default function (in: Input): Output {
                 current.id = value.first
             } else {
                 const enum_ok =
-                    value.kind == Kind.Enumeration &&
-                    !isCapability({ tables: current.tables, id: current.id })
+                    (
+                        - value.kind == Kind.Enumeration
+                        - and !isCapability({ tables: current.tables, id: current.id })
+                    )
 
                 const byte_list =
-                    value.kind == Kind.List && value.first == scalar_u8
+                    (
+                        - value.kind == Kind.List
+                        - and value.first == scalar_u8
+                    )
 
                 current.comparable =
                     (

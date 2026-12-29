@@ -32,7 +32,7 @@
 
     <If on={$in.plan.is_not_null}>
         <Call
-            fn="../../collection/interface/binding"
+            fn="../../collection/interface.binding"
             in={{ rows: $in.plan.rows, ...$in.plan.external_read }}
         />
 
@@ -62,8 +62,10 @@
                 stamp_path: $in.input.stamp_path,
                 digest: $ctx.output,
                 enabled:
-                    $in.plan.observed.enabled &&
-                    $ctx.binding.registered.failure.is_null
+                    (
+                        - $in.plan.observed.enabled
+                        - and $ctx.binding.registered.failure.is_null
+                    )
             }}
         />
 
@@ -153,7 +155,7 @@
         <Call fn="interfaces" in={$in.input.interfaces} />
 
         <Call
-            fn="../../collection/interface/publish"
+            fn="../../collection/interface.publish"
             in={{ declarations: $ctx.interfaces, sources: $ctx.catalog.sources }}
         />
 

@@ -184,7 +184,10 @@ function buildCallStores(
         while: c => c.slot < total,
         next: c => {
             const is_pctx =
-                c.pi < pctx_slot_indices.length && pctx_slot_indices[c.pi] == c.slot
+                (
+                    - c.pi < pctx_slot_indices.length
+                    - and pctx_slot_indices[c.pi] == c.slot
+                )
 
             if (is_pctx) {
                 const sentinel: u32 = pctx_local_slot_mask + pctx_syms[c.pi]

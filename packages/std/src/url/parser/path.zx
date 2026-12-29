@@ -25,10 +25,13 @@ export default function (in: Input): Output {
                 const first = file && size.is_zero
 
                 if (dots.is_positive) {
-                    const root = file && size == 1 && isWindowsDrive({
-                        input: s.parts[0],
-                        normalized: true
-                    })
+                    const root = match {
+                        file && size == 1 => isWindowsDrive({
+                            input: s.parts[0],
+                            normalized: true
+                        }),
+                        _ => false
+                    }
 
                     const shorten = dots == 2 && size.is_positive && !root
                     if (shorten) {

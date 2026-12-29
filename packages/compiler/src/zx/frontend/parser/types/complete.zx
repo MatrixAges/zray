@@ -17,10 +17,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const state = loop(in, {
-        while: current =>
-            current.frames.is_not_empty &&
-            current.frames[current.frames.length - 1].kind ==
-            TypeKind.Intersection,
+        while: current => isIntersectionTop(current),
         next: current => {
             const frame = current.frames[current.frames.length - 1]
             const result = addNode({
@@ -66,4 +63,12 @@ export default function (in: Input): Output {
     }
 
     return tupleSeparator(addItem(state))
+}
+
+function isIntersectionTop(current: State): bool {
+    if (current.frames.is_empty) {
+        return false
+    }
+
+    return current.frames[current.frames.length - 1].kind == TypeKind.Intersection
 }

@@ -116,9 +116,10 @@ export default function visit(in: Input): Output {
 
                 if (hit != Knowledge.Unknown) {
                     const hit_mask: u64 = match {
-                        state.destination.is_not_null &&
-                            state.destination < state.slot_deps.length =>
-                            state.slot_deps[state.destination],
+                        (
+                            - state.destination.is_not_null
+                            - and state.destination < state.slot_deps.length
+                        ) => state.slot_deps[state.destination],
                         _ => zero_mask
                     }
 

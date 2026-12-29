@@ -64,9 +64,11 @@ export default function (in: Input): Output {
             const stores = entry ? program.stores : program.functions.stores[index]
             const expressions = bodyExpressions(address)
             const has_store_calls = hasStoreCalls(expressions)
-            const eligible = stores.paths.is_empty &&
-                !has_store_calls &&
-                expressions.kinds.some(kind => kind == ExpressionKind.Call)
+            const eligible = (
+                - stores.paths.is_empty
+                - and !has_store_calls
+                - and expressions.kinds.some(kind => kind == ExpressionKind.Call)
+            )
 
             if (eligible) {
                 const selected = selection({
@@ -123,10 +125,12 @@ function hasStoreCalls(expressions: Expressions): bool {
     return loop({ row: 0, found: false }, {
         while: st => !st.found && st.row < expressions.kinds.length,
         next: st => {
-            if (expressions.kinds[st.row] == ExpressionKind.Call &&
-                expressions.rhs[st.row].is_not_zero) {
-                    st.found = true
-                }
+            if ((
+                - expressions.kinds[st.row] == ExpressionKind.Call
+                - and expressions.rhs[st.row].is_not_zero
+            )) {
+                st.found = true
+            }
 
             st.row += 1
         },

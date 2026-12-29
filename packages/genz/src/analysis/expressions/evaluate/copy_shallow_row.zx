@@ -293,7 +293,10 @@ function evalObject(req: {
 
             if (ft.is_not_zero) {
                 const field_ok =
-                    want_field.is_not_null && table.extra[first + 1 + o.k] == want_field
+                    (
+                        - want_field.is_not_null
+                        - and table.extra[first + 1 + o.k] == want_field
+                    )
 
                 if (field_ok && ft == want_in) {
                     o.matched = true

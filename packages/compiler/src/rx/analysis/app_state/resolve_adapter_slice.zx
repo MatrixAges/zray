@@ -77,11 +77,15 @@ export default function (in: Input): Output {
         const ids_idx = obj_fields.names.findIndex(n => n == "ids")
         const ent_idx = obj_fields.names.findIndex(n => n == "entities")
 
-        const ids_ok = ids_idx.is_not_null &&
-            obj_fields.types[ids_idx] == adapter.ids_type
+        const ids_ok = (
+            - ids_idx.is_not_null
+            - and obj_fields.types[ids_idx] == adapter.ids_type
+        )
 
-        const ent_ok = ent_idx.is_not_null &&
-            obj_fields.types[ent_idx] == adapter.entities_map_type
+        const ent_ok = (
+            - ent_idx.is_not_null
+            - and obj_fields.types[ent_idx] == adapter.entities_map_type
+        )
 
         if (!ids_ok || !ent_ok) {
             return failSlice(

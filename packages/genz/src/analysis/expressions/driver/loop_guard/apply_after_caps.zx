@@ -75,8 +75,10 @@ export default function (in: Input): Output {
     const no_loop_fields = after_sa.lower.loop_fields.is_null
     const is_body = child_id == st.body_id
 
-    const is_scope = child_idx < in.kinds.length &&
-        in.kinds[child_idx] == ExpressionKind.Scope
+    const is_scope = (
+        - child_idx < in.kinds.length
+        - and in.kinds[child_idx] == ExpressionKind.Scope
+    )
 
     const eligible_state = no_fields && not_deep && no_iter
     const eligible_target = is_ordinary && no_loop_fields && is_body
@@ -84,8 +86,8 @@ export default function (in: Input): Output {
     const eligible = child.is_not_null && eligible_core && is_scope
 
     const use_loop_caps = (
-        child_id == after_sa.guard.state.body_id &&
-            after_sa.guard.state.capacities.is_not_null
+        - child_id == after_sa.guard.state.body_id
+        - and after_sa.guard.state.capacities.is_not_null
     )
 
     const child_lower: LowerState = match {

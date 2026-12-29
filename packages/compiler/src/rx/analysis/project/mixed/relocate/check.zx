@@ -67,32 +67,20 @@ export default function (in: Input): Output {
                     t0,
                     t1: tid
                 }),
-                Kind.Task =>
-                    okType({
-                        type_map: in.type_map,
-                        id: first,
-                        t0,
-                        t1: tid
-                    }) &&
-                    okType({
-                        type_map: in.type_map,
-                        id: second,
-                        t0,
-                        t1: tid
-                    }),
-                Kind.Map =>
-                    okType({
-                        type_map: in.type_map,
-                        id: first,
-                        t0,
-                        t1: tid
-                    }) &&
-                    okType({
-                        type_map: in.type_map,
-                        id: second,
-                        t0,
-                        t1: tid
-                    }),
+                Kind.Task => okPairTypes({
+                    type_map: in.type_map,
+                    first,
+                    second,
+                    t0,
+                    limit: tid
+                }),
+                Kind.Map => okPairTypes({
+                    type_map: in.type_map,
+                    first,
+                    second,
+                    t0,
+                    limit: tid
+                }),
                 Kind.Tuple => checkTypeRange({
                     ids: types.children,
                     first,
@@ -178,27 +166,33 @@ export default function (in: Input): Output {
             const fid = state.fid
             const ext_id = in.prev_fn_externals[fid]
 
-            if (
-                ext_id.is_not_null &&
-                    in.prev_fn_external_modules[ext_id] >= in.extents.native_modules_count
-            ) {
-                state.ok = false
-            } else if (
-                !okType({
+            if (ext_id.is_not_null) {
+                const mod_id = in.prev_fn_external_modules[ext_id]
+
+                if (mod_id >= in.extents.native_modules_count) {
+                    state.ok = false
+                }
+            }
+
+            if (state.ok) {
+                state.ok = okType({
                     type_map: in.type_map,
                     id: in.prev_fn_input_types[fid],
                     t0,
                     t1
-                }) ||
-                    !okType({
-                        type_map: in.type_map,
-                        id: in.prev_fn_output_types[fid],
-                        t0,
-                        t1
-                    })
-            ) {
-                state.ok = false
-            } else {
+                })
+            }
+
+            if (state.ok) {
+                state.ok = okType({
+                    type_map: in.type_map,
+                    id: in.prev_fn_output_types[fid],
+                    t0,
+                    t1
+                })
+            }
+
+            if (state.ok) {
                 state.ok = okBody({
                     sym_bytes: memory.borrowU8Range(
                         syms_raw,
@@ -240,4 +234,30 @@ export default function (in: Input): Output {
     }
 
     return checkSurface(in)
+}
+
+function okPairTypes(args: {
+    type_map: u32[],
+    first: u32,
+    second: u32,
+    t0: u64,
+    limit: u64
+}): bool {
+    const first_ok = okType({
+        type_map: args.type_map,
+        id: args.first,
+        t0: args.t0,
+        t1: args.limit
+    })
+
+    if (!first_ok) {
+        return false
+    }
+
+    return okType({
+        type_map: args.type_map,
+        id: args.second,
+        t0: args.t0,
+        t1: args.limit
+    })
 }

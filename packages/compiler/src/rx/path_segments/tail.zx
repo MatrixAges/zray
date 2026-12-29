@@ -30,7 +30,10 @@ export default function (in: Input): Output {
     })
 
     const invalid_base =
-        in.directory.is_not_empty && name(in.directory) == in.directory.length
+        (
+            - in.directory.is_not_empty
+            - and name(in.directory) == in.directory.length
+        )
 
     if (!admitted || invalid_base) {
         return { valid: false, suffix: "", attached: false }

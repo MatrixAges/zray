@@ -7,8 +7,10 @@
     <Call fn="lookup" in={$in} />
 
     <If
-        on={$ctx.lookup.candidates.is_not_null ||
-            ($ctx.lookup.value.is_not_null && $ctx.lookup.refined)}
+        on={(
+            - $ctx.lookup.candidates.is_not_null
+            - or ($ctx.lookup.value.is_not_null && $ctx.lookup.refined)
+        )}
     >
         <Return
             value={{ ...$ctx.lookup, require_pending: true }}

@@ -100,7 +100,11 @@ export default function (in: Input): Output {
 
     const phase1 = loop(w0, {
         while: cur =>
-            cur.index < objects.count && cur.context.valid && cur.statements.valid,
+            (
+                - cur.index < objects.count
+                - and cur.context.valid
+                - and cur.statements.valid
+            ),
         next: cur => {
             if (objects.writable[cur.index]) {
                 cur = item({ work: cur, self, changes })

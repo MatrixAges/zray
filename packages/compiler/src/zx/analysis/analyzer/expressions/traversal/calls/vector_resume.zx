@@ -34,7 +34,10 @@ export default function (in: Input): Output {
         Action.VectorSplat => actual == target.first,
         Action.VectorCompare => actual == frame.type_id,
         Action.VectorYes =>
-            argument.kind == Kind.Vector && argument.second == target.second,
+            (
+                - argument.kind == Kind.Vector
+                - and argument.second == target.second
+            ),
         _ => actual == work.state.local.expressions.types[frame.yes]
     }
 

@@ -170,8 +170,10 @@ function isGlobalSliceRoot(req: {
                     encoding.sliceBytes(req.source, node.span.start, node.span.end)
 
                 st.result =
-                    !req.shadows.includes(name) &&
-                    req.state_imports.some(item => item.local_name == name)
+                    (
+                        - !req.shadows.includes(name)
+                        - and req.state_imports.some(item => item.local_name == name)
+                    )
                 st.done = true
             } else if (node.kind == ExprKind.Field) {
                 st.cur = node.first

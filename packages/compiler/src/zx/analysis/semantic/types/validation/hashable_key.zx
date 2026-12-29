@@ -57,7 +57,10 @@ export default function (in: Input): Output {
                     const elem = row({ tables: in.tables, id: entry.first })
 
                     state.valid =
-                        elem.kind == Kind.Scalar && elem.first == scalar_u8
+                        (
+                            - elem.kind == Kind.Scalar
+                            - and elem.first == scalar_u8
+                        )
                 } else if (entry.kind == Kind.Enumeration) {
                     state.valid = true
                 } else if (entry.kind == Kind.Tuple || entry.kind == Kind.Object) {

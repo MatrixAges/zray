@@ -21,8 +21,10 @@ export default function (in: Input): Output {
                     state.steps.push(in.table.rhs[state.id]).value
                 state.id = in.table.lhs[state.id]
             } else {
-                state.valid = kind == ExpressionKind.Reference &&
-                    in.table.lhs[state.id] == in.symbol
+                state.valid = (
+                    - kind == ExpressionKind.Reference
+                    - and in.table.lhs[state.id] == in.symbol
+                )
                 state.active = false
             }
         },

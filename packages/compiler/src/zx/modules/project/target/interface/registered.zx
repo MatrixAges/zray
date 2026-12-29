@@ -13,7 +13,10 @@ export default function (in: Input): Output {
 
     return loop({ index: 0, found }, {
         while: state =>
-            state.found.is_null && state.index < modules.specifiers.length,
+            (
+                - state.found.is_null
+                - and state.index < modules.specifiers.length
+            ),
         next: state => {
             const index = state.index
 

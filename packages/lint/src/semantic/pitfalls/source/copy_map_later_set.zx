@@ -1,0 +1,154 @@
+import { ExprKind, StatementKind } from "@/syntax"
+
+import { directChildExprs, sameText } from "../../generator/source"
+import extractMethodCall from "./copy_map_method"
+
+import type { Span } from "@/source"
+import type { Block, BlockTree } from "@/syntax"
+import type { Context } from "./model"
+
+export type Lookup = { copy_span: Span, map: Span, key: Span }
+
+export type Input = {
+    ctx: Context,
+    block: Block,
+    start: u64,
+    lookup: Lookup
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { ctx, block, start, lookup } = in
+
+    const blocks = ctx.header.blocks
+    const exprs = ctx.header.expressions
+    const empty_u64: u64[] = []
+
+    const seed = loop({ pos: start, out: empty_u64 }, {
+        while: s => s.pos < block.count,
+        next: s => {
+            s.out = s.out.push(blocks.extra_data[block.head + s.pos]).value
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+
+    return loop({ stmt_work: seed, expr_work: empty_u64, found: false }, {
+        while: s => !s.found && (s.stmt_work.is_not_empty || s.expr_work.is_not_empty),
+        next: s => {
+            if (s.expr_work.is_not_empty) {
+                const [rest_e, e_row] = s.expr_work.pop()
+
+                s.expr_work = rest_e
+
+                if (e_row.is_not_null && e_row < exprs.nodes.length) {
+                    if (isMatchedCall(ctx, e_row, lookup)) {
+                        s.found = true
+                    } else {
+                        const kind = exprs.nodes[e_row].kind
+
+                        if (kind != ExprKind.Lambda && kind != ExprKind.StateBlock) {
+                            s.expr_work = s.expr_work.concat(
+                                directChildExprs({ exprs, row: e_row })
+                            ).value
+                        }
+                    }
+                }
+            } else {
+                const [rest_s, s_row] = s.stmt_work.pop()
+
+                s.stmt_work = rest_s
+
+                if (s_row.is_not_null && s_row < blocks.statements.length) {
+                    const stmt = blocks.statements[s_row]
+                    const kind = stmt.kind
+                    const tail = match kind {
+                        StatementKind.Result => true,
+                        StatementKind.Throw => true,
+                        StatementKind.Yield => true,
+                        StatementKind.YieldAll => true,
+                        _ => false
+                    }
+
+                    if (tail) {
+                        if (stmt.first.is_positive) {
+                            s.expr_work = s.expr_work.push(stmt.first - 1).value
+                        }
+                    } else if (kind == StatementKind.Branch) {
+                        s.expr_work = s.expr_work.push(stmt.first).value
+                        s.stmt_work = pushBlockSlot(blocks, stmt.second, s.stmt_work)
+
+                        if (stmt.third.is_positive) {
+                            s.stmt_work =
+                                pushBlockSlot(blocks, stmt.third - 1, s.stmt_work)
+                        }
+                    } else if (kind == StatementKind.Switch) {
+                        s.expr_work = s.expr_work.push(stmt.first).value
+
+                        if (stmt.head + stmt.count <= blocks.extra_data.length) {
+                            s.stmt_work = loop({ k: 0, out: s.stmt_work }, {
+                                while: t => t.k < stmt.count,
+                                next: t => {
+                                    const cid: u64 = blocks.extra_data[stmt.head + t.k]
+
+                                    if (cid < blocks.cases.length) {
+                                        const cid_body = blocks.cases[cid].body
+
+                                        t.out = pushBlockSlot(blocks, cid_body, t.out)
+                                    }
+
+                                    t.k += 1
+                                },
+                                return: t => t.out
+                            })
+                        }
+                    } else if (kind == StatementKind.StateUpdate) {
+                        s.expr_work =
+                            s.expr_work.push(stmt.first).value.push(stmt.second).value
+                    } else {
+                        s.expr_work = s.expr_work.push(stmt.first).value
+                    }
+                }
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function isMatchedCall(ctx: Context, e_row: u64, lookup: Lookup): bool {
+    const hit = extractMethodCall({ ctx, row: e_row, is_set: true })
+
+    if (hit.is_null) {
+        return false
+    }
+
+    const same_map = sameText({ source: ctx.source, a: lookup.map, b: hit.receiver })
+
+    if (!same_map) {
+        return false
+    }
+
+    return sameText({ source: ctx.source, a: lookup.key, b: hit.first_arg })
+}
+
+function pushBlockSlot(blocks: BlockTree, block_row: u64, work: u64[]): u64[] {
+    if (block_row >= blocks.blocks.length) {
+        return work
+    }
+
+    const blk = blocks.blocks[block_row]
+
+    if (blk.head + blk.count > blocks.extra_data.length) {
+        return work
+    }
+
+    return loop({ k: 0, out: work }, {
+        while: s => s.k < blk.count,
+        next: s => {
+            s.out = s.out.push(blocks.extra_data[blk.head + s.k]).value
+            s.k += 1
+        },
+        return: s => s.out
+    })
+}

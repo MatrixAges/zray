@@ -36,12 +36,11 @@ export default function (in: Input): Output {
         block_idx: 0,
         found: false
     }, {
-        while: state =>
-            !state.found &&
-            (
-                state.expr_idx < state.exprs.length ||
-                    state.block_idx < state.blocks.length
-            ),
+        while: state => match {
+            state.found => false,
+            state.expr_idx < state.exprs.length => true,
+            _ => state.block_idx < state.blocks.length
+        },
         next: state => {
             if (state.expr_idx < state.exprs.length) {
                 const expr_id: u64 = state.exprs[state.expr_idx]

@@ -35,7 +35,10 @@ export default function (in: Input): Output {
                     }
 
                     const takes_value =
-                        eq.is_null && containsText(in.value_flags, flag)
+                        (
+                            - eq.is_null
+                            - and containsText(in.value_flags, flag)
+                        )
 
                     s.index += takes_value ? 2 : 1
                 }

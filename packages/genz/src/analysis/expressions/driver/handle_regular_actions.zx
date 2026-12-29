@@ -150,8 +150,11 @@ function handleWork(ctx: ActCtx): InnerOutput {
         }
     }
 
-    const is_scope = pending.is_not_null && match pending {
-        PendingState.Scope(_) => true,
+    const is_scope = match {
+        pending.is_not_null => match pending {
+            PendingState.Scope(_) => true,
+            _ => false
+        },
         _ => false
     }
 

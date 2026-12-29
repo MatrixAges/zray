@@ -38,8 +38,10 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
     const count: u64 = types.second[idx]
 
     const need_alloc =
-        !(kind(types.kinds[elem_id]) == Kind.Scalar &&
-            types.first[elem_id] != scalar_string)
+        !(
+            - kind(types.kinds[elem_id]) == Kind.Scalar
+            - and types.first[elem_id] != scalar_string
+        )
 
     const arr_ty = s.source.abi_types[idx]
     const at_deref = dereference(s.rt.context, syms.at_id)

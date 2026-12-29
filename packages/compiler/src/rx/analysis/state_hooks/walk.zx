@@ -58,7 +58,10 @@ export default function (in: Input): Output {
     })
 
     const eff_walk = match {
-        done.diagnostic.is_null && extracted.effect_hooks.is_not_empty => walkEffects({
+        (
+            - done.diagnostic.is_null
+            - and extracted.effect_hooks.is_not_empty
+        ) => walkEffects({
             hooks,
             program,
             extracted,
@@ -115,10 +118,10 @@ function stepWalk(
         return { ...next_st, shadows: copy(next_st.shadows.slice(0, item.mark)) }
     }
 
-    if (
-        item.kind == WorkKind.PushPrivateParams ||
-            item.kind == WorkKind.PushStmtShadows
-    ) {
+    if ((
+        - item.kind == WorkKind.PushPrivateParams
+        - or item.kind == WorkKind.PushStmtShadows
+    )) {
         return {
             ...next_st,
             shadows: walkShadows({

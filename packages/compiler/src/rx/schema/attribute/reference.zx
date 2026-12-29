@@ -47,11 +47,15 @@ export default function (in: Input): Output {
 
         const fn_path = in.policy == Policy.Type || in.policy == Policy.Module
 
-        const valid = (fn_path && isStandardSpecifier(reference.bytes)) || path({
+        const is_std = fn_path && isStandardSpecifier(reference.bytes)
+
+        const is_path = path({
             path: reference.bytes,
             kind: fn_path ? Kind.FunctionReference : Kind.ModuleReference,
             suffix: ""
         })
+
+        const valid = is_std || is_path
 
         if (!valid) {
             return match in.policy {
@@ -140,10 +144,10 @@ function isPrefixTarget(raw: u8[], text: string): bool {
         return false
     }
 
-    if (
-        bytes.indexOfScalar(raw, 0, '\\').is_not_null ||
-            bytes.indexOfScalar(raw, 0, 0).is_not_null
-    ) {
+    if ((
+        - bytes.indexOfScalar(raw, 0, '\\').is_not_null
+        - or bytes.indexOfScalar(raw, 0, 0).is_not_null
+    )) {
         return false
     }
 

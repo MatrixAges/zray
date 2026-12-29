@@ -31,11 +31,10 @@ export default function (in: Input): Output {
     }
 
     const delta_index: TypeHashIndex? = match {
-        in.state.types.delta_index.is_not_null ||
-            in.state.types.delta.kinds.length >= 64 => prepare([
-                in.state.types.delta,
-                in.state.types.delta_index ?? empty({})
-            ]),
+        (
+            - in.state.types.delta_index.is_not_null
+            - or in.state.types.delta.kinds.length >= 64
+        ) => prepare([in.state.types.delta, in.state.types.delta_index ?? empty({})]),
         _ => null
     }
 

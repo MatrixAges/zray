@@ -15,36 +15,39 @@ export default function (in: Input): Output {
         diagnostic: in.state.diagnostic
     }, {
         while: current =>
-            current.index < current.expressions.kinds.length &&
-            current.diagnostic.message.is_empty,
+            (
+                - current.index < current.expressions.kinds.length
+                - and current.diagnostic.message.is_empty
+            ),
         next: current => {
             const kind = current.expressions.kinds[current.index]
 
-            const is_throw =
-                kind == ExpressionKind.Unary &&
-                decodeUnaryOperator(current.expressions.rhs[current.index]) ==
-                UnaryOperator.Throw
+            const is_throw = match {
+                kind != ExpressionKind.Unary => false,
+                _ =>
+                    decodeUnaryOperator(current.expressions.rhs[current.index]) ==
+                    UnaryOperator.Throw
+            }
 
-            const forbidden = is_throw ||
-                (
-                    match kind {
-                        ExpressionKind.Call => true,
-                        ExpressionKind.StoreGet => true,
-                        ExpressionKind.ListOperation => true,
-                        ExpressionKind.SystemOp => true,
-                        ExpressionKind.Transform => true,
-                        ExpressionKind.Scope => true,
-                        ExpressionKind.Iteration => true,
-                        ExpressionKind.ListUpdate => true,
-                        ExpressionKind.Capture => true,
-                        ExpressionKind.OptionalValue => true,
-                        ExpressionKind.Task => true,
-                        ExpressionKind.AwaitTask => true,
-                        ExpressionKind.CancelTask => true,
-                        ExpressionKind.Parallel => true,
-                        _ => false
-                    }
-                )
+            const is_forbidden_kind = match kind {
+                ExpressionKind.Call => true,
+                ExpressionKind.StoreGet => true,
+                ExpressionKind.ListOperation => true,
+                ExpressionKind.SystemOp => true,
+                ExpressionKind.Transform => true,
+                ExpressionKind.Scope => true,
+                ExpressionKind.Iteration => true,
+                ExpressionKind.ListUpdate => true,
+                ExpressionKind.Capture => true,
+                ExpressionKind.OptionalValue => true,
+                ExpressionKind.Task => true,
+                ExpressionKind.AwaitTask => true,
+                ExpressionKind.CancelTask => true,
+                ExpressionKind.Parallel => true,
+                _ => false
+            }
+
+            const forbidden = is_throw || is_forbidden_kind
 
             if (forbidden) {
                 current.diagnostic = {

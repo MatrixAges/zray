@@ -15,8 +15,10 @@
     />
 
     <If
-        on={$in.kind == Sequence.ExpressionKind.List &&
-            !$ctx.sequence_source.fixed_array}
+        on={(
+            - $in.kind == Sequence.ExpressionKind.List
+            - and !$ctx.sequence_source.fixed_array
+        )}
     >
         <Call
             fn="static_list_mode"

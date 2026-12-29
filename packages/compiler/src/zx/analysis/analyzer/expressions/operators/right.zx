@@ -27,11 +27,14 @@ export default function (in: Input): Output {
     const expressions = in.state.local.expressions
     const index: u64 = in.left
 
+    const is_opt_val = expressions.kinds[index] == ExpressionKind.OptionalValue
+
     const left =
         match {
-            in.operator == BinaryOperator.Coalesce &&
-                expressions.kinds[index] ==
-                ExpressionKind.OptionalValue => expressions.lhs[index],
+            (
+                - in.operator == BinaryOperator.Coalesce
+                - and is_opt_val
+            ) => expressions.lhs[index],
             _ => in.left
         }
 
@@ -95,10 +98,11 @@ export default function (in: Input): Output {
 
     const integer_left = type_id >= scalar_u8 && type_id <= scalar_i64
 
-    const peer = !flags.logical && integer_left && !untypedNumber({
-        tree: in.tree,
-        node: in.right
-    })
+    const peer = (
+        - !flags.logical
+        - and integer_left
+        - and !untypedNumber({ tree: in.tree, node: in.right })
+    )
 
     const expected: u32? = peer ? null : type_id
 

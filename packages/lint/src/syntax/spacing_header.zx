@@ -3,7 +3,7 @@ import { borrowU8Range } from "memory"
 import { ImportKind } from "../../zx/frontend/parser/imports/model"
 
 import type { ImportItem, Span } from "../source"
-import type { Input as Output } from "../spacing/header"
+import type { HeaderInput as Output } from "../spacing"
 import type { Header } from "./style/model"
 
 export type Input = [u8[], Header]
@@ -19,8 +19,10 @@ export default function (in: Input): Output {
 
     const import_rows = loop({ import_row: 0, prefix_row: 0, items: imports }, {
         while: state =>
-            state.import_row < header.imports.length ||
-            state.prefix_row < header.prefixes.length,
+            (
+                - state.import_row < header.imports.length
+                - or state.prefix_row < header.prefixes.length
+            ),
         next: state => {
             const take_prefix = match {
                 state.prefix_row >= header.prefixes.length => false,

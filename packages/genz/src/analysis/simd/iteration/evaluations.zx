@@ -14,6 +14,12 @@ export default function (in: Input): Output {
         return true
     }
 
-    return evaluation({ expressions: in.expressions, subject: iteration.initial }) &&
-        evaluation({ expressions: in.expressions, subject: iteration.next })
+    const init_ok = evaluation({
+        expressions: in.expressions,
+        subject: iteration.initial
+    })
+
+    const next_ok = evaluation({ expressions: in.expressions, subject: iteration.next })
+
+    return init_ok && next_ok
 }

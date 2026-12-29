@@ -1,12 +1,12 @@
 import bytes from "std:bytes"
 
-import { ExprKind, StatementKind } from "@/syntax/model"
+import { ExprKind, StatementKind } from "@/syntax"
 
 import { sameText } from "../../generator/source"
 import bufferEscapes from "./buffer_escapes"
 
 import type { Span } from "@/source"
-import type { ExprNode, Statement } from "@/syntax/model"
+import type { ExprNode, Statement } from "@/syntax"
 import type { Output } from "@syntax/style/shortcut/model"
 import type { Step as Input } from "./model"
 
@@ -54,8 +54,11 @@ function emptyBuffer(ctx: Input, row: u64): bool {
     const base = nodes[method.first]
     const owner = ctx.source.slice(base.span.start, base.span.end)
 
-    return base.kind == ExprKind.Identifier && bytes.equals(owner, "Array") &&
-        bytes.equals(name, "withCapacity")
+    return (
+        - base.kind == ExprKind.Identifier
+        - and bytes.equals(owner, "Array")
+        - and bytes.equals(name, "withCapacity")
+    )
 }
 
 function transient(ctx: Input, decl: Statement): bool {
@@ -155,8 +158,10 @@ function grows(
 
     const base = nodes[method.first]
 
-    return base.kind == ExprKind.Identifier &&
-        names.some(a => refers(ctx.source, a, base.span))
+    return (
+        - base.kind == ExprKind.Identifier
+        - and names.some(a => refers(ctx.source, a, base.span))
+    )
 }
 
 function refers(source: u8[], a: Span, b: Span): bool {

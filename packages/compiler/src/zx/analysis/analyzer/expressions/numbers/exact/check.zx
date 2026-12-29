@@ -64,10 +64,10 @@ export default function (in: Input): Output {
         return { value: 0, message: "floating-point literal is outside the target range" }
     }
 
-    if (
-        width.significant > in.precision &&
-            width.trailing < width.significant - in.precision
-    ) {
+    if ((
+        - width.significant > in.precision
+        - and width.trailing < width.significant - in.precision
+    )) {
         return {
             value: 0,
             message:

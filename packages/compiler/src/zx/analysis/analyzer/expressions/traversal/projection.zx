@@ -46,7 +46,10 @@ export default function (in: Input): Output {
             .nodes[work.frames.singles[work.frames.singles.length - 1]]
 
         const result = match {
-            in.action == Action.CaptureValue || in.action == Action.PropagateValue =>
+            (
+                - in.action == Action.CaptureValue
+                - or in.action == Action.PropagateValue
+            ) =>
                 capture({
                     state: work.state,
                     functions: work.functions,
@@ -86,8 +89,10 @@ export default function (in: Input): Output {
             })
 
             const is_cursor =
-                target.kind == Kind.TaggedUnion &&
-                strings.startsWith(target.label, cursor_state_prefix)
+                (
+                    - target.kind == Kind.TaggedUnion
+                    - and strings.startsWith(target.label, cursor_state_prefix)
+                )
 
             const non_copyable = match target.kind {
                 Kind.PageRegion => true,
@@ -188,14 +193,26 @@ export default function (in: Input): Output {
             span
         })
 
+        const is_unknown_field = strings.startsWith(
+            result.diagnostic.message,
+            "unknown object field"
+        )
+
+        const is_null_prop = (
+            - name.text == "is_null"
+            - or name.text == "is_not_null"
+        )
+
         const diagnostic = match {
-            strings.startsWith(result.diagnostic.message, "unknown object field") &&
-                (name.text == "is_null" || name.text == "is_not_null") => {
-                    code: type_code,
-                    message: optional_only_message,
-                    start: name.start,
-                    end: name.end
-                },
+            (
+                - is_unknown_field
+                - and is_null_prop
+            ) => {
+                code: type_code,
+                message: optional_only_message,
+                start: name.start,
+                end: name.end
+            },
             _ => result.diagnostic
         }
 

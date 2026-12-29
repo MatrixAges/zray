@@ -40,7 +40,10 @@ export default function (in: Input): Output {
     const is_return = control.statement_kinds[statement] == StatementKind.Result
 
     const root =
-        scope_first.is_zero && scope_count == control.statement_kinds.length
+        (
+            - scope_first.is_zero
+            - and scope_count == control.statement_kinds.length
+        )
 
     const unit = context.output_type == scalar_void
     const fallthrough = root && unit
@@ -67,10 +70,10 @@ export default function (in: Input): Output {
     const slot = control.setter_slots[setter]
     const slot_idx: u64 = slot
 
-    if (
-        slot_idx < context.atomic_slots.length &&
-            context.atomic_slots[slot_idx]
-    ) {
+    if ((
+        - slot_idx < context.atomic_slots.length
+        - and context.atomic_slots[slot_idx]
+    )) {
         return null
     }
 

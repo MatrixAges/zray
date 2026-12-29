@@ -38,9 +38,11 @@ export default function (in: Input): Output {
             }
 
             const found = loop({ work: initial, targets }, {
-                while: cur => cur.work.decls.is_not_empty ||
-                    cur.work.stmts.is_not_empty ||
-                    cur.work.exprs.is_not_empty,
+                while: cur => (
+                    - cur.work.decls.is_not_empty
+                    - or cur.work.stmts.is_not_empty
+                    - or cur.work.exprs.is_not_empty
+                ),
                 next: cur => {
                     if (cur.work.decls.is_not_empty) {
                         const popped = cur.work.decls.pop()

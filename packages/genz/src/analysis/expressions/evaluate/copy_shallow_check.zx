@@ -48,14 +48,18 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (in.state_active && stateStored({
-        types,
-        list: expressions.types[id],
-        selected: in.represented,
-        element_storage: in.element_storage,
-        state_elements: in.state_elements
-    })) {
-        return false
+    if (in.state_active) {
+        const stored = stateStored({
+            types,
+            list: expressions.types[id],
+            selected: in.represented,
+            element_storage: in.element_storage,
+            state_elements: in.state_elements
+        })
+
+        if (stored) {
+            return false
+        }
     }
 
     const table: FullExpressions = { ...emptyExpressions(), ...expressions }
@@ -239,9 +243,11 @@ function matchesPatternA(table: FullExpressions, copy_row: u32, parent: u32): bo
     }
 
     if (kind == ExpressionKind.ListUpdate) {
-        return table.rhs[parent] == copy_row &&
-            table.extra[base] != copy_row &&
-            table.extra[base + 1] != copy_row
+        return (
+            - table.rhs[parent] == copy_row
+            - and table.extra[base] != copy_row
+            - and table.extra[base + 1] != copy_row
+        )
     }
 
     return false
@@ -280,9 +286,11 @@ function isIterInitial(table: FullExpressions, iter_row: u32, init_row: u32): bo
 
     const base: u64 = table.lhs[iter_row]
 
-    return table.extra[base] == init_row &&
-        table.extra[base + 4] != init_row &&
-        table.extra[base + 5] != init_row
+    return (
+        - table.extra[base] == init_row
+        - and table.extra[base + 4] != init_row
+        - and table.extra[base + 5] != init_row
+    )
 }
 
 function findLoopTarget(table: FullExpressions, copy_row: u32, p0: u32): LoopTarget? {

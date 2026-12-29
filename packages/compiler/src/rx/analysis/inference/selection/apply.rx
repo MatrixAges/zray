@@ -2,14 +2,16 @@
     <Type from="workflow" as="Workflow" />
     <Type from="model" as="Projection" />
     <Type from="diagnostic" as="Diagnostic" />
-    <Type from="../fields/view" as="Fields" />
-    <Type from="../object_closure/action" as="Objects" />
+    <Type from="../fields" as="Fields" />
+    <Type from="../object_closure" as="Objects" />
 
     <Args in={Workflow.ApplyInput} out={Workflow.StepOutcome} />
 
     <If
-        on={$in.state.phase == Workflow.Phase.Application ||
-            $in.state.phase == Workflow.Phase.ApplicationUnify}
+        on={(
+            - $in.state.phase == Workflow.Phase.Application
+            - or $in.state.phase == Workflow.Phase.ApplicationUnify
+        )}
     >
         <If on={$in.state.projected.is_not_null}>
             <Call
@@ -41,8 +43,10 @@
     </If>
 
     <If
-        on={$in.selection.mode != Fields.Mode.Inferred &&
-            $in.selection.mode != Fields.Mode.Declared}
+        on={(
+            - $in.selection.mode != Fields.Mode.Inferred
+            - and $in.selection.mode != Fields.Mode.Declared
+        )}
     >
         <Call fn="diagnostic" in={Diagnostic.Issue.Source} />
 
@@ -118,8 +122,10 @@
     </If>
 
     <If
-        on={$ctx.project.status == Projection.Status.Ready &&
-            ($ctx.project.count.is_not_zero || $in.final)}
+        on={(
+            - $ctx.project.status == Projection.Status.Ready
+            - and ($ctx.project.count.is_not_zero || $in.final)
+        )}
     >
         <Call
             fn="application/request"

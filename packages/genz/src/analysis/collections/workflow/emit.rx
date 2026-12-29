@@ -1,12 +1,14 @@
 <Module>
-    <Type from="emission" as="Emission" />
+    <Type from="emission" as="Emit" />
 
-    <Args in={Emission.Input} out={Emission.Output} />
+    <Args in={Emit.Input} out={Emit.Output} />
 
     <If
-        on={$in.kind == Emission.CollectionKind.AppendAssumeCapacity ||
-            $in.kind == Emission.CollectionKind.AppendSliceAssumeCapacity ||
-            $in.kind == Emission.CollectionKind.AssumeCapacitySlice}
+        on={(
+            - $in.kind == Emit.CollectionKind.AppendAssumeCapacity
+            - or $in.kind == Emit.CollectionKind.AppendSliceAssumeCapacity
+            - or $in.kind == Emit.CollectionKind.AssumeCapacitySlice
+        )}
     >
         <Call fn="assume_capacity" in={$in} />
 
@@ -14,9 +16,11 @@
     </If>
 
     <If
-        on={$in.kind == Emission.CollectionKind.Push ||
-            $in.kind == Emission.CollectionKind.Append ||
-            $in.kind == Emission.CollectionKind.Concat}
+        on={(
+            - $in.kind == Emit.CollectionKind.Push
+            - or $in.kind == Emit.CollectionKind.Append
+            - or $in.kind == Emit.CollectionKind.Concat
+        )}
     >
         <Call
             module="../append/build"
@@ -38,16 +42,18 @@
                     "bases"
                 ),
                 argument: $in.first,
-                push: $in.kind == Emission.CollectionKind.Push ||
-                    $in.kind == Emission.CollectionKind.Append,
-                append_index: $in.kind == Emission.CollectionKind.Append
+                push: (
+                    - $in.kind == Emit.CollectionKind.Push
+                    - or $in.kind == Emit.CollectionKind.Append
+                ),
+                append_index: $in.kind == Emit.CollectionKind.Append
             }}
         />
 
         <Return value={$ctx.build} />
     </If>
 
-    <If on={$in.kind == Emission.CollectionKind.Splice}>
+    <If on={$in.kind == Emit.CollectionKind.Splice}>
         <Call
             module="../splice/build"
             in={{
@@ -89,10 +95,10 @@
                 "bases"
             ),
             source: $in.items,
-            in_place: $in.kind != Emission.CollectionKind.Slice && $in.in_place,
-            grow: $in.kind != Emission.CollectionKind.Slice && $in.grow,
-            sort: $in.kind == Emission.CollectionKind.Sort,
-            slice: $in.kind == Emission.CollectionKind.Slice
+            in_place: $in.kind != Emit.CollectionKind.Slice && $in.in_place,
+            grow: $in.kind != Emit.CollectionKind.Slice && $in.grow,
+            sort: $in.kind == Emit.CollectionKind.Sort,
+            slice: $in.kind == Emit.CollectionKind.Slice
         }}
     />
 

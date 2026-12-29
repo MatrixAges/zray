@@ -24,8 +24,10 @@
             />
 
             <If
-                on={$ctx.dispatch.payload.is_not_null &&
-                    $ctx.open_node.payload_is_string}
+                on={(
+                    - $ctx.dispatch.payload.is_not_null
+                    - and $ctx.open_node.payload_is_string
+                )}
             >
                 <Call
                     fn="../invocation/synthetic"
@@ -72,8 +74,10 @@
             />
 
             <If
-                on={$ctx.emit.issue.is_null &&
-                    $ctx.open_node.value_is_string}
+                on={(
+                    - $ctx.emit.issue.is_null
+                    - and $ctx.open_node.value_is_string
+                )}
             >
                 <Call
                     fn="../invocation/synthetic"

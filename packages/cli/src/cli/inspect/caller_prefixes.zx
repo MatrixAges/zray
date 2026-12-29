@@ -82,6 +82,9 @@ function parseRxPrefix(toks: Token[], start: u64): LocalPrefix? {
 }
 
 function isQuoted(text: string): bool {
-    return text.length >= 2 && strings.startsWith(text, "\"") &&
-        strings.endsWith(text, "\"")
+    return (
+        - text.length >= 2
+        - and strings.startsWith(text, "\"")
+        - and strings.endsWith(text, "\"")
+    )
 }

@@ -19,8 +19,11 @@
 
         <Case value={Backend.Phase.WorkspaceReady}>
             <If
-                on={$in.target.is_not_null && $in.workspace.is_not_null &&
-                    $in.abi.is_not_null}
+                on={(
+                    - $in.target.is_not_null
+                    - and $in.workspace.is_not_null
+                    - and $in.abi.is_not_null
+                )}
             >
                 <Call
                     fn="workspace"

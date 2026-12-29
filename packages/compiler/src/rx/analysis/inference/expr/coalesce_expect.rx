@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="M" />
-    <Type from="../graph/span_model" as="S" />
-    <Type from="../solve/span_site" as="Site" />
+    <Type from="../graph" as="S" />
+    <Type from="../solve" as="Site" />
 
     <Args
         in={{
@@ -31,7 +31,7 @@
     />
 
     <Call
-        fn="../graph/sync_spans"
+        fn="../graph.syncSpans"
         in={{
             spans: $in.loop.spans,
             nodes_len: $ctx.expect.state.buf.core.parents.length,
@@ -51,7 +51,7 @@
                     "reject"
                 ),
                 state: $ctx.expect.state,
-                spans: $ctx.sync_spans,
+                spans: $ctx.syncSpans,
                 running: false,
                 reject: {
                     type_construction: false,
@@ -65,7 +65,7 @@
     </If>
 
     <Call
-        fn="stack/return_eval_frames"
+        fn="stack.returnEvalFrames"
         in={[
             $in.rest,
             $in.child,
@@ -75,17 +75,17 @@
     />
 
     <Call
-        fn="stack/finish_direct"
+        fn="stack.finishDirect"
         in={[
             {
                 ...$in.loop.omit("state", "spans"),
                 state: $ctx.expect.state,
-                spans: $ctx.sync_spans
+                spans: $ctx.syncSpans
             },
-            $ctx.return_eval_frames,
+            $ctx.returnEvalFrames,
             $in.child
         ]}
     />
 
-    <Return value={$ctx.finish_direct} />
+    <Return value={$ctx.finishDirect} />
 </Module>

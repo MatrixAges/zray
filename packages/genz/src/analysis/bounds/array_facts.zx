@@ -57,8 +57,10 @@ export default function (in: Input): Output {
 
     const k = expressions.kinds[origin.value]
 
-    const is_filled = k == ExpressionKind.Binary &&
+    const is_filled_op =
         decodeBinaryOperator(expressions.rhs[origin.value]) == BinaryOperator.ArrayFilled
+
+    const is_filled = k == ExpressionKind.Binary && is_filled_op
 
     if (is_filled) {
         const first: u64 = expressions.lhs[origin.value]
@@ -267,10 +269,10 @@ function copyOriginFacts(
 
                 s.slot = index.prev_idx[pos]
 
-                if (
-                    fact.kind == FactKind.SameLength &&
-                        !sameKey({ a: fact.arr, b: ctx.origin_key })
-                ) {
+                if ((
+                    - fact.kind == FactKind.SameLength
+                    - and !sameKey({ a: fact.arr, b: ctx.origin_key })
+                )) {
                     const mapped = mapOriginFact(fact, ctx.origin_key, target_key)
 
                     if (mapped.is_not_null) {
@@ -298,17 +300,17 @@ function copyOriginFacts(
 
 function mapOriginFact(fact: Fact, origin_key: PathKey, target_key: PathKey): Fact? {
     if (fact.kind == FactKind.SameLength) {
-        if (
-            sameKey({ a: fact.arr, b: origin_key }) &&
-                !sameKey({ a: fact.idx, b: target_key })
-        ) {
+        if ((
+            - sameKey({ a: fact.arr, b: origin_key })
+            - and !sameKey({ a: fact.idx, b: target_key })
+        )) {
             return { ...fact, arr: target_key }
         }
 
-        if (
-            sameKey({ a: fact.idx, b: origin_key }) &&
-                !sameKey({ a: fact.arr, b: target_key })
-        ) {
+        if ((
+            - sameKey({ a: fact.idx, b: origin_key })
+            - and !sameKey({ a: fact.arr, b: target_key })
+        )) {
             return { ...fact, idx: fact.arr, arr: target_key }
         }
 

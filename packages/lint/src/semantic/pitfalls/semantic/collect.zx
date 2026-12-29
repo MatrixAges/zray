@@ -48,8 +48,10 @@ function discardedCall(req: Input, i: u64): u64? {
         return null
     }
 
-    const valid = payload < req.control_constant_symbols.length &&
-        payload < req.control_constant_values.length
+    const valid = (
+        - payload < req.control_constant_symbols.length
+        - and payload < req.control_constant_values.length
+    )
 
     if (!valid) {
         return null
@@ -71,8 +73,10 @@ function symbolReferenced(req: Input, sym: u32): bool {
     return loop({ r: 0, found: false }, {
         while: s => !s.found && s.r < req.expr_kinds.length,
         next: s => {
-            s.found = req.expr_kinds[s.r] == ExpressionKind.Reference &&
-                req.expr_lhs[s.r] == sym
+            s.found = (
+                - req.expr_kinds[s.r] == ExpressionKind.Reference
+                - and req.expr_lhs[s.r] == sym
+            )
 
             s.r += 1
         },
@@ -134,6 +138,8 @@ function pureCall(req: Input, row: u64): bool {
 
     const mod = req.ext_modules[ext]
 
-    return mod < req.native_specifiers.length &&
-        strings.startsWith(req.native_specifiers[mod], "std:")
+    return (
+        - mod < req.native_specifiers.length
+        - and strings.startsWith(req.native_specifiers[mod], "std:")
+    )
 }

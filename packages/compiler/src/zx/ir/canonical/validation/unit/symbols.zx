@@ -18,11 +18,16 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.symbols.names.length,
+            (
+                - current.valid
+                - and current.index < current.symbols.names.length
+            ),
         next: current => {
             current.valid =
-                current.symbols.names[current.index].is_not_empty &&
-                current.symbols.types[current.index] < current.count
+                (
+                    - current.symbols.names[current.index].is_not_empty
+                    - and current.symbols.types[current.index] < current.count
+                )
             current.index += 1
         },
         return: state => state.valid

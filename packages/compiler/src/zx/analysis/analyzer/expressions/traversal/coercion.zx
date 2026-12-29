@@ -27,8 +27,10 @@ export default function (in: Input): Output {
             const target = iteration.pending.some(item => item.collection == expected)
             const source = iteration.pending.some(item => item.collection == actual)
 
-            const whole = actual == iteration.gen_user_type &&
-                iteration.result_parameter.is_not_null
+            const whole = (
+                - actual == iteration.gen_user_type
+                - and iteration.result_parameter.is_not_null
+            )
 
             const constrained = target || source || whole
 
@@ -59,16 +61,17 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_list_argument = (
-        in.frames.actions.is_not_empty &&
-            in.frames.actions[in.frames.actions.length - 1] == Action.ListArgument
-    )
+    const is_list_argument = match {
+        in.frames.actions.is_empty => false,
+        _ => in.frames.actions[in.frames.actions.length - 1] == Action.ListArgument
+    }
 
-    const is_append_slice = (
-        in.frames.lists.is_not_empty &&
+    const is_append_slice = match {
+        in.frames.lists.is_empty => false,
+        _ =>
             in.frames.lists[in.frames.lists.length - 1].kind ==
             CollectionKind.AppendSliceAssumeCapacity
-    )
+    }
 
     if (is_list_argument && is_append_slice) {
         const actual = in.state.local.expressions.types[in.value]
@@ -80,9 +83,9 @@ export default function (in: Input): Output {
         const expected_row = row({ tables, id: frame.expected })
 
         const matching_vector = (
-            actual_row.kind == Kind.Vector &&
-                expected_row.kind == Kind.List &&
-                actual_row.first == expected_row.first
+            - actual_row.kind == Kind.Vector
+            - and expected_row.kind == Kind.List
+            - and actual_row.first == expected_row.first
         )
 
         if (matching_vector) {
@@ -91,8 +94,8 @@ export default function (in: Input): Output {
     }
 
     const is_same_storage = (
-        in.frames.lists.is_not_empty &&
-            in.frames.lists[in.frames.lists.length - 1].same_storage
+        - in.frames.lists.is_not_empty
+        - and in.frames.lists[in.frames.lists.length - 1].same_storage
     )
 
     if (is_list_argument && is_same_storage) {
@@ -144,7 +147,10 @@ function returnedState(work: Work, expected: u32): Work {
 
     return loop({ work, index: 0 }, {
         while: cur =>
-            cur.index < pending.length && cur.work.state.diagnostic.message.is_empty,
+            (
+                - cur.index < pending.length
+                - and cur.work.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const item = pending[cur.index]
             const field = member({

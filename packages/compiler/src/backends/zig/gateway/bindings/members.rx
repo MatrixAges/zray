@@ -10,8 +10,10 @@
                 state: $in,
                 position: 0,
                 running:
-                    $in.status == Bindings.Status.Valid &&
-                    $in.source.members.count.is_not_zero
+                    (
+                        - $in.status == Bindings.Status.Valid
+                        - and $in.source.members.count.is_not_zero
+                    )
             }}
         />
     </Loop>

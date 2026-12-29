@@ -18,8 +18,10 @@ export default function (in: Input): Output {
         conflict: false
     }, {
         while: state => {
-            const pending = state.left < in.left.names.length ||
-                state.right < in.right.names.length
+            const pending = (
+                - state.left < in.left.names.length
+                - or state.right < in.right.names.length
+            )
 
             return pending && !state.conflict
         },

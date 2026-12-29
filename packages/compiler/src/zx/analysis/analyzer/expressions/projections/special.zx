@@ -41,9 +41,11 @@ export default function (in: Input): Output {
         const aliases = in.state.types.context.aliases
         const same_names = (aliases.row_count + aliases.names.length).is_zero
 
+        const owner_root_kind = in.source.tree.nodes[owner.first].kind
+
         const condition = match {
             owner.kind != ExprKind.Field => true,
-            in.source.tree.nodes[owner.first].kind != ExprKind.Identifier => true,
+            owner_root_kind != ExprKind.Identifier => true,
             _ => same_names
         }
 
@@ -169,7 +171,10 @@ export default function (in: Input): Output {
     }).kind
 
     const enum_or_union =
-        owner_kind == Kind.Enumeration || owner_kind == Kind.TaggedUnion
+        (
+            - owner_kind == Kind.Enumeration
+            - or owner_kind == Kind.TaggedUnion
+        )
 
     if (type_id.found && enum_or_union) {
         if (
@@ -254,8 +259,10 @@ function isUnshadowedMemoryOrder(req: Request): bool {
     })
 
     const has_injected =
-        req.state.local.expression_bindings.is_not_empty ||
-        req.state.local.expression_units.is_not_empty
+        (
+            - req.state.local.expression_bindings.is_not_empty
+            - or req.state.local.expression_units.is_not_empty
+        )
 
     if (has_injected) {
         const binding = injected({
@@ -280,15 +287,17 @@ function isUnshadowedMemoryOrder(req: Request): bool {
         return false
     }
 
-    const const_shadowed = req.source.constant_values.is_not_null && constant({
-        active: req.state.local.active,
-        names: req.state.local.symbols.names,
-        constants: req.source.constant_values,
-        name: root.text
-    }).is_not_null
+    if (req.source.constant_values.is_not_null) {
+        const const_shadowed = constant({
+            active: req.state.local.active,
+            names: req.state.local.symbols.names,
+            constants: req.source.constant_values,
+            name: root.text
+        }).is_not_null
 
-    if (const_shadowed) {
-        return false
+        if (const_shadowed) {
+            return false
+        }
     }
 
     return !named({ types: req.state.types, name: root.text }).found

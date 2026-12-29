@@ -28,10 +28,10 @@ export default function (in: Input): Output {
     const terminal = match kind {
         StatementKind.Result => true,
         StatementKind.Branch =>
-            source
-            .returns[control.branch_yes[payload]] &&
-            source
-            .returns[control.branch_no[payload]],
+            (
+                - source .returns[control.branch_yes[payload]]
+                - and source .returns[control.branch_no[payload]]
+            ),
         StatementKind.Switch => selectionReturns({
             control,
             selection: payload,
@@ -141,10 +141,10 @@ export default function (in: Input): Output {
         return { ...in.state, frames }
     }
 
-    if (
-        kind == StatementKind.Destructure &&
-            source.expressions.kinds[value] == ExpressionKind.Capture
-    ) {
+    if ((
+        - kind == StatementKind.Destructure
+        - and source.expressions.kinds[value] == ExpressionKind.Capture
+    )) {
         return { ...in.state, frames }
     }
 

@@ -63,7 +63,10 @@ export default function (in: Input): Output {
     const not_cancel = expression_kind != ExprKind.Cancel
 
     const not_yield =
-        expression_kind != ExprKind.Yield && expression_kind != ExprKind.YieldAll
+        (
+            - expression_kind != ExprKind.Yield
+            - and expression_kind != ExprKind.YieldAll
+        )
 
     const not_throw = expression_kind != ExprKind.Throw
     const not_propagate = expression_kind != ExprKind.Propagate
@@ -102,10 +105,10 @@ export default function (in: Input): Output {
     }
 
     const next = match {
-        kind == StatementKind.StoreSet || kind == StatementKind.StateUpdate => {
-            ...in.frame,
-            second: result
-        },
+        (
+            - kind == StatementKind.StoreSet
+            - or kind == StatementKind.StateUpdate
+        ) => { ...in.frame, second: result },
         _ => {
             ...in.frame,
             first: match kind {

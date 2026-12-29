@@ -127,8 +127,11 @@ export default function (in: Input): Output {
 
     const phase1 = loop(work, {
         while: current =>
-            current.index < objects.count && current.context.valid &&
-            current.statements.valid,
+            (
+                - current.index < objects.count
+                - and current.context.valid
+                - and current.statements.valid
+            ),
         next: current => {
             if (objects.writable[current.index]) {
                 current = item({ work: current, self, changes })
@@ -146,8 +149,11 @@ export default function (in: Input): Output {
 
     const phase2 = loop({ context: phase1.context, statements: pub_eval, index: 0 }, {
         while: current =>
-            current.index < objects.count && current.context.valid &&
-            current.statements.valid,
+            (
+                - current.index < objects.count
+                - and current.context.valid
+                - and current.statements.valid
+            ),
         next: current => {
             if (objects.writable[current.index]) {
                 const source = field({

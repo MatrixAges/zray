@@ -56,8 +56,10 @@ function inspectScope(req: Input, row: u64): ShortcutIssue? {
     }
 
     const valid_ref =
-        req.expr_kinds[result_expr] == ExpressionKind.Reference &&
-        req.expr_lhs[result_expr] == raw_sym
+        (
+            - req.expr_kinds[result_expr] == ExpressionKind.Reference
+            - and req.expr_lhs[result_expr] == raw_sym
+        )
 
     if (!valid_ref) {
         return null

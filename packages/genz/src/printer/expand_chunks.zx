@@ -77,7 +77,10 @@ export default function (in: Input): Output {
             }
 
             const expression =
-                raw.action == Action.Expression || raw.action == Action.ReturnOperand
+                (
+                    - raw.action == Action.Expression
+                    - or raw.action == Action.ReturnOperand
+                )
             const projected = expression && raw.index.is_not_zero
             const breaks = match {
                 current.scopes.is_empty => empty,
@@ -93,8 +96,10 @@ export default function (in: Input): Output {
                 _ => raw
             }
 
-            const identifier = resolved.action == Action.Expression &&
-                expressions_tree.tags[resolved.id] == ExpressionsKind.Identifier
+            const identifier = match {
+                resolved.action != Action.Expression => false,
+                _ => expressions_tree.tags[resolved.id] == ExpressionsKind.Identifier
+            }
             const frame = match {
                 identifier && !projected => {
                     ...resolved,
@@ -191,7 +196,10 @@ export default function (in: Input): Output {
                 } else if (frame.action == Action.Block) {
                     const outer = current.scopes
                     const outer_replacements =
-                        outer.is_not_empty && outer[outer.length - 1].has_replacements
+                        (
+                            - outer.is_not_empty
+                            - and outer[outer.length - 1].has_replacements
+                        )
 
                     const plan = block({
                         outer_replacements,

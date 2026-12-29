@@ -50,7 +50,10 @@ export default function (in: Input): Output {
         span: { start: in.name.start, end: in.name.end }
     }, {
         while: current =>
-            current.index.is_positive && current.state.diagnostic.message.is_empty,
+            (
+                - current.index.is_positive
+                - and current.state.diagnostic.message.is_empty
+            ),
         next: current => {
             current.index -= 1
 

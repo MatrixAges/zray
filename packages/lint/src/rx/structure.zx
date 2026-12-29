@@ -76,30 +76,33 @@ export default function (in: Input): Output {
                     const child = node.child_start + top.child_index
 
                     if (node.whitespace_only) {
-                        const prev_multi =
-                            top.has_previous &&
-                            multiline({
+                        const prev_multi = match {
+                            top.has_previous => multiline({
                                 source: in.source,
                                 start: top.previous_span_start,
                                 end: top.previous_span_end
-                            })
+                            }),
+                            _ => false
+                        }
 
-                        const cur_multi =
-                            top.has_previous &&
-                            multiline({
+                        const cur_multi = match {
+                            top.has_previous => multiline({
                                 source: in.source,
                                 start: state.last_start,
                                 end: state.last_end
-                            })
+                            }),
+                            _ => false
+                        }
 
-                        const shape_diff =
-                            top.has_previous &&
-                            !sameShape({
+                        const shape_diff = match {
+                            top.has_previous => !sameShape({
                                 nodes: in.nodes,
                                 attributes: in.attributes,
                                 left: top.previous_child,
                                 right: child
-                            })
+                            }),
+                            _ => false
+                        }
 
                         const separate = prev_multi || cur_multi || shape_diff
 

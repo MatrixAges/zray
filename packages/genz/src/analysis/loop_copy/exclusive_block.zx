@@ -174,14 +174,16 @@ function walkSwitch(
     })
 
     const tail = match {
-        exclusive && flag(req.terminates, control.case_bodies[scan.only_c]) =>
-            pushBlockStatements({
-                control,
-                start: st.pos + 1,
-                end: req.end,
-                exprs: st.mark_exprs,
-                blocks: sw_out.mark_blocks
-            }),
+        (
+            - exclusive
+            - and flag(req.terminates, control.case_bodies[scan.only_c])
+        ) => pushBlockStatements({
+            control,
+            start: st.pos + 1,
+            end: req.end,
+            exprs: st.mark_exprs,
+            blocks: sw_out.mark_blocks
+        }),
         _ => { exprs: st.mark_exprs, blocks: sw_out.mark_blocks }
     }
 

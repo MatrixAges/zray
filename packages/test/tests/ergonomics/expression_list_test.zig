@@ -478,3 +478,106 @@ test "EX-3: expression lists reject wide items at every position in a right-fold
         \\        - coalesce in.settings.default_permissions_mask_for_unrecognized_workspace_visitors
     , "90 columns");
 }
+
+fn expectExprSyntax(comptime header: []const u8, comptime expr: []const u8, expected: ?[]const u8) !void {
+    const source = header ++
+        "\n\nexport default function (in: Input): Output {\n" ++
+        "    return " ++ expr ++ "\n" ++
+        "}\n";
+
+    var result = try compiler.analyzeProject(
+        std.testing.allocator,
+        &.{.{ .path = "main.zx", .source = source }},
+        .{ .entry = "main.zx" },
+    );
+
+    defer result.deinit();
+    errdefer std.debug.print("unexpected analysis result for:\n{s}\n", .{source});
+
+    if (expected) |message| {
+        try std.testing.expect(result.value == .diagnostic);
+
+        const diagnostic = result.value.diagnostic;
+
+        errdefer std.debug.print("{s}: {s}\n", .{ @tagName(diagnostic.code), diagnostic.message });
+
+        try std.testing.expectEqual(.syntax, diagnostic.code);
+        try std.testing.expect(std.mem.indexOf(u8, diagnostic.message, message) != null);
+    } else {
+        try std.testing.expect(result.value == .ir);
+    }
+}
+
+test "CL-1: parser rejects unparenthesized &&/|| mixes and preserves ?? mix error" {
+    const bool_header =
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+    ;
+
+    const mixed_logical_msg = "&& cannot be mixed with || without parentheses";
+
+    try expectExprSyntax(bool_header, "in.a || in.b && in.c", mixed_logical_msg);
+    try expectExprSyntax(bool_header, "in.a && in.b || in.c", mixed_logical_msg);
+    try expectExprSyntax(bool_header,
+        \\(
+        \\        - in.a
+        \\        - and in.a || in.b && in.c
+        \\    )
+    , mixed_logical_msg);
+
+    try expectExprSyntax(bool_header, "in.a || (in.b && in.c)", null);
+    try expectExprSyntax(bool_header, "(in.a && in.b) || in.c", null);
+    try expectExprSyntax(bool_header,
+        \\(
+        \\        - in.a
+        \\        - and in.b
+        \\        - or in.c
+        \\    )
+    , null);
+
+    const coalesce_header =
+        \\export type Input = { a: bool?, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+    ;
+
+    const mixed_coalesce_msg = "?? cannot be mixed with && or || without parentheses";
+
+    try expectExprSyntax(coalesce_header, "in.a ?? in.b && in.c", mixed_coalesce_msg);
+    try expectExprSyntax(coalesce_header, "in.a ?? in.b || in.c", mixed_coalesce_msg);
+    try expectExprSyntax(coalesce_header, "in.b && in.a ?? in.c", mixed_coalesce_msg);
+    try expectExprSyntax(coalesce_header, "in.b || in.a ?? in.c", mixed_coalesce_msg);
+}
+
+test "CL-1: condition items allow 31-60 columns and reject >60 columns or multiline items" {
+    const header =
+        \\export type Input = {
+        \\    ready: bool,
+        \\    mode: u64,
+        \\    first_condition_flag_under_sixty_cols: bool,
+        \\    second_condition_flag_under_sixty_cols: bool,
+        \\    condition_flag_exceeding_sixty_columns_for_condition_list_item: bool
+        \\}
+        \\
+        \\export type Output = bool
+    ;
+
+    try expectListStyle(header,
+        \\        - in.first_condition_flag_under_sixty_cols
+        \\        - and in.second_condition_flag_under_sixty_cols
+    , null);
+
+    try expectListStyle(header,
+        \\        - in.ready
+        \\        - and in.condition_flag_exceeding_sixty_columns_for_condition_list_item
+    , "condition items must fit in 60 columns; flatten into separate named bindings");
+
+    try expectListStyle(header,
+        \\        - in.ready
+        \\        - and match in.mode {
+        \\            1 => true,
+        \\            _ => false
+        \\        }
+    , "condition items must stay on one line; flatten into separate named bindings");
+}

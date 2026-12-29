@@ -86,24 +86,28 @@ export default function (in: Input): Output {
             } else {
                 s.running = false
 
-                const branches = kind == ExpressionKind.Match ||
-                    kind == ExpressionKind.UnionMatch ||
-                    kind == ExpressionKind.Conditional
+                const is_match = kind == ExpressionKind.Match
+                const is_union = kind == ExpressionKind.UnionMatch
+                const is_cond = kind == ExpressionKind.Conditional
+                const branches = is_match || is_union || is_cond
 
                 const literal = kind == ExpressionKind.List || kind == ExpressionKind.Map
-                const update = kind == ExpressionKind.ListOperation ||
-                    kind == ExpressionKind.ListUpdate
+                const is_list_op = kind == ExpressionKind.ListOperation
+                const is_list_upd = kind == ExpressionKind.ListUpdate
+                const update = is_list_op || is_list_upd
                 const container = literal || update || kind == ExpressionKind.Transform
 
                 s.done = !branches
 
                 if (container) {
                     const stored = storedElements({ expressions, node: expr_id, slot })
+                    const elems = stored.elements
+                    const srcs = stored.sources
                     const types = expressions.types
+                    const elem_ok = elems.every(id => slot_counts[types[id]].is_zero)
+                    const src_ok = srcs.every(id => slot_counts[types[id]].is_zero)
 
-                    s.done =
-                        stored.elements.every(id => slot_counts[types[id]].is_zero) &&
-                        stored.sources.every(id => slot_counts[types[id]].is_zero)
+                    s.done = elem_ok && src_ok
                 }
             }
 

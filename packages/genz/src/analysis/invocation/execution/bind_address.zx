@@ -37,8 +37,10 @@ export default function (in: Input): Output {
                 } else {
                     state.done = true
                     state.result =
-                        kind == ExpressionsKind.Identifier ||
-                        kind == ExpressionsKind.Dereference
+                        (
+                            - kind == ExpressionsKind.Identifier
+                            - or kind == ExpressionsKind.Dereference
+                        )
                 }
             }
         },

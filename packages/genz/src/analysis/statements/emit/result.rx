@@ -59,8 +59,10 @@
                 emit: $in.emit,
                 context: $in.statement.context,
                 object:
-                    $ctx.thread_plan.is_not_null &&
-                    $ctx.thread_plan.thread_return == true,
+                    (
+                        - $ctx.thread_plan.is_not_null
+                        - and $ctx.thread_plan.thread_return == true
+                    ),
                 value: $in.receipt.is_null ? null : $in.receipt.expression
             }}
         />

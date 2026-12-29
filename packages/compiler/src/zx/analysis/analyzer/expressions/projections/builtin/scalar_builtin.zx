@@ -131,7 +131,10 @@ export default function (in: Input): Output {
                 type_id_u32 => in.type_id > type_id_u32,
                 type_id_u64 => is_signed,
                 type_id_i32 =>
-                    in.type_id >= type_id_u32 && in.type_id != type_id_i32,
+                    (
+                        - in.type_id >= type_id_u32
+                        - and in.type_id != type_id_i32
+                    ),
                 _ => in.type_id == type_id_u64
             }
 

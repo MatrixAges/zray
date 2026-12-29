@@ -20,16 +20,17 @@ export default function (in: Input): Output {
 
     const limit = in.tokens.length
 
-    const index = loop({ index: first }, {
-        while: state => state.index < limit &&
-            (
-                in.tokens[state.index].comment ||
-                    in.tokens[state.index].text == open_call
-            ),
-        next: state => {
-            state.index += 1
+    const t = in.tokens
+
+    const index = loop({ i: first }, {
+        while: s => (
+            - s.i < limit
+            - and (t[s.i].comment || t[s.i].text == open_call)
+        ),
+        next: s => {
+            s.i += 1
         },
-        return: state => state.index
+        return: s => s.i
     })
 
     if (index >= limit || in.tokens[index].text != open_list) {

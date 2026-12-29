@@ -3,10 +3,7 @@
 
     <Args in={Evaluation.Step} out={Evaluation.Outcome} />
 
-    <Loop
-        on={$in.cursor.index < $in.cursor.operations.length &&
-            $in.cursor.operations[$in.cursor.index] == Evaluation.Operation.Literal}
-    >
+    <Loop on={$in.cursor.at_literal}>
         <Call module="literal" in={$in} />
     </Loop>
 

@@ -50,8 +50,10 @@ export default function (in: Input): Output {
                 const toks = tokens(text)
                 const caller_dir = path.dirname(absolute)
                 const caller_pkg = match {
-                    target_pkg.dir.is_not_empty && isInside(target_pkg.dir, caller_dir) =>
-                        target_pkg,
+                    (
+                        - target_pkg.dir.is_not_empty
+                        - and isInside(target_pkg.dir, caller_dir)
+                    ) => target_pkg,
                     _ => loadManifest(caller_dir)
                 }
                 const ctx: CallerContext = {
@@ -118,7 +120,10 @@ function matches(ctx: CallerContext, ref: Reference): bool {
 
     return cands.some(
         dir =>
-            path.dirname(ctx.file) == dir && stem(path.basename(ctx.file)) == member_name
+            (
+                - path.dirname(ctx.file) == dir
+                - and stem(path.basename(ctx.file)) == member_name
+            )
     )
 }
 
@@ -152,8 +157,11 @@ function isInside(root: string, target: string): bool {
         return false
     }
 
-    return root.is_empty || strings.endsWith(root, "/") ||
-        encoding.sliceBytes(target, root.length, root.length + 1) == "/"
+    if (root.is_empty || strings.endsWith(root, "/")) {
+        return true
+    }
+
+    return encoding.sliceBytes(target, root.length, root.length + 1) == "/"
 }
 
 function equivalent(file: string, spec: string): bool {

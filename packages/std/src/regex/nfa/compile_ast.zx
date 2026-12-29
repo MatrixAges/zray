@@ -170,7 +170,11 @@ export default function compileAst(in: Input): Output {
                 const eff_next = top.use_cur ? s.cur_entry : top.explicit_next
                 const kind = ast.node_kind[top.nid]
                 const is_leaf =
-                    kind == ast_byte || kind == ast_class || kind == ast_anchor
+                    (
+                        - kind == ast_byte
+                        - or kind == ast_class
+                        - or kind == ast_anchor
+                    )
 
                 if (kind == ast_empty) {
                     s.cur_entry = eff_next

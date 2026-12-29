@@ -4,7 +4,7 @@ import methodCall from "./method_call"
 import sameText from "./same_text"
 
 import type { Span } from "@/source"
-import type { ExprTree, Program } from "@/syntax/model"
+import type { ExprTree, Program } from "@/syntax"
 import type { ShortcutIssue } from "@syntax/style/shortcut/model"
 
 export type Input = { source: u8[], header: Program, parents: u64?[] }
@@ -130,7 +130,11 @@ function directCollectSpan(arg: {
     const mc = methodCall({ source, exprs, row: p2 })
 
     const is_collect_method =
-        mc.is_not_null && mc.receiver == call_row && mc.is_collect
+        (
+            - mc.is_not_null
+            - and mc.receiver == call_row
+            - and mc.is_collect
+        )
 
     const valid_collect = is_collect_method && mc.arg_count.is_zero
 

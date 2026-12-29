@@ -8,6 +8,7 @@ import matchKeywordWord from "../match_keyword_word"
 import { Kind, Symbol } from "../token_model"
 import classify from "./classify"
 import scanIdentTail from "./scan_ident_tail"
+import scanOp from "./scan_op"
 import scanSpecial from "./scan_special"
 import { SpecialTag } from "./scan_special"
 import scanTail from "./scan_tail"
@@ -144,8 +145,11 @@ export default function (in: Input): Output {
                             const is_lower_kw = b >= 'a' && tok_len >= 2 && tok_len <= 11
                             const is_upper_input = b == 'I' && tok_len == 5
                             const is_upper_output = b == 'O' && tok_len == 6
-                            const is_kw_cand =
-                                is_lower_kw || is_upper_input || is_upper_output
+                            const is_kw_cand = (
+                                - is_lower_kw
+                                - or is_upper_input
+                                - or is_upper_output
+                            )
 
                             const word = match {
                                 tok_len == 1 && b == '_' => Keyword.Underscore,
@@ -181,71 +185,23 @@ export default function (in: Input): Output {
                             }
                         } else {
                             if (act == 4) {
-                                const nxt: u8 = pos + 1 < length ? source[pos + 1] : 0
-                                const aft: u8 = pos + 2 < length ? source[pos + 2] : 0
-                                const dot3 = b == '.' && nxt == '.' && aft == '.'
-
-                                const op_sym = match b {
-                                    '.' => match {
-                                        dot3 => Symbol.Spread,
-                                        nxt == '.' => Symbol.Range,
-                                        _ => Symbol.Dot
-                                    },
-                                    '=' => match nxt {
-                                        '=' => Symbol.Equal,
-                                        '>' => Symbol.Arrow,
-                                        _ => Symbol.Assign
-                                    },
-                                    '!' => nxt == '=' ? Symbol.NotEqual : Symbol.Not,
-                                    '<' => match nxt {
-                                        '<' => Symbol.ShiftLeft,
-                                        '=' => Symbol.LessEqual,
-                                        _ => Symbol.Less
-                                    },
-                                    '>' => match nxt {
-                                        '>' => Symbol.ShiftRight,
-                                        '=' => Symbol.GreaterEqual,
-                                        _ => Symbol.Greater
-                                    },
-                                    '+' => nxt == '%' ? Symbol.WrapAdd : Symbol.Plus,
-                                    '-' => match nxt {
-                                        '>' => Symbol.Pipeline,
-                                        '%' => Symbol.WrapSub,
-                                        '|' => Symbol.SatSub,
-                                        _ => Symbol.Minus
-                                    },
-                                    '*' => nxt == '%' ? Symbol.WrapMul : Symbol.Star,
-                                    '?' => nxt == '?' ? Symbol.Coalesce : Symbol.Question,
-                                    '&' => nxt == '&' ? Symbol.And : Symbol.Ampersand,
-                                    _ => nxt == '|' ? Symbol.Or : Symbol.Pipe
-                                }
-
-                                const op_len: u64 = match {
-                                    dot3 => 3,
-                                    op_sym == Symbol.Dot => 1,
-                                    op_sym == Symbol.Assign => 1,
-                                    op_sym == Symbol.Not => 1,
-                                    op_sym == Symbol.Less => 1,
-                                    op_sym == Symbol.Greater => 1,
-                                    op_sym == Symbol.Plus => 1,
-                                    op_sym == Symbol.Minus => 1,
-                                    op_sym == Symbol.Star => 1,
-                                    op_sym == Symbol.Question => 1,
-                                    op_sym == Symbol.Ampersand => 1,
-                                    op_sym == Symbol.Pipe => 1,
-                                    _ => 2
-                                }
+                                const op = scanOp({
+                                    source,
+                                    length,
+                                    pos,
+                                    byte: b
+                                })
 
                                 c.tokens = c.tokens.appendAssumeCapacity({
                                     kind: Kind.Punctuation,
                                     word: Keyword.Root,
-                                    symbol: op_sym,
-                                    span: { start: pos, end: pos + op_len },
+                                    symbol: op.symbol,
+                                    span: { start: pos, end: pos + op.length },
                                     line_break: c.tokens.is_not_empty && c.line_break,
                                     dollar: false
                                 })
                                 c.line_break = false
-                                c.pos = pos + op_len
+                                c.pos = pos + op.length
                             } else {
                                 const fast_num =
                                     act == 3 ? tryFastDecimal(source, pos) : zero
@@ -285,13 +241,15 @@ export default function (in: Input): Output {
                                         c.line_break = c.line_break || sp.line_break
                                         c.pos = sp.next_pos
                                     } else {
+                                        const has_tokens = c.tokens.is_not_empty
+                                        const line_break = has_tokens && c.line_break
+
                                         c.tokens = c.tokens.appendAssumeCapacity({
                                             kind: sp.kind,
                                             word: Keyword.Root,
                                             symbol: sp.symbol,
                                             span: { start: pos, end: sp.end },
-                                            line_break:
-                                                c.tokens.is_not_empty && c.line_break,
+                                            line_break,
                                             dollar: false
                                         })
                                         c.line_break = false
@@ -313,9 +271,11 @@ export default function (in: Input): Output {
                 })
 
                 const jumped = inner.diag_msg.is_not_empty || inner.pos >= end
-                const tail_nl =
-                    !jumped && inner.cursor < 64 &&
-                    (masks.nl_mask >> inner.cursor).is_not_zero
+                const tail_nl = (
+                    - !jumped
+                    - and inner.cursor < 64
+                    - and (masks.nl_mask >> inner.cursor).is_not_zero
+                )
 
                 s.tokens = inner.tokens
                 s.comments = inner.comments

@@ -11,8 +11,10 @@ import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     return loop({ state: in, index: 0 }, {
-        while: current => current.index < in.source.public.length &&
-            current.state.status == Status.Ready,
+        while: current => (
+            - current.index < in.source.public.length
+            - and current.state.status == Status.Ready
+        ),
         next: current => {
             const value = in.source.public[current.index]
             const name = `${public_prefix}${current.index}`

@@ -27,14 +27,16 @@ export default function (in: Input): Output {
             if (index == in.root || state.reachable[index] == visited) {
                 const node = in.tree.nodes[index]
 
-                if (
-                    node.kind == ExprKind.Field && pathRoot({
+                if (node.kind == ExprKind.Field) {
+                    const is_root = pathRoot({
                         source: in.source,
                         nodes: in.tree.nodes,
                         target: node.first
                     })
-                ) {
-                    state.paths = state.paths.push(index).value
+
+                    if (is_root) {
+                        state.paths = state.paths.push(index).value
+                    }
                 }
 
                 const first: u64? = match node.kind {

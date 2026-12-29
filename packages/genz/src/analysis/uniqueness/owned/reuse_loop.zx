@@ -88,10 +88,10 @@ function isFieldEligible(arg: Input, field_type: u32, field_idx: u32?): bool {
     const selected = arg.facts.selected
     const ft_u64: u64 = field_type
 
-    if (
-        ft_u64 >= types.kinds.length ||
-            kind(types.kinds[ft_u64]) != Kind.List
-    ) {
+    if ((
+        - ft_u64 >= types.kinds.length
+        - or kind(types.kinds[ft_u64]) != Kind.List
+    )) {
         return false
     }
 
@@ -103,10 +103,10 @@ function isFieldEligible(arg: Input, field_type: u32, field_idx: u32?): bool {
         const field_u64: u64 = field_idx
 
         if (arg.fields_borrowed.is_not_null) {
-            if (
-                field_u64 >= arg.fields_borrowed.length ||
-                    arg.fields_borrowed[field_u64]
-            ) {
+            if ((
+                - field_u64 >= arg.fields_borrowed.length
+                - or arg.fields_borrowed[field_u64]
+            )) {
                 return false
             }
         }
@@ -173,9 +173,11 @@ function checkDirectListReset(arg: Input): bool {
 function unwrapBodyObject(table: Expressions, start: u32): u32? {
     const unwrapped = loop({ cur: start, depth: 0 }, {
         while: s =>
-            s.depth < 16 &&
-            s.cur < table.kinds.length &&
-            table.kinds[s.cur] == ExpressionKind.Scope,
+            (
+                - s.depth < 16
+                - and s.cur < table.kinds.length
+                - and table.kinds[s.cur] == ExpressionKind.Scope
+            ),
         next: s => {
             s.cur = table.extra[table.lhs[s.cur]]
             s.depth += 1
@@ -231,24 +233,27 @@ function checkSplitObjectReset(arg: Input, type_idx: u64): bool[]? {
             const fval = table.extra[obj_first + 1 + obj_count + s.j]
             const fid_u64: u64 = fid
 
-            const field_ok =
-                fid_u64 < count &&
-                isQuickEmptyCandidate(table, fval) &&
-                isFieldEligible(
+            const quick_ok = fid_u64 < count && isQuickEmptyCandidate(table, fval)
+
+            const field_ok = match {
+                !quick_ok => false,
+                _ => isFieldEligible(
                     arg,
                     arg.facts.types.field_types[first + fid_u64],
                     fid
                 )
+            }
 
-            const field_empty =
-                field_ok &&
-                irObject(
+            const field_empty = match {
+                !field_ok => false,
+                _ => irObject(
                     ObjectQuery.IsEmptyList({
                         table,
                         start: fval,
                         cross_iteration: true
                     })
                 ).ok
+            }
 
             if (field_empty) {
                 if (!s.any) {

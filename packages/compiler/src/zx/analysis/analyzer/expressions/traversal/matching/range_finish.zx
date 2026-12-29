@@ -27,13 +27,15 @@ export default function (in: Input): Output {
     const subj_kind = work.state.local.expressions.kinds[subj_idx]
 
     const literal_int =
-        subj_kind == ExpressionKind.Integer ||
-        subj_kind == ExpressionKind.NegativeInteger
+        (
+            - subj_kind == ExpressionKind.Integer
+            - or subj_kind == ExpressionKind.NegativeInteger
+        )
 
-    const can_reuse = literal_int || reusable({
-        expressions: work.state.local.expressions,
-        value: subject
-    })
+    const can_reuse = match {
+        literal_int => true,
+        _ => reusable({ expressions: work.state.local.expressions, value: subject })
+    }
 
     const bound = bindSubject({
         state: work.state,

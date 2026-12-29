@@ -8,7 +8,7 @@ import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import emitUnary from "../../operators/unary"
 import { view } from "../../state/list"
-import emitBorrowed from "../../state/list/emit/emit_borrowed"
+import { emitBorrowed } from "../../state/list/emit"
 import allocateArray from "./allocate_array"
 import allocateMap from "./allocate_map"
 import builtinUnaryResult from "./builtin_unary_result"
@@ -101,8 +101,10 @@ export default function (in: Input): Output {
         return vector(in)
     }
 
-    const negation = in.operator == UnaryOperator.Negate ||
-        in.operator == UnaryOperator.Not
+    const negation = (
+        - in.operator == UnaryOperator.Negate
+        - or in.operator == UnaryOperator.Not
+    )
 
     if (!negation && in.operator != UnaryOperator.BitNot) {
         return builtinUnaryResult(in)

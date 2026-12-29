@@ -49,10 +49,10 @@ export default function (in: Input): Output {
     }
 
     if (transform_kind == TransformKind.Map) {
-        if (
-            decodeOptional(expressions.extra[first + 3]).is_not_null ||
-                scalar != in.types.first[output]
-        ) {
+        if ((
+            - decodeOptional(expressions.extra[first + 3]).is_not_null
+            - or scalar != in.types.first[output]
+        )) {
             return rejected
         }
 
@@ -86,10 +86,10 @@ export default function (in: Input): Output {
         return rejected
     }
 
-    if (
-        expressions.types[subject] != scalar ||
-            expressions.types[initial] != scalar
-    ) {
+    if ((
+        - expressions.types[subject] != scalar
+        - or expressions.types[initial] != scalar
+    )) {
         return rejected
     }
 
@@ -112,12 +112,16 @@ export default function (in: Input): Output {
     const elem_symbol = expressions.extra[first + 5]
 
     const left_is_acc =
-        expressions.kinds[left] == ExpressionKind.Reference &&
-        expressions.lhs[left] == acc_symbol
+        (
+            - expressions.kinds[left] == ExpressionKind.Reference
+            - and expressions.lhs[left] == acc_symbol
+        )
 
     const right_is_acc =
-        expressions.kinds[right] == ExpressionKind.Reference &&
-        expressions.lhs[right] == acc_symbol
+        (
+            - expressions.kinds[right] == ExpressionKind.Reference
+            - and expressions.lhs[right] == acc_symbol
+        )
 
     if (left_is_acc == right_is_acc) {
         return rejected

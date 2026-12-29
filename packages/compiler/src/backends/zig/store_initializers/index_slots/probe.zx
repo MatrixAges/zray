@@ -26,14 +26,18 @@ export default function (in: Input): Output {
         next: state => {
             const entry = buckets[state.index]
 
-            if (
-                entry.is_zero ||
-                    (memory.readTextColumn(keys, entry - 1, false).or_empty) == key
-            ) {
-                state.row = entry.is_zero ? null : entry - 1
+            if (entry.is_zero) {
+                state.row = null
                 state.found = true
             } else {
-                state.index = integers.andBits(state.index + 1, mask)
+                const entry_key = memory.readTextColumn(keys, entry - 1, false).or_empty
+
+                if (entry_key == key) {
+                    state.row = entry - 1
+                    state.found = true
+                } else {
+                    state.index = integers.andBits(state.index + 1, mask)
+                }
             }
         },
         return: state => state.omit("found")

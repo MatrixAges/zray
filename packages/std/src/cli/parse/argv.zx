@@ -124,9 +124,12 @@ export default function (in: Input): Output {
 
     const landed = spec.commands[routed.command_id]
 
-    const needs_subcommand =
-        landed.subcommands.or_empty.is_not_empty &&
-        !(routed.command_id.is_zero && spec.root_executable.or_false)
+    const root_exec = routed.command_id.is_zero && spec.root_executable.or_false
+
+    const needs_subcommand = (
+        - landed.subcommands.or_empty.is_not_empty
+        - and !root_exec
+    )
 
     if (needs_subcommand && routed.index >= argv.length) {
         return {

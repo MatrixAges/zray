@@ -229,7 +229,10 @@ export default function (in: Input): Output {
 
     if (in.name.text == "unsafe_utf8_string") {
         const is_byte_list =
-            in.type_row.kind == Kind.List && in.type_row.first == type_id_u8
+            (
+                - in.type_row.kind == Kind.List
+                - and in.type_row.first == type_id_u8
+            )
 
         if (!is_byte_list) {
             return reject({
@@ -271,8 +274,10 @@ function isStandardSource(file_name: string): bool {
     const slash: u8 = '/'
     const path = file_name.bytes.map(ch => ch == '\\' ? slash : ch).value
 
-    const standard = bytes.startsWithText(path, 0, "std/src/") ||
-        bytes.indexOfText(path, 0, "/std/src/").is_not_null
+    const standard = (
+        - bytes.startsWithText(path, 0, "std/src/")
+        - or bytes.indexOfText(path, 0, "/std/src/").is_not_null
+    )
 
     return standard && bytes.indexOfText(path, 0, "/../").is_null
 }

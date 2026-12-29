@@ -34,10 +34,16 @@ export default function (in: Input): Output {
             proven: source.proven
         })
 
-        const represented = projection.is_not_null && projection.active && query({
-            value: projection.queries[source.type_id],
-            property: Property.Represented
-        })
+        const represented = match {
+            (
+                - projection.is_not_null
+                - and projection.active
+            ) => query({
+                value: projection.queries[source.type_id],
+                property: Property.Represented
+            }),
+            _ => false
+        }
 
         if (represented && raw) {
             const read = readRepresented({

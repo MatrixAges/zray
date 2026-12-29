@@ -179,10 +179,10 @@ export default function (in: Input): Output {
                     }
                 } else if (top.kind == FrameKind.Expr) {
                     const ex = simpleExpr({ expressions, id: top.a })
-                    const access = ex.is_index || isBoundsAccess({
-                        expressions,
-                        row: top.a
-                    }).access
+                    const access = (
+                        - ex.is_index
+                        - or isBoundsAccess({ expressions, row: top.a }).access
+                    )
 
                     if (access) {
                         const res = proveAccess({
@@ -208,10 +208,10 @@ export default function (in: Input): Output {
 
                     const kind = expressions.kinds[top.a]
 
-                    if (
-                        kind == ExpressionKind.MutWrite ||
-                            kind == ExpressionKind.MutRef
-                    ) {
+                    if ((
+                        - kind == ExpressionKind.MutWrite
+                        - or kind == ExpressionKind.MutRef
+                    )) {
                         const target = mutationTarget({
                             expressions,
                             id: expressions.lhs[top.a]

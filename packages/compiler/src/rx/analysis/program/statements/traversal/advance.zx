@@ -14,7 +14,11 @@ export default function (in: Input): Output {
     const [scan, base_functions, step] = in
 
     const waiting =
-        step.reject || step.prepare_call.is_not_null || step.link_call.is_not_null
+        (
+            - step.reject
+            - or step.prepare_call.is_not_null
+            - or step.link_call.is_not_null
+        )
 
     const querying = waiting || step.evaluate_value.is_not_null
 
@@ -100,7 +104,11 @@ export default function (in: Input): Output {
     }
 
     const has_control_write =
-        statement.is_not_null || member.is_not_null || case_member.is_not_null
+        (
+            - statement.is_not_null
+            - or member.is_not_null
+            - or case_member.is_not_null
+        )
 
     if (has_control_write) {
         const applied = applyEffect({

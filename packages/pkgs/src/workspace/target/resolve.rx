@@ -17,8 +17,10 @@
     />
 
     <If
-        on={$ctx.specifier.kind == Specifier.Kind.Invalid ||
-            $ctx.specifier.kind == Specifier.Kind.External}
+        on={(
+            - $ctx.specifier.kind == Specifier.Kind.Invalid
+            - or $ctx.specifier.kind == Specifier.Kind.External
+        )}
     >
         <Return
             value={{ status: Selection.Status.InvalidLockWorkspaceTarget, row: 0 }}
@@ -26,7 +28,7 @@
     </If>
 
     <Call
-        fn="../../metadata/text"
+        fn="../../metadata.text"
         in={[{ native: $in.paths }, $in.owner]}
     />
 

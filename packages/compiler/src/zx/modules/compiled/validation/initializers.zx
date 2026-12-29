@@ -17,8 +17,10 @@ export default function (in: Input): Output {
         })
     }, {
         while: current =>
-            current.valid &&
-            current.index < current.graph.initializers.count,
+            (
+                - current.valid
+                - and current.index < current.graph.initializers.count
+            ),
         next: current => {
             current.valid = check({ graph: current.graph, index: current.index })
             current.index += 1

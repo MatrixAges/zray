@@ -34,8 +34,10 @@ export default function (in: Input): Output {
         "serial"
     ))
 
-    const empty_static = normalized.static_max.is_not_null &&
-        normalized.static_max.is_zero
+    const empty_static = (
+        - normalized.static_max.is_not_null
+        - and normalized.static_max.is_zero
+    )
 
     if (pieces.is_empty || empty_static) {
         const empty = text({ state: context, kind: ExpressionsKind.String, value: [] })

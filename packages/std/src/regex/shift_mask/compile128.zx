@@ -92,7 +92,10 @@ export default function compile128(in: Input): Output {
             const s_lo = has_next && next_p < 64 ? one << next_p : zero64
             const s_hi = has_next && next_p >= 64 ? one << (next_p - 64) : zero64
             const has_shift =
-                has_next && ((no_self_lo & s_lo) | (no_self_hi & s_hi)).is_not_zero
+                (
+                    - has_next
+                    - and ((no_self_lo & s_lo) | (no_self_hi & s_hi)).is_not_zero
+                )
 
             if (has_shift) {
                 s.shift_lo = s.shift_lo | p_lo

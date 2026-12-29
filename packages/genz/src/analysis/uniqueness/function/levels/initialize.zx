@@ -50,17 +50,23 @@ export default function (in: Input): Output {
                 next: current => {
                     const slot = integers.narrow(current.slot)
                     const condition = row_scope.repetition.condition
-                    const linear = usage({
+                    const param_linear = usage({
                         body: row_scope.context.body,
                         root: row_scope.repetition.parameter,
                         slot,
                         observe: false
-                    }) && (condition.is_null || usage({
-                        body: row_scope.context.body,
-                        root: condition,
-                        slot,
-                        observe: true
-                    }))
+                    })
+
+                    const linear = match {
+                        !param_linear => false,
+                        condition.is_null => true,
+                        _ => usage({
+                            body: row_scope.context.body,
+                            root: condition,
+                            slot,
+                            observe: true
+                        })
+                    }
 
                     current.values = current.values.push(
                         linear ? Knowledge.All : Knowledge.Headered

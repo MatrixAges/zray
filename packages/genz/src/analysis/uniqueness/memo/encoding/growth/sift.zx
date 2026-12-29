@@ -23,8 +23,10 @@ export default function (in: Input): Output {
             const second = right < limit ? state.indices[right] : first
             const second_key = storedKey({ keys, wide, index: second })
 
-            const use_right = second_key > first_key ||
-                (second_key == first_key && second > first)
+            const use_right = (
+                - second_key > first_key
+                - or (second_key == first_key && second > first)
+            )
             const chosen = use_right ? second : first
             const chosen_key = use_right ? second_key : first_key
 

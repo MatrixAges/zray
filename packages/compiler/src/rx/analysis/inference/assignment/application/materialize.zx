@@ -14,25 +14,33 @@ export default function (in: Input): Output {
     const optionals: OptionalRequest[] = []
 
     return loop({ next: in.next, stopped: false, optionals }, {
-        while: state => !state.stopped && state.next < depths.length &&
-            state.optionals.length < materialization_batch,
+        while: state => (
+            - !state.stopped
+            - and state.next < depths.length
+            - and state.optionals.length < materialization_batch
+        ),
         next: state => {
             const index = state.next
             const node = integers.narrow(index)
             state.next += 1
 
-            const eligible = parents[index] == node &&
-                nodes.kinds[index] == Kind.Unknown &&
-                nodes.allowed[index].is_null
+            const eligible = (
+                - parents[index] == node
+                - and nodes.kinds[index] == Kind.Unknown
+                - and nodes.allowed[index].is_null
+            )
 
             if (eligible) {
                 const group: u64 = classes.groups[index]
                 const payload = classes.representatives[group]
 
-                const blocked = deferred.is_not_empty && integers.andBits(
-                    deferred[index / unsigned_word_bits],
-                    integers.bitMask(index % unsigned_word_bits)
-                ).is_not_zero
+                const blocked = match deferred.is_not_empty {
+                    true => integers.andBits(
+                        deferred[index / unsigned_word_bits],
+                        integers.bitMask(index % unsigned_word_bits)
+                    ).is_not_zero,
+                    _ => false
+                }
 
                 if (payload.is_not_null && !blocked) {
                     const layers = depths[index]

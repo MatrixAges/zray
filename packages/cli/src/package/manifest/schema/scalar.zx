@@ -14,8 +14,10 @@ export default function (in: Input): Output {
         return invalid_scalar
     }
 
-    const valid = text.is_not_empty &&
-        bytes.indexOfScalar(text.bytes, 0, ascii_null).is_null
+    const valid = (
+        - text.is_not_empty
+        - and bytes.indexOfScalar(text.bytes, 0, ascii_null).is_null
+    )
 
     return valid ? null : invalid_text
 }

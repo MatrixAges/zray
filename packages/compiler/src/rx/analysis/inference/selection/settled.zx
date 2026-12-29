@@ -78,13 +78,20 @@ export default function (in: Input): Output {
                 const next = state.written
                 const aligned = next < result.names.length && result.names[next] == name
 
-                state.settled = aligned && representative({
-                    parents,
-                    value: source.values[index]
-                }) == representative({
-                    parents,
-                    value: result.values[next]
-                })
+                if (aligned) {
+                    const src_rep = representative({
+                        parents,
+                        value: source.values[index]
+                    })
+                    const dst_rep = representative({
+                        parents,
+                        value: result.values[next]
+                    })
+
+                    state.settled = src_rep == dst_rep
+                } else {
+                    state.settled = false
+                }
 
                 state.written += 1
             }

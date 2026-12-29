@@ -42,11 +42,16 @@ export default function (in: Input): Output {
     const hint = frame.hints[frame.index]
     const empty = node.kind == ExprKind.List && node.count.is_zero
 
-    const pending = in.frames.iterations.is_not_empty &&
-        in.frames.iterations[in.frames.iterations.length - 1].pending.some(
+    const pending = match {
+        in.frames.iterations.is_empty => false,
+        _ => in.frames.iterations[in.frames.iterations.length - 1].pending.some(
             item =>
-                item.collection == target && (hint == target || hint == item.element)
+                (
+                    - item.collection == target
+                    - and (hint == target || hint == item.element)
+                )
         )
+    }
 
     const unknown = pending && !empty
 

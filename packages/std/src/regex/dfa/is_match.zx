@@ -138,7 +138,11 @@ function isMatchStartOnly(dfa: DenseDfa, pf: Prefilter, text: u8[]): bool {
                 } else {
                     const tail = loop({ st: fast.st, i: fast.i, matched: false }, {
                         while: ts =>
-                            ts.i < text.length && ts.st.is_not_zero && !ts.matched,
+                            (
+                                - ts.i < text.length
+                                - and ts.st.is_not_zero
+                                - and !ts.matched
+                            ),
                         next: ts => {
                             const st0: u64 = ts.st
                             const next_st = trans[st0 * stride + bc[text[ts.i]]]

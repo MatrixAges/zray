@@ -21,12 +21,10 @@ export default function (in: Input): Output {
 
             if (byte == ' ' || byte == 9) {
                 const whitespace = loop({ gap: current.gap, offset: current.offset }, {
-                    while: cursor =>
-                        cursor.offset < cursor.gap.length &&
-                        (
-                            cursor.gap[cursor.offset] == ' ' ||
-                                cursor.gap[cursor.offset] == 9
-                        ),
+                    while: c => (
+                        - c.offset < c.gap.length
+                        - and (c.gap[c.offset] == ' ' || c.gap[c.offset] == 9)
+                    ),
                     next: cursor => { cursor.offset += 1 }
                 })
 
@@ -34,9 +32,11 @@ export default function (in: Input): Output {
             } else if (byte == '#') {
                 const comment = loop({ gap: current.gap, offset: current.offset }, {
                     while: cursor =>
-                        cursor.offset < cursor.gap.length &&
-                        cursor.gap[cursor.offset] != 13 &&
-                        cursor.gap[cursor.offset] != 10,
+                        (
+                            - cursor.offset < cursor.gap.length
+                            - and cursor.gap[cursor.offset] != 13
+                            - and cursor.gap[cursor.offset] != 10
+                        ),
                     next: cursor => { cursor.offset += 1 }
                 })
 
@@ -49,8 +49,10 @@ export default function (in: Input): Output {
                 if (!current.locked && byte == 10) {
                     if (!current.has_newline) {
                         current.crlf =
-                            current.offset.is_positive &&
-                            current.gap[current.offset - 1] == 13
+                            (
+                                - current.offset.is_positive
+                                - and current.gap[current.offset - 1] == 13
+                            )
                         current.newline_start =
                             current.offset - (current.crlf ? 1 : 0)
                         current.has_newline = true

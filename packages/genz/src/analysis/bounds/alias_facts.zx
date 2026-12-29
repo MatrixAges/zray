@@ -91,8 +91,10 @@ export default function (in: Input): Output {
         return bounds
     }
 
-    const is_filled = kind == ExpressionKind.Binary &&
+    const is_filled_op =
         decodeBinaryOperator(expressions.rhs[val]) == BinaryOperator.ArrayFilled
+
+    const is_filled = kind == ExpressionKind.Binary && is_filled_op
 
     if (is_filled || kind == ExpressionKind.ListUpdate) {
         return arrayFacts({

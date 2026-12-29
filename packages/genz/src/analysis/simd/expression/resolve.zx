@@ -15,9 +15,10 @@ export default function (in: Input): Output {
         remaining: in.context.count,
         subject: in.subject
     }, {
-        while: current => current.remaining.is_positive &&
-            current.expressions.kinds[current.subject] ==
-            ExpressionKind.Reference,
+        while: c => (
+            - c.remaining.is_positive
+            - and c.expressions.kinds[c.subject] == ExpressionKind.Reference
+        ),
         next: current => {
             const found = loop({
                 expressions: current.expressions,

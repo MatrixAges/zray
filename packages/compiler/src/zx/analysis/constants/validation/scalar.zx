@@ -37,10 +37,16 @@ export default function (in: Input): Output {
             _ => floating.to_f32.to_f64 == floating,
         },
         ExpressionKind.String =>
-            type_row.kind == Kind.Scalar && type_id == type_id_string,
+            (
+                - type_row.kind == Kind.Scalar
+                - and type_id == type_id_string
+            ),
         ExpressionKind.Boolean => type_row.kind == Kind.Scalar && type_id == type_id_bool,
         ExpressionKind.EnumValue =>
-            type_row.kind == Kind.Enumeration && enumeration < type_row.second,
+            (
+                - type_row.kind == Kind.Enumeration
+                - and enumeration < type_row.second
+            ),
         _ => false,
     }
 }

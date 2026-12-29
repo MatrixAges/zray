@@ -12,7 +12,9 @@ export default function (in: Input): Output {
         state: in.state,
         index,
         running:
-            in.state.status == Status.Ready &&
-            index < in.current.request.source.specifiers.length
+            (
+                - in.state.status == Status.Ready
+                - and index < in.current.request.source.specifiers.length
+            )
     }
 }

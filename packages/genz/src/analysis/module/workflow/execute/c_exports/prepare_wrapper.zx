@@ -57,12 +57,18 @@ export default function (in: Input): Output {
     const ret_kind = kind(in.types.kinds[ret_idx])
 
     const is_void =
-        ret_kind == Kind.Scalar && in.types.first[ret_idx] == scalar_void
+        (
+            - ret_kind == Kind.Scalar
+            - and in.types.first[ret_idx] == scalar_void
+        )
 
     const fid: u64 = item.function_id
 
     const is_value_fn =
-        fid < in.value_functions.length && in.value_functions[fid]
+        (
+            - fid < in.value_functions.length
+            - and in.value_functions[fid]
+        )
 
     const needs_arena = !is_value_fn || sig.uses_allocator
 

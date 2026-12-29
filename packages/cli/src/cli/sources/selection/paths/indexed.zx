@@ -12,10 +12,11 @@ export default function (in: Input): Output {
     const length = value.length
     const width = module_extension.length
 
-    if (
-        length >= width &&
-            bytes.startsWithText(value.bytes, length - width, module_extension)
-    ) {
+    if (length < width) {
+        return null
+    }
+
+    if (bytes.startsWithText(value.bytes, length - width, module_extension)) {
         return index({
             directory: encoding.sliceBytes(value, 0, length - width),
             rx: false

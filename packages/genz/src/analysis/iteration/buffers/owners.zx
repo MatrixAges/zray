@@ -19,12 +19,15 @@ export default function (in: Input): Output {
             const id = current.source.loops[current.index]
             const index: u64 = id
 
-            if (current.source.expressions.kinds[index] == ExpressionKind.Iteration &&
-                eligible({
+            if (current.source.expressions.kinds[index] == ExpressionKind.Iteration) {
+                const is_eligible = eligible({
                     types: current.source.types,
                     id: current.source.expressions.types[index]
-                })) {
+                })
+
+                if (is_eligible) {
                     const lhs_base: u64 = current.source.expressions.lhs[index]
+
                     if (mutates({
                         types: current.source.types,
                         expressions: current.source.expressions,
@@ -36,6 +39,7 @@ export default function (in: Input): Output {
                         current.owners = current.owners.push(id).value
                     }
                 }
+            }
 
             current.index += 1
         },

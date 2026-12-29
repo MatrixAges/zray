@@ -12,7 +12,10 @@ export default function (in: Input): Output {
 
     return loop({ context: in.context, index: in.context.verified, valid }, {
         while: current =>
-            current.valid && current.index < current.context.functions.files.length,
+            (
+                - current.valid
+                - and current.index < current.context.functions.files.length
+            ),
         next: current => {
             current.valid = check({
                 context: current.context,

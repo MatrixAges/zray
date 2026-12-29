@@ -78,7 +78,10 @@ export default function (in: Input): Output {
                         value: val,
                         depth,
                         is_mut:
-                            slot && expressions.kinds[val] == ExpressionKind.MutProject
+                            (
+                                - slot
+                                - and expressions.kinds[val] == ExpressionKind.MutProject
+                            )
                     })
                 }
             } else if (expr < st.visited.exprs.length && !st.visited.exprs[expr]) {

@@ -43,10 +43,10 @@ export default function (in: Input): Output {
         next: state => {
             const callee: u64 = in.callees[state.position]
 
-            if (
-                called[callee] > previous ||
-                    containsIndex({ items: in.pending_called, target: callee })
-            ) {
+            if ((
+                - called[callee] > previous
+                - or containsIndex({ items: in.pending_called, target: callee })
+            )) {
                 state.ok = false
             }
 

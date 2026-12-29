@@ -48,17 +48,23 @@ export default function (in: Input): Output {
 
     const track = parsed
 
-    const index = loop(0, {
-        while: i =>
-            i < tracks.items.length &&
-            !(tracks.items[i].name == release.name &&
-                sameTrack({
-                    left: tracks.items[i].track,
-                    right: track
-                })),
-        next: i => {
-            i += 1
-        }
+    const index = loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < tracks.items.length,
+        next: s => {
+            const item = tracks.items[s.i]
+            const same_name = item.name == release.name
+            const matched = match same_name {
+                true => sameTrack({ left: item.track, right: track }),
+                _ => false
+            }
+
+            if (matched) {
+                s.found = true
+            } else {
+                s.i += 1
+            }
+        },
+        return: s => s.i
     })
 
     if (index == tracks.items.length) {

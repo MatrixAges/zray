@@ -33,8 +33,10 @@ export default function (in: Input): Output {
             const end = state.offset
             const start = loop({ offset: end }, {
                 while: segment =>
-                    segment.offset.is_not_zero &&
-                    source[segment.offset - 1] != ascii_slash,
+                    (
+                        - segment.offset.is_not_zero
+                        - and source[segment.offset - 1] != ascii_slash
+                    ),
                 next: segment => {
                     segment.offset -= 1
                 },

@@ -24,8 +24,10 @@ export default function (in: Input): Output {
         const owner = tree.nodes[callee.first]
 
         const qualified =
-            owner.kind == ExprKind.Field &&
-            tree.nodes[owner.first].kind == ExprKind.Identifier
+            (
+                - owner.kind == ExprKind.Field
+                - and tree.nodes[owner.first].kind == ExprKind.Identifier
+            )
 
         const root = match {
             qualified => tree.nodes[owner.first],

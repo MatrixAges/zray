@@ -12,17 +12,19 @@
 
     <If on={$ctx.branch_step.subject.is_not_null}>
         <If
-            on={$in.cursor.receipt.is_not_null &&
-                $in.cursor.receipt.expression.is_not_null}
+            on={(
+                - $in.cursor.receipt.is_not_null
+                - and $in.cursor.receipt.expression.is_not_null
+            )}
         >
             <Call
-                fn="../../aggregate/execute/publish_operand"
+                fn="../../aggregate/execute.publishOperand"
                 in={{ emit: $in.emit, value: $in.cursor.receipt.expression }}
             />
 
             <Return
                 value={{
-                    emit: $ctx.publish_operand.emit,
+                    emit: $ctx.publishOperand.emit,
                     cursor: {
                         ...$in.cursor,
                         receipt: null,
@@ -30,7 +32,7 @@
                             ...$ctx.branch_step.branch,
                             subject: {
                                 id: $ctx.branch_step.subject,
-                                ...$ctx.publish_operand.pick("root", "span")
+                                ...$ctx.publishOperand.pick("root", "span")
                             }
                         }
                     }
@@ -53,8 +55,10 @@
 
     <If on={$ctx.branch_step.branch.yes.is_not_null}>
         <If
-            on={$in.cursor.receipt.is_not_null &&
-                $in.cursor.receipt.expression.is_not_null}
+            on={(
+                - $in.cursor.receipt.is_not_null
+                - and $in.cursor.receipt.expression.is_not_null
+            )}
         >
             <Call
                 module="branch_condition"
@@ -123,8 +127,10 @@
 
     <If on={$ctx.branch_step.scope.is_not_null}>
         <If
-            on={$in.cursor.receipt.is_not_null &&
-                $in.cursor.receipt.expression.is_not_null}
+            on={(
+                - $in.cursor.receipt.is_not_null
+                - and $in.cursor.receipt.expression.is_not_null
+            )}
         >
             <Call
                 fn="discard_scope"

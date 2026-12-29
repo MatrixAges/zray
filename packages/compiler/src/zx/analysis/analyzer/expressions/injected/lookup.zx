@@ -57,8 +57,11 @@ export default function (in: Input): Output {
         unit: false
     }, {
         while: current =>
-            current.index < current.units.length && current.local.is_null &&
-            !current.unit,
+            (
+                - current.index < current.units.length
+                - and current.local.is_null
+                - and !current.unit
+            ),
         next: current => {
             current.unit = matches({
                 source: current.source,
@@ -78,7 +81,10 @@ export default function (in: Input): Output {
 
     const found = loop({ ...result, index: 0 }, {
         while: current =>
-            current.index < current.bindings.length && current.symbol.is_null,
+            (
+                - current.index < current.bindings.length
+                - and current.symbol.is_null
+            ),
         next: current => {
             const symbol = current.bindings[current.index]
 

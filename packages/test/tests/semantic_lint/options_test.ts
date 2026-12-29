@@ -211,3 +211,85 @@ function BadHelper(badArg: u64): u64 {
         fixture.cleanup()
     }
 })
+
+test('semantic lint / CL-1 match-arm-complex-condition and multiline-logical-expression', () => {
+    const fixture = createFixture({
+        'main.zx': `export type Input = { a: bool, b: bool }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const wrapped = in.a &&
+        in.b
+
+    if (wrapped) {
+        return match {
+            in.a &&
+                in.b => 1,
+            _ => 0
+        }
+    }
+
+    return 0
+}
+`,
+        'clean.zx': `export type Input = { a: bool, b: bool }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return match {
+        (
+            - in.a
+            - and in.b
+        ) => 1,
+        _ => 0
+    }
+}
+`
+    })
+
+    try {
+        const result = fixture.run(['lint', 'main.zx'])
+        assert.notEqual(result.status, 0, result.stderr)
+
+        for (const pattern of [
+            /main\.zx:6:\d+: .*avoid line-wrapped logical expression/,
+            /main\.zx:11:\d+: .*match arm condition wraps or exceeds 60 columns; use an inline condition list/
+        ]) {
+            assert.match(result.stderr, pattern)
+        }
+
+        const cleanResult = fixture.run(['lint', 'clean.zx'])
+        assert.equal(cleanResult.status, 0, cleanResult.stderr)
+    } finally {
+        fixture.cleanup()
+    }
+})
+
+test('semantic lint / CL-2 preserves vertical RX condition list formatting without flattening', () => {
+    const fixture = createFixture({
+        'main.rx': `<Module>
+    <Args in={{ a: bool, b: bool }} out={u64} />
+
+    <If
+        on={(
+            - $in.a
+            - and $in.b
+        )}
+    >
+        <Return value={1} />
+    </If>
+
+    <Return value={0} />
+</Module>
+`
+    })
+
+    try {
+        const result = fixture.run(['lint', 'main.rx'])
+        assert.equal(result.status, 0, result.stderr)
+    } finally {
+        fixture.cleanup()
+    }
+})

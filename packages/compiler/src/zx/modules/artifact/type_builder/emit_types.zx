@@ -131,9 +131,11 @@ export default function (in: Input): Output {
                 it.labels = it.labels.push(source.labels[gid]).value
             } else if (single_ref) {
                 const keep_second =
-                    kind == kind_vector ||
-                    kind == kind_aligned_slice ||
-                    kind == kind_fixed_array
+                    (
+                        - kind == kind_vector
+                        - or kind == kind_aligned_slice
+                        - or kind == kind_fixed_array
+                    )
 
                 it.first = it.first.push(type_map[src_first]).value
                 it.second = it.second.push(keep_second ? src_second : zero).value

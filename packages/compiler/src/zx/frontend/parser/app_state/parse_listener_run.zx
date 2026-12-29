@@ -22,8 +22,10 @@ export default function (in: Input): Output {
     const no_sp: Span? = null
     const tok0 = tokenAt(tokens, in.start)
 
+    const tok1 = tokenAt(tokens, in.start + 1)
+    const tok2 = tokenAt(tokens, in.start + 2)
     const opt_p0: Span? = tok0.span
-    const opt_p1: Span? = tokenAt(tokens, in.start + 1).span
+    const opt_p1: Span? = tok1.span
 
     const head = match {
         tok0.kind == Kind.Identifier => {
@@ -31,19 +33,15 @@ export default function (in: Input): Output {
             arrow_idx: in.start + 1,
             bad_span: no_sp
         },
-        tok0.symbol == Symbol.OpenParen &&
-            tokenAt(tokens, in.start + 1).symbol == Symbol.CloseParen => {
-                param: no_sp,
-                arrow_idx: in.start + 2,
-                bad_span: no_sp
-            },
-        tok0.symbol == Symbol.OpenParen &&
-            tokenAt(tokens, in.start + 1).kind == Kind.Identifier &&
-            tokenAt(tokens, in.start + 2).symbol == Symbol.CloseParen => {
-                param: opt_p1,
-                arrow_idx: in.start + 3,
-                bad_span: no_sp
-            },
+        (
+            - tok0.symbol == Symbol.OpenParen
+            - and tok1.symbol == Symbol.CloseParen
+        ) => { param: no_sp, arrow_idx: in.start + 2, bad_span: no_sp },
+        (
+            - tok0.symbol == Symbol.OpenParen
+            - and tok1.kind == Kind.Identifier
+            - and tok2.symbol == Symbol.CloseParen
+        ) => { param: opt_p1, arrow_idx: in.start + 3, bad_span: no_sp },
         _ => { param: no_sp, arrow_idx: in.start, bad_span: opt_p0 }
     }
 

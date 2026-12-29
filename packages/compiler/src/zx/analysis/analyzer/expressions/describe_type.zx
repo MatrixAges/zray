@@ -175,8 +175,10 @@ function expandParts(tables: Tables, target: TypeRow, depth: u32): Part[]? {
 
     const in_bounds = match {
         is_obj =>
-            first + shown <= table.field_names.length &&
-            first + shown <= table.field_types.length,
+            (
+                - first + shown <= table.field_names.length
+                - and first + shown <= table.field_types.length
+            ),
         _ => first + shown <= table.children.length
     }
 

@@ -58,8 +58,10 @@ export default function (in: Input): Output {
     if (action == Action.Object) {
         const row = loop({ position }, {
             while: state =>
-                state.position < positions.length &&
-                positions[state.position] >= left.length,
+                (
+                    - state.position < positions.length
+                    - and positions[state.position] >= left.length
+                ),
             next: state => {
                 state.position += 1
             },

@@ -12,11 +12,10 @@ export type Output = u64?
 export default function (in: Input): Output {
     const source = in.path.bytes
 
-    if (
-        source.is_not_empty &&
-            bytes.startsWithText(source, source.length - 1, directory_separator)
-    ) {
-        return null
+    if (source.is_not_empty) {
+        if (bytes.startsWithText(source, source.length - 1, directory_separator)) {
+            return null
+        }
     }
 
     return member(in.basename)

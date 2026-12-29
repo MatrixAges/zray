@@ -280,10 +280,10 @@ function reaches(
             } else if (top < len && !s.seen[top]) {
                 s.seen[top] = true
 
-                if (
-                    skip_iteration_body &&
-                        table.kinds[top] == ExpressionKind.Iteration
-                ) {
+                if ((
+                    - skip_iteration_body
+                    - and table.kinds[top] == ExpressionKind.Iteration
+                )) {
                     s.work = s.work.push(table.extra[table.lhs[top]]).value
                 } else {
                     s.work = loop({ idx: 0, work: s.work, done: false }, {

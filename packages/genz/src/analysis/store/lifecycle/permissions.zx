@@ -12,8 +12,11 @@ export default function (in: Input): Output {
 
     const result = loop(initial, {
         while: current =>
-            current.index < objects.count && current.context.valid &&
-            current.statements.valid,
+            (
+                - current.index < objects.count
+                - and current.context.valid
+                - and current.statements.valid
+            ),
         next: current => {
             if (!objects.writable[current.index]) {
                 const condition = present({

@@ -4,9 +4,11 @@
     <Args in={Emit.PreparedInput} out={Emit.Outcome} />
 
     <If
-        on={$in.prepared.invocations.is_not_null &&
-            $in.prepared.receipt.is_not_null &&
-            $in.prepared.receipt.expression.is_not_null}
+        on={(
+            - $in.prepared.invocations.is_not_null
+            - and $in.prepared.receipt.is_not_null
+            - and $in.prepared.receipt.expression.is_not_null
+        )}
     >
         <Call
             module="../../parallel/emit/execute/resume"

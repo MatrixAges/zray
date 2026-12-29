@@ -47,9 +47,16 @@ export default function (in: Input): Output {
 
     const tables = { base: request.base, delta: in.state.delta }
 
+    const has_index = (
+        - in.base_index.is_not_null
+        - or in.delta_index.is_not_null
+    )
+
     const key = match {
-        !in.is_nom && (in.base_index.is_not_null || in.delta_index.is_not_null) =>
-            hash(entry(value)),
+        (
+            - !in.is_nom
+            - and has_index
+        ) => hash(entry(value)),
         _ => 0
     }
 

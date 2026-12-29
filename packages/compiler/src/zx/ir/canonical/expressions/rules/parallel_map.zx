@@ -53,8 +53,10 @@ export default function (in: Input): Output {
                 _ => env_type
             }
 
-            current.valid = symbol < context.symbols.types.length &&
-                context.symbols.types[symbol] == expected
+            current.valid = (
+                - symbol < context.symbols.types.length
+                - and context.symbols.types[symbol] == expected
+            )
             current.index += 1
         },
         return: current => current.valid
@@ -66,10 +68,12 @@ export default function (in: Input): Output {
 
     const output_elem = context.table.first[in.type_id]
 
-    return output_elem != scalar_void && typed({
+    const body_ok = typed({
         expressions,
         index: context.index,
         id: body,
         type_id: output_elem
     })
+
+    return output_elem != scalar_void && body_ok
 }

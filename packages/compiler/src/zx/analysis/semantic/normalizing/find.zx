@@ -76,7 +76,10 @@ export default function (in: Input): Output {
         id
     }, {
         while: current =>
-            current.status == Status.Missing && current.index < current.count,
+            (
+                - current.status == Status.Missing
+                - and current.index < current.count
+            ),
         next: current => {
             const origin_count = current.input.origins.base.ids.length
             const new_origin = current.index >= origin_count
@@ -99,17 +102,21 @@ export default function (in: Input): Output {
             const local = delta ? index - base_count : index
             const shape =
                 match {
-                    current.direct => current.known &&
-                        table.first[local] == current.mapped,
+                    current.direct => (
+                        - current.known
+                        - and table.first[local] == current.mapped
+                    ),
                     _ => table.second[local] == current.input.source.count
                 }
-            const candidate =
-                current.nominal ||
-                (
-                    kind(
-                        table.kinds[local]
-                    ) == current.input.source.kind && shape
-                )
+            const same_kind = kind(table.kinds[local]) == current.input.source.kind
+            const matches_structural = (
+                - same_kind
+                - and shape
+            )
+            const candidate = (
+                - current.nominal
+                - or matches_structural
+            )
             const origin = current.input.origin
             const identity = match {
                 !candidate => false,

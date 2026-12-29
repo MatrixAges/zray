@@ -60,9 +60,11 @@ export default function (in: Input): Output {
         failed: false
     }, {
         while: current =>
-            current.expected != current.actual &&
-            !current.widened &&
-            !current.failed,
+            (
+                - current.expected != current.actual
+                - and !current.widened
+                - and !current.failed
+            ),
         next: current => {
             const target = row({ tables: current.tables, id: current.expected })
 
@@ -108,12 +110,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        path.wrappers.is_not_empty && containsCapability({
-            tables,
-            id: actual
-        }).has_capability
-    ) {
+    if ((
+        - path.wrappers.is_not_empty
+        - and containsCapability({ tables, id: actual }).has_capability
+    )) {
         return {
             state: {
                 ...in.state,

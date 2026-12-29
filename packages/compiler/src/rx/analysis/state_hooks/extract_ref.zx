@@ -120,9 +120,11 @@ export default function (in: Input): Output {
             }
         }
 
-        const is_object_pat =
-            in.stmt.second.is_not_zero &&
-            in.program.blocks.names[in.stmt.second - 1].kind == PatternKind.Object
+        const is_object_pat = match in.stmt.second.is_not_zero {
+            true => in.program.blocks.names[in.stmt.second - 1].kind ==
+                PatternKind.Object,
+            _ => false
+        }
 
         if (!is_object_pat) {
             return {

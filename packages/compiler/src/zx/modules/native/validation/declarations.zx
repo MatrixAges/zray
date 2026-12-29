@@ -14,8 +14,10 @@ export default function (in: Input): Output {
         end: 0
     }, {
         while: current =>
-            current.message.is_empty &&
-            current.index < current.input.declarations.length,
+            (
+                - current.message.is_empty
+                - and current.index < current.input.declarations.length
+            ),
         next: current => {
             const name = text({
                 source: current.input.source,

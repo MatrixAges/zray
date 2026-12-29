@@ -41,8 +41,10 @@ export default function (in: Input): Output {
 
     const is_block_open = in.control.phase == Phase.BlockOpen
 
-    const valid_phase = in.control.phase == Phase.IfAlternative &&
-        in.expression.control.token.word != Keyword.If
+    const valid_phase = (
+        - in.control.phase == Phase.IfAlternative
+        - and in.expression.control.token.word != Keyword.If
+    )
 
     const condition = (
         - is_block_open

@@ -64,9 +64,11 @@ export default function (in: Input): Output {
         }
 
         const full_expr =
-            kind == ExprKind.Yield ||
-            kind == ExprKind.YieldAll ||
-            kind == ExprKind.Throw
+            (
+                - kind == ExprKind.Yield
+                - or kind == ExprKind.YieldAll
+                - or kind == ExprKind.Throw
+            )
 
         const control = {
             ...in.state.control,
@@ -103,7 +105,11 @@ export default function (in: Input): Output {
         })
 
         const logical_not =
-            !lambda && !in.frame.flag && in.frame.operator != Operator.BitNot
+            (
+                - !lambda
+                - and !in.frame.flag
+                - and in.frame.operator != Operator.BitNot
+            )
 
         const condition_terms = match {
             logical_not =>
@@ -125,8 +131,10 @@ export default function (in: Input): Output {
             count: in.frame.count,
             condition_terms: condition_terms,
             expression_list: false,
-            condition_list: logical_not &&
-                in.state.tree.nodes[result].condition_list
+            condition_list: (
+                - logical_not
+                - and in.state.tree.nodes[result].condition_list
+            )
         }
 
         const control = {

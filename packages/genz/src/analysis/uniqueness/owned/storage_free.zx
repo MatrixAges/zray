@@ -47,8 +47,10 @@ function isEligibleSliceField(q: {
     const ft_u64: u64 = q.field_type
 
     const is_list =
-        ft_u64 < q.types.kinds.length &&
-        kind(q.types.kinds[ft_u64]) == Kind.List
+        (
+            - ft_u64 < q.types.kinds.length
+            - and kind(q.types.kinds[ft_u64]) == Kind.List
+        )
 
     const is_selected = ft_u64 < q.selected.length && q.selected[ft_u64]
 
@@ -60,10 +62,10 @@ function isEligibleSliceField(q: {
         const field_u64: u64 = q.field_idx
 
         if (q.fields_borrowed.is_not_null) {
-            if (
-                field_u64 >= q.fields_borrowed.length ||
-                    q.fields_borrowed[field_u64]
-            ) {
+            if ((
+                - field_u64 >= q.fields_borrowed.length
+                - or q.fields_borrowed[field_u64]
+            )) {
                 return false
             }
         }
@@ -111,9 +113,11 @@ function isStorageFree(types: TypeTable, root: u32): bool {
     }
 
     const root_compound =
-        root_form == Kind.Optional ||
-        root_form == Kind.FixedArray ||
-        aggregate(root_form)
+        (
+            - root_form == Kind.Optional
+            - or root_form == Kind.FixedArray
+            - or aggregate(root_form)
+        )
 
     if (!root_compound) {
         return match root_form {
@@ -141,7 +145,11 @@ function isStorageFree(types: TypeTable, root: u32): bool {
                 const form = kind(types.kinds[top])
 
                 const compound =
-                    form == Kind.Optional || form == Kind.FixedArray || aggregate(form)
+                    (
+                        - form == Kind.Optional
+                        - or form == Kind.FixedArray
+                        - or aggregate(form)
+                    )
 
                 if (form == Kind.Scalar) {
                     s.free = types.first[top] != scalar_string
@@ -183,7 +191,10 @@ function hasHeapStorage(types: TypeTable, root: u32): bool {
     const root_form = kind(types.kinds[root_idx])
 
     const root_is_str =
-        root_form == Kind.Scalar && types.first[root_idx] == scalar_string
+        (
+            - root_form == Kind.Scalar
+            - and types.first[root_idx] == scalar_string
+        )
 
     const root_heap = (
         - root_form == Kind.List

@@ -32,9 +32,10 @@ export default function (in: Input): Output {
         visits
     })
 
-    const any_cyclic_changed =
-        in.schedule.in_scc.is_not_empty &&
-        visits.some(v => v.rows.changed && in.schedule.in_scc[v.index])
+    const any_cyclic_changed = match {
+        in.schedule.in_scc.is_empty => false,
+        _ => visits.some(v => v.rows.changed && in.schedule.in_scc[v.index])
+    }
 
     const initial_rows = applyVisits(in.rows, visits)
 

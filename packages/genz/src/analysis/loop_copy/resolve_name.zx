@@ -40,8 +40,10 @@ export default function (in: Input): Output {
                     while: u => !u.done && u.depth < 8,
                     next: u => {
                         const in_bounds =
-                            u.t < in.types.kinds.length &&
-                            u.t < in.types.first.length
+                            (
+                                - u.t < in.types.kinds.length
+                                - and u.t < in.types.first.length
+                            )
 
                         if (!in_bounds) {
                             u.done = true
@@ -60,19 +62,28 @@ export default function (in: Input): Output {
                     _ => Kind.Scalar
                 }
                 const is_named_aggregate =
-                    target_kind == Kind.Object ||
-                    target_kind == Kind.TaggedUnion
+                    (
+                        - target_kind == Kind.Object
+                        - or target_kind == Kind.TaggedUnion
+                    )
                 const bt_ok =
-                    valid_bt &&
-                    is_named_aggregate &&
-                    bt < in.types.first.length
+                    (
+                        - valid_bt
+                        - and is_named_aggregate
+                        - and bt < in.types.first.length
+                    )
                 const has_fields =
-                    bt_ok &&
-                    bt < in.types.second.length &&
-                    f_idx < in.types.second[bt]
+                    (
+                        - bt_ok
+                        - and bt < in.types.second.length
+                        - and f_idx < in.types.second[bt]
+                    )
                 const f_offset = has_fields ? in.types.first[bt] + f_idx : 0
                 const valid_field =
-                    has_fields && f_offset < in.types.field_names.length
+                    (
+                        - has_fields
+                        - and f_offset < in.types.field_names.length
+                    )
                 const f_name =
                     valid_field ? in.types.field_names[f_offset] : "field"
 
@@ -85,14 +96,16 @@ export default function (in: Input): Output {
                 s.cur = in.expressions.lhs[s.cur]
             } else if (k == ExpressionKind.OptionalValue || k == ExpressionKind.Some) {
                 s.cur = in.expressions.lhs[s.cur]
-            } else if (
-                k == ExpressionKind.Unary &&
-                    decodeUnaryOperator(in.expressions.rhs[s.cur]) ==
-                    UnaryOperator.StringBytes
-            ) {
-                s.parts = s.parts.push("bytes").value
-                s.saw_bytes = true
-                s.cur = in.expressions.lhs[s.cur]
+            } else if (k == ExpressionKind.Unary) {
+                const unary_op = decodeUnaryOperator(in.expressions.rhs[s.cur])
+
+                if (unary_op == UnaryOperator.StringBytes) {
+                    s.parts = s.parts.push("bytes").value
+                    s.saw_bytes = true
+                    s.cur = in.expressions.lhs[s.cur]
+                } else {
+                    s.done = true
+                }
             } else {
                 s.done = true
             }

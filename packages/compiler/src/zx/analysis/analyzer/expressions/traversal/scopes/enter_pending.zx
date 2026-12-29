@@ -44,14 +44,15 @@ export default function (in: Input): Output {
         return { handled: false, work: flushPending(in) }
     }
 
-    const can_read_field =
-        node.kind == ExprKind.Field &&
-        top_action != Action.StateTarget &&
-        directStateRef({
+    const can_read_field = match {
+        node.kind != ExprKind.Field => false,
+        top_action == Action.StateTarget => false,
+        _ => directStateRef({
             work: in,
             node: node.first,
             state_symbol: top_frame.state_symbol
         })
+    }
 
     if (can_read_field) {
         const field_name = readName({
@@ -100,10 +101,15 @@ export default function (in: Input): Output {
         return { handled: false, work: in }
     }
 
-    const whole_state_ref =
-        node.kind == ExprKind.Identifier &&
-        top_action != Action.Field &&
-        directStateRef({ work: in, node: in.node, state_symbol: top_frame.state_symbol })
+    const whole_state_ref = match {
+        node.kind != ExprKind.Identifier => false,
+        top_action == Action.Field => false,
+        _ => directStateRef({
+            work: in,
+            node: in.node,
+            state_symbol: top_frame.state_symbol
+        })
+    }
 
     if (whole_state_ref) {
         return { handled: false, work: flushPending(in) }
@@ -155,7 +161,10 @@ function lookupFieldIndex(state: Prepared, symbol: u32, name: string): u32? {
         index: 0
     }, {
         while: cur =>
-            cur.index < cur.count && cur.names[cur.first + cur.index] != cur.name,
+            (
+                - cur.index < cur.count
+                - and cur.names[cur.first + cur.index] != cur.name
+            ),
         next: cur => { cur.index += 1 }
     })
 

@@ -106,9 +106,11 @@ function writeMulti(req: { state: Input, changes: Changes }): Output {
             })
 
             const reset =
-                reset_fields.is_not_null &&
-                cur.index < reset_fields.length &&
-                reset_fields[cur.index]
+                (
+                    - reset_fields.is_not_null
+                    - and cur.index < reset_fields.length
+                    - and reset_fields[cur.index]
+                )
 
             const step = writeMember({
                 context: value.state,

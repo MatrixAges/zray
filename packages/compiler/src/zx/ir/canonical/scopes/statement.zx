@@ -56,10 +56,10 @@ function startSimple(in_step: StepInput, kind: StatementKind, payload: u64): Ste
 
         const type_id = program.body.expressions.types[id]
 
-        if (
-            type_id != program.output_type &&
-                typeKind(program.table.kinds[type_id]) != Kind.ErrorSet
-        ) {
+        if ((
+            - type_id != program.output_type
+            - and typeKind(program.table.kinds[type_id]) != Kind.ErrorSet
+        )) {
             return doneStep(in_step, false)
         }
 

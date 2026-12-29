@@ -21,12 +21,16 @@ export default function (in: Input): Output {
         return { emit, value }
     }
 
-    if (result_id.is_not_null && containsBorrowed({
-        types: emit.cache.types,
-        borrowed: emit.cache.borrowed,
-        id: emit.lower.env.expression_types[result_id]
-    })) {
-        return { emit, value }
+    if (result_id.is_not_null) {
+        const borrowed = containsBorrowed({
+            types: emit.cache.types,
+            borrowed: emit.cache.borrowed,
+            id: emit.lower.env.expression_types[result_id]
+        })
+
+        if (borrowed) {
+            return { emit, value }
+        }
     }
 
     const scoped_refs = refs.slice(reference_base, refs.length)

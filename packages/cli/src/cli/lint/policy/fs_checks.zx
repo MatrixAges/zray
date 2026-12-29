@@ -157,8 +157,11 @@ export default function (in: Input): Output {
         return {}
     }
 
-    const barrel =
-        !direct && (regular(`${target}/index.zx`) || workspaceIndex([current, norm]))
+    const barrel = match {
+        direct => false,
+        regular(`${target}/index.zx`) => true,
+        _ => workspaceIndex([current, norm])
+    }
 
     if (barrel) {
         return {}
@@ -205,11 +208,15 @@ function isSystemSource(dir: string): bool {
         return false
     }
 
-    const in_std_src = strings.indexOf(dir, "/std/src/").is_not_null ||
-        strings.endsWith(dir, "/std/src")
+    const in_std_src = (
+        - strings.indexOf(dir, "/std/src/").is_not_null
+        - or strings.endsWith(dir, "/std/src")
+    )
 
-    const in_cli_src = strings.indexOf(dir, "/cli/src/").is_not_null ||
-        strings.endsWith(dir, "/cli/src")
+    const in_cli_src = (
+        - strings.indexOf(dir, "/cli/src/").is_not_null
+        - or strings.endsWith(dir, "/cli/src")
+    )
 
     return in_std_src || in_cli_src
 }

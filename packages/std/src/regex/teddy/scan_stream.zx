@@ -235,18 +235,19 @@ function collectBoundary(
                                         { start: s.t, rem_tail, ci }
                                     )
 
-                                    if (
-                                        ok_tail &&
-                                            matchChunkSlice(
-                                                chunk,
-                                                piece,
-                                                { chunk_need, rem_tail, ci }
-                                            )
-                                    ) {
-                                        w.out = w.out.push({
-                                            pattern_id: integer.narrow(w.pid),
-                                            end: base_offset + chunk_need
-                                        }).value
+                                    if (ok_tail) {
+                                        const ok_chunk = matchChunkSlice(
+                                            chunk,
+                                            piece,
+                                            { chunk_need, rem_tail, ci }
+                                        )
+
+                                        if (ok_chunk) {
+                                            w.out = w.out.push({
+                                                pattern_id: integer.narrow(w.pid),
+                                                end: base_offset + chunk_need
+                                            }).value
+                                        }
                                     }
                                 }
                             }

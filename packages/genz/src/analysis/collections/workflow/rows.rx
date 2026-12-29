@@ -30,9 +30,11 @@
 
     <If on={$in.capacity.is_not_null}>
         <If
-            on={$in.kind == Flow.CollectionKind.Push ||
-                $in.kind == Flow.CollectionKind.Append ||
-                $in.kind == Flow.CollectionKind.Concat}
+            on={(
+                - $in.kind == Flow.CollectionKind.Push
+                - or $in.kind == Flow.CollectionKind.Append
+                - or $in.kind == Flow.CollectionKind.Concat
+            )}
         >
             <Call
                 module="../../iteration/fields/projection/minimum"

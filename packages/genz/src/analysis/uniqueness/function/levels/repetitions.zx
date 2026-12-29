@@ -25,23 +25,21 @@ export default function (in: Input): Output {
                     parameter: expressions.extra[lhs + 2],
                     condition: expressions.extra[lhs + 1]
                 }).value
-            } else if (
-                expressions.kinds[node] == ExpressionKind.Transform &&
-                    decodeTransformKind(
-                        expressions.extra[expressions.lhs[node]]
-                    ) == TransformKind.Reduce
-            ) {
+            } else if (expressions.kinds[node] == ExpressionKind.Transform) {
                 const lhs: u64 = expressions.lhs[node]
-                const initial = decodeOptional(expressions.extra[lhs + 3])
 
-                if (initial.is_not_null) {
-                    state.values = state.values.push({
-                        owner,
-                        initial,
-                        body: expressions.extra[lhs + 2],
-                        parameter: expressions.extra[lhs + 4],
-                        condition: null
-                    }).value
+                if (decodeTransformKind(expressions.extra[lhs]) == TransformKind.Reduce) {
+                    const initial = decodeOptional(expressions.extra[lhs + 3])
+
+                    if (initial.is_not_null) {
+                        state.values = state.values.push({
+                            owner,
+                            initial,
+                            body: expressions.extra[lhs + 2],
+                            parameter: expressions.extra[lhs + 4],
+                            condition: null
+                        }).value
+                    }
                 }
             }
 

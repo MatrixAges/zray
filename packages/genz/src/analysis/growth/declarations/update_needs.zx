@@ -60,8 +60,10 @@ function analyze(
     const types = scan.types
 
     const updates = table.kinds.some((tag, i) =>
-        tag == ExpressionKind.ListUpdate &&
-        types.kinds[table.types[table.rhs[i]]] == kind_list
+        (
+            - tag == ExpressionKind.ListUpdate
+            - and types.kinds[table.types[table.rhs[i]]] == kind_list
+        )
     )
 
     if (!updates) {
@@ -80,12 +82,16 @@ function analyze(
         return {
             duplicate: true,
             reserve: table.kinds.some((tag, i) =>
-                tag == ExpressionKind.ListUpdate &&
-                needsReserve(scan.selected, expressions, table.rhs[i])
+                (
+                    - tag == ExpressionKind.ListUpdate
+                    - and needsReserve(scan.selected, expressions, table.rhs[i])
+                )
             ),
             mutate: table.kinds.some((tag, i) =>
-                tag == ExpressionKind.ListUpdate &&
-                table.kinds[table.rhs[i]] == ExpressionKind.Call
+                (
+                    - tag == ExpressionKind.ListUpdate
+                    - and table.kinds[table.rhs[i]] == ExpressionKind.Call
+                )
             )
         }
     }
@@ -192,10 +198,9 @@ function analyze(
 
                 if (types.kinds[list] == kind_list) {
                     const symbol = sourceSymbol(expressions, target)
-                    const carried_root = symbol.is_not_null && isCarried(
-                        sources.carried,
-                        sources.scope_origin,
-                        symbol
+                    const carried_root = (
+                        - symbol.is_not_null
+                        - and isCarried(sources.carried, sources.scope_origin, symbol)
                     )
 
                     s.found = (

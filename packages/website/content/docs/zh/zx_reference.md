@@ -37,7 +37,7 @@ export default function (in: Input, { prefix }: Context): Output {
 | 分支       | `if`、提前 `return`、条件表达式                                                                                                     |
 | 绑定       | `const`、元组解构、用 `_` 丢弃                                                                                                      |
 | 可变绑定   | `mut name = place`、`mut bucket = m.get(k) ?? init`、`mut param: T`、`step(mut x)`                                                  |
-| 布尔运算   | 短路 `&&` 和 `\|\|`                                                                                                                 |
+| 布尔运算   | 短路 `&&` 和 `\|\|`（混用须加括号）；竖排 `condition` 列表 `( - a - and/or b )`                                                     |
 | 字符串     | 按字节比较相等；支持的标量值可用于模板插值                                                                                          |
 | 复制       | `copy(value)`                                                                                                                       |
 | 转换       | 集合回调支持元素、索引、原数组与词法捕获；`reduce` 初值可省略                                                                       |
@@ -59,6 +59,49 @@ export default function (in: Input, { prefix }: Context): Output {
 
 详细边界见[类型与值](/docs/types-and-values)、[集合与所有权](/docs/collections-and-ownership)和[当前编译器契约](https://github.com/MatrixAges/zray/blob/master/packages/compiler/README.md)。
 
+### 布尔分组与条件列表
+
+禁止不加括号混用 `&&` 与 `||`（与 `??`、位运算和算术运算的显式分组规则一致）。请写为 `a || (b && c)` 或 `(a && b) || c`，拆为具名 `const` 绑定，或放进竖排 `condition` 列表项。
+
+单行 `&&` 和 `||` 表达式应保持在一行内（常规最多 `3` 个逻辑项，`if (...)` 直接条件最多 `2` 个逻辑项）。一旦多逻辑项表达式跨行折行——包括在 `=`、`:`、`=>`、`return` 或 `if (` 之后换行——应改写为竖排 `condition` 列表 `( - a - and/or b )`（支持 `and`、`or`、`xor`、`nand`、`nor` 以及别名 `&&`/`||`；按从上到下左结合求值，除 `xor` 外保持短路，且不能嵌套）。每个列表项须保持单行并在 **60 列** 以内（最多 `3` 个逻辑项），过长子项拆成独立的具名 `const` 绑定。单条件比较或调用折行，以及多行数组或调用实参中的单行布尔项仍合法有效。
+
+在 `match { ... }` 中，当分支的多项条件发生折行或超过 **60 列** 时，允许并推荐直接在分支内使用内联 `condition` 列表 `( - a - and/or b ) => result`；单条件分支折行或超过 60 列，以及列表项超过 60 列时，应先拆成外层 `const` 绑定。
+
+```zx
+export type Input = {
+    enabled: bool,
+    cancelled: bool,
+    override: bool,
+    amount: u64,
+    minimum: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const can_ship = in.override || (in.enabled && !in.cancelled)
+
+    const eligible = (
+        - in.enabled
+        - and !in.cancelled
+        - or in.override
+    )
+
+    if (!can_ship || !eligible) {
+        return "blocked"
+    }
+
+    return match {
+        (
+            - in.amount >= in.minimum
+            - and !in.cancelled
+            - and in.enabled
+        ) => "approved",
+        _ => "override"
+    }
+}
+```
+
 ### match 表达式
 
 `match` 包含两种模式：`match { ... }` 用完整布尔条件选择结果，`match value { ... }` 按目标值选择结果。`=>` 右侧是结果，`_` 是默认分支。
@@ -76,7 +119,7 @@ const label = match status {
 }
 ```
 
-条件按源码顺序检查，只计算命中分支的结果。值模式的目标只求值一次，必须为非 void 标量或枚举。必须有唯一的末尾 `_` 分支，允许尾逗号，结果类型必须一致。逻辑与使用 `&&`。不支持区间、结构解构和链式比较。
+条件按源码顺序检查，只计算命中分支的结果。值模式的目标只求值一次，必须为非 void 标量或枚举。必须有唯一的末尾 `_` 分支，允许尾逗号，结果类型必须一致。`&&` 与 `||` 禁止不加括号混用；当多项分支条件发生折行或超过 60 列时，使用内联 `condition` 列表 `( - a - and/or b ) => result`（单条件分支折行或超 60 列、以及列表项超 60 列时先拆成外层 `const` 绑定）。不支持链式比较与对象/元组模式解构。
 
 ### 强类型 JSON（std:json）
 

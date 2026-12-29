@@ -17,7 +17,10 @@
                     kind: $in.kind,
                     first: $in.index.is_zero,
                     required:
-                        $in.reference.is_not_null && $in.reference.owner.is_not_null,
+                        (
+                            - $in.reference.is_not_null
+                            - and $in.reference.owner.is_not_null
+                        ),
                     problem: $in.physical.problem
                 }}
             />

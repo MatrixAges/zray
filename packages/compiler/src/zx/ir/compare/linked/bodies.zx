@@ -38,9 +38,13 @@ export default function (in: Input): Output {
         return: state => state.equal
     })
 
+    if (!equal) {
+        return false
+    }
+
     const group = groups[groups.length - 1]
 
-    return equal && contracts({
+    return contracts({
         left: groupView({
             ...left.pick("table", "stored"),
             pointer_size: contract_layout.pointer_size,

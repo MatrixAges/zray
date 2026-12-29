@@ -13,7 +13,10 @@ export type Output = State
 export default function (in: Input): Output {
     return loop({ state: in, index: 0 }, {
         while: current =>
-            current.state.valid && current.index < in.plan.type_ids.length,
+            (
+                - current.state.valid
+                - and current.index < in.plan.type_ids.length
+            ),
         next: current => {
             const type_id = in.plan.type_ids[current.index]
             const index: u64 = type_id

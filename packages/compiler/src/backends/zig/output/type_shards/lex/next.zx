@@ -28,18 +28,22 @@ export default function (in: Input): Output {
     const { source } = in
 
     const ready =
-        in.start < source.length &&
-        source[in.start] > ascii_space &&
-        source[in.start] != ascii_slash
+        (
+            - in.start < source.length
+            - and source[in.start] > ascii_space
+            - and source[in.start] != ascii_slash
+        )
 
     const start = loop({ offset: in.start, ready }, {
         while: state => !state.ready && state.offset < source.length,
         next: state => {
             const offset = bytes.spanAsciiWhitespace(source, state.offset)
             const line_comment =
-                offset + 1 < source.length &&
-                source[offset] == ascii_slash &&
-                source[offset + 1] == ascii_slash
+                (
+                    - offset + 1 < source.length
+                    - and source[offset] == ascii_slash
+                    - and source[offset + 1] == ascii_slash
+                )
 
             if (line_comment) {
                 const end = bytes.indexOfScalar(source, offset, ascii_line_feed)

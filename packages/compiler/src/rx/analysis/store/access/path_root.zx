@@ -33,6 +33,8 @@ function isNamespace(source: u8[], node: ExprNode, prefix: string): bool {
 
     const name = node.name
 
-    return name.end - name.start == prefix.length &&
-        bytes.startsWithText(source, name.start, prefix)
+    return (
+        - name.end - name.start == prefix.length
+        - and bytes.startsWithText(source, name.start, prefix)
+    )
 }

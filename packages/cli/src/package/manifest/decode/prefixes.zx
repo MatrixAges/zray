@@ -92,8 +92,11 @@ function validPrefixTarget(target: string): bool {
             if (s.i == target.length || target[s.i] == ascii_slash) {
                 const length = s.i - s.start
                 const dot = length == 1 && target[s.start] == ascii_dot
-                const parent = length == 2 && target[s.start] == ascii_dot &&
-                    target[s.start + 1] == ascii_dot
+                const parent = (
+                    - length == 2
+                    - and target[s.start] == ascii_dot
+                    - and target[s.start + 1] == ascii_dot
+                )
 
                 s.valid = length.is_positive && !dot && !parent
                 s.start = s.i + 1

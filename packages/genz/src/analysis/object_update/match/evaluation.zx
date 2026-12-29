@@ -30,10 +30,10 @@ export default function (in: Input): Output {
             if (expressions.kinds[node] != ExpressionKind.Reference) {
                 state.valid = false
             } else {
-                state.valid = expressions.lhs[node] == in.previous && plain({
-                    flags: in.root.source.flags,
-                    id
-                })
+                state.valid = (
+                    - expressions.lhs[node] == in.previous
+                    - and plain({ flags: in.root.source.flags, id })
+                )
             }
 
             state.index += 1

@@ -59,9 +59,11 @@ export default function (in: Input): Output {
     const open_p = tokenAt(tokens, val_idx + 3)
     const close_p = tokenAt(tokens, end_idx - 1)
 
-    const is_ident_call = adap.kind == Kind.Identifier &&
-        dot.symbol == Symbol.Dot &&
-        fn_tok.kind == Kind.Identifier
+    const is_ident_call = (
+        - adap.kind == Kind.Identifier
+        - and dot.symbol == Symbol.Dot
+        - and fn_tok.kind == Kind.Identifier
+    )
 
     if (!is_ident_call) {
         return ok(
@@ -76,8 +78,10 @@ export default function (in: Input): Output {
         "getInitialState"
     )
 
-    const has_parens = open_p.symbol == Symbol.OpenParen &&
-        close_p.symbol == Symbol.CloseParen
+    const has_parens = (
+        - open_p.symbol == Symbol.OpenParen
+        - and close_p.symbol == Symbol.CloseParen
+    )
 
     if (!is_get_init || !has_parens) {
         return ok(
@@ -98,10 +102,10 @@ export default function (in: Input): Output {
     const inner_open = tokenAt(tokens, val_idx + 4)
     const inner_close = tokenAt(tokens, end_idx - 2)
 
-    if (
-        inner_open.symbol == Symbol.OpenBrace &&
-            inner_close.symbol == Symbol.CloseBrace
-    ) {
+    if ((
+        - inner_open.symbol == Symbol.OpenBrace
+        - and inner_close.symbol == Symbol.CloseBrace
+    )) {
         const extra: Span = { start: inner_open.span.start, end: inner_close.span.end }
 
         return ok(expr.span, no_span, { adapter: adap.span, extra, index: end_idx })

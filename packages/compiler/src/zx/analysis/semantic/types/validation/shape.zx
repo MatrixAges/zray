@@ -90,11 +90,14 @@ export default function (in: Input): Output {
             const type_kind = kind(code)
 
             const lbl = current.table.labels[current.index]
-            const c_obj = type_kind == Kind.Object &&
-                (
-                    strings.startsWith(lbl, c_abi_label_prefix) ||
-                        strings.startsWith(lbl, align_label_prefix)
-                )
+            const is_prefixed_obj = (
+                - strings.startsWith(lbl, c_abi_label_prefix)
+                - or strings.startsWith(lbl, align_label_prefix)
+            )
+            const c_obj = (
+                - type_kind == Kind.Object
+                - and is_prefixed_obj
+            )
 
             const unnamed = match type_kind {
                 Kind.Enumeration => false,
@@ -121,27 +124,33 @@ export default function (in: Input): Output {
                 current.valid = false
             } else if (type_kind == Kind.Object || type_kind == Kind.TaggedUnion) {
                 current.valid =
-                    first == current.field_end &&
-                    first <= current.table.field_types.length &&
-                    count <= current.table.field_types.length - first
+                    (
+                        - first == current.field_end
+                        - and first <= current.table.field_types.length
+                        - and count <= current.table.field_types.length - first
+                    )
 
                 if (current.valid) {
                     current.field_end += count
                 }
             } else if (type_kind == Kind.Tuple) {
                 current.valid =
-                    first == current.child_end &&
-                    first <= current.table.children.length &&
-                    count <= current.table.children.length - first
+                    (
+                        - first == current.child_end
+                        - and first <= current.table.children.length
+                        - and count <= current.table.children.length - first
+                    )
 
                 if (current.valid) {
                     current.child_end += count
                 }
             } else if (type_kind == Kind.Enumeration || type_kind == Kind.ErrorSet) {
                 current.valid =
-                    first == current.name_end &&
-                    first <= current.table.names.length &&
-                    count <= current.table.names.length - first
+                    (
+                        - first == current.name_end
+                        - and first <= current.table.names.length
+                        - and count <= current.table.names.length - first
+                    )
 
                 if (current.valid) {
                     current.name_end += count

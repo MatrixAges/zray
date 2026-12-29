@@ -97,11 +97,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const needs_flush =
-        in.scopes.frames.is_not_empty &&
-        in.frames.pending_fields.some(
+    const needs_flush = match {
+        in.scopes.frames.is_empty => false,
+        _ => in.frames.pending_fields.some(
             item => item.frame_depth == in.scopes.frames.length - 1
         )
+    }
 
     if (needs_flush) {
         return { handled: false, needs_flush: true, work: in }

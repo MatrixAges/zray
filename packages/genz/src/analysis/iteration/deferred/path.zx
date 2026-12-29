@@ -27,8 +27,10 @@ export default function (in: Input): Output {
             if (kind == Kind.Optional) {
                 state.type_id = types.first[state.type_id]
             } else if (state.index == in.path.length) {
-                state.valid = kind == Kind.List && in.source
-                    .selected[state.type_id]
+                state.valid = (
+                    - kind == Kind.List
+                    - and in.source .selected[state.type_id]
+                )
                 state.active = false
             } else {
                 const condition = (

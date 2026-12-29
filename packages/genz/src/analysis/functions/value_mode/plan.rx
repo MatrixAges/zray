@@ -4,7 +4,7 @@
     <Args in={ValueMode.Input} out={ValueMode.Output} />
 
     <Call
-        fn="../../state/queries/function_layout"
+        fn="../../state/queries.functionLayout"
         in={{ input: $in.input, output: $in.output }}
     />
 
@@ -15,16 +15,18 @@
             first: $in.first,
             output_type: $in.output_type,
             unrepresented_state:
-                ($ctx.function_layout.enter || $in.force_state) &&
-                !$ctx.function_layout.represented_output
+                (
+                    - ($ctx.functionLayout.enter || $in.force_state)
+                    - and !$ctx.functionLayout.represented_output
+                )
         }}
     />
 
     <Return
         value={{
-            enter: $ctx.function_layout.enter || $in.force_state,
+            enter: $ctx.functionLayout.enter || $in.force_state,
             bind_input:
-                ($ctx.function_layout.enter || $in.state_active) && !$in.public_value,
+                ($ctx.functionLayout.enter || $in.state_active) && !$in.public_value,
             value_output: $ctx.representation
         }}
     />

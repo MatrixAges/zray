@@ -19,8 +19,10 @@ export default function (in: Input): Output {
     }
 
     if (target == Kind.Map) {
-        return in.body.counts[in.body.type_first[owner]].is_not_zero ||
-            in.body.counts[in.body.type_second[owner]].is_not_zero
+        return (
+            - in.body.counts[in.body.type_first[owner]].is_not_zero
+            - or in.body.counts[in.body.type_second[owner]].is_not_zero
+        )
     }
 
     return false

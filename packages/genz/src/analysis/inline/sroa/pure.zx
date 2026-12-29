@@ -31,7 +31,10 @@ export default function pure(in: Input): Output {
             next: s => {
                 const child = exprs.extra[s.pos]
                 const repeated =
-                    s.pos >= end && exprs.extra.slice(first, end).includes(child)
+                    (
+                        - s.pos >= end
+                        - and exprs.extra.slice(first, end).includes(child)
+                    )
 
                 if (!repeated) {
                     s.ok = pure({ exprs, id: child })

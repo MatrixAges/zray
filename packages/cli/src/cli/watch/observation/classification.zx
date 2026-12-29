@@ -11,7 +11,10 @@ export default function (in: Input): Output {
     const { observed, follow_symlinks } = in
 
     const missing =
-        observed.missing_target || (follow_symlinks && observed.missing_parent)
+        (
+            - observed.missing_target
+            - or (follow_symlinks && observed.missing_parent)
+        )
 
     if (missing) {
         return { kind: PathKind.Missing, tag: 0 }

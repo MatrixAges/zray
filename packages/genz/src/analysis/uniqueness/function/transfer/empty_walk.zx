@@ -161,8 +161,12 @@ function nextChild(body: Body, frame: Frame): Step {
     }
 
     if (kind == ExpressionKind.Conditional || kind == ExpressionKind.Binary) {
-        const invalid = kind == ExpressionKind.Binary &&
-            decodeBinaryOperator(expressions.rhs[node]) != BinaryOperator.Coalesce
+        const invalid = match kind {
+            ExpressionKind.Binary =>
+                decodeBinaryOperator(expressions.rhs[node]) !=
+                BinaryOperator.Coalesce,
+            _ => false
+        }
 
         if (invalid) {
             return failed
@@ -178,8 +182,11 @@ function nextChild(body: Body, frame: Frame): Step {
     const is_ref = kind == ExpressionKind.Reference
     const carried = is_ref && defs.kind[lhs] == Definition.Carried
 
-    const reduce = kind == ExpressionKind.Transform &&
-        decodeTransformKind(expressions.extra[lhs]) == TransformKind.Reduce
+    const reduce = match kind {
+        ExpressionKind.Transform =>
+            decodeTransformKind(expressions.extra[lhs]) == TransformKind.Reduce,
+        _ => false
+    }
 
     const repetition = kind == ExpressionKind.Iteration || reduce || carried
 
@@ -280,8 +287,11 @@ function nextChild(body: Body, frame: Frame): Step {
         const offset = offsets[lhs]
         const member: u64 = members[lhs]
 
-        const active = member.is_not_zero && slot >= offset &&
-            slot - offset < body.counts[member]
+        const active = (
+            - member.is_not_zero
+            - and slot >= offset
+            - and slot - offset < body.counts[member]
+        )
 
         if (active) {
             return {

@@ -31,11 +31,14 @@ export default function (in: Input): Output {
             while: state => state.index < symbols.length,
             next: state => {
                 const symbol = decodeOptional(symbols[state.index])
-                const present = symbol.is_not_null && lookup({
-                    keys: stack_keys,
-                    buckets: stack_buckets,
-                    key: symbol
-                }).is_not_null
+                const present = match {
+                    symbol.is_null => false,
+                    _ => lookup({
+                        keys: stack_keys,
+                        buckets: stack_buckets,
+                        key: symbol
+                    }).is_not_null
+                }
 
                 state.values = state.values.push(present).value
                 state.index += 1

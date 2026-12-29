@@ -43,30 +43,33 @@ export default function (in: Input): Output {
 
             const fail_pair: { code: string, msg: string }? = match {
                 member.is_null || member.fn_id.is_null => match {
-                    in.fn_callee_ids.includes(spec.fn_id) ||
-                        in.call_fn_ids.includes(spec.fn_id) =>
-                        {
-                            code: "capability",
-                            msg:
-                                `Provider module for '${decl.capability}' is missing method '${spec.method}'`
-                        },
+                    (
+                        - in.fn_callee_ids.includes(spec.fn_id)
+                        - or in.call_fn_ids.includes(spec.fn_id)
+                    ) => {
+                        code: "capability",
+                        msg:
+                            `Provider module for '${decl.capability}' is missing method '${spec.method}'`
+                    },
                     _ => null
                 },
-                member.input_type != spec.input_type ||
-                    member.output_type != spec.output_type =>
-                    {
-                        code: "type_mismatch",
-                        msg:
-                            `Provider capability method '${spec.method}' has incompatible type signature`
-                    },
-                member.context_type.is_not_null &&
-                    c.expected_ctx.is_not_null &&
-                    member.context_type != c.expected_ctx =>
-                    {
-                        code: "type_mismatch",
-                        msg:
-                            "Provider capability module methods must declare the same Context type"
-                    },
+                (
+                    - member.input_type != spec.input_type
+                    - or member.output_type != spec.output_type
+                ) => {
+                    code: "type_mismatch",
+                    msg:
+                        `Provider capability method '${spec.method}' has incompatible type signature`
+                },
+                (
+                    - member.context_type.is_not_null
+                    - and c.expected_ctx.is_not_null
+                    - and member.context_type != c.expected_ctx
+                ) => {
+                    code: "type_mismatch",
+                    msg:
+                        "Provider capability module methods must declare the same Context type"
+                },
                 _ => null
             }
 

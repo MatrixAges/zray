@@ -29,8 +29,10 @@ export default function (in: Input): Output {
             } else if (in.tokens[current.cursor].symbol == Symbol.CloseParen) {
                 const next = current.cursor + 1
 
-                current.matched = next < in.tokens.length &&
-                    in.tokens[next].symbol == Symbol.Arrow
+                current.matched = (
+                    - next < in.tokens.length
+                    - and in.tokens[next].symbol == Symbol.Arrow
+                )
                 current.done = true
             } else if (in.tokens[current.cursor].kind != Kind.Identifier) {
                 current.done = true

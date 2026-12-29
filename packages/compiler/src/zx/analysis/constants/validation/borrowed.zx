@@ -55,8 +55,10 @@ export default function (in: Input): Output {
     const elem_row = row({ tables: types, id: elem_type })
 
     const valid_elem =
-        (elem_row.kind == Kind.Scalar && elem_type != type_id_void) ||
-        elem_row.kind == Kind.Enumeration
+        (
+            - (elem_row.kind == Kind.Scalar && elem_type != type_id_void)
+            - or elem_row.kind == Kind.Enumeration
+        )
 
     if (!valid_elem) {
         return false

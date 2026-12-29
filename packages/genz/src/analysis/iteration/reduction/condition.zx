@@ -45,10 +45,12 @@ export default function (in: Input): Output {
     const left = expressions.extra[offset]
     const right = expressions.extra[offset + 1]
 
-    if (expressions.types[left] != type_id_u64 ||
-        expressions.types[right] != type_id_u64) {
-            return null
-        }
+    if ((
+        - expressions.types[left] != type_id_u64
+        - or expressions.types[right] != type_id_u64
+    )) {
+        return null
+    }
 
     const aliases = test.aliases
     const index = source({ expressions, aliases, id: left }).key

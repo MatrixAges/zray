@@ -15,8 +15,10 @@
 
     <If on={$in.cursor.receipt.is_not_null}>
         <If
-            on={$in.cursor.receipt.borrowed.is_not_null &&
-                $in.cursor.receipt.borrowed.prepared}
+            on={(
+                - $in.cursor.receipt.borrowed.is_not_null
+                - and $in.cursor.receipt.borrowed.prepared
+            )}
         >
             <Call
                 module="complete_binding"

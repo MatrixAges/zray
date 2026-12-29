@@ -24,9 +24,11 @@ export default function (in: Input): Output {
 
     const bound = publishOperand({ emit: in.emit, value: in.value })
 
-    const pointer = in.cursor.source.state_active &&
-        !in.cursor.source.selected &&
-        in.cursor.source.kind == ExpressionKind.Tuple
+    const pointer = (
+        - in.cursor.source.state_active
+        - and !in.cursor.source.selected
+        - and in.cursor.source.kind == ExpressionKind.Tuple
+    )
 
     if (!pointer) {
         return {

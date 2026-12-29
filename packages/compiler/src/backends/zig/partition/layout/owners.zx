@@ -104,8 +104,11 @@ function dfsOrder(
         edge_pos: 0
     }, {
         while: state =>
-            state.edge_pos.is_positive || state.top.is_positive ||
-            state.seed_index < arg.seeds.length,
+            (
+                - state.edge_pos.is_positive
+                - or state.top.is_positive
+                - or state.seed_index < arg.seeds.length
+            ),
         next: state => {
             if (state.edge_pos.is_positive) {
                 state.edge_pos -= 1

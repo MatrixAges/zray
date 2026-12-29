@@ -23,8 +23,10 @@ export default function (in: Input): Output {
     const state = in.state
 
     const missing_origin =
-        state.nodes[in.node].absent_origin ||
-        in.source.origins[in.node].is_empty
+        (
+            - state.nodes[in.node].absent_origin
+            - or in.source.origins[in.node].is_empty
+        )
 
     const fallback_only = (
         - unboxed

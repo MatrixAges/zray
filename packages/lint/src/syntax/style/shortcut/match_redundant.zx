@@ -27,12 +27,16 @@ export default function (in: Input): Output {
             const arm = tree.arms[tree.extra_data[node.head + s.index]]
             const pattern = tree.nodes[arm.condition]
 
-            const equality = pattern.operator == Operator.Equal ||
-                pattern.operator == Operator.NotEqual
+            const equality = (
+                - pattern.operator == Operator.Equal
+                - or pattern.operator == Operator.NotEqual
+            )
 
             if (pattern.kind == ExprKind.Binary && equality) {
-                const repeated = sameExpr(in, subject, pattern.first) ||
-                    sameExpr(in, subject, pattern.second)
+                const repeated = (
+                    - sameExpr(in, subject, pattern.first)
+                    - or sameExpr(in, subject, pattern.second)
+                )
 
                 if (repeated) {
                     s.issue = {
@@ -80,12 +84,14 @@ function sameExpr(req: Input, left: u64, right: u64): bool {
                 const x = nodes[a.second]
                 const y = nodes[b.second]
 
-                const literal = x.kind == ExprKind.Number && y.kind == ExprKind.Number
-
-                s.equal = literal && bytes.equals(
-                    sliceSpan({ source, span: x.name }),
-                    sliceSpan({ source, span: y.name })
-                )
+                if (x.kind == ExprKind.Number && y.kind == ExprKind.Number) {
+                    s.equal = bytes.equals(
+                        sliceSpan({ source, span: x.name }),
+                        sliceSpan({ source, span: y.name })
+                    )
+                } else {
+                    s.equal = false
+                }
             } else if (a.kind == ExprKind.Field || a.kind == ExprKind.Identifier) {
                 s.equal = bytes.equals(
                     sliceSpan({ source, span: a.name }),

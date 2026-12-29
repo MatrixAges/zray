@@ -17,20 +17,25 @@ export default function (in: Input): Output {
 
     const side = decodeSurface([in.prev_surface, in.surface_layout])
 
-    if (
-        !okType({
-            type_map,
-            id: side.port.input_type,
-            t0,
-            t1
-        }) ||
-            !okType({
-                type_map,
-                id: side.port.output_type,
-                t0,
-                t1
-            })
-    ) {
+    const ok_in = okType({
+        type_map,
+        id: side.port.input_type,
+        t0,
+        t1
+    })
+
+    if (!ok_in) {
+        return false
+    }
+
+    const ok_out = okType({
+        type_map,
+        id: side.port.output_type,
+        t0,
+        t1
+    })
+
+    if (!ok_out) {
         return false
     }
 
@@ -107,13 +112,13 @@ export default function (in: Input): Output {
             const in_t = memory.readColumnOptionalU32(side.members.input_type, row)
             const out_t = memory.readColumnOptionalU32(side.members.output_type, row)
 
-            if (fid.is_not_null && !okFn({
-                func_map,
-                id: fid,
-                f0,
-                f1
-            })) {
-                state.ok = false
+            if (fid.is_not_null) {
+                state.ok = okFn({
+                    func_map,
+                    id: fid,
+                    f0,
+                    f1
+                })
             }
 
             if (state.ok && in_t.is_not_null) {

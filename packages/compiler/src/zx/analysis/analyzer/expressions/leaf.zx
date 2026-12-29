@@ -210,9 +210,10 @@ export default function (in: Input): Output {
     }
 
     if (node.kind == ExprKind.Lambda || node.kind == ExprKind.StateBlock) {
+        const is_lambda = node.kind == ExprKind.Lambda
+
         const message = match {
-            node.kind ==
-                ExprKind.Lambda =>
+            is_lambda =>
                 "callbacks are only allowed directly in map, filter, reduce or loop rules",
             _ => "state update blocks are only allowed in loop"
         }

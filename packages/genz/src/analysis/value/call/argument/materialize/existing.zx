@@ -14,7 +14,11 @@ export type Output = { emit: EmitState, conversion: StateConversion }
 export default function (in: Input): Output {
     const { emit, type_id, state_active, queries, value } = in
 
-    if (!state_active || !query({
+    if (!state_active) {
+        return { emit, conversion: { root: value, parts: [], last: 0 } }
+    }
+
+    if (!query({
         value: queries[type_id],
         property: Property.Represented
     })) {

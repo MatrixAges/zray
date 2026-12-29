@@ -17,13 +17,15 @@ export default function (in: Input): Output {
         next: current => {
             const owner = in.owners[current.index]
 
-            if (paths.path_count[owner] == count && samePath({
-                steps: paths.path_steps,
-                first,
-                other: paths.path_first[owner],
-                count
-            })) {
-                current.found = current.index
+            if (paths.path_count[owner] == count) {
+                if (samePath({
+                    steps: paths.path_steps,
+                    first,
+                    other: paths.path_first[owner],
+                    count
+                })) {
+                    current.found = current.index
+                }
             }
 
             current.index += 1

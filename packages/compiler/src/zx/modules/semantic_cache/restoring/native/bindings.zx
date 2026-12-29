@@ -44,12 +44,15 @@ export default function (in: Input): Output {
 
             const valid = shape(binding)
 
+            const bad_ns =
+                memory.readTextColumn(imports.namespace, index, true).is_not_null
+
             const condition = match {
                 !valid => true,
                 binding.intrinsic.is_not_null => true,
                 signatures.files[index] != declaration.path => true,
                 (binding.id.or_zero) != index => true,
-                memory.readTextColumn(imports.namespace, index, true).is_not_null => true,
+                bad_ns => true,
                 input_type != signatures.input_types[index] => true,
                 _ => output_type != signatures.output_types[index]
             }
@@ -78,9 +81,10 @@ export default function (in: Input): Output {
                             index: 0,
                             valid: true
                         }, {
-                            while: position =>
-                                position.valid &&
-                                position.index < position.namespace.length,
+                            while: position => (
+                                - position.valid
+                                - and position.index < position.namespace.length
+                            ),
                             next: position => {
                                 position.valid =
                                     position.member[position.index] ==
@@ -92,13 +96,19 @@ export default function (in: Input): Output {
 
                         const min_cap_len =
                             capability_method_prefix.length + 2 + member_name.length
-                        const has_cap_prefix =
-                            export_name.is_not_null &&
-                            strings.startsWith(export_name, capability_method_prefix)
-                        const cap_method =
-                            has_cap_prefix &&
-                            strings.endsWith(export_name, `__${member_name}`) &&
-                            export_name.length > min_cap_len
+                        const export_str = export_name.or_empty
+                        const has_cap_prefix = strings.startsWith(
+                            export_str,
+                            capability_method_prefix
+                        )
+                        const has_member_suffix =
+                            strings.endsWith(export_str, `__${member_name}`)
+                        const cap_method = (
+                            - export_name.is_not_null
+                            - and has_cap_prefix
+                            - and has_member_suffix
+                            - and export_str.length > min_cap_len
+                        )
 
                         const member_ok = member_name == name || cap_method
                         const import_name =

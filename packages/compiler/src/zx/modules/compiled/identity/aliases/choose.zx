@@ -35,7 +35,10 @@ export default function (in: Input): Output {
 
     const selected = loop({ index: row }, {
         while: state =>
-            state.index < names.length && standard(names[state.index]),
+            (
+                - state.index < names.length
+                - and standard(names[state.index])
+            ),
         next: state => {
             state.index += 1
         },

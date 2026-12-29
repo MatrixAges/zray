@@ -38,11 +38,10 @@ export default function (in: Input): Output {
 function unwrapOriginStep(expressions: Expressions, aliases: Alias[], v: u32): u32? {
     const vk = expressions.kinds[v]
 
-    if (
-        vk == ExpressionKind.Unary &&
-            decodeUnaryOperator(expressions.rhs[v]) == UnaryOperator.Copy
-    ) {
-        return expressions.lhs[v]
+    if (vk == ExpressionKind.Unary) {
+        if (decodeUnaryOperator(expressions.rhs[v]) == UnaryOperator.Copy) {
+            return expressions.lhs[v]
+        }
     }
 
     if (vk != ExpressionKind.TupleField || expressions.rhs[v].is_not_zero) {

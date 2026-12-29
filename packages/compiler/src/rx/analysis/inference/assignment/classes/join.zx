@@ -39,7 +39,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: state =>
-            state.edge < edges.left.length || state.index < in.count,
+            (
+                - state.edge < edges.left.length
+                - or state.index < in.count
+            ),
         next: state => {
             if (state.edge == edges.left.length) {
                 const parent = root({

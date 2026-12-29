@@ -139,9 +139,11 @@ function scanLocal(input: Input, facts: Fact[]): Output {
 
 function validCandidate(input: Input, fact: Fact): u32? {
     const valid_kind =
-        fact.kind == FactKind.LessVar &&
-        fact.arr.valid &&
-        fact.arr.field_depth.is_zero
+        (
+            - fact.kind == FactKind.LessVar
+            - and fact.arr.valid
+            - and fact.arr.field_depth.is_zero
+        )
 
     if (!valid_kind || !sameKey({ a: fact.idx, b: input.key })) {
         return null
@@ -155,10 +157,10 @@ function validCandidate(input: Input, fact: Fact): u32? {
 
     const expr_id: u64 = rhs
 
-    if (
-        expr_id >= input.expressions.types.length ||
-            !isUnsigned(input.expressions.types[expr_id])
-    ) {
+    if ((
+        - expr_id >= input.expressions.types.length
+        - or !isUnsigned(input.expressions.types[expr_id])
+    )) {
         return null
     }
 

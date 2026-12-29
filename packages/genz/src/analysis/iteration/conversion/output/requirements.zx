@@ -23,8 +23,10 @@ export default function (in: Input): Output {
                 kind == Operation.Object || kind == Operation.Tuple => policy({
                     active: facts.active,
                     selected: facts.active && facts.selected[type_id],
-                    borrowed: type_id < facts.borrowed.length && facts
-                        .borrowed[type_id]
+                    borrowed: (
+                        - type_id < facts.borrowed.length
+                        - and facts .borrowed[type_id]
+                    )
                 }),
                 _ => Mode.Value
             }

@@ -98,12 +98,14 @@ export default function (in: Input): Output {
         }).value
 
         const next_pctx = match {
-            decl.pctx_path.is_not_null && res.expected_context_type.is_not_null =>
-                st.pctx_providers.push({
-                    call_idx: item,
-                    identity: decl.pctx_path,
-                    value_type: res.expected_context_type
-                }).value,
+            (
+                - decl.pctx_path.is_not_null
+                - and res.expected_context_type.is_not_null
+            ) => st.pctx_providers.push({
+                call_idx: item,
+                identity: decl.pctx_path,
+                value_type: res.expected_context_type
+            }).value,
             _ => st.pctx_providers
         }
 

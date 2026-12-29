@@ -31,6 +31,11 @@ export default function (in: Input): Output {
 
     const op = parseArrayMethod(method.text)
 
+    const invalid_hint_kind = match {
+        hint.is_null => false,
+        _ => row({ tables, id: hint }).kind != Kind.List
+    }
+
     const message = match {
         op.is_null => "unknown Array operation",
         op == ArrayStaticMethod.Filled && node.count != 2 =>
@@ -39,8 +44,7 @@ export default function (in: Input): Output {
             "Array.withCapacity requires one argument",
         op == ArrayStaticMethod.WithCapacity && hint.is_null =>
             "Array.withCapacity requires a list target type",
-        hint.is_not_null && row({tables, id: hint}).kind != Kind.List =>
-            "Array constructor requires a list target type",
+        invalid_hint_kind => "Array constructor requires a list target type",
         _ => ""
     }
 

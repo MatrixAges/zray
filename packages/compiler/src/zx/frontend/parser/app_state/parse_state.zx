@@ -131,7 +131,11 @@ export default function (in: Input): Output {
     const empty_ctx_roots_refs = empty_ctx_roots && result.refs.is_empty
 
     const empty_mod =
-        empty_slices_acts && empty_ctx_roots_refs && result.listeners.is_empty
+        (
+            - empty_slices_acts
+            - and empty_ctx_roots_refs
+            - and result.listeners.is_empty
+        )
 
     const final_diag: Diagnostic = match {
         result.diagnostic.message.is_not_empty => result.diagnostic,
@@ -177,33 +181,31 @@ function collectStateCallees(source: u8[], state: ImportState, target: u8[]): Sp
             const imp = state.imports[cur.pos]
 
             if (imp.kind == ImportKind.Enumeration && !imp.wildcard) {
-                const is_state_mod = imp.path.end >= imp.path.start + 2 &&
-                    bytes.equals(
-                        source.slice(imp.path.start + 1, imp.path.end - 1),
-                        "std:state"
-                    )
+                if (imp.path.end >= imp.path.start + 2) {
+                    const mod_path = source.slice(imp.path.start + 1, imp.path.end - 1)
 
-                if (is_state_mod) {
-                    cur.callees = loop({ idx: 0, callees: cur.callees }, {
-                        while: inner => inner.idx < imp.count,
-                        next: inner => {
-                            const slot = imp.first + inner.idx
-                            const src_span = state.sources[slot]
-                            const local_span = state.names[slot]
+                    if (bytes.equals(mod_path, "std:state")) {
+                        cur.callees = loop({ idx: 0, callees: cur.callees }, {
+                            while: inner => inner.idx < imp.count,
+                            next: inner => {
+                                const slot = imp.first + inner.idx
+                                const src_span = state.sources[slot]
+                                const local_span = state.names[slot]
 
-                            if (
-                                bytes.equals(
-                                    source.slice(src_span.start, src_span.end),
-                                    target
-                                )
-                            ) {
-                                inner.callees = inner.callees.push(local_span).value
-                            }
+                                if (
+                                    bytes.equals(
+                                        source.slice(src_span.start, src_span.end),
+                                        target
+                                    )
+                                ) {
+                                    inner.callees = inner.callees.push(local_span).value
+                                }
 
-                            inner.idx += 1
-                        },
-                        return: inner => inner.callees
-                    })
+                                inner.idx += 1
+                            },
+                            return: inner => inner.callees
+                        })
+                    }
                 }
             }
 

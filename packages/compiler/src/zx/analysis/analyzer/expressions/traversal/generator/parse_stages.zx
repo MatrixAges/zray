@@ -68,9 +68,11 @@ export default function (in: Input): Output {
                     }
 
                     const needs_cb =
-                        kind == StageKind.Map ||
-                        kind == StageKind.Filter ||
-                        kind == StageKind.TakeWhile
+                        (
+                            - kind == StageKind.Map
+                            - or kind == StageKind.Filter
+                            - or kind == StageKind.TakeWhile
+                        )
 
                     const cb_diag: Diagnostic = match (needs_cb && has_arg) {
                         true => validateLambda({

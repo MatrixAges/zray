@@ -61,7 +61,10 @@ function sourceSnippet(source: u8[], line_start: u64, end: u64): string? {
 
     const raw_end = loop({ index: end }, {
         while: state =>
-            state.index < source.length && source[state.index] != ascii_line_feed,
+            (
+                - state.index < source.length
+                - and source[state.index] != ascii_line_feed
+            ),
         next: state => {
             state.index += 1
         },

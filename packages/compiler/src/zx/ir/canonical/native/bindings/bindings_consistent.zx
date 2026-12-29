@@ -9,7 +9,10 @@ export type Output = bool
 export default function (in: Input): Output {
     return loop({ modules: in, index: 0, valid: true }, {
         while: current =>
-            current.valid && current.index < current.modules.specifiers.length,
+            (
+                - current.valid
+                - and current.index < current.modules.specifiers.length
+            ),
         next: current => {
             const bindings = loop({
                 modules: current.modules,
@@ -18,10 +21,12 @@ export default function (in: Input): Output {
                 index: 0,
                 valid: true
             }, {
-                while: binding =>
-                    binding.valid &&
-                    binding.index <
-                    binding.modules.type_names[binding.module].length,
+                while: binding => {
+                    const count =
+                        binding.modules.type_names[binding.module].length
+
+                    return binding.valid && binding.index < count
+                },
                 next: binding => {
                     const shared = loop({
                         modules: binding.modules,
@@ -37,7 +42,10 @@ export default function (in: Input): Output {
                         valid: true
                     }, {
                         while: previous =>
-                            previous.valid && previous.index < previous.count,
+                            (
+                                - previous.valid
+                                - and previous.index < previous.count
+                            ),
                         next: previous => {
                             if (
                                 key({
@@ -58,14 +66,17 @@ export default function (in: Input): Output {
                                     valid: true
                                 }, {
                                     while: other =>
-                                        other.valid &&
-                                        other.index < other.names.length,
+                                        (
+                                            - other.valid
+                                            - and other.index < other.names.length
+                                        ),
                                     next: other => {
-                                        other.valid =
-                                            other.names[other.index] !=
-                                            other.name ||
-                                            other.ids[other.index] ==
-                                            other.type_id
+                                        const diff_name =
+                                            other.names[other.index] != other.name
+                                        const same_type =
+                                            other.ids[other.index] == other.type_id
+
+                                        other.valid = diff_name || same_type
                                         other.index += 1
                                     }
                                 })

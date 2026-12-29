@@ -145,16 +145,20 @@ function increment(check: Check, id: u32): bool {
         return false
     }
 
-    if (expressions.kinds[value] != E.Integer &&
-        expressions.kinds[value] != E.Reference) {
-            return false
-        }
+    if ((
+        - expressions.kinds[value] != E.Integer
+        - and expressions.kinds[value] != E.Reference
+    )) {
+        return false
+    }
 
     const one = source({ expressions, aliases, id: value }).value
 
-    return expressions.kinds[one] == E.Integer &&
-        expressions.lhs[one] == 1 &&
-        expressions.rhs[one].is_zero
+    return (
+        - expressions.kinds[one] == E.Integer
+        - and expressions.lhs[one] == 1
+        - and expressions.rhs[one].is_zero
+    )
 }
 
 function allowed(check: Check, id: u32, spec: { result: u32, matched: Match }): bool {
@@ -181,12 +185,16 @@ function allowed(check: Check, id: u32, spec: { result: u32, matched: Match }): 
                 const val = expressions.extra[lhs + 1 + count + s.i]
                 const vk = expressions.kinds[val]
                 const is_leaf = vk == E.Integer || path([expressions, val])
-                const is_elementwise = vk == E.ListUpdate &&
-                    matched.kind == Kind.Elementwise &&
-                    val == matched.op_expr
-                const is_bin_op = increment(check, val) ||
-                    val == matched.op_expr ||
-                    val == matched.val_expr
+                const is_elementwise = (
+                    - vk == E.ListUpdate
+                    - and matched.kind == Kind.Elementwise
+                    - and val == matched.op_expr
+                )
+                const is_bin_op = (
+                    - increment(check, val)
+                    - or val == matched.op_expr
+                    - or val == matched.val_expr
+                )
                 const is_binary = vk == E.Binary && is_bin_op
 
                 s.ok = is_leaf || is_elementwise || is_binary
@@ -205,15 +213,19 @@ function allowed(check: Check, id: u32, spec: { result: u32, matched: Match }): 
     }
 
     if (kind == E.Index) {
-        return id == matched.read_a ||
-            (matched.read_b.is_not_null && id == matched.read_b)
+        return (
+            - id == matched.read_a
+            - or (matched.read_b.is_not_null && id == matched.read_b)
+        )
     }
 
     if (kind == E.Unary) {
         const peeled = loop({ cur: id }, {
             while: s =>
-                expressions.kinds[s.cur] == E.Unary &&
-                unary(expressions.rhs[s.cur]) == UnaryOperator.Widen,
+                (
+                    - expressions.kinds[s.cur] == E.Unary
+                    - and unary(expressions.rhs[s.cur]) == UnaryOperator.Widen
+                ),
             next: s => {
                 s.cur = expressions.lhs[s.cur]
             },
@@ -221,8 +233,10 @@ function allowed(check: Check, id: u32, spec: { result: u32, matched: Match }): 
         })
 
         if (matched.kind == Kind.PopCount) {
-            const popped = expressions.kinds[peeled] == E.Unary &&
-                unary(expressions.rhs[peeled]) == UnaryOperator.IntPopCount
+            const popped = (
+                - expressions.kinds[peeled] == E.Unary
+                - and unary(expressions.rhs[peeled]) == UnaryOperator.IntPopCount
+            )
 
             if (!popped) {
                 return false

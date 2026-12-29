@@ -17,9 +17,10 @@ export default function (in: Input): Output {
     const other_parent = sites.parent[in.observation]
 
     const extended =
-        sites.edge[in.observation] >=
-        in.query.plan.edge_count ||
-        sites.role[in.observation] == Role.initial
+        (
+            - sites.edge[in.observation] >= in.query.plan.edge_count
+            - or sites.role[in.observation] == Role.initial
+        )
 
     if (extended) {
         const boundary: u64 = match {
@@ -27,11 +28,14 @@ export default function (in: Input): Output {
             _ => other_parent
         }
 
-        return nodes.finish[boundary] <= nodes.time[consumer] ||
-            (
-                nodes.time[consumer] < seen &&
-                    nodes.finish[boundary] < nodes.finish[consumer]
-            )
+        if (nodes.finish[boundary] <= nodes.time[consumer]) {
+            return true
+        }
+
+        return (
+            - nodes.time[consumer] < seen
+            - and nodes.finish[boundary] < nodes.finish[consumer]
+        )
     }
 
     const parent = sites.parent[in.consumer]
@@ -44,31 +48,34 @@ export default function (in: Input): Output {
         const other_idx: u64 = other_parent
         const consumer_time = nodes.time[consumer]
 
-        if (
-            nodes.time[other_idx] < consumer_time &&
-                consumer_time < nodes.finish[other_idx]
-        ) {
+        if ((
+            - nodes.time[other_idx] < consumer_time
+            - and consumer_time < nodes.finish[other_idx]
+        )) {
             return false
         }
     }
 
     if (seen < nodes.time[consumer]) {
-        return other_parent == max_u32 ||
-            nodes.finish[other_parent] <= nodes.time[consumer]
+        return (
+            - other_parent == max_u32
+            - or nodes.finish[other_parent] <= nodes.time[consumer]
+        )
     }
 
     if (parent == max_u32) {
         return seen < nodes.finish[consumer]
     }
 
-    if (
-        other_parent != max_u32 &&
-            nodes.finish[other_parent] <=
-            nodes.time[parent]
-    ) {
+    if ((
+        - other_parent != max_u32
+        - and nodes.finish[other_parent] <= nodes.time[parent]
+    )) {
         return true
     }
 
-    return seen > nodes.time[parent] &&
-        seen < nodes.finish[parent]
+    return (
+        - seen > nodes.time[parent]
+        - and seen < nodes.finish[parent]
+    )
 }

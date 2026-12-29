@@ -32,7 +32,10 @@ export default function (in: Input): Output {
         found: false
     }, {
         while: st =>
-            !st.found && (st.ep < st.ew.length || st.bp < st.bw.length),
+            (
+                - !st.found
+                - and (st.ep < st.ew.length || st.bp < st.bw.length)
+            ),
         next: st => {
             if (st.ep < st.ew.length) {
                 const e = st.ew[st.ep]

@@ -25,10 +25,10 @@ export default function (in: Input): Output {
         ObjectQuery.UnwrapScopes({ table, start: value, limit: 8 })
     ).expr.or_zero
 
-    if (
-        unwrapped >= table.kinds.length ||
-            table.kinds[unwrapped] != ExpressionKind.Object
-    ) {
+    if ((
+        - unwrapped >= table.kinds.length
+        - or table.kinds[unwrapped] != ExpressionKind.Object
+    )) {
         return { ok: false, modified: empty }
     }
 
@@ -71,9 +71,11 @@ function isSameSlotField(
     ).expr.or_zero
 
     const valid_field =
-        val < table.kinds.length &&
-        table.kinds[val] == ExpressionKind.Field &&
-        table.rhs[val] == fid
+        (
+            - val < table.kinds.length
+            - and table.kinds[val] == ExpressionKind.Field
+            - and table.rhs[val] == fid
+        )
 
     if (!valid_field) {
         return false
@@ -111,15 +113,17 @@ function isSameSlotField(
         return: s => s.cur
     })
 
-    if (
-        slot_expr >= table.kinds.length ||
-            table.kinds[slot_expr] != ExpressionKind.Index
-    ) {
+    if ((
+        - slot_expr >= table.kinds.length
+        - or table.kinds[slot_expr] != ExpressionKind.Index
+    )) {
         return false
     }
 
-    return sameRefOrNode(table, table.lhs[slot_expr], target) &&
-        sameRefOrNode(table, table.rhs[slot_expr], index)
+    return (
+        - sameRefOrNode(table, table.lhs[slot_expr], target)
+        - and sameRefOrNode(table, table.rhs[slot_expr], index)
+    )
 }
 
 function sameRefOrNode(table: Expressions, a: u32, b: u32): bool {
@@ -145,16 +149,18 @@ function sameRefOrNode(table: Expressions, a: u32, b: u32): bool {
                 s.done = true
             } else if (ua >= table.kinds.length || ub >= table.kinds.length) {
                 s.done = true
-            } else if (
-                table.kinds[ua] == ExpressionKind.Reference &&
-                    table.kinds[ub] == ExpressionKind.Reference
-            ) {
+            } else if ((
+                - table.kinds[ua] == ExpressionKind.Reference
+                - and table.kinds[ub] == ExpressionKind.Reference
+            )) {
                 s.ok = table.lhs[ua] == table.lhs[ub]
                 s.done = true
             } else {
                 const same_field_kind =
-                    table.kinds[ua] == ExpressionKind.Field &&
-                    table.kinds[ub] == ExpressionKind.Field
+                    (
+                        - table.kinds[ua] == ExpressionKind.Field
+                        - and table.kinds[ub] == ExpressionKind.Field
+                    )
 
                 if (same_field_kind && table.rhs[ua] == table.rhs[ub]) {
                     s.ca = table.lhs[ua]

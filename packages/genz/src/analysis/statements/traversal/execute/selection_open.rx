@@ -4,9 +4,11 @@
     <Args in={Execution.StepInput} out={Execution.StepResult} />
 
     <If
-        on={$in.step.pending_action.is_not_null &&
-            $in.step.pending_action.selection.is_not_null &&
-            $in.step.operand.is_not_null}
+        on={(
+            - $in.step.pending_action.is_not_null
+            - and $in.step.pending_action.selection.is_not_null
+            - and $in.step.operand.is_not_null
+        )}
     >
         <Call
             fn="selection_apply"

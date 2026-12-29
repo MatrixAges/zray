@@ -206,7 +206,10 @@ function stepStmt(st: FlowState, blocks: Tree, top: DfsNode): FlowState {
         const b2 = has_else ? stmt.third - 1 : 0
 
         const any_child_write =
-            st.block_has_write[b1] || (has_else && st.block_has_write[b2])
+            (
+                - st.block_has_write[b1]
+                - or (has_else && st.block_has_write[b2])
+            )
 
         const hw = st.stmt_has_write[s_idx] || any_child_write
         const hr = st.block_has_return[b1] || (has_else && st.block_has_return[b2])

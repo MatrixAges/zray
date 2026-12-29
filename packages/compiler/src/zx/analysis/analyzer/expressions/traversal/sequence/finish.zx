@@ -39,15 +39,16 @@ export default function (in: Input): Output {
         return { ...in, state: type_id.state }
     }
 
-    const is_fixed_array =
-        fixed.is_not_null &&
-        row({
+    const is_fixed_array = match {
+        fixed.is_null => false,
+        _ => row({
             tables: {
                 base: type_id.state.types.context.base,
                 delta: type_id.state.types.delta
             },
             id: fixed
         }).kind == Kind.FixedArray
+    }
 
     const sequence_kind =
         fixed.is_not_null && !is_fixed_array ? SequenceKind.Tuple : SequenceKind.List

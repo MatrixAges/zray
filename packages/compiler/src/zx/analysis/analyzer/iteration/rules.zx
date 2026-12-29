@@ -86,7 +86,10 @@ export default function (in: Input): Output {
         diagnostic
     }, {
         while: current =>
-            current.index < current.fields.length && current.diagnostic.message.is_empty,
+            (
+                - current.index < current.fields.length
+                - and current.diagnostic.message.is_empty
+            ),
         next: current => {
             const field =
                 current.source.tree.fields[current.fields[current.index]]
@@ -155,8 +158,10 @@ export default function (in: Input): Output {
         }
     })
 
-    const incomplete = found.diagnostic.message.is_empty &&
-        (found.condition.is_null || found.step.is_null)
+    const incomplete = (
+        - found.diagnostic.message.is_empty
+        - and (found.condition.is_null || found.step.is_null)
+    )
 
     return {
         initial: arguments[0],

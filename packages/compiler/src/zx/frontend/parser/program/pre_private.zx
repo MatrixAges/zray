@@ -37,11 +37,15 @@ export default function (in: Input): Output {
 
     const next = tokenAt({ prepared: in.prefix.prepared, index: idx + 1 })
 
-    const is_extern = next.kind == Kind.Identifier &&
-        bytes.equals(
-            in.prefix.prepared.source.slice(next.span.start, next.span.end),
-            "extern"
-        )
+    const is_extern_word = bytes.equals(
+        in.prefix.prepared.source.slice(next.span.start, next.span.end),
+        "extern"
+    )
+
+    const is_extern = (
+        - next.kind == Kind.Identifier
+        - and is_extern_word
+    )
 
     const export_starts = next.word == Keyword.Function || is_extern
 

@@ -147,11 +147,15 @@ function bindParameters(state: Output, op: LoopHostOp): Output {
     const c_idx: u64 = cid
     const s_idx: u64 = sid
 
-    const mut_c = c_idx < lower.symbols.mutable_symbols.length &&
-        lower.symbols.mutable_symbols[c_idx]
+    const mut_c = (
+        - c_idx < lower.symbols.mutable_symbols.length
+        - and lower.symbols.mutable_symbols[c_idx]
+    )
 
-    const mut_s = s_idx < lower.symbols.mutable_symbols.length &&
-        lower.symbols.mutable_symbols[s_idx]
+    const mut_s = (
+        - s_idx < lower.symbols.mutable_symbols.length
+        - and lower.symbols.mutable_symbols[s_idx]
+    )
 
     const saved_state = {
         count: lower.symbols.state_symbols.count,

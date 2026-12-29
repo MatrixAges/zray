@@ -110,14 +110,13 @@ function validateReducer(
     if (node.kind == ExprKind.Identifier) {
         const name = encoding.sliceBytes(source, node.span.start, node.span.end)
 
-        const matched =
-            !req.shadows.includes(name) &&
-            program.private_functions.some(
-                pf =>
-                    !pf.generator &&
-                    pf.parameter_count == 2 &&
-                    encoding.sliceBytes(source, pf.name.start, pf.name.end) == name
-            )
+        const has_private = program.private_functions.some(pf => {
+            const fn_name = encoding.sliceBytes(source, pf.name.start, pf.name.end)
+
+            return !pf.generator && pf.parameter_count == 2 && fn_name == name
+        })
+
+        const matched = !req.shadows.includes(name) && has_private
 
         if (!matched) {
             return {

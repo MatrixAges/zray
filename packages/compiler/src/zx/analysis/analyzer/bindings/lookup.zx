@@ -19,7 +19,10 @@ export default function (in: Input): Output {
         found: missing
     }, {
         while: current =>
-            current.found.is_null && current.index > current.scope_floor,
+            (
+                - current.found.is_null
+                - and current.index > current.scope_floor
+            ),
         next: current => {
             current.index -= 1
 

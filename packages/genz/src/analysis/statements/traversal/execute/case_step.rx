@@ -16,8 +16,10 @@
         </If>
 
         <If
-            on={$in.step.pending_action.comparison.is_not_null &&
-                $in.step.operand.is_not_null}
+            on={(
+                - $in.step.pending_action.comparison.is_not_null
+                - and $in.step.operand.is_not_null
+            )}
         >
             <If on={$in.step.pending_action.left.is_null}>
                 <Return

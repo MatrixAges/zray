@@ -298,10 +298,12 @@ function finish(raw: u8[], state: Blocks, len: u32): Output {
     const slashes_done = result.slashes.appendAssumeCapacity(result.slash_word)
     const count = result.indexes.length
 
+    const utf8_bad = (result.utf8.errors | result.utf8.incomplete).reduce_or.is_not_zero
+
     const status: u8 = match {
         result.bad_bits.is_not_zero => 1,
         count.is_zero && result.outside.is_not_zero => 2,
-        (result.utf8.errors | result.utf8.incomplete).reduce_or.is_not_zero => 3,
+        utf8_bad => 3,
         result.outside.is_zero => 4,
         _ => 0
     }

@@ -23,7 +23,10 @@ export default function (in: Input): Output {
 
     return loop({ pos: 0, selectors: copy(raw_selectors), diagnostic: no_diag }, {
         while: cur =>
-            cur.pos < adapter_selectors.length && cur.diagnostic.is_null,
+            (
+                - cur.pos < adapter_selectors.length
+                - and cur.diagnostic.is_null
+            ),
         next: cur => {
             const decl = adapter_selectors[cur.pos]
             const adap_name = text({ source, span: decl.adapter_name }).text

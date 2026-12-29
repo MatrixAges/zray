@@ -31,11 +31,16 @@ export default function (in: Input): Output {
     }, {
         while: current => !current.found && current.index < current.values.length,
         next: current => {
-            current.found = current.projected[current.index] && samePath({
-                expressions: current.expressions,
-                left: current.value,
-                right: current.values[current.index]
-            })
+            const is_projected = current.projected[current.index]
+
+            current.found = match {
+                is_projected => samePath({
+                    expressions: current.expressions,
+                    left: current.value,
+                    right: current.values[current.index]
+                }),
+                _ => false
+            }
             current.index += 1
         },
         return: state => state.found

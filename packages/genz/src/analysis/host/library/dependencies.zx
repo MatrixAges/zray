@@ -17,8 +17,10 @@ export type Input = {
 
 export default function (in: Input): Output {
     return loop({ state: in.state, index: 0 }, {
-        while: current => current.index < in.values.length &&
-            current.state.status == Status.Ready,
+        while: current => (
+            - current.index < in.values.length
+            - and current.state.status == Status.Ready
+        ),
         next: current => {
             const value = in.values[current.index]
             const raw = value.bytes

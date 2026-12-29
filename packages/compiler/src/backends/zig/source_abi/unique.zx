@@ -23,7 +23,10 @@ export default function (in: Input): Output {
                 conflicting: false
             }, {
                 while: other =>
-                    !other.conflicting && other.index < other.source.names.length,
+                    (
+                        - !other.conflicting
+                        - and other.index < other.source.names.length
+                    ),
                 next: other => {
                     if (
                         bytes.equals(

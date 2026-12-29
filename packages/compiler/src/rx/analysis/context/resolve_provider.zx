@@ -88,7 +88,10 @@ function findContext(contexts: ContextInfo[], def_idx: u64, member: string?): Co
                 if (ctx.def_idx == def_idx) {
                     const matched = match {
                         member.is_not_null =>
-                            ctx.export_name.is_not_null && ctx.export_name == member,
+                            (
+                                - ctx.export_name.is_not_null
+                                - and ctx.export_name == member
+                            ),
                         _ => ctx.is_default
                     }
 

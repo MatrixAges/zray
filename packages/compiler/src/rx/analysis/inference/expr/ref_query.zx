@@ -29,7 +29,10 @@ export default function (in: Input): Output {
     }
 
     const skip_field =
-        in.kind != ExprKind.Field || (!in.has_bindings && in.facts_len.is_zero)
+        (
+            - in.kind != ExprKind.Field
+            - or (!in.has_bindings && in.facts_len.is_zero)
+        )
 
     if (skip_field) {
         return { skip: true, identifier: false, name: "" }

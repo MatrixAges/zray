@@ -51,10 +51,10 @@ export type Output = {
 export default function (in: Input): Output {
     const transaction = policy([in.store_mode, in.store_count])
 
-    const represented = in.active && query({
-        value: in.query,
-        property: Property.Represented
-    })
+    const represented = (
+        - in.active
+        - and query({ value: in.query, property: Property.Represented })
+    )
 
     const result = match {
         !represented => Result.Direct,

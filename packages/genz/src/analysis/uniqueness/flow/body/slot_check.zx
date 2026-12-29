@@ -29,7 +29,10 @@ export default function (in: Input): Output {
     })
 
     const precise =
-        in.edges.length < in.out_count * in.union_count || in.any_deep
+        (
+            - in.edges.length < in.out_count * in.union_count
+            - or in.any_deep
+        )
 
     const empty: u32[] = []
 

@@ -6,13 +6,13 @@ import {
     Operator,
     PatternKind,
     StatementKind
-} from "@/syntax/model"
+} from "@/syntax"
 
 import { sameText } from "../../generator/source"
 import jsonDecodeKeys from "./json_decode_keys"
 
 import type { Span } from "@/source"
-import type { ExprNode, Statement } from "@/syntax/model"
+import type { ExprNode, Statement } from "@/syntax"
 import type { Output } from "@syntax/style/shortcut/model"
 import type { Context as Input } from "./model"
 
@@ -132,8 +132,11 @@ function jsonAliases(ctx: Input): Aliases {
             s.i += 1
             const p = imp.path
             const ok_j =
-                imp.kind != ImportKind.TypeOnly && p.end > p.start + 2 &&
-                bytes.equals(src.slice(p.start + 1, p.end - 1), "std:json")
+                (
+                    - imp.kind != ImportKind.TypeOnly
+                    - and p.end > p.start + 2
+                    - and bytes.equals(src.slice(p.start + 1, p.end - 1), "std:json")
+                )
 
             if (ok_j && imp.first + imp.count <= hdr.import_names.length) {
                 if (imp.kind == ImportKind.Function && imp.count.is_positive) {
@@ -145,10 +148,10 @@ function jsonAliases(ctx: Input): Aliases {
                             const sn = hdr.import_sources[imp.first + t.k]
                             const nm = src.slice(sn.start, sn.end)
 
-                            if (
-                                bytes.equals(nm, "parse") ||
-                                    bytes.equals(nm, "tryParse")
-                            ) {
+                            if ((
+                                - bytes.equals(nm, "parse")
+                                - or bytes.equals(nm, "tryParse")
+                            )) {
                                 t.fns =
                                     t.fns.push(hdr.import_names[imp.first + t.k]).value
                             }
@@ -190,18 +193,26 @@ function parseBinding(ctx: Input, st: Statement, al: Aliases): Binding? {
     const ft = src.slice(ce.name.start, ce.name.end)
     const p_fn = bytes.equals(ft, "parse") || bytes.equals(ft, "tryParse")
 
-    const ok_id = ce.kind == ExprKind.Identifier && al.fns.some(
-        a => sameText({ source: src, a, b: ce.span })
+    const ok_id = match {
+        ce.kind == ExprKind.Identifier => al.fns.some(
+            a => sameText({ source: src, a, b: ce.span })
+        ),
+        _ => false
+    }
+
+    const recv_ok = (
+        - ce.kind == ExprKind.Field
+        - and ns[ce.first].kind == ExprKind.Identifier
     )
 
-    const ok_recv =
-        ce.kind == ExprKind.Field &&
-        ns[ce.first].kind == ExprKind.Identifier &&
-        al.mods.some(a => sameText({
+    const ok_recv = match {
+        recv_ok => al.mods.some(a => sameText({
             source: src,
             a,
             b: ns[ce.first].span
-        }))
+        })),
+        _ => false
+    }
 
     const mod_hit = p_fn && ok_recv
 

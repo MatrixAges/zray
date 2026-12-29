@@ -10,9 +10,9 @@ export default function (in: Input): Output {
     const standard_import = "@import(\"zxc_standard\")"
     const standard_module = "zxc_standard"
 
-    const needs_standard =
-        bytes.indexOfText(body.bytes, 0, standard_import).is_not_null &&
-        !dependencies.includes(standard_module)
+    const has_standard = bytes.indexOfText(body.bytes, 0, standard_import).is_not_null
+    const missing_standard = !dependencies.includes(standard_module)
+    const needs_standard = has_standard && missing_standard
 
     const imports = match {
         needs_standard => copy(dependencies).push(standard_module).value,

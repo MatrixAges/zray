@@ -61,9 +61,11 @@ export default function (in: Input): Output {
 
             if (single_child) {
                 const keep_second =
-                    kind == Kind.Vector ||
-                    kind == Kind.AlignedSlice ||
-                    kind == Kind.FixedArray
+                    (
+                        - kind == Kind.Vector
+                        - or kind == Kind.AlignedSlice
+                        - or kind == Kind.FixedArray
+                    )
 
                 state.first = state.first.push(
                     mapType({

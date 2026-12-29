@@ -150,17 +150,14 @@ export default function (in: Input): Output {
 
     const condition = taken.state.control.token.kind == Kind.Keyword
 
-    const callback =
-        options &&
-        (
-            taken.state.control.token.word == Keyword.Next ||
-                taken.state.control.token.word == Keyword.Do
-        )
+    const word = taken.state.control.token.word
+    const is_callback_key = word == Keyword.Next || word == Keyword.Do
+    const callback = options && is_callback_key
 
-    if (
-        taken.state.control.token.kind != Kind.Identifier &&
-            taken.state.control.token.kind != Kind.Keyword
-    ) {
+    if ((
+        - taken.state.control.token.kind != Kind.Identifier
+        - and taken.state.control.token.kind != Kind.Keyword
+    )) {
         return fail({
             state: taken.state,
             code: "syntax",

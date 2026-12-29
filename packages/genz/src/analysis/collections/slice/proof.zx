@@ -96,7 +96,10 @@ export default function (in: Input): Output {
 
     return in.control.branch_conditions.some(
         (test, branch) =>
-            provesAscii(in, origin, test) && guard({ ...context, branch })
+            (
+                - provesAscii(in, origin, test)
+                - and guard({ ...context, branch })
+            )
     )
 }
 
@@ -158,8 +161,10 @@ function sameTarget(input: Input, source: u32): bool {
 
     const op = decodeUnaryOperator(expressions.rhs[bytes])
 
-    return op == UnaryOperator.StringBytes &&
-        sameValue(input, input.target, expressions.lhs[bytes])
+    return (
+        - op == UnaryOperator.StringBytes
+        - and sameValue(input, input.target, expressions.lhs[bytes])
+    )
 }
 
 function sameValue(input: Input, left: u32, right: u32): bool {
@@ -178,8 +183,11 @@ function sameValue(input: Input, left: u32, right: u32): bool {
             const b = constant([bindings, s.right])
             const kind = expressions.kinds[a]
             const field = kind == Kind.Field || kind == Kind.TupleField
-            const same_field = field && kind == expressions.kinds[b] &&
-                expressions.rhs[a] == expressions.rhs[b]
+            const same_field = (
+                - field
+                - and kind == expressions.kinds[b]
+                - and expressions.rhs[a] == expressions.rhs[b]
+            )
 
             s.left = same_field ? expressions.lhs[a] : a
             s.right = same_field ? expressions.lhs[b] : b
@@ -192,8 +200,10 @@ function sameValue(input: Input, left: u32, right: u32): bool {
 function sameReference(input: Input, left: u32, right: u32): bool {
     const { expressions } = input
 
-    const refs = expressions.kinds[left] == Kind.Reference &&
-        expressions.kinds[right] == Kind.Reference
+    const refs = (
+        - expressions.kinds[left] == Kind.Reference
+        - and expressions.kinds[right] == Kind.Reference
+    )
 
     if (!refs) {
         return false

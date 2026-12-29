@@ -18,10 +18,11 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.expressions.kinds.length,
         next: current => {
-            if (
-                current.time[current.index] != max_u32 &&
-                    current.expressions.kinds[current.index] == ExpressionKind.Reference
-            ) {
+            const live = current.time[current.index] != max_u32
+            const is_ref =
+                current.expressions.kinds[current.index] == ExpressionKind.Reference
+
+            if (live && is_ref) {
                 current.owners = current.owners.push(
                     current.expressions.lhs[current.index]
                 ).value

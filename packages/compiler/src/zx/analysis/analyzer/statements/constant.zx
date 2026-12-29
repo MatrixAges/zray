@@ -26,22 +26,26 @@ export default function (in: Input): Output {
 
     const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    if (row({ tables, id: type_id }).kind == Kind.Task &&
-        in.state.local.expressions.kinds[in.value] != ExpressionKind.Task) {
-            return {
-                state: {
-                    ...in.state,
-                    diagnostic: {
-                        code: "ownership",
-                        message:
-                            "a task binding must create its own task; task handles cannot be copied",
-                        start: in.name.start,
-                        end: in.name.end
-                    }
-                },
-                blocks: in.blocks
-            }
+    const is_task = row({ tables, id: type_id }).kind == Kind.Task
+
+    const is_task_expr =
+        in.state.local.expressions.kinds[in.value] == ExpressionKind.Task
+
+    if (is_task && !is_task_expr) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "ownership",
+                    message:
+                        "a task binding must create its own task; task handles cannot be copied",
+                    start: in.name.start,
+                    end: in.name.end
+                }
+            },
+            blocks: in.blocks
         }
+    }
 
     if (type_id.is_zero) {
         return {

@@ -93,9 +93,11 @@ export default function (in: Input): Output {
 function singleLine(source: u8[], start: u64, end: u64): bool {
     return loop(start, {
         while: pos =>
-            pos < end &&
-            source[pos] != ascii_line_feed &&
-            source[pos] != ascii_carriage_return,
+            (
+                - pos < end
+                - and source[pos] != ascii_line_feed
+                - and source[pos] != ascii_carriage_return
+            ),
         next: pos => {
             pos += 1
         },
@@ -116,15 +118,16 @@ function lineStart(source: u8[], offset: u64): u64 {
 function lineIndent(source: u8[], offset: u64): u64 {
     const head = lineStart(source, offset)
 
-    return loop({ pos: head, count: 0 }, {
-        while: state =>
-            state.pos < offset &&
-            (source[state.pos] == ascii_space || source[state.pos] == ascii_tab),
-        next: state => {
-            state.pos += 1
-            state.count += 1
+    return loop({ p: head, count: 0 }, {
+        while: s => (
+            - s.p < offset
+            - and (source[s.p] == ascii_space || source[s.p] == ascii_tab)
+        ),
+        next: s => {
+            s.p += 1
+            s.count += 1
         },
-        return: state => state.count
+        return: s => s.count
     })
 }
 

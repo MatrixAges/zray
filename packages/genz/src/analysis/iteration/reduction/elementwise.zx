@@ -30,10 +30,10 @@ export default function (in: Input): Output {
     const target = expressions.rhs[update_row]
     const dst_list_type = expressions.types[target]
 
-    if (
-        !stateMember({ scope, value: target, field }) ||
-            types.kinds[dst_list_type] != kind_list
-    ) {
+    if ((
+        - !stateMember({ scope, value: target, field })
+        - or types.kinds[dst_list_type] != kind_list
+    )) {
         return null
     }
 
@@ -69,8 +69,10 @@ export default function (in: Input): Output {
         return null
     }
 
-    const val_ok = expressions.kinds[val_expr] == E.Binary &&
-        expressions.types[val_expr] == elem_type
+    const val_ok = (
+        - expressions.kinds[val_expr] == E.Binary
+        - and expressions.types[val_expr] == elem_type
+    )
 
     if (!val_ok) {
         return null

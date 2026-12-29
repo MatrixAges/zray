@@ -52,16 +52,23 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.contracts.kinds.length,
+            (
+                - current.valid
+                - and current.index < current.contracts.kinds.length
+            ),
         next: current => {
-            current.valid = symbols([
+            const syms_ok = symbols([
                 current.contracts.symbols[current.index],
                 current.max_offset
-            ]) &&
-                expressions([
+            ])
+
+            current.valid = match {
+                syms_ok => expressions([
                     current.contracts.expressions[current.index],
                     current.max_offset
-                ])
+                ]),
+                _ => false
+            }
             current.index += 1
         },
         return: state => state.valid

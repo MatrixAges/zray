@@ -34,8 +34,10 @@
         <Call fn="manifest_io.parseFormattedManifest" in={$ctx.collect} />
 
         <If
-            on={$ctx.parseFormattedManifest.data.is_not_null &&
-                $ctx.parsePackageManifest.data.is_not_null}
+            on={(
+                - $ctx.parseFormattedManifest.data.is_not_null
+                - and $ctx.parsePackageManifest.data.is_not_null
+            )}
         >
             <Call
                 fn="same_manifest/same_manifest"

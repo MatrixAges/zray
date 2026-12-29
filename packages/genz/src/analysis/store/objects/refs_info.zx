@@ -53,15 +53,24 @@ function stepInfo(info: RefsInfo, objs: Objects, index: u64): RefsInfo {
     const is_owned = k == 1
 
     const is_unsync =
-        index < objs.ref_sync.length && !objs.ref_sync[index]
+        (
+            - index < objs.ref_sync.length
+            - and !objs.ref_sync[index]
+        )
 
     const add_io =
-        is_owned && index < objs.ref_init_io.length && objs.ref_init_io[index]
+        (
+            - is_owned
+            - and index < objs.ref_init_io.length
+            - and objs.ref_init_io[index]
+        )
 
     const add_proc =
-        is_owned &&
-        index < objs.ref_init_process.length &&
-        objs.ref_init_process[index]
+        (
+            - is_owned
+            - and index < objs.ref_init_process.length
+            - and objs.ref_init_process[index]
+        )
 
     return {
         has_refs: true,

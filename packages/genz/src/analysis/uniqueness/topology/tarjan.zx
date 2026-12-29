@@ -48,9 +48,11 @@ export default function (in: Input): Output {
         scc_nodes: empty_nodes,
         scc_starts
     }, {
-        while: st => st.popping ||
-            st.root < scope.active.length ||
-            st.dfs_len.is_positive,
+        while: st => (
+            - st.popping
+            - or st.root < scope.active.length
+            - or st.dfs_len.is_positive
+        ),
         next: st => {
             if (st.popping) {
                 const next_t = st.tarjan_len - 1
@@ -113,9 +115,10 @@ export default function (in: Input): Output {
                             st.tarjan[st.tarjan_len] = integers.narrow(v)
                             st.tarjan_len += 1
                             st.on_stack[v] = true
-                        } else if (
-                            st.on_stack[v] && st.index_of[v] < st.low[u]
-                        ) {
+                        } else if ((
+                            - st.on_stack[v]
+                            - and st.index_of[v] < st.low[u]
+                        )) {
                             st.low[u] = st.index_of[v]
                         }
                     }
@@ -137,8 +140,10 @@ export default function (in: Input): Output {
 
                         st.popping = true
                         st.pop_root = u
-                        st.pop_cycle = top_t != u ||
-                            row.some(c => c == u)
+                        st.pop_cycle = (
+                            - top_t != u
+                            - or row.some(c => c == u)
+                        )
                     }
                 }
             }

@@ -42,9 +42,10 @@ export default function (in: Input): Output {
             const previous =
                 (memory.readTextColumn(handles, current.index, false).or_empty)
 
-            current.found =
-                previous == handle ||
-                (memory.readTextColumn(paths, current.index, false).or_empty) == path
+            current.found = match {
+                previous == handle => true,
+                _ => (memory.readTextColumn(paths, current.index, false).or_empty) == path
+            }
             current.index += 1
         }
     })
@@ -108,14 +109,18 @@ export default function (in: Input): Output {
 
     if (is_lref_path) {
         const atomic_scalar =
-            selected_kind == Kind.Scalar &&
-            selected_row.first != scalar_void &&
-            selected_row.first != scalar_string
+            (
+                - selected_kind == Kind.Scalar
+                - and selected_row.first != scalar_void
+                - and selected_row.first != scalar_string
+            )
 
         const valid_lref =
-            atomic_scalar ||
-            selected_kind == Kind.Enumeration ||
-            selected_kind == Kind.NativeReference
+            (
+                - atomic_scalar
+                - or selected_kind == Kind.Enumeration
+                - or selected_kind == Kind.NativeReference
+            )
 
         if (!valid_lref) {
             return {

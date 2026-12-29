@@ -16,8 +16,10 @@ export default function (in: Input): Output {
 
     return loop({ plan: in.plan, row: 0 }, {
         while: state =>
-            state.plan.state.status == Status.Ready &&
-            state.row < imports.count,
+            (
+                - state.plan.state.status == Status.Ready
+                - and state.row < imports.count
+            ),
         next: state => {
             const row = state.row
             const function_id = match {

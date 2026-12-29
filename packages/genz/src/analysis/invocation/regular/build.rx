@@ -6,8 +6,10 @@
     <Call fn="route" in={$in} />
 
     <If
-        on={$ctx.route == Invocation.Route.Value ||
-            $ctx.route == Invocation.Route.Pointer}
+        on={(
+            - $ctx.route == Invocation.Route.Value
+            - or $ctx.route == Invocation.Route.Pointer
+        )}
     >
         <Return
             value={{

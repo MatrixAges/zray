@@ -22,15 +22,20 @@ export default function writes(in: Input): Output {
                 const yes: u64 = control.branch_yes[payload]
                 const no: u64 = control.branch_no[payload]
 
-                state.found = writes([
+                const yes_writes = writes([
                     control,
                     control.block_first[yes],
                     control.block_count[yes]
-                ]) || writes([
-                    control,
-                    control.block_first[no],
-                    control.block_count[no]
                 ])
+
+                state.found = match {
+                    yes_writes => true,
+                    _ => writes([
+                        control,
+                        control.block_first[no],
+                        control.block_count[no]
+                    ])
+                }
             } else if (kind == StatementKind.Switch) {
                 const first: u64 = control.selection_first[payload]
                 const count: u64 = control.selection_count[payload]

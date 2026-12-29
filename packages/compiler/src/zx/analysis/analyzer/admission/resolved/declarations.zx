@@ -30,7 +30,10 @@ export default function (in: Input): Output {
         diagnostic: no_diag
     }, {
         while: current =>
-            current.valid && current.index < current.input.syntax.imports.length,
+            (
+                - current.valid
+                - and current.index < current.input.syntax.imports.length
+            ),
         next: current => {
             const item = current.input.syntax.imports[current.index]
 
@@ -64,8 +67,10 @@ export default function (in: Input): Output {
                             valid: true
                         }, {
                             while: previous =>
-                                previous.valid &&
-                                previous.index < previous.limit,
+                                (
+                                    - previous.valid
+                                    - and previous.index < previous.limit
+                                ),
                             next: previous => {
                                 const value = importName({
                                     source_text:
@@ -75,15 +80,19 @@ export default function (in: Input): Output {
                                     native: previous.input.native,
                                     index: previous.index
                                 })
+                                const is_forwarded = !localName({
+                                    imports: previous.input.syntax.imports,
+                                    index: previous.index
+                                })
+                                const allow_forwarded = (
+                                    - previous.forwarded
+                                    - and is_forwarded
+                                )
 
-                                previous.valid =
-                                    value != previous.name ||
-                                    (
-                                        previous.forwarded && !localName({
-                                            imports: previous.input.syntax.imports,
-                                            index: previous.index
-                                        })
-                                    )
+                                previous.valid = (
+                                    - value != previous.name
+                                    - or allow_forwarded
+                                )
                                 previous.index += 1
                             },
                             return: state => state.valid
@@ -95,37 +104,40 @@ export default function (in: Input): Output {
                                 name
                             }).is_not_null
 
-                        const check_callable =
-                            names.valid && names.item.kind != ImportKind.TypeOnly
+                        const check_callable = (
+                            - names.valid
+                            - and names.item.kind != ImportKind.TypeOnly
+                        )
 
-                        const callable =
-                            check_callable &&
-                            match is_gen_import {
-                                true => true,
-                                _ =>
-                                    loop({
-                                        bindings: names.input.bindings,
-                                        name,
-                                        index: 0,
-                                        found: false
-                                    }, {
-                                        while: binding =>
-                                            !binding.found &&
-                                            binding.index < binding.bindings.count,
-                                        next: binding => {
-                                            const imported = identity({
-                                                imports: binding.bindings,
-                                                index: binding.index
-                                            })
+                        const callable = match {
+                            !check_callable => false,
+                            is_gen_import => true,
+                            _ =>
+                                loop({
+                                    bindings: names.input.bindings,
+                                    name,
+                                    index: 0,
+                                    found: false
+                                }, {
+                                    while: binding =>
+                                        (
+                                            - !binding.found
+                                            - and binding.index < binding.bindings.count
+                                        ),
+                                    next: binding => {
+                                        const imported = identity({
+                                            imports: binding.bindings,
+                                            index: binding.index
+                                        })
 
-                                            binding.found =
-                                                (imported.namespace ?? imported.name) ==
-                                                binding.name
-                                            binding.index += 1
-                                        },
-                                        return: state => state.found
-                                    })
-                            }
+                                        binding.found =
+                                            (imported.namespace ?? imported.name) ==
+                                            binding.name
+                                        binding.index += 1
+                                    },
+                                    return: state => state.found
+                                })
+                        }
 
                         if (names.valid && names.item.kind == ImportKind.Function) {
                             names.valid = callable
@@ -142,11 +154,13 @@ export default function (in: Input): Output {
                         if (condition) {
                             const value =
                                 match {
-                                    names.item.kind == ImportKind.Enumeration &&
-                                        names.input.constants.is_not_null => constant({
-                                            constants: names.input.constants,
-                                            name
-                                        }),
+                                    (
+                                        - names.item.kind == ImportKind.Enumeration
+                                        - and names.input.constants.is_not_null
+                                    ) => constant({
+                                        constants: names.input.constants,
+                                        name
+                                    }),
                                     _ => null
                                 }
 
@@ -157,20 +171,18 @@ export default function (in: Input): Output {
                                 end: aliases.row_count + aliases.names.length
                             })
 
-                            const enum_candidate =
-                                value.is_null &&
-                                candidate.is_not_null &&
-                                names.item.kind == ImportKind.Enumeration
-
-                            const cap_import =
-                                enum_candidate &&
-                                isCapability({
+                            const cap_import = match {
+                                value.is_not_null => false,
+                                candidate.is_null => false,
+                                names.item.kind != ImportKind.Enumeration => false,
+                                _ => isCapability({
                                     tables: {
                                         base: names.input.table,
                                         delta: emptyTypes({})
                                     },
                                     id: candidate
                                 })
+                            }
 
                             if (cap_import) {
                                 names.valid = false
@@ -181,25 +193,21 @@ export default function (in: Input): Output {
                                     start: names.item.span.start,
                                     end: names.item.span.end
                                 }
+                            } else if (value.is_not_null) {
+                                names.valid = true
+                            } else if (candidate.is_null) {
+                                names.valid = false
+                            } else if (names.item.kind != ImportKind.Enumeration) {
+                                names.valid = true
                             } else {
-                                names.valid = match {
-                                    value.is_not_null => true,
-                                    candidate.is_null => false,
-                                    names.item.kind != ImportKind.Enumeration => true,
-                                    _ =>
-                                        kind(
-                                            names.input.table
-                                                .kinds[
-                                                    candidate
-                                                ]
-                                        ) == Kind.Enumeration ||
-                                        kind(
-                                            names.input.table
-                                                .kinds[
-                                                    candidate
-                                                ]
-                                        ) == Kind.TaggedUnion
-                                }
+                                const target_kind = kind(
+                                    names.input.table.kinds[candidate]
+                                )
+
+                                names.valid = (
+                                    - target_kind == Kind.Enumeration
+                                    - or target_kind == Kind.TaggedUnion
+                                )
                             }
                         }
 

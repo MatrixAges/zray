@@ -16,8 +16,10 @@
         />
 
         <If
-            on={$ctx.next_poll.scan_error != $in.poll.scan_error &&
-                $ctx.next_poll.scan_error.is_not_null}
+            on={(
+                - $ctx.next_poll.scan_error != $in.poll.scan_error
+                - and $ctx.next_poll.scan_error.is_not_null
+            )}
         >
             <Call
                 fn="notice"

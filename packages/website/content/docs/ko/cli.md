@@ -34,6 +34,7 @@ zxc report-unreferenced --reports comp.json cli=cli.json --fail-on-findings
 | `zxc map`                 | 모듈 경로, 내보낸 시그니처(`--sig`), 의존성과 부수 효과(`--deps`) 목록 표시. `--json`으로 JSON 출력                                     |
 | `zxc show`                | 모듈 정보를 확인하고 `--callers`로 호출 위치 검색. `--json`으로 JSON 출력                                                               |
 | `zxc profile`             | 생성된 Zig 코드의 복사, 메모리 할당, 경계 검사 횟수를 정적으로 집계(`--static`). `--compare`로 기준값과 비교하고 `--json`으로 JSON 출력 |
+| `zxc test`                | 변경에 따라 영향받는 테스트를 분류, 캐시 및 실행（`--changed`, `--since`, `--classify-only`, `--json`）                                 |
 | `zxc report-unreferenced` | 여러 패키지의 미참조 코드 JSON 리포트 병합                                                                                              |
 
 ### 형식 검증 및 하드웨어

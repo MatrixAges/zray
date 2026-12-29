@@ -13,7 +13,10 @@
         value={{
             c_imports: $in.accumulated.c_imports || $in.found.c_imports,
             dynamic_resources:
-                $in.accumulated.dynamic_resources || $in.found.dynamic_resources,
+                (
+                    - $in.accumulated.dynamic_resources
+                    - or $in.found.dynamic_resources
+                ),
             valid: true
         }}
     />

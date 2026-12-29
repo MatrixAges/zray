@@ -77,10 +77,10 @@ function collectHookBindings(spec: Input): HookBindings {
                 const init_node = nodes[init_idx]
                 const callee = nodes[init_node.first]
 
-                if (
-                    init_node.kind == ExprKind.Call &&
-                        callee.kind == ExprKind.Identifier
-                ) {
+                if ((
+                    - init_node.kind == ExprKind.Call
+                    - and callee.kind == ExprKind.Identifier
+                )) {
                     const cname = nodeText(spec.source, callee)
 
                     if (stmt.kind == StatementKind.Constant && init_node.count.is_zero) {
@@ -100,8 +100,10 @@ function collectHookBindings(spec: Input): HookBindings {
                             stmt.kind == StatementKind.Destructure
 
                         const is_disp_call =
-                            init_node.count == 1 &&
-                            spec.use_dispatch_names.includes(cname)
+                            (
+                                - init_node.count == 1
+                                - and spec.use_dispatch_names.includes(cname)
+                            )
 
                         const destruct_hit = is_destruct && is_disp_call
 
@@ -247,28 +249,29 @@ function classifyCallTrigger(spec: Input, call: ExprNode, ctx: HookBindings): st
     if (is_disp && act_callee.kind == ExprKind.Field) {
         const mid = nodes[act_callee.first]
 
-        if (
-            mid.kind == ExprKind.Field &&
-                encoding.sliceBytes(spec.source, mid.name.start, mid.name.end) ==
-                "actions"
-        ) {
-            const base = nodes[mid.first]
+        if (mid.kind == ExprKind.Field) {
+            const mid_name =
+                encoding.sliceBytes(spec.source, mid.name.start, mid.name.end)
 
-            if (base.kind == ExprKind.Identifier) {
-                const slice_local = nodeText(spec.source, base)
+            if (mid_name == "actions") {
+                const base = nodes[mid.first]
 
-                const st_imp = spec.state_imports.find(
-                    item => item.local_name == slice_local
-                )
+                if (base.kind == ExprKind.Identifier) {
+                    const slice_local = nodeText(spec.source, base)
 
-                if (st_imp.is_not_null) {
-                    const red_name = encoding.sliceBytes(
-                        spec.source,
-                        act_callee.name.start,
-                        act_callee.name.end
+                    const st_imp = spec.state_imports.find(
+                        item => item.local_name == slice_local
                     )
 
-                    return `action::${st_imp.slice_identity}::${red_name}`
+                    if (st_imp.is_not_null) {
+                        const red_name = encoding.sliceBytes(
+                            spec.source,
+                            act_callee.name.start,
+                            act_callee.name.end
+                        )
+
+                        return `action::${st_imp.slice_identity}::${red_name}`
+                    }
                 }
             }
         }

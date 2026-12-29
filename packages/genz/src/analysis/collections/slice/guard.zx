@@ -19,8 +19,13 @@ export default function (in: Input): Output {
 
     const yes = control.branch_yes[branch]
 
-    const shared = control.branch_yes.some((block, i) => i != branch && block == yes) ||
-        control.branch_no.includes(yes) || control.case_bodies.includes(yes)
+    const branch_dup = control.branch_yes.some((block, i) => i != branch && block == yes)
+
+    const shared = (
+        - branch_dup
+        - or control.branch_no.includes(yes)
+        - or control.case_bodies.includes(yes)
+    )
 
     if (shared || control.block_count[yes].is_zero) {
         return false
@@ -83,8 +88,10 @@ function usesSlice(control: Control, row: u64, uses: bool[]): bool {
         const end = first + control.selection_count[payload]
         const cases = control.case_values.slice(first, end)
 
-        return uses[control.selection_subjects[payload]] ||
-            cases.some(value => value.is_not_null && uses[value])
+        return (
+            - uses[control.selection_subjects[payload]]
+            - or cases.some(value => value.is_not_null && uses[value])
+        )
     }
 
     const value: u32? = match kind {

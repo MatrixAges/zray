@@ -1265,16 +1265,10 @@ test "EX-3: multiline-binary-expression exempts expression lists, single-line op
         \\    const different = sum !=
         \\        mask
         \\
-        \\    const both = equal &&
-        \\        different
-        \\
-        \\    const either = equal ||
-        \\        different
-        \\
         \\    const selected = total + flags + chosen
         \\    const other = right + left + incremented + value
         \\
-        \\    return both || either ? selected : other
+        \\    return equal || different ? selected : other
         \\}
         \\
         \\function helper(a: u64, b: u64, c: u64, d: u64): u64 {
@@ -1386,4 +1380,404 @@ test "null_check exempts mut bind fallback rhs while keeping ordinary coalesce c
     try std.testing.expectEqual(@as(usize, 2), dirty.len);
     try expectHasMessage(dirty, "use .or_zero");
     try expectHasMessage(dirty, "use .or_empty");
+}
+
+fn expectSingleShortcut(alloc: std.mem.Allocator, source: []const u8, expected_msg: []const u8) !void {
+    const issues = try collectZxSyntax(alloc, source);
+
+    try std.testing.expectEqual(@as(usize, 1), issues.len);
+    try expectHasMessage(issues, expected_msg);
+}
+
+test "CL-1: mixed_logical flags unparenthesized && and || while allowing parenthesized expressions" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const clean = try collectZxSyntax(alloc,
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const left = (in.a || in.b) && in.c
+        \\    const right = in.a || (in.b && in.c)
+        \\
+        \\    return left && right
+        \\}
+        \\
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), clean.len);
+
+    const mixed_msg = "&& cannot be mixed with || without parentheses";
+
+    for ([_][]const u8{
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.a || in.b && in.c
+        \\}
+        \\
+    ,
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.a && in.b || in.c
+        \\}
+        \\
+    }) |bad_src| {
+        const parsed = try collectZxSyntax(alloc, bad_src);
+
+        try std.testing.expectEqual(@as(usize, 0), parsed.len);
+
+        var res = try compiler.analyzeProject(alloc, &.{.{ .path = "main.zx", .source = bad_src }}, .{ .entry = "main.zx" });
+
+        defer res.deinit();
+
+        try std.testing.expect(res.value == .diagnostic);
+        try std.testing.expectEqual(.syntax, res.value.diagnostic.code);
+        try std.testing.expect(std.mem.indexOf(u8, res.value.diagnostic.message, mixed_msg) != null);
+    }
+}
+
+test "CL-1: match-arm-complex-condition allows inline condition lists and distinguishes multi-term vs single-term diagnostics" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const clean = try collectZxSyntax(alloc,
+        \\export type Input = { a: bool, b: bool, c: bool, mode: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const cond_name = in.a && in.b && in.c
+        \\
+        \\    const from_cond = match {
+        \\        in.a && in.b => 1,
+        \\        in.a && in.b && in.c => 2,
+        \\        (
+        \\            - in.a
+        \\            - and in.b
+        \\        ) => 3,
+        \\        cond_name => 4,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    const from_val = match in.mode {
+        \\        1 => 10,
+        \\        2 => 20,
+        \\        _ => 0
+        \\    }
+        \\
+        \\    return from_cond + from_val
+        \\}
+        \\
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), clean.len);
+
+    const list_msg =
+        "match arm condition wraps or exceeds 60 columns; use an inline condition list '( - a - and/or b ) => ...' (flatten items over 60 columns into outer const bindings)";
+
+    const flatten_msg =
+        "match arm condition wraps or exceeds 60 columns; flatten into an outer const binding";
+    try expectSingleShortcut(alloc,
+        \\export type Input = {
+        \\    very_long_first_condition_flag: bool,
+        \\    very_long_second_condition_flag: bool
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match {
+        \\        in.very_long_first_condition_flag && in.very_long_second_condition_flag => 1,
+        \\        _ => 0
+        \\    }
+        \\}
+        \\
+    , list_msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match {
+        \\        in.a &&
+        \\            in.b => 1,
+        \\        _ => 0
+        \\    }
+        \\}
+        \\
+    , list_msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match {
+        \\        helper(
+        \\            in.a,
+        \\            in.b
+        \\        ) => 1,
+        \\        _ => 0
+        \\    }
+        \\}
+        \\
+        \\function helper(a: bool, b: bool): bool {
+        \\    return a && b
+        \\}
+        \\
+    , flatten_msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = {
+        \\    very_long_single_condition_flag_name_that_exceeds_sixty_columns: bool
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match {
+        \\        in.very_long_single_condition_flag_name_that_exceeds_sixty_columns => 1,
+        \\        _ => 0
+        \\    }
+        \\}
+        \\
+    , flatten_msg);
+}
+
+test "CL-1: multiline-logical-expression detects line-wrapped operators, slot newlines, and dedups chains" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+    const msg = "avoid line-wrapped logical expression";
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: u64, b: u64, c: u64, d: u64 }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const equal = in.a ==
+        \\        in.b
+        \\
+        \\    const different = in.c !=
+        \\        in.d
+        \\
+        \\    return equal &&
+        \\        different
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: u64, b: u64, c: u64, d: u64 }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const equal = in.a ==
+        \\        in.b
+        \\
+        \\    const different = in.c !=
+        \\        in.d
+        \\
+        \\    return equal ||
+        \\        different
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, x: u64, y: u64 }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.a && helper(
+        \\        in.x,
+        \\        in.y
+        \\    )
+        \\}
+        \\
+        \\function helper(x: u64, y: u64): bool {
+        \\    return x < y
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const ok =
+        \\        in.a || in.b || in.c
+        \\
+        \\    return ok
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return
+        \\        in.a && in.b
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const obj = {
+        \\        ok:
+        \\            in.a && in.b
+        \\    }
+        \\
+        \\    return obj.ok
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Item = { a: bool, b: bool }
+        \\
+        \\export type Input = { items: Item[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const mapped = in.items.map(item =>
+        \\        item.a && item.b
+        \\    ).value
+        \\
+        \\    return mapped.length
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (
+        \\        in.a && in.b
+        \\    ) {
+        \\        return 1
+        \\    }
+        \\
+        \\    return 0
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const g = (
+        \\        in.a && in.b
+        \\    )
+        \\
+        \\    return g
+        \\}
+        \\
+    , msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const chain = in.a &&
+        \\        in.b &&
+        \\        in.c
+        \\
+        \\    return chain
+        \\}
+        \\
+    , msg);
+}
+
+test "CL-1: multiline-logical-expression exempts single-term wraps, single-line slots, and condition lists" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const issues = try collectZxSyntax(arena.allocator(),
+        \\export type Input = { a: bool, b: bool, c: bool, x: u64, y: u64, s1: string, s2: string }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const eq =
+        \\        sameText(in.s1, in.s2)
+        \\
+        \\    const cmp_eq = in.x ==
+        \\        in.y
+        \\
+        \\    const cmp_ne = in.x !=
+        \\        in.y
+        \\
+        \\    const list = [
+        \\        in.a && in.b,
+        \\        in.c
+        \\    ]
+        \\
+        \\    const checked = check(
+        \\        in.a && in.b,
+        \\        in.c
+        \\    )
+        \\
+        \\    const listed = (
+        \\        - in.a
+        \\        - and in.b
+        \\        - or in.c
+        \\    )
+        \\
+        \\    return eq && cmp_eq && cmp_ne && list[0] && checked && listed
+        \\}
+        \\
+        \\function sameText(a: string, b: string): bool {
+        \\    return a == b
+        \\}
+        \\
+        \\function check(a: bool, b: bool): bool {
+        \\    return a || b
+        \\}
+        \\
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), issues.len);
 }

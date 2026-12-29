@@ -21,8 +21,10 @@ export default function (in: Input): Output {
 
     const route = loop({ frame: in.state.local.captures.current, path }, {
         while: state =>
-            state.frame.is_not_null &&
-            (in.owner.is_null || state.frame != in.owner),
+            (
+                - state.frame.is_not_null
+                - and (in.owner.is_null || state.frame != in.owner)
+            ),
         next: state => {
             const frame = state.frame
 
@@ -49,8 +51,10 @@ export default function (in: Input): Output {
     const loop_scope = { path: route.path, span: in.span }
 
     return loop(loop_initial, {
-        while: current => current.remaining.is_positive &&
-            current.state.diagnostic.message.is_empty,
+        while: current => (
+            - current.remaining.is_positive
+            - and current.state.diagnostic.message.is_empty
+        ),
         next: current => {
             current.remaining -= 1
 

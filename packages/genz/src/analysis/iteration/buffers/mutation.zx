@@ -15,15 +15,16 @@ export default function (in: Input): Output {
     const kind = in.expressions.kinds[in.index]
     const update = kind == ExpressionKind.ListUpdate
 
-    const kind_ok =
-        kind == ExpressionKind.ListOperation &&
-        match decodeCollectionKind(
+    const kind_ok = match kind == ExpressionKind.ListOperation {
+        true => match decodeCollectionKind(
             in.expressions.extra[in.expressions.lhs[in.index]]
         ) {
             CollectionKind.Push => true,
             CollectionKind.Append => true,
             _ => false
-        }
+        },
+        _ => false
+    }
 
     if (!update && !kind_ok) {
         return false

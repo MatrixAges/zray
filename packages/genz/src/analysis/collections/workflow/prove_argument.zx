@@ -25,22 +25,24 @@ export default function (in: Input): Output {
     const { cursor, evidence } = in
     const { operation, index } = cursor
 
-    if (
-        operation.kind != CollectionKind.Slice ||
-            operation.source_type != type_id_string
-    ) {
+    if ((
+        - operation.kind != CollectionKind.Slice
+        - or operation.source_type != type_id_string
+    )) {
         return cursor
     }
 
-    const safe = trivial(in, operation.target_value) || (
-        evidence.is_not_null && prove({
+    const safe = match {
+        trivial(in, operation.target_value) => true,
+        evidence.is_not_null => prove({
             ...evidence,
             symbols: in.symbols,
             target: operation.target,
             index: operation.arguments[index],
             slice: operation.id
-        })
-    )
+        }),
+        _ => false
+    }
 
     if (index.is_zero) {
         return { ...cursor, operation.safe_start: safe }
@@ -91,8 +93,10 @@ function trivial(input: Input, target: u32): bool {
 function unwrapCast(table: MergedExpressions, id: u32): u32 {
     const row = table.offsets[id]
 
-    const cast = table.tags[id] == Kind.Builtin &&
-        table.builtin_name[row] == ExpressionsBuiltinName.As
+    const cast = (
+        - table.tags[id] == Kind.Builtin
+        - and table.builtin_name[row] == ExpressionsBuiltinName.As
+    )
 
     return cast ? table.builtin_arguments[row][1] : id
 }
@@ -101,16 +105,21 @@ function samePath(input: Input, left: u32, right: u32): bool {
     const { table, symbols, names } = input
 
     const pair = loop({ a: left, b: right }, {
-        while: s => table.tags[s.a] == Kind.Field && table.tags[s.b] == Kind.Field &&
-            table.field_name[table.offsets[s.a]] == table.field_name[table.offsets[s.b]],
+        while: s => (
+            - table.tags[s.a] == Kind.Field
+            - and table.tags[s.b] == Kind.Field
+            - and sameFieldName(table, s.a, s.b)
+        ),
         next: s => {
             s.a = table.field_target[table.offsets[s.a]]
             s.b = table.field_target[table.offsets[s.b]]
         }
     })
 
-    const borrowed = table.tags[pair.a] == Kind.Dereference &&
-        table.tags[pair.b] == Kind.Dereference
+    const borrowed = (
+        - table.tags[pair.a] == Kind.Dereference
+        - and table.tags[pair.b] == Kind.Dereference
+    )
 
     const a = borrowed ? table.dereference[table.offsets[pair.a]] : pair.a
     const b = borrowed ? table.dereference[table.offsets[pair.b]] : pair.b
@@ -127,7 +136,13 @@ function samePath(input: Input, left: u32, right: u32): bool {
 
     const symbol = names.findIndex(item => item == name)
 
-    return symbol.is_not_null &&
-        !names.slice(symbol + 1, names.length).includes(name) &&
-        stable({ symbols, symbol })
+    return (
+        - symbol.is_not_null
+        - and !names.slice(symbol + 1, names.length).includes(name)
+        - and stable({ symbols, symbol })
+    )
+}
+
+function sameFieldName(table: MergedExpressions, a: u32, b: u32): bool {
+    return table.field_name[table.offsets[a]] == table.field_name[table.offsets[b]]
 }

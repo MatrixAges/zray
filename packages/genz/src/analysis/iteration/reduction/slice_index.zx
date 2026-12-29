@@ -78,14 +78,15 @@ export default function (in: Input): Output {
 
     const slice = source({ expressions, aliases, id: target }).key
 
-    if (
-        !slice.valid ||
-            !stateMember({
-                scope: { expressions, aliases, parameter },
-                value: expressions.rhs[index_id],
-                field: bound.index
-            })
-    ) {
+    if (!slice.valid) {
+        return null
+    }
+
+    if (!stateMember({
+        scope: { expressions, aliases, parameter },
+        value: expressions.rhs[index_id],
+        field: bound.index
+    })) {
         return null
     }
 

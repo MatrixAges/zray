@@ -38,7 +38,10 @@ export default function (in: Input): Output {
         const is_sel = root_idx < in.selected.length && in.selected[root_idx]
 
         const is_alloc =
-            root_idx < in.alloc_types.length && in.alloc_types[root_idx]
+            (
+                - root_idx < in.alloc_types.length
+                - and in.alloc_types[root_idx]
+            )
 
         if (is_sel && is_alloc) {
             return [true]
@@ -96,7 +99,10 @@ export default function (in: Input): Output {
                             s.overflow = true
                         } else {
                             const allocated =
-                                child < in.alloc_types.length && in.alloc_types[child]
+                                (
+                                    - child < in.alloc_types.length
+                                    - and in.alloc_types[child]
+                                )
                             const slot_ok = ok && allocated
 
                             s.flags = s.flags.appendAssumeCapacity(slot_ok)

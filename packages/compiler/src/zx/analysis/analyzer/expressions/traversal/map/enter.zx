@@ -46,20 +46,22 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        hint.is_not_null && containsCapability({
+    if (hint.is_not_null) {
+        const has_cap = containsCapability({
             tables: { base: in.state.types.context.base, delta: in.state.types.delta },
             id: hint
         }).has_capability
-    ) {
-        return {
-            ...in,
-            state.diagnostic: {
-                code: "capability",
-                message:
-                    "capability handles cannot be stored in collections, optionals, or tagged unions",
-                start: node.span.start,
-                end: node.span.end
+
+        if (has_cap) {
+            return {
+                ...in,
+                state.diagnostic: {
+                    code: "capability",
+                    message:
+                        "capability handles cannot be stored in collections, optionals, or tagged unions",
+                    start: node.span.start,
+                    end: node.span.end
+                }
             }
         }
     }

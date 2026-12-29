@@ -62,19 +62,23 @@ export default function (in: Input): Output {
         return missing
     }
 
-    if (in.source.constant_values.is_not_null && constant({
-        active: in.state.local.active,
-        names: in.state.local.symbols.names,
-        constants: in.source.constant_values,
-        name: root.text
-    }).is_not_null) {
-        return missing
+    if (in.source.constant_values.is_not_null) {
+        const is_constant = constant({
+            active: in.state.local.active,
+            names: in.state.local.symbols.names,
+            constants: in.source.constant_values,
+            name: root.text
+        }).is_not_null
+
+        if (is_constant) {
+            return missing
+        }
     }
 
-    if (
-        in.state.local.expression_bindings.is_not_empty ||
-            in.state.local.expression_units.is_not_empty
-    ) {
+    if ((
+        - in.state.local.expression_bindings.is_not_empty
+        - or in.state.local.expression_units.is_not_empty
+    )) {
         const root_binding = injected({
             local: in.state.local,
             source: in.source,
@@ -113,7 +117,10 @@ export default function (in: Input): Output {
         const matched_kind = row({ tables, id: type_id.id }).kind
 
         const owner_kind =
-            matched_kind == Kind.Enumeration || matched_kind == Kind.TaggedUnion
+            (
+                - matched_kind == Kind.Enumeration
+                - or matched_kind == Kind.TaggedUnion
+            )
 
         if (type_id.found && owner_kind) {
             const names = in.source.type_only_imports
@@ -141,7 +148,10 @@ export default function (in: Input): Output {
         id: missing.id
     }, {
         while: current =>
-            current.index < alias_count && !current.found,
+            (
+                - current.index < alias_count
+                - and !current.found
+            ),
         next: current => {
             const entry = { aliases, row: current.index }
 
@@ -162,10 +172,16 @@ export default function (in: Input): Output {
 
     const candidate_kind = row({ tables, id: candidate.id }).kind
 
+    const valid_kind = (
+        - candidate_kind == Kind.Enumeration
+        - or candidate_kind == Kind.TaggedUnion
+    )
+
     return match {
-        candidate.found &&
-            (candidate_kind == Kind.Enumeration || candidate_kind == Kind.TaggedUnion) =>
-            { found: true, id: candidate.id, type_only: false },
+        (
+            - candidate.found
+            - and valid_kind
+        ) => { found: true, id: candidate.id, type_only: false },
         _ => missing
     }
 }

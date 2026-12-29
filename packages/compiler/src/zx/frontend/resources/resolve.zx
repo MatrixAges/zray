@@ -36,8 +36,10 @@ export default function (in: Input): Output {
     const path = reference.bytes
     const width = template_extension.length
 
-    const extension = path.length >= width &&
-        bytes.startsWithText(path, path.length - width, template_extension)
+    const extension = match path.length >= width {
+        true => bytes.startsWithText(path, path.length - width, template_extension),
+        _ => false
+    }
 
     const invalid_byte = path.some(
         byte => match byte {
@@ -56,8 +58,10 @@ export default function (in: Input): Output {
 
     const rooted = bytes.startsWithText(path, 0, root_prefix)
 
-    const relative = bytes.startsWithText(path, 0, relative_prefix) ||
-        bytes.startsWithText(path, 0, parent_prefix)
+    const relative = (
+        - bytes.startsWithText(path, 0, relative_prefix)
+        - or bytes.startsWithText(path, 0, parent_prefix)
+    )
 
     if (!rooted && !relative) {
         return { path: "", issue: "template paths require ./, ../ or @/" }
@@ -77,11 +81,12 @@ export default function (in: Input): Output {
 
     const resolved = resolvePath({ root: base, path: name })
 
-    const crossed = selected.is_not_null && packageOwner({
-        roots,
-        path: resolved,
-        windows
-    }).index != selected
+    const owner_idx = match selected.is_not_null {
+        true => packageOwner({ roots, path: resolved, windows }).index,
+        _ => selected
+    }
+
+    const crossed = selected.is_not_null && owner_idx != selected
 
     return {
         issue: crossed ? "template reference crosses a package boundary" : null,

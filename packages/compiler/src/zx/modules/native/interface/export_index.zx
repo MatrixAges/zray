@@ -14,8 +14,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.slots.length < current.capacity ||
-            current.index < current.names.length,
+            (
+                - current.slots.length < current.capacity
+                - or current.index < current.names.length
+            ),
         next: current => {
             if (current.slots.length < current.capacity) {
                 current.slots = current.slots.push(null).value

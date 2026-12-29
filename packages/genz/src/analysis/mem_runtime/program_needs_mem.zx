@@ -235,8 +235,10 @@ function scanExpressions(
                     if (ordered) {
                         const id = exprs.types[exprs.extra[base]]
 
-                        s.needs.order = kind(types.kinds[id]) == Kind.Scalar &&
-                            types.first[id] == scalar_string
+                        s.needs.order = (
+                            - kind(types.kinds[id]) == Kind.Scalar
+                            - and types.first[id] == scalar_string
+                        )
                     }
                 }
             } else if (tag == ExpressionKind.Match && !s.needs.eql) {

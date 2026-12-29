@@ -33,7 +33,10 @@ export default function (in: Input): Output {
             const body = in.bodies[spec.orig_fn_id]
 
             const need_pctx =
-                spec.pctx_const.is_not_null || spec.pctx_rename.is_not_null
+                (
+                    - spec.pctx_const.is_not_null
+                    - or spec.pctx_rename.is_not_null
+                )
 
             const pctx_slot: u64? = match {
                 need_pctx => orig_stores.paths.indexOf(pctx_self_path),

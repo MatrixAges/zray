@@ -17,8 +17,11 @@
     </If>
 
     <If
-        on={$in.settings.cache && $in.settings.cache_stats &&
-            $in.dependencies.is_not_null}
+        on={(
+            - $in.settings.cache
+            - and $in.settings.cache_stats
+            - and $in.dependencies.is_not_null
+        )}
     >
         <If on={$in.dependencies.has_compiled_libraries}>
             <Call fn="cache_notice" in={true} />

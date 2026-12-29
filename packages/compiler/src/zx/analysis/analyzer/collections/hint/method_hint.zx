@@ -44,29 +44,30 @@ export default function (in: Input): Output {
         const frame = indices[indices.length - 1]
         const node = in.work.source.tree.nodes[frame.node]
 
-        if (
-            node.first == in.node &&
-                in.work.source.tree.nodes[node.second].kind == ExprKind.Number
-        ) {
-            const value = decode({
-                source: literal({
-                    source: in.work.source,
-                    index: node.second,
-                    template: false
-                }),
-                expected: type_id_u64,
-                negative: false
-            })
+        if (node.first == in.node) {
+            const second_node = in.work.source.tree.nodes[node.second]
 
-            if (value.message.is_empty && value.integer < 2) {
-                return {
-                    expected: match {
-                        value.integer == slot && frame.output_hint != max_u32 =>
-                            frame.output_hint,
-                        _ => null
-                    },
-                    projection: value.integer,
-                    from_field: false
+            if (second_node.kind == ExprKind.Number) {
+                const value = decode({
+                    source: literal({
+                        source: in.work.source,
+                        index: node.second,
+                        template: false
+                    }),
+                    expected: type_id_u64,
+                    negative: false
+                })
+
+                if (value.message.is_empty && value.integer < 2) {
+                    return {
+                        expected: match {
+                            value.integer == slot && frame.output_hint != max_u32 =>
+                                frame.output_hint,
+                            _ => null
+                        },
+                        projection: value.integer,
+                        from_field: false
+                    }
                 }
             }
         }
@@ -80,10 +81,10 @@ export default function (in: Input): Output {
     if (is_field && singles.is_not_empty) {
         const field_id = singles[singles.length - 1]
 
-        if (
-            field_id != max_u32 &&
-                in.work.source.tree.nodes[field_id].first == in.node
-        ) {
+        if ((
+            - field_id != max_u32
+            - and in.work.source.tree.nodes[field_id].first == in.node
+        )) {
             const field_name = readName({
                 source: in.work.source,
                 kind: NameKind.Expression,

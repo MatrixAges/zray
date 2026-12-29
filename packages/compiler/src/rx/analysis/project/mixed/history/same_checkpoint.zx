@@ -10,8 +10,10 @@ export default function (in: Input): Output {
     const { earlier, current } = in
 
     return loop(0, {
-        while: slot => slot < current.length &&
-            memory.readColumnIndex(earlier, slot) == current[slot],
+        while: slot => (
+            - slot < current.length
+            - and memory.readColumnIndex(earlier, slot) == current[slot]
+        ),
         next: slot => {
             slot += 1
         },

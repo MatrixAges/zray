@@ -45,9 +45,12 @@ export default function (in: Input): Output {
             return first_pass
         }
 
-        const diff_sym =
-            in.access.can_match_direct &&
-            (!in.ctx.idx_key.valid || in.access.index_key.symbol != in.ctx.idx_key.symbol)
+        const sym_match = in.access.index_key.symbol != in.ctx.idx_key.symbol
+
+        const diff_sym = (
+            - in.access.can_match_direct
+            - and (!in.ctx.idx_key.valid || sym_match)
+        )
 
         if (!diff_sym) {
             return first_pass

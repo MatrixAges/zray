@@ -26,11 +26,17 @@ export default function (in: Input): Output {
         return skipped
     }
 
-    if (kind(in.source.types.kinds[index]) != Kind.Object || descendant({
-        types: in.source.types,
-        parent: in.source.output_type,
-        root: type_id
-    })) {
+    if (kind(in.source.types.kinds[index]) != Kind.Object) {
+        return skipped
+    }
+
+    if (
+        descendant({
+            types: in.source.types,
+            parent: in.source.output_type,
+            root: type_id
+        })
+    ) {
         return skipped
     }
 

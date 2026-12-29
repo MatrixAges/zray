@@ -45,9 +45,11 @@ export default function (in: Input): Output {
             const matched_hash = index.is_null || index.hashes[row] == key
             const same_kind = matched_hash && bindings.kinds[position] == origin.kind
             const same_origin =
-                same_kind &&
-                bindings.owners[position] == origin.owner &&
-                bindings.members[position] == origin.member
+                (
+                    - same_kind
+                    - and bindings.owners[position] == origin.owner
+                    - and bindings.members[position] == origin.member
+                )
 
             if (same_origin) {
                 const target_label = match {

@@ -44,10 +44,10 @@ export default function (in: Input): Output {
 
     const { fact, access, ctx, state } = in
 
-    const direct = access.can_match_direct && sameKey({
-        a: fact.idx,
-        b: access.index_key
-    })
+    const direct = (
+        - access.can_match_direct
+        - and sameKey({ a: fact.idx, b: access.index_key })
+    )
 
     const matches = direct || sameKey({ a: fact.idx, b: ctx.idx_key })
 

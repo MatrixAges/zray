@@ -25,8 +25,12 @@ export default function (in: Input): Output {
         caller_target: null
     })
 
-    const has_body = !in.program.type_only ||
-        (in.program.c_exports.is_not_null && in.program.c_exports.count.is_not_zero)
+    const has_c_exports = match {
+        in.program.c_exports.is_not_null => in.program.c_exports.count.is_not_zero,
+        _ => false
+    }
+
+    const has_body = !in.program.type_only || has_c_exports
 
     const emit: EmitState = match {
         has_body => {

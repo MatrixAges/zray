@@ -1,10 +1,10 @@
-import { ExprKind, StatementKind } from "@/syntax/model"
+import { ExprKind, StatementKind } from "@/syntax"
 
 import sameText from "./same_text"
 import walkScope from "./walk_scope"
 
 import type { Span } from "@/source"
-import type { BlockTree, ExprTree } from "@/syntax/model"
+import type { BlockTree, ExprTree } from "@/syntax"
 
 export type Input = {
     source: u8[],
@@ -32,9 +32,11 @@ export default function (in: Input): Output {
             const s = blocks.statements[walked.stmts[st.i]]
 
             const is_ctrl =
-                s.kind == StatementKind.Branch ||
-                s.kind == StatementKind.Switch ||
-                s.kind == StatementKind.YieldAll
+                (
+                    - s.kind == StatementKind.Branch
+                    - or s.kind == StatementKind.Switch
+                    - or s.kind == StatementKind.YieldAll
+                )
 
             if (is_ctrl) {
                 st.disallowed = true
@@ -81,13 +83,10 @@ function isPlainIndexYield(arg: {
 
     const recv = exprs.nodes[node.first]
 
-    if (
-        recv.kind != ExprKind.Identifier || !sameText({
-            source,
-            a: recv.span,
-            b: target
-        })
-    ) {
+    if ((
+        - recv.kind != ExprKind.Identifier
+        - or !sameText({ source, a: recv.span, b: target })
+    )) {
         return false
     }
 

@@ -23,20 +23,32 @@ export default function (in: Input): Output {
     const base = parseRoot(root.bytes)
     const leaf = parseRoot(path.bytes)
 
-    const base_drive = base.kind == RootKind.DriveAbsolute ||
-        base.kind == RootKind.DriveRelative
+    const base_drive = (
+        - base.kind == RootKind.DriveAbsolute
+        - or base.kind == RootKind.DriveRelative
+    )
 
-    const same_drive = leaf.kind == RootKind.DriveRelative && base_drive &&
-        bytes.startsWithTextIgnoreAsciiCase(
+    const is_drive_rel = leaf.kind == RootKind.DriveRelative
+
+    const same_drive = match {
+        (
+            - is_drive_rel
+            - and base_drive
+        ) => bytes.startsWithTextIgnoreAsciiCase(
             root.bytes,
             encoding.sliceBytes(path, 0, leaf.end)
-        )
+        ),
+        _ => false
+    }
 
     const keep_base = leaf.kind == RootKind.Relative || same_drive
     const leaf_rooted = leaf.kind == RootKind.Rooted
 
-    const base_volume = base_drive || base.kind == RootKind.Network ||
-        base.kind == RootKind.Device
+    const base_volume = (
+        - base_drive
+        - or base.kind == RootKind.Network
+        - or base.kind == RootKind.Device
+    )
 
     const inherit_root = leaf_rooted && base_volume
 
@@ -53,8 +65,10 @@ export default function (in: Input): Output {
     const empty: Segments = {
         names: [],
         parents: 0,
-        absolute: effective.kind != RootKind.Relative &&
-            effective.kind != RootKind.DriveRelative
+        absolute: (
+            - effective.kind != RootKind.Relative
+            - and effective.kind != RootKind.DriveRelative
+        )
     }
 
     const base_segments = match {

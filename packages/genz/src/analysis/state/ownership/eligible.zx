@@ -26,9 +26,12 @@ export default function (in: Input): Output {
     const stride = (width + bits_per_word - 1) / bits_per_word
     const word = in.plane.or_zero * stride + bit / bits_per_word
 
-    return word < in.transfers.length &&
-        integers.andBits(
-            in.transfers[word],
-            integers.bitMask(bit % bits_per_word)
-        ).is_not_zero
+    if (word >= in.transfers.length) {
+        return false
+    }
+
+    return integers.andBits(
+        in.transfers[word],
+        integers.bitMask(bit % bits_per_word)
+    ).is_not_zero
 }

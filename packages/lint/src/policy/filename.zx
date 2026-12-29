@@ -31,8 +31,10 @@ export default function (in: Input): Output {
     const special = declaration || state_file || listener
     const regular = zx && !special
 
-    const labels = bytes.startsWithText(path, 0, "labels/") ||
-        bytes.indexOfText(path, 0, "/labels/").is_not_null
+    const labels = (
+        - bytes.startsWithText(path, 0, "labels/")
+        - or bytes.indexOfText(path, 0, "/labels/").is_not_null
+    )
 
     const suffix = match {
         declaration => 5,
@@ -73,8 +75,11 @@ export default function (in: Input): Output {
 }
 
 function ends(path: u8[], suffix: string): bool {
-    return path.length >= suffix.length &&
-        bytes.startsWithText(path, path.length - suffix.length, suffix)
+    if (path.length < suffix.length) {
+        return false
+    }
+
+    return bytes.startsWithText(path, path.length - suffix.length, suffix)
 }
 
 function validStem(base: u8[], suffix: u64): bool {

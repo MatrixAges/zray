@@ -159,13 +159,16 @@ function verifyDirect(input: Input, access: Access): bool {
         return false
     }
 
-    const slice_ok = !access.slice || checkSliceOrder({
-        expressions: input.expressions,
-        aliases: input.aliases,
-        facts,
-        access,
-        fact_idx: witness.fact_c
-    })
+    const slice_ok = match {
+        access.slice => checkSliceOrder({
+            expressions: input.expressions,
+            aliases: input.aliases,
+            facts,
+            access,
+            fact_idx: witness.fact_c
+        }),
+        _ => true
+    }
 
     if (!slice_ok) {
         return false
@@ -187,7 +190,11 @@ function verifyDirect(input: Input, access: Access): bool {
     }
 
     const bad =
-        !bound || fa.len < req.required || !sameKey({ a: fa.idx, b: req.match_key })
+        (
+            - !bound
+            - or fa.len < req.required
+            - or !sameKey({ a: fa.idx, b: req.match_key })
+        )
 
     if (bad) {
         return false
@@ -208,13 +215,16 @@ function verifyTransitive(input: Input, access: Access): bool {
         return false
     }
 
-    const slice_ok = !access.slice || checkSliceOrder({
-        expressions: input.expressions,
-        aliases: input.aliases,
-        facts,
-        access,
-        fact_idx: witness.fact_c
-    })
+    const slice_ok = match {
+        access.slice => checkSliceOrder({
+            expressions: input.expressions,
+            aliases: input.aliases,
+            facts,
+            access,
+            fact_idx: witness.fact_c
+        }),
+        _ => true
+    }
 
     if (!slice_ok) {
         return false
@@ -242,7 +252,11 @@ function verifyTransitive(input: Input, access: Access): bool {
     const same_idx = !access.slice && !access.previous ? witness.fact_c : no_fact
 
     if (fb.kind == FactKind.UpperBound || fb.kind == FactKind.LessEqLen) {
-        return fb.len >= needed && sameArr({
+        if (fb.len < needed) {
+            return false
+        }
+
+        return sameArr({
             facts,
             candidate: fb.arr,
             target: access.target_key,
@@ -251,7 +265,11 @@ function verifyTransitive(input: Input, access: Access): bool {
     }
 
     if (fb.kind == FactKind.LengthEqVar) {
-        return needed.is_zero && sameArr({
+        if (needed.is_not_zero) {
+            return false
+        }
+
+        return sameArr({
             facts,
             candidate: fb.arr,
             target: access.target_key,
@@ -260,32 +278,41 @@ function verifyTransitive(input: Input, access: Access): bool {
     }
 
     if (fb.kind == FactKind.LessConst && fb.len.is_positive) {
-        const static_len: u64? = match {
-            witness.fact_c == no_fact => access.static_len,
-            _ => match {
-                (facts[witness.fact_c].kind == FactKind.StaticLength ||
-                    facts[witness.fact_c].kind == FactKind.NonEmpty) &&
-                    sameKey({
-                        a: facts[witness.fact_c].arr,
-                        b: access.target_key
-                    }) =>
-                    facts[witness.fact_c].len,
-                _ => null
-            }
-        }
-
-        if (static_len.is_null) {
-            return false
-        }
-
         const slack: u64 = fa.len > req.required ? fa.len - req.required : 0
         const max_lim = fb.len - 1
 
-        if (max_lim > max_u64 - needed || static_len > max_u64 - slack) {
+        if (max_lim > max_u64 - needed) {
             return false
         }
 
-        return max_lim + needed <= static_len + slack
+        if (witness.fact_c == no_fact) {
+            const static_len = access.static_len
+
+            if (static_len.is_null || static_len > max_u64 - slack) {
+                return false
+            }
+
+            return max_lim + needed <= static_len + slack
+        }
+
+        const fc = facts[witness.fact_c]
+
+        const fc_kind_ok = (
+            - fc.kind == FactKind.StaticLength
+            - or fc.kind == FactKind.NonEmpty
+        )
+
+        const fc_same_arr = sameKey({ a: fc.arr, b: access.target_key })
+
+        if (!fc_kind_ok || !fc_same_arr) {
+            return false
+        }
+
+        if (fc.len > max_u64 - slack) {
+            return false
+        }
+
+        return max_lim + needed <= fc.len + slack
     }
 
     return false

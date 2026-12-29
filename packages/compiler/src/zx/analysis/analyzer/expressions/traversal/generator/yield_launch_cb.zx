@@ -29,16 +29,10 @@ export default function (in: Input): Output {
 
     const cur_mod = in.work.current_module
 
-    const active_mod: u32? = match c_mod.is_not_null {
-        true => match cur_mod.is_not_null {
-            true => cur_mod,
-            _ => max_u32
-        },
-        _ => null
-    }
+    const active_mod: u32? = c_mod.is_not_null ? (cur_mod ?? max_u32) : null
 
-    const work_cb = match c_mod.is_not_null {
-        true => switchModule({ work: in.work, target: c_mod }),
+    const work_cb = match {
+        c_mod.is_not_null => switchModule({ work: in.work, target: c_mod }),
         _ => in.work
     }
 

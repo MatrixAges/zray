@@ -9,6 +9,9 @@ export default function (in: Input): Output {
         return false
     }
 
-    return in.schema ||
-        in.text.some(item => item.value.decoded_start != item.value.decoded_end)
+    if (in.schema) {
+        return true
+    }
+
+    return in.text.some(item => item.value.decoded_start != item.value.decoded_end)
 }

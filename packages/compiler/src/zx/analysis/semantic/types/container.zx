@@ -24,8 +24,10 @@ export default function (in: Input): Output {
         }
 
         return match {
-            in.candidate.kind == Kind.List &&
-                in.candidate.first.is_zero => Violation.VoidList,
+            (
+                - in.candidate.kind == Kind.List
+                - and in.candidate.first.is_zero
+            ) => Violation.VoidList,
             _ => Violation.None
         }
     }

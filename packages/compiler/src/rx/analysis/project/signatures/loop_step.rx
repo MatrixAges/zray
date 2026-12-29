@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Signatures" />
-    <Type from="../../inference/resolve/model" as="Resolve" />
+    <Type from="../../inference/resolve" as="Resolve" />
 
     <Args in={Signatures.LoopState} out={Signatures.LoopState} />
 
@@ -27,14 +27,14 @@
             <Else>
                 <If on={$ctx.run.kind == Resolve.StepKind.Record}>
                     <Call
-                        fn="../../inference/resolve/apply_resolve"
+                        fn="../../inference/resolve.applyResolve"
                         in={{ resolver: $in.resolver, outcome: $ctx.run.omit("state") }}
                     />
 
                     <Return
                         value={{
                             ...$in.omit("resolver", "resolve"),
-                            resolver: $ctx.apply_resolve.resolver,
+                            resolver: $ctx.applyResolve.resolver,
                             resolve: $ctx.run.state,
                             prepared: false
                         }}
@@ -42,8 +42,10 @@
 
                     <Else>
                         <If
-                            on={$ctx.run.kind == Resolve.StepKind.Reject ||
-                                $ctx.run.kind == Resolve.StepKind.RejectType}
+                            on={(
+                                - $ctx.run.kind == Resolve.StepKind.Reject
+                                - or $ctx.run.kind == Resolve.StepKind.RejectType
+                            )}
                         >
                             <Return
                                 value={{

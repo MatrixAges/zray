@@ -206,15 +206,21 @@ function resolveFieldRhs(q: {
 
                         if (iter_row.is_not_null) {
                             s.work = s.work.push(iter_row).value
-                        } else if (inner_rhs.is_not_null && targetSymUsesSafe({
-                            table,
-                            types,
-                            live,
-                            links,
-                            sym: inner_sym,
-                            field_id
-                        })) {
-                            s.work = s.work.push(inner_rhs).value
+                        } else if (inner_rhs.is_not_null) {
+                            const safe = targetSymUsesSafe({
+                                table,
+                                types,
+                                live,
+                                links,
+                                sym: inner_sym,
+                                field_id
+                            })
+
+                            if (safe) {
+                                s.work = s.work.push(inner_rhs).value
+                            } else {
+                                s.ok = false
+                            }
                         } else {
                             s.ok = false
                         }

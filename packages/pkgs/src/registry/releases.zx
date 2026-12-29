@@ -47,15 +47,16 @@ export default function (in: Input): Output {
 
                 if (s.status == Status.Valid) {
                     const last = s.i
-                    const duplicate = loop(0, {
-                        while: i => i < last && !identity({
-                            left: text,
-                            right: version([rows, row, i])
-                        }),
-                        next: i => {
-                            i += 1
+                    const duplicate = loop({ i: 0, found: false }, {
+                        while: check => !check.found && check.i < last,
+                        next: check => {
+                            check.found = identity({
+                                left: text,
+                                right: version([rows, row, check.i])
+                            })
+                            check.i += 1
                         },
-                        return: i => i < last
+                        return: check => check.found
                     })
 
                     if (duplicate) {

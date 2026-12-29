@@ -1,11 +1,11 @@
 import bytes from "std:bytes"
 
-import { ExprKind, Operator, StatementKind } from "@/syntax/model"
+import { ExprKind, Operator, StatementKind } from "@/syntax"
 
 import { sameText } from "../../generator/source"
 
 import type { Span } from "@/source"
-import type { ExprNode } from "@/syntax/model"
+import type { ExprNode } from "@/syntax"
 import type { Output } from "@syntax/style/shortcut/model"
 import type { Step as Input } from "./model"
 
@@ -46,11 +46,11 @@ function stateField(ctx: Input, node: ExprNode): bool {
 
     const base = ctx.header.expressions.nodes[node.first]
 
-    return base.kind == ExprKind.Identifier && sameText({
-        source: ctx.source,
-        a: base.span,
-        b: ctx.state_name
-    })
+    if (base.kind != ExprKind.Identifier) {
+        return false
+    }
+
+    return sameText({ source: ctx.source, a: base.span, b: ctx.state_name })
 }
 
 function removes(ctx: Input, field: Span, rhs: ExprNode): bool {
@@ -103,6 +103,8 @@ function sameField(ctx: Input, field: Span, node: ExprNode): bool {
 function literal(source: u8[], node: ExprNode, value: u8[]): bool {
     const span = node.span
 
-    return node.kind == ExprKind.Number &&
-        bytes.equals(source.slice(span.start, span.end), value)
+    return (
+        - node.kind == ExprKind.Number
+        - and bytes.equals(source.slice(span.start, span.end), value)
+    )
 }

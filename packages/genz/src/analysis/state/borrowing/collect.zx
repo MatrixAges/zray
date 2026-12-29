@@ -155,26 +155,29 @@ export default function (in: Input): Output {
                     const expr_kind = expressions.kinds[state.index]
                     const type_id: u64 = expressions.types[state.index]
 
-                    if (
-                        type_id < state.constructed_any.length && marksConstructed({
+                    if (type_id < state.constructed_any.length) {
+                        const is_constructed = marksConstructed({
                             kind: expr_kind,
                             expressions,
                             index: state.index,
                             externals: state.program.functions.externals
                         })
-                    ) {
-                        state.constructed_any[type_id] = true
 
-                        if (state.frozen[type_id]) {
-                            state.hard_roots = state.hard_roots.push(
-                                expressions.types[state.index]
-                            ).value
+                        if (is_constructed) {
+                            state.constructed_any[type_id] = true
+
+                            if (state.frozen[type_id]) {
+                                state.hard_roots = state.hard_roots.push(
+                                    expressions.types[state.index]
+                                ).value
+                            }
                         }
                     }
 
-                    if (
-                        expr_kind == ExpressionKind.Object && !state.frozen[type_id]
-                    ) {
+                    if ((
+                        - expr_kind == ExpressionKind.Object
+                        - and !state.frozen[type_id]
+                    )) {
                         const previous = state.counts[type_id]
 
                         if (previous.is_zero) {

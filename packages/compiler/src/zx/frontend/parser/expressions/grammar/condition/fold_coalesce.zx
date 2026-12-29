@@ -9,8 +9,10 @@ export type Output = ExprState
 
 export default function (in: Input): Output {
     return loop({ state: in.state, remaining: in.frame.count }, {
-        while: current => current.remaining.is_positive &&
-            current.state.control.phase != Phase.Done,
+        while: current => (
+            - current.remaining.is_positive
+            - and current.state.control.phase != Phase.Done
+        ),
         next: current => {
             const last = current.state.control.scratch.length - 1
             const left_id: u64 = current.state.control.scratch[last]

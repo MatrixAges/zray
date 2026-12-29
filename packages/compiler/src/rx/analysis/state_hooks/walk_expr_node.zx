@@ -181,8 +181,10 @@ function walkExprIdent(
         extracted.hooks.some(h => h.setter_name.is_not_null && h.setter_name == name)
 
     const has_disp =
-        extracted.bound_dispatchers.some(d => d.local_name == name) ||
-        extracted.dispatch_vars.some(d => d.local_name == name)
+        (
+            - extracted.bound_dispatchers.some(d => d.local_name == name)
+            - or extracted.dispatch_vars.some(d => d.local_name == name)
+        )
 
     const msg = match {
         hooks.use_state_names.includes(name) =>

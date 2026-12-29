@@ -49,8 +49,10 @@ export default function (in: Input): Output {
     const right_text = sliceSpan({ source: in.source, span: right.span })
 
     if (right.kind == ExprKind.Number) {
-        const zero = bytes.equals(right_text, "0") ||
-            bytes.equals(right_text, "0.0")
+        const zero = (
+            - bytes.equals(right_text, "0")
+            - or bytes.equals(right_text, "0.0")
+        )
 
         if (zero) {
             return { span: node.span, message: msg_or_zero }

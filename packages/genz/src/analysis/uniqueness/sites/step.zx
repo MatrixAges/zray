@@ -53,9 +53,11 @@ export default function (in: Input): Output {
     const region = edges.region[edge]
     const parent = edges.parent[edge]
 
+    const deeper_region =
+        source.regions.depth[region] > source.regions.depth[frame.region]
+
     const anchor = match {
-        source.regions.depth[region] >
-            source.regions.depth[frame.region] => region,
+        deeper_region => region,
         _ => frame.region
     }
 
@@ -146,8 +148,10 @@ export default function (in: Input): Output {
 
     const payload = parent == max_u32 ? 0 : parent_index
 
-    const is_field = target == ExpressionKind.Field ||
-        target == ExpressionKind.TupleField
+    const is_field = (
+        - target == ExpressionKind.Field
+        - or target == ExpressionKind.TupleField
+    )
 
     const push_proj = is_field && source.expressions.lhs[payload] == frame.node
     const push_opt = target == ExpressionKind.OptionalValue

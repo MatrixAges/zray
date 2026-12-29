@@ -54,6 +54,10 @@ Integer division truncates toward zero. Remainders follow the dividend's sign. I
 
 `&&`, `||`, `??`, and conditional expressions short-circuit. String equality compares bytes. Do not assume structural deep equality for lists or objects.
 
+Do not mix `&&` and `||` without parentheses (just as `??`, bitwise, and arithmetic operators require explicit grouping): write `a || (b && c)` or `(a && b) || c`, extract named `const` bindings, or split terms into a vertical `condition` list.
+
+Keep inline `&&` / `||` expressions on one line (`<= 3` logical terms normally, `<= 2` directly inside `if (...)`). Whenever a multi-term logical expression wraps across lines—including wrapping after `=`, `:`, `=>`, `return`, or `if (`—use a vertical `condition` list `( - a - and/or b )` instead, keeping each bullet item on one line within **60 columns** (flatten longer items into separate named bindings). Single-term comparisons or calls that wrap and single-line items inside multiline array or call arguments remain valid.
+
 ### Keep names predictable
 
 Use `snake_case` for values, `camelCase` for imported functions, and `PascalCase` for types. A default executable function is anonymous and its input parameter is named `in`.

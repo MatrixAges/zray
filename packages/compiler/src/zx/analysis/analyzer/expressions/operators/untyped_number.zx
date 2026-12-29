@@ -43,8 +43,10 @@ export default function (in: Input): Output {
                     _ => false
                 }
 
-                const shift = node.operator == Operator.ShiftLeft ||
-                    node.operator == Operator.ShiftRight
+                const shift = (
+                    - node.operator == Operator.ShiftLeft
+                    - or node.operator == Operator.ShiftRight
+                )
 
                 if (shift) {
                     current.pending = current.pending.push(node.first).value

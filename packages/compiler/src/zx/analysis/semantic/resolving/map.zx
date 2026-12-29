@@ -22,11 +22,14 @@ export default function (in: Input): Output {
     const head = current(in.frames)
 
     if (!head.waiting) {
-        const valid_key = head.cursor_step || hashableKey({
-            tables: { base: in.context.base, delta: in.delta },
-            id: in.result,
-            shells: in.shells.ids
-        })
+        const valid_key = match {
+            head.cursor_step => true,
+            _ => hashableKey({
+                tables: { base: in.context.base, delta: in.delta },
+                id: in.result,
+                shells: in.shells.ids
+            })
+        }
 
         if (!valid_key) {
             return fail({

@@ -15,9 +15,11 @@ export default function (in: Input): Output {
 
     const scanned = loop(openTemplate(initial({ start: 0, end })), {
         while: state => {
-            return state.offset + 1 < end &&
-                state.mode != Mode.Idle &&
-                state.diagnostic.message.is_empty
+            return (
+                - state.offset + 1 < end
+                - and state.mode != Mode.Idle
+                - and state.diagnostic.message.is_empty
+            )
         },
         next: state => {
             state.offset += 1

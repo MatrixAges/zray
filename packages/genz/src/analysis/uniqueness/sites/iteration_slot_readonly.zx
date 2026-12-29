@@ -75,25 +75,26 @@ export default function (in: Input): Output {
             const hi: u64 = scope.sites.hi[state.index]
             const in_range = scope.slot >= lo && scope.slot < hi
 
-            if (
-                in_range &&
-                    iterationSiteConsumes({
-                        plan: scope.plan,
-                        expressions: scope.expressions,
-                        counts: scope.counts,
-                        held: scope.held,
-                        text_held: scope.text_held,
-                        written: scope.written,
-                        read: scope.read,
-                        out_held: scope.out_held,
-                        return_only: scope.return_only,
-                        symbols: scope.symbols,
-                        iterations: scope.iterations,
-                        site: state.index,
-                        slot: scope.slot
-                    })
-            ) {
-                state.safe = false
+            if (in_range) {
+                const consumes = iterationSiteConsumes({
+                    plan: scope.plan,
+                    expressions: scope.expressions,
+                    counts: scope.counts,
+                    held: scope.held,
+                    text_held: scope.text_held,
+                    written: scope.written,
+                    read: scope.read,
+                    out_held: scope.out_held,
+                    return_only: scope.return_only,
+                    symbols: scope.symbols,
+                    iterations: scope.iterations,
+                    site: state.index,
+                    slot: scope.slot
+                })
+
+                if (consumes) {
+                    state.safe = false
+                }
             }
 
             state.index += 1
@@ -121,25 +122,26 @@ export default function (in: Input): Output {
                 const zero_delta = scope.sites.delta[state.index].is_zero
                 const self_carry = same_iter && uses_role && zero_delta
 
-                if (
-                    !self_carry &&
-                        iterationSiteConsumes({
-                            plan: scope.plan,
-                            expressions: scope.expressions,
-                            counts: scope.counts,
-                            held: scope.held,
-                            text_held: scope.text_held,
-                            written: scope.written,
-                            read: scope.read,
-                            out_held: scope.out_held,
-                            return_only: scope.return_only,
-                            symbols: scope.symbols,
-                            iterations: scope.iterations,
-                            site: state.index,
-                            slot: scope.slot
-                        })
-                ) {
-                    state.safe = false
+                if (!self_carry) {
+                    const consumes = iterationSiteConsumes({
+                        plan: scope.plan,
+                        expressions: scope.expressions,
+                        counts: scope.counts,
+                        held: scope.held,
+                        text_held: scope.text_held,
+                        written: scope.written,
+                        read: scope.read,
+                        out_held: scope.out_held,
+                        return_only: scope.return_only,
+                        symbols: scope.symbols,
+                        iterations: scope.iterations,
+                        site: state.index,
+                        slot: scope.slot
+                    })
+
+                    if (consumes) {
+                        state.safe = false
+                    }
                 }
             }
 

@@ -12,8 +12,8 @@ export default function (in: Input): Output {
 
     const text = in.path.bytes
 
-    return endsWith({ text, suffix: yaml_suffix }) || endsWith({
-        text,
-        suffix: json_suffix
-    })
+    return (
+        - endsWith({ text, suffix: yaml_suffix })
+        - or endsWith({ text, suffix: json_suffix })
+    )
 }

@@ -1,8 +1,8 @@
 <Module>
     <Type from="model" as="M" />
-    <Type from="flow/model" as="Ops" />
-    <Type from="../../flow/traversal/operation" as="TraversalOp" />
-    <Type from="@/rx/analysis/inference/solve/span_site" as="Site" />
+    <Type from="flow" as="Ops" />
+    <Type from="../../flow/traversal" as="TraversalOp" />
+    <Type from="@/rx/analysis/inference/solve" as="Site" />
 
     <Args
         in={{
@@ -16,7 +16,7 @@
     />
 
     <Call
-        fn="flow/task_span"
+        fn="flow.taskSpan"
         in={{ mod: $in.mod, item: $in.flow.active_item }}
     />
 
@@ -33,23 +33,23 @@
                 />
 
                 <Call
-                    fn="flow/resolve_graph_reject"
+                    fn="flow.resolveGraphReject"
                     in={{
                         spans: $in.collect.spans,
                         state: $ctx.known.state,
                         reject: $ctx.known.reject,
-                        fallback: $ctx.task_span
+                        fallback: $ctx.taskSpan
                     }}
                 />
 
-                <If on={$ctx.resolve_graph_reject.reject.is_not_null}>
+                <If on={$ctx.resolveGraphReject.reject.is_not_null}>
                     <Return
                         value={{
                             collect: {
                                 ...$in.collect.omit("state", "spans", "reject"),
-                                state: $ctx.resolve_graph_reject.state,
-                                spans: $ctx.resolve_graph_reject.spans,
-                                reject: $ctx.resolve_graph_reject.reject
+                                state: $ctx.resolveGraphReject.state,
+                                spans: $ctx.resolveGraphReject.spans,
+                                reject: $ctx.resolveGraphReject.reject
                             },
                             flow: $in.flow
                         }}
@@ -61,12 +61,12 @@
                     in={{
                         collect: {
                             ...$in.collect.omit("state", "spans"),
-                            state: $ctx.resolve_graph_reject.state,
-                            spans: $ctx.resolve_graph_reject.spans
+                            state: $ctx.resolveGraphReject.state,
+                            spans: $ctx.resolveGraphReject.spans
                         },
                         flow: $in.flow,
                         right: $ctx.known.value,
-                        task_span: $ctx.task_span
+                        task_span: $ctx.taskSpan
                     }}
                 />
 
@@ -85,11 +85,11 @@
         </If>
 
         <Call
-            fn="flow/task_output_attr"
+            fn="flow.taskOutputAttr"
             in={[$in.mod, $in.flow.active_item]}
         />
 
-        <If on={$ctx.task_output_attr.is_not_null}>
+        <If on={$ctx.taskOutputAttr.is_not_null}>
             <Return
                 value={{
                     collect: $in.collect,
@@ -97,10 +97,10 @@
                         ...$in.flow,
                         eval_req: {
                             target: M.ExprTarget.TaskOutput,
-                            attr_idx: $ctx.task_output_attr,
+                            attr_idx: $ctx.taskOutputAttr,
                             expected: null,
                             row: $in.flow.active_item,
-                            span: $ctx.task_span,
+                            span: $ctx.taskSpan,
                             parallel: false,
                             commit_bindings: 0
                         }
@@ -119,12 +119,14 @@
 
     <If on={$in.bind_task_output.is_not_null}>
         <Call
-            fn="flow/record_task_offset"
+            fn="flow.recordTaskOffset"
             in={{
                 ports: $in.collect.ports,
                 has_id:
-                    $in.bind_task_output.request.is_not_null &&
-                    $in.mod.tasks[$in.flow.active_item].has_id,
+                    (
+                        - $in.bind_task_output.request.is_not_null
+                        - and $in.mod.tasks[$in.flow.active_item].has_id
+                    ),
                 task_first: $in.flow.task_first,
                 task_id: $in.mod.tasks[$in.flow.active_item].task_id,
                 binding_first: $in.flow.binding_first
@@ -132,13 +134,13 @@
         />
 
         <Call
-            fn="flow/apply_task_output"
+            fn="flow.applyTaskOutput"
             in={[$in.flow, $in.bind_task_output]}
         />
 
         <If on={$in.bind_task_output.value.is_not_null}>
             <Call
-                fn="bind/validate_name"
+                fn="bind.validateName"
                 in={{
                     name: $in.mod.tasks[$in.flow.active_item].result_name,
                     task: true,
@@ -146,34 +148,34 @@
                 }}
             />
 
-            <If on={$ctx.validate_name.reject.is_not_null}>
+            <If on={$ctx.validateName.reject.is_not_null}>
                 <Return
                     value={{
                         collect: {
                             ...$in.collect.omit("ports", "reject"),
-                            ports: $ctx.record_task_offset,
-                            reject: $ctx.validate_name.reject
+                            ports: $ctx.recordTaskOffset,
+                            reject: $ctx.validateName.reject
                         },
-                        flow: $ctx.apply_task_output
+                        flow: $ctx.applyTaskOutput
                     }}
                 />
             </If>
 
             <Call
-                fn="bind/append_port"
+                fn="bind.appendPort"
                 in={{
-                    ports: $ctx.record_task_offset,
-                    name: $ctx.validate_name.path,
+                    ports: $ctx.recordTaskOffset,
+                    name: $ctx.validateName.path,
                     value: $in.bind_task_output.value
                 }}
             />
 
             <If on={$in.bind_task_output.parallel}>
                 <Call
-                    fn="bind/push_parallel"
+                    fn="bind.pushParallel"
                     in={{
-                        parallels: $ctx.apply_task_output.parallels,
-                        name: $ctx.validate_name.path,
+                        parallels: $ctx.applyTaskOutput.parallels,
+                        name: $ctx.validateName.path,
                         value: $in.bind_task_output.value,
                         span: $in.mod.tasks[$in.flow.active_item].result_span
                     }}
@@ -186,13 +188,13 @@
                             shortcut: $in.collect.shortcut,
                             state: $in.collect.state,
                             spans: $in.collect.spans,
-                            ports: $ctx.append_port,
+                            ports: $ctx.appendPort,
                             case_truths: $in.collect.case_truths,
                             reject: $in.collect.reject
                         },
                         flow: {
-                            ...$ctx.apply_task_output.omit("parallels"),
-                            parallels: $ctx.push_parallel
+                            ...$ctx.applyTaskOutput.omit("parallels"),
+                            parallels: $ctx.pushParallel
                         }
                     }}
                 />
@@ -203,9 +205,9 @@
                 in={{
                     state: $in.collect.state,
                     collision_base: $in.collect.spans.binding_collisions.length,
-                    active_names: $ctx.apply_task_output.bindings.names,
-                    active_values: $ctx.apply_task_output.bindings.values,
-                    in_names: [$ctx.validate_name.path],
+                    active_names: $ctx.applyTaskOutput.bindings.names,
+                    active_values: $ctx.applyTaskOutput.bindings.values,
+                    in_names: [$ctx.validateName.path],
                     in_values: [$in.bind_task_output.value],
                     in_spans: [
                         $in.mod.tasks[$in.flow.active_item].result_span
@@ -215,7 +217,7 @@
             />
 
             <Call
-                fn="bind/resolve_reject"
+                fn="bind.resolveReject"
                 in={[
                     $in.collect.spans,
                     $ctx.bind_result,
@@ -224,11 +226,11 @@
             />
 
             <Call
-                fn="bind/push_seq"
+                fn="bind.pushSeq"
                 in={{
-                    accepted: $ctx.resolve_reject.accepted,
-                    bindings: $ctx.apply_task_output.bindings,
-                    name: $ctx.validate_name.path,
+                    accepted: $ctx.resolveReject.accepted,
+                    bindings: $ctx.applyTaskOutput.bindings,
+                    name: $ctx.validateName.path,
                     value: $in.bind_task_output.value,
                     span: $in.mod.tasks[$in.flow.active_item].result_span
                 }}
@@ -243,14 +245,14 @@
                             "ports",
                             "reject"
                         ),
-                        state: $ctx.resolve_reject.state,
-                        spans: $ctx.resolve_reject.spans,
-                        ports: $ctx.append_port,
-                        reject: $ctx.resolve_reject.reject
+                        state: $ctx.resolveReject.state,
+                        spans: $ctx.resolveReject.spans,
+                        ports: $ctx.appendPort,
+                        reject: $ctx.resolveReject.reject
                     },
                     flow: {
-                        ...$ctx.apply_task_output.omit("bindings"),
-                        bindings: $ctx.push_seq
+                        ...$ctx.applyTaskOutput.omit("bindings"),
+                        bindings: $ctx.pushSeq
                     }
                 }}
             />
@@ -263,11 +265,11 @@
                     shortcut: $in.collect.shortcut,
                     state: $in.collect.state,
                     spans: $in.collect.spans,
-                    ports: $ctx.record_task_offset,
+                    ports: $ctx.recordTaskOffset,
                     case_truths: $in.collect.case_truths,
                     reject: $in.collect.reject
                 },
-                flow: $ctx.apply_task_output
+                flow: $ctx.applyTaskOutput
             }}
         />
     </If>

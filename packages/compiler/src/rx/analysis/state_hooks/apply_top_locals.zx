@@ -69,14 +69,16 @@ export default function (in: Input): Output {
             locals
         })
 
-        const extra_taints = match {
-            stmt.kind == StatementKind.MutBind && stmt.second.is_not_zero =>
-                collectExprTaints({
-                    source: hooks.source,
-                    program,
-                    expr_idx: stmt.second - 1,
-                    locals
-                }),
+        const is_mut_bind = stmt.kind == StatementKind.MutBind
+        const has_second = is_mut_bind && stmt.second.is_not_zero
+
+        const extra_taints = match has_second {
+            true => collectExprTaints({
+                source: hooks.source,
+                program,
+                expr_idx: stmt.second - 1,
+                locals
+            }),
             _ => []
         }
 

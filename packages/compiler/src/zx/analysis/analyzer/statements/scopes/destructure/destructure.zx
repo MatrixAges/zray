@@ -46,8 +46,11 @@ export default function (in: Input): Output {
             ExpressionKind.Capture
 
         const complete =
-            simple && target.kind == Kind.Tuple &&
-            statement.count <= target.second
+            (
+                - simple
+                - and target.kind == Kind.Tuple
+                - and statement.count <= target.second
+            )
 
         if (captured && !simple) {
             return {
@@ -119,8 +122,10 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: current =>
-            current.index < current.order.length &&
-            current.state.diagnostic.message.is_empty,
+            (
+                - current.index < current.order.length
+                - and current.state.diagnostic.message.is_empty
+            ),
         next: current => {
             const name = readName({
                 source: current.source,

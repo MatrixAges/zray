@@ -37,7 +37,10 @@ export default function (in: Input): Output {
     })
 
     const is_suspending =
-        in.dispatch.work.is_not_null || in.dispatch.action.is_not_null
+        (
+            - in.dispatch.work.is_not_null
+            - or in.dispatch.action.is_not_null
+        )
 
     if (!is_suspending) {
         const res = handleRegularFinish({

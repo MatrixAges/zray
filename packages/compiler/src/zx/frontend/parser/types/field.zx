@@ -46,10 +46,10 @@ export default function (in: Input): Output {
         return consume({ state: in, phase: Phase.Field })
     }
 
-    if (
-        in.control.phase == Phase.FieldOptional &&
-            in.control.token.symbol == Symbol.OpenParen
-    ) {
+    if ((
+        - in.control.phase == Phase.FieldOptional
+        - and in.control.token.symbol == Symbol.OpenParen
+    )) {
         const frame = copyFrame(in.frames[in.frames.length - 1])
 
         if (frame.align_value.end.is_zero) {
@@ -65,10 +65,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        in.control.phase == Phase.FieldOptional &&
-            in.control.token.symbol == Symbol.Question
-    ) {
+    if ((
+        - in.control.phase == Phase.FieldOptional
+        - and in.control.token.symbol == Symbol.Question
+    )) {
         const frame = copyFrame(in.frames[in.frames.length - 1])
 
         const state = replaceFrame({ state: in, frame: { ...frame, optional: true } })
@@ -94,10 +94,10 @@ export default function (in: Input): Output {
         return close(in)
     }
 
-    if (
-        in.control.token.kind != Kind.Identifier &&
-            in.control.token.kind != Kind.Keyword
-    ) {
+    if ((
+        - in.control.token.kind != Kind.Identifier
+        - and in.control.token.kind != Kind.Keyword
+    )) {
         return fail({ state: in, code: "syntax", message: "expected an identifier" })
     }
 

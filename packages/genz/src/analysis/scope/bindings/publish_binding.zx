@@ -52,12 +52,14 @@ export default function (in: Input): Output {
     const is_var = position < variables.length && variables[position]
     const raw_atomic = used && hasAtomic({ types: source.types, id: type_id })
 
-    const is_capture_tuple = raw_atomic &&
-        isAtomicCaptureTuple({
+    const is_capture_tuple = match {
+        !raw_atomic => false,
+        _ => isAtomicCaptureTuple({
             expressions: source.expressions,
             types: source.types,
             expr_id: binding.value
         })
+    }
 
     const is_atomic = raw_atomic && !is_capture_tuple
 
@@ -106,10 +108,10 @@ function isAtomicCaptureTuple(
                 id: req.expressions.types[elem]
             })
 
-            if (
-                elem_atomic &&
-                    req.expressions.kinds[elem] != ExpressionKind.Reference
-            ) {
+            if ((
+                - elem_atomic
+                - and req.expressions.kinds[elem] != ExpressionKind.Reference
+            )) {
                 st.ok = false
             }
 

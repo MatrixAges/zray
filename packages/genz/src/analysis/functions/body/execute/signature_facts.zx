@@ -14,8 +14,10 @@ export default function (in: Input): Output {
     const rows = emitReadProjections(in.emit)
     const values = in.parameters.value
 
-    const takes_ptr = values.length >= 2 &&
-        rows.tags[values[1]] == ExpressionsKind.ConstPointer
+    const takes_ptr = (
+        - values.length >= 2
+        - and rows.tags[values[1]] == ExpressionsKind.ConstPointer
+    )
 
     return {
         takes_ptr,

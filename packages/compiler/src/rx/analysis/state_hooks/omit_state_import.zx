@@ -20,7 +20,11 @@ export default function (in: Input): Output {
     const raw = encoding.sliceBytes(in.hooks.source, imp.path.start, imp.path.end)
 
     const has_quotes =
-        raw.length >= 2 && strings.startsWith(raw, "\"") && strings.endsWith(raw, "\"")
+        (
+            - raw.length >= 2
+            - and strings.startsWith(raw, "\"")
+            - and strings.endsWith(raw, "\"")
+        )
 
     const path_text = match {
         has_quotes =>
@@ -32,10 +36,10 @@ export default function (in: Input): Output {
         return true
     }
 
-    if (
-        in.row < in.hooks.state_source_edges.length &&
-            in.hooks.state_source_edges[in.row]
-    ) {
+    if ((
+        - in.row < in.hooks.state_source_edges.length
+        - and in.hooks.state_source_edges[in.row]
+    )) {
         return true
     }
 

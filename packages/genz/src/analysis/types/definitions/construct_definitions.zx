@@ -40,8 +40,10 @@ export type Output = Types
 
 export default function (in: Input): Output {
     return loop(initial(in), {
-        while: current => current.valid &&
-            current.index < current.source.types.kinds.length,
+        while: current => (
+            - current.valid
+            - and current.index < current.source.types.kinds.length
+        ),
         next: current => {
             const index = current.index
             const mask = current.source.reachable_types

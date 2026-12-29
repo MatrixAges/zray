@@ -79,10 +79,10 @@ export default function (in: Input): Output {
                     if (after_pos == cur.label.length) {
                         cur.pos = after_pos
                         cur.done = true
-                    } else if (
-                        cur.label[after_pos] == ascii_comma &&
-                            after_pos + 1 < cur.label.length
-                    ) {
+                    } else if ((
+                        - cur.label[after_pos] == ascii_comma
+                        - and after_pos + 1 < cur.label.length
+                    )) {
                         cur.pos = after_pos + 1
                     } else {
                         cur.valid = false
@@ -105,9 +105,11 @@ function scanDigits(raw: u8[], start: u64): [u64, u64, bool] {
         overflow: false
     }, {
         while: cur =>
-            cur.pos < cur.raw.length &&
-            cur.raw[cur.pos] >= ascii_digit_first &&
-            cur.raw[cur.pos] <= ascii_digit_last,
+            (
+                - cur.pos < cur.raw.length
+                - and cur.raw[cur.pos] >= ascii_digit_first
+                - and cur.raw[cur.pos] <= ascii_digit_last
+            ),
         next: cur => {
             const digit: u64 = cur.raw[cur.pos] - ascii_digit_first
             const limit = (max_val - digit) / decimal_radix

@@ -45,7 +45,10 @@ export default function (in: Input): Output {
         next: state => {
             const run_end = loop({ pos: state.index }, {
                 while: scan =>
-                    scan.pos < text.length && width(text[scan.pos]) == 1,
+                    (
+                        - scan.pos < text.length
+                        - and width(text[scan.pos]) == 1
+                    ),
                 next: scan => {
                     scan.pos += 1
                 },

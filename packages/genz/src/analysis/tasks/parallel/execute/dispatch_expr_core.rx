@@ -18,7 +18,7 @@
 
     <If on={$ctx.literal_kind}>
         <Call
-            fn="@/analysis/expressions/evaluate/literal"
+            fn="@/analysis/expressions/evaluate.literal"
             in={{
                 expressions: $in.expressions.pick(
                     "kinds",
@@ -61,8 +61,10 @@
     </If>
 
     <If
-        on={$ctx.header.kind == Parallel.ExpressionKind.UnionValue ||
-            $ctx.header.kind == Parallel.ExpressionKind.UnionMatch}
+        on={(
+            - $ctx.header.kind == Parallel.ExpressionKind.UnionValue
+            - or $ctx.header.kind == Parallel.ExpressionKind.UnionMatch
+        )}
     >
         <Call
             fn="@/analysis/expressions/tagged_union/start"
@@ -100,7 +102,7 @@
     <Call fn="splice_source" in={$ctx.type_expression.state.lower} />
 
     <Call
-        fn="@/analysis/expressions/evaluate/regular"
+        fn="@/analysis/expressions/evaluate.regular"
         in={{
             ...$in.omit(
                 "emit",
@@ -150,75 +152,75 @@
 
     <If on={$ctx.regular.read.is_not_null}>
         <Call
-            fn="@/analysis/expressions/read/prepare"
+            fn="@/analysis/expressions/read.prepare"
             in={{ ...$ctx.regular.read, emit: $ctx.regular.emit }}
         />
 
-        <Call fn="@/analysis/expressions/read/dispatch" />
+        <Call fn="dispatch_read" />
 
         <Return
-            value={{ ...$ctx.dispatch.dispatch, emit: $ctx.dispatch.emit }}
+            value={{ ...$ctx.dispatch_read.dispatch, emit: $ctx.dispatch_read.emit }}
         />
 
         <Else>
-            <If
-                on={$ctx.regular.term.is_not_null &&
-                    $ctx.regular.term.operation == Parallel.LowerTerm.RemovedCollection}
-            >
-                <Call
-                    module="@/analysis/collections/workflow/lower"
-                    in={{
-                        emit: $ctx.regular.emit,
-                        proven_bounds: $in.projection.proven_bounds,
-                        id: $ctx.regular.term.id,
-                        ast: {
-                            conversion: $in.conversion,
-                            elements: {
-                                types: $in.types,
-                                active: $in.store.active,
-                                selected: $in.projection.selected,
-                                element_storage: $in.projection.element_storage,
-                                state_elements: $in.projection.state_elements
-                            }
-                        },
-                        rows: $in.expressions.pick(
-                            "types",
-                            "lhs",
-                            "extra",
-                            "rhs"
-                        ),
-                        flags: $in.projection.flags,
-                        loop_fields: $in.collection_loop,
-                        loop_capacities: $in.loop_capacities,
-                        store_backed: $in.update.store_backed,
-                        shared: $in.update.shared,
-                        removed_only: true,
-                        scratch: null,
-                        named: $in.named,
-                        layout: null
-                    }}
-                />
-
-                <Call
-                    fn="@/analysis/collections/workflow/dispatch"
-                    in={{ outcome: $ctx.lower, comparisons: $in.comparisons }}
-                />
-
-                <Return value={$ctx.dispatch} />
-
-                <Else>
-                    <Return
-                        value={{
+            <If on={$ctx.regular.term.is_not_null}>
+                <If
+                    on={$ctx.regular.term.operation ==
+                        Parallel.LowerTerm.RemovedCollection}
+                >
+                    <Call
+                        module="@/analysis/collections/workflow/lower"
+                        in={{
                             emit: $ctx.regular.emit,
-                            used_symbol: $ctx.regular.used_symbol,
-                            expression: $ctx.regular.expression,
-                            term: $ctx.regular.term,
-                            uses_context: $ctx.regular.uses_context,
-                            uses_io: $ctx.regular.uses_io
+                            proven_bounds: $in.projection.proven_bounds,
+                            id: $ctx.regular.term.id,
+                            ast: {
+                                conversion: $in.conversion,
+                                elements: {
+                                    types: $in.types,
+                                    active: $in.store.active,
+                                    selected: $in.projection.selected,
+                                    element_storage: $in.projection.element_storage,
+                                    state_elements: $in.projection.state_elements
+                                }
+                            },
+                            rows: $in.expressions.pick(
+                                "types",
+                                "lhs",
+                                "extra",
+                                "rhs"
+                            ),
+                            flags: $in.projection.flags,
+                            loop_fields: $in.collection_loop,
+                            loop_capacities: $in.loop_capacities,
+                            store_backed: $in.update.store_backed,
+                            shared: $in.update.shared,
+                            removed_only: true,
+                            scratch: null,
+                            named: $in.named,
+                            layout: null
                         }}
                     />
-                </Else>
+
+                    <Call
+                        fn="dispatch_workflow"
+                        in={{ outcome: $ctx.lower, comparisons: $in.comparisons }}
+                    />
+
+                    <Return value={$ctx.dispatch_workflow} />
+                </If>
             </If>
+
+            <Return
+                value={{
+                    emit: $ctx.regular.emit,
+                    used_symbol: $ctx.regular.used_symbol,
+                    expression: $ctx.regular.expression,
+                    term: $ctx.regular.term,
+                    uses_context: $ctx.regular.uses_context,
+                    uses_io: $ctx.regular.uses_io
+                }}
+            />
         </Else>
     </If>
 </Module>

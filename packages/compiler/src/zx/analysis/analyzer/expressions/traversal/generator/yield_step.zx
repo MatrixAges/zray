@@ -45,8 +45,10 @@ export default function (in: Input): Output {
 
     const stepped = loop({ work, ywork }, {
         while: cur =>
-            cur.ywork.stage_idx < gframe.stages.length &&
-            isPassthrough(gframe.stages[cur.ywork.stage_idx].kind),
+            (
+                - cur.ywork.stage_idx < gframe.stages.length
+                - and isPassthrough(gframe.stages[cur.ywork.stage_idx].kind)
+            ),
         next: cur => {
             const st = gframe.stages[cur.ywork.stage_idx]
 

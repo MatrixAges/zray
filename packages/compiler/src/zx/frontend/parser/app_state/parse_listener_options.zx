@@ -214,13 +214,21 @@ function parseOnTarget(source: u8[], tokens: Token[], start: u64): {
     const tok3 = tokenAt(tokens, start + 3)
     const tok4 = tokenAt(tokens, start + 4)
 
-    const tok2_is_act = tok2.kind == Kind.Identifier &&
-        bytes.equals(source.slice(tok2.span.start, tok2.span.end), "actions")
+    const is_act = bytes.equals(source.slice(tok2.span.start, tok2.span.end), "actions")
+
+    const tok2_is_act = (
+        - tok2.kind == Kind.Identifier
+        - and is_act
+    )
 
     const tok4_ident = tok4.kind == Kind.Identifier
 
     const valid_slice_action =
-        tok2_is_act && tok3.symbol == Symbol.Dot && tok4_ident
+        (
+            - tok2_is_act
+            - and tok3.symbol == Symbol.Dot
+            - and tok4_ident
+        )
 
     if (!valid_slice_action) {
         return {

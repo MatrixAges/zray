@@ -12,13 +12,21 @@ export type Output = u64
 export default function (in: Input): Output {
     const [history, current] = in
 
-    return loop(history.count, {
-        while: count => count.is_not_zero && !bytes.equals(
-            memory.readFixedBytes(history.fingerprints, count - 1, current.length),
-            current
-        ),
-        next: count => {
-            count -= 1
-        }
+    return loop({ count: history.count, done: false }, {
+        while: s => s.count.is_not_zero && !s.done,
+        next: s => {
+            const fp = memory.readFixedBytes(
+                history.fingerprints,
+                s.count - 1,
+                current.length
+            )
+
+            if (bytes.equals(fp, current)) {
+                s.done = true
+            } else {
+                s.count -= 1
+            }
+        },
+        return: s => s.count
     })
 }

@@ -32,10 +32,10 @@ export default function (in: Input): Output {
 
                 if (item.operation == Operation.Invalid) {
                     current.valid = false
-                } else if (
-                    item.operation == Operation.Element ||
-                        item.operation == Operation.Literal
-                ) {
+                } else if ((
+                    - item.operation == Operation.Element
+                    - or item.operation == Operation.Literal
+                )) {
                     current.results = current.results.push(current.nodes.length).value
                     current.nodes = current.nodes.push({
                         operation: item.operation,
@@ -43,8 +43,10 @@ export default function (in: Input): Output {
                         left: 0,
                         right: 0
                     }).value
-                    current.uses_element = current.uses_element ||
-                        item.operation == Operation.Element
+                    current.uses_element = (
+                        - current.uses_element
+                        - or item.operation == Operation.Element
+                    )
                 } else {
                     current.frames = current.frames.push({
                         operation: item.operation,

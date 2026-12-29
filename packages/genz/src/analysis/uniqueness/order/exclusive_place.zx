@@ -23,6 +23,8 @@ export default function (in: Input): Output {
 
     const root = placeRoot({ expressions, node })
 
-    return expressions.kinds[root] == ExpressionKind.Reference &&
-        symbols.includes(expressions.lhs[root])
+    return (
+        - expressions.kinds[root] == ExpressionKind.Reference
+        - and symbols.includes(expressions.lhs[root])
+    )
 }

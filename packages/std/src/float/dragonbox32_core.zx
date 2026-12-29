@@ -56,7 +56,10 @@ export default function dragonbox32Core(in: Input): Output {
         const y_is_int = ((y_res >> (32 - beta)) & 4294967295).is_zero
 
         const round_down =
-            y_parity != approx_y_parity || ((sig_next & 1).is_not_zero && y_is_int)
+            (
+                - y_parity != approx_y_parity
+                - or ((sig_next & 1).is_not_zero && y_is_int)
+            )
 
         if (round_down) {
             return {

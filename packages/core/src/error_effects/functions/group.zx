@@ -64,7 +64,10 @@ export default function (in: Input): Output {
                     index: 0
                 }, {
                     while: call =>
-                        !call.unknown && call.index < call.callees.length,
+                        (
+                            - !call.unknown
+                            - and call.index < call.callees.length
+                        ),
                     next: call => {
                         const target: u64 = call
                             .components[call.callees[call.index]]

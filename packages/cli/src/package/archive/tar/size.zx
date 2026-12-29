@@ -35,7 +35,10 @@ export default function (in: Input): Output {
 
     const first = loop(start, {
         while: i =>
-            i < end && (source[i] == ascii_space || source[i] == ascii_null),
+            (
+                - i < end
+                - and (source[i] == ascii_space || source[i] == ascii_null)
+            ),
         next: i => {
             i += 1
         }

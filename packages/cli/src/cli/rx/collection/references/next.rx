@@ -56,8 +56,10 @@
             </If>
 
             <If
-                on={$ctx.classifyImport == Import.SpecifierKind.File ||
-                    $ctx.classifyImport == Import.SpecifierKind.Package}
+                on={(
+                    - $ctx.classifyImport == Import.SpecifierKind.File
+                    - or $ctx.classifyImport == Import.SpecifierKind.Package
+                )}
             >
                 <Return
                     value={{

@@ -14,7 +14,10 @@ export default function (in: Input): Output {
         found: false
     }, {
         while: current =>
-            !current.found && current.index < current.modules.specifiers.length,
+            (
+                - !current.found
+                - and current.index < current.modules.specifiers.length
+            ),
         next: current => {
             const key = (
                 - current.modules.identities[current.index]

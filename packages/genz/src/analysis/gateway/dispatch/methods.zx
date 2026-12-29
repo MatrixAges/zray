@@ -10,7 +10,10 @@ export default function (in: Input): Output {
 
     return loop({ group: in, index: 0 }, {
         while: current =>
-            !current.group.state.invalid_route && current.index < routes.length,
+            (
+                - !current.group.state.invalid_route
+                - and current.index < routes.length
+            ),
         next: current => {
             if (bytes.equals(path, routes[current.index].path)) {
                 current.group = method({ group: current.group, index: current.index })

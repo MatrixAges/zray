@@ -47,7 +47,10 @@ export default function (in: Input): Output {
         }
 
         const is_quote_or_slash =
-            in.byte == ascii_double_quote || in.byte == ascii_backslash
+            (
+                - in.byte == ascii_double_quote
+                - or in.byte == ascii_backslash
+            )
 
         const condition = (
             - is_quote_or_slash

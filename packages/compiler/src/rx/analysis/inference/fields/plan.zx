@@ -30,9 +30,8 @@ export default function (in: Input): Output {
             declared: route == Route.Declared
         })
 
-        const missing_null_check =
-            field.route == Route.MissingMember &&
-            (receiver.name == "is_null" || receiver.name == "is_not_null")
+        const is_null_prop = receiver.name == "is_null" || receiver.name == "is_not_null"
+        const missing_null_check = field.route == Route.MissingMember && is_null_prop
 
         if (missing_null_check) {
             return { route: Route.Reject, value: 0, message: optional_only_message }

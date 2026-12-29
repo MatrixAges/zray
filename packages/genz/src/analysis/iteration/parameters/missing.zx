@@ -7,11 +7,10 @@ export default function (in: Input): Output {
 
     const condition = lookup({ keys, buckets, key: in.condition }).is_null
 
-    const step = in.step != in.condition && lookup({
-        keys,
-        buckets,
-        key: in.step
-    }).is_null
+    const step = (
+        - in.step != in.condition
+        - and lookup({ keys, buckets, key: in.step }).is_null
+    )
 
     return { condition, step }
 }

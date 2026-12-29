@@ -50,7 +50,10 @@
             $ctx.run.emitted,
             {
                 uses_context:
-                    $in.prepared.uses_context || ($ctx.run.uses_context.or_false),
+                    (
+                        - $in.prepared.uses_context
+                        - or ($ctx.run.uses_context.or_false)
+                    ),
                 uses_parallel: $in.prepared.parallel,
                 uses_io: $ctx.run.uses_io.or_false
             }

@@ -17,10 +17,9 @@ export default function (in: Input): Output {
 
             const pos = loop({ j: s.i, items: s.items }, {
                 while: it =>
-                    it.j.is_positive &&
-                    bytes.lessThan(
-                        key_bytes,
-                        it.items[it.j - 1].bytes
+                    (
+                        - it.j.is_positive
+                        - and bytes.lessThan(key_bytes, it.items[it.j - 1].bytes)
                     ),
                 next: it => {
                     it.items = it.items.with(it.j, it.items[it.j - 1])

@@ -28,13 +28,20 @@ export default function (in: Input): Output {
     const target = in.environment.context.body.facts.definitions.value[symbol_index]
     const target_index: u64 = target
 
-    const empty_collection = definition == Definition.Value &&
-        in.environment.context.body.expressions.rhs[target_index].is_zero &&
-        match in.environment.context.body.expressions.kinds[target_index] {
+    const target_empty = match definition {
+        Definition.Value =>
+            in.environment.context.body.expressions.rhs[target_index].is_zero,
+        _ => false
+    }
+
+    const empty_collection = match {
+        !target_empty => false,
+        _ => match in.environment.context.body.expressions.kinds[target_index] {
             ExpressionKind.List => true,
             ExpressionKind.Map => true,
             _ => false
         }
+    }
 
     const reference = { ...in.base, linear_root: symbol, empty: empty_collection }
 
@@ -62,13 +69,16 @@ export default function (in: Input): Output {
             const fn_index = in.environment.context.function_index
             const row: u64 = fn_index
 
-            if (
-                row >= in.environment.context.body.input_lengths.count ||
-                    request.slot >= memory.readColumnIndex(
-                        in.environment.context.body.input_lengths,
-                        row
-                    )
-            ) {
+            if (row >= in.environment.context.body.input_lengths.count) {
+                return reference
+            }
+
+            const input_len = memory.readColumnIndex(
+                in.environment.context.body.input_lengths,
+                row
+            )
+
+            if (request.slot >= input_len) {
                 return reference
             }
 

@@ -63,10 +63,12 @@ export default function (in: Input): Output {
             s.i += 1
             s.argument_slot = 0
 
-            if (
-                target.is_not_null &&
-                    kind(in.type_kinds[table.types[target]]) == Kind.List
-            ) {
+            const is_list_target = match {
+                target.is_null => false,
+                _ => kind(in.type_kinds[table.types[target]]) == Kind.List
+            }
+
+            if (is_list_target && target.is_not_null) {
                 const root = carried({
                     body,
                     target,
@@ -95,8 +97,10 @@ export default function (in: Input): Output {
 
                     s.loop_write[word] = integers.orBits(s.loop_write[word], mask)
 
-                    const safe_local = root.linear && word < in.body_local.length &&
-                        integers.andBits(in.body_local[word], mask).is_not_zero
+                    const safe_local = match {
+                        !root.linear || word >= in.body_local.length => false,
+                        _ => integers.andBits(in.body_local[word], mask).is_not_zero
+                    }
 
                     if (!safe_local && integers.andBits(flags[node], exclusive).is_zero) {
                         if (s.shared_entry.is_empty) {
@@ -140,40 +144,44 @@ export default function (in: Input): Output {
                             s.argument_slot = cursor + 1
                         }
 
-                        if (written[cursor] && !cachedTransfer({
-                            body,
-                            node: argument,
-                            slot,
-                            transfers: in.transfers
-                        }).value) {
-                            const root = carried({
+                        if (written[cursor]) {
+                            const cached = cachedTransfer({
                                 body,
-                                target: argument,
+                                node: argument,
                                 slot,
-                                entry: false
-                            })
+                                transfers: in.transfers
+                            }).value
 
-                            if (root.is_not_null) {
-                                const bit: u64 =
-                                    first[body.symbols + root.owner] - base + root.slot
-                                const word = bit / bits_per_word
-                                const mask = integers.bitMask(bit % bits_per_word)
+                            if (!cached) {
+                                const root = carried({
+                                    body,
+                                    target: argument,
+                                    slot,
+                                    entry: false
+                                })
 
-                                if (s.loop_write.is_empty) {
-                                    s.loop_write = Array.filled(stride, 0)
+                                if (root.is_not_null) {
+                                    const owner_first = first[body.symbols + root.owner]
+                                    const bit: u64 = owner_first - base + root.slot
+                                    const word = bit / bits_per_word
+                                    const mask = integers.bitMask(bit % bits_per_word)
+
+                                    if (s.loop_write.is_empty) {
+                                        s.loop_write = Array.filled(stride, 0)
+                                    }
+
+                                    if (s.shared_entry.is_empty) {
+                                        s.shared_entry = Array.filled(stride, 0)
+                                    }
+
+                                    s.loop_write[word] =
+                                        integers.orBits(s.loop_write[word], mask)
+                                    s.shared_entry[word] =
+                                        integers.orBits(
+                                            s.shared_entry[word],
+                                            mask
+                                        )
                                 }
-
-                                if (s.shared_entry.is_empty) {
-                                    s.shared_entry = Array.filled(stride, 0)
-                                }
-
-                                s.loop_write[word] =
-                                    integers.orBits(s.loop_write[word], mask)
-                                s.shared_entry[word] =
-                                    integers.orBits(
-                                        s.shared_entry[word],
-                                        mask
-                                    )
                             }
                         }
                     }
@@ -194,8 +202,10 @@ export default function (in: Input): Output {
         next: s => {
             const owner = owners[s.remaining - 1]
             const region = body.facts.nodes.repeated[owner]
-            const nested =
-                region != max_u32 && table.kinds[owner] == ExpressionKind.Iteration
+            const nested = (
+                - region != max_u32
+                - and table.kinds[owner] == ExpressionKind.Iteration
+            )
             const start = first[body.symbols + owner]
             const count = first[body.symbols + owner + 1] - start
 
@@ -221,11 +231,13 @@ export default function (in: Input): Output {
                             first[body.symbols + root.owner] - base + root.slot
                         const index = outer / bits_per_word
                         const outer_mask = integers.bitMask(outer % bits_per_word)
-                        const safe = index < in.body_local.length &&
-                            integers.andBits(
+                        const safe = match {
+                            index >= in.body_local.length => false,
+                            _ => integers.andBits(
                                 in.body_local[index],
                                 outer_mask
                             ).is_not_zero
+                        }
 
                         if (safe && root.owner == owners[region]) {
                             const init_bit: u64 =
@@ -244,8 +256,13 @@ export default function (in: Input): Output {
                                 integers.bitMask(init_bit % bits_per_word)
                             )
 
-                            const inherited = s.shared_entry.is_not_empty &&
-                                integers.andBits(s.shared_entry[word], mask).is_not_zero
+                            const inherited = match {
+                                s.shared_entry.is_empty => false,
+                                _ => integers.andBits(
+                                    s.shared_entry[word],
+                                    mask
+                                ).is_not_zero
+                            }
 
                             if (inherited && !root.updated) {
                                 s.shared_entry[word] =
@@ -265,8 +282,11 @@ export default function (in: Input): Output {
         }
     })
 
-    const needs_padding = final.shared_entry.is_empty || final.loop_reuse.is_empty ||
-        in.body_local.is_empty
+    const needs_padding = (
+        - final.shared_entry.is_empty
+        - or final.loop_reuse.is_empty
+        - or in.body_local.is_empty
+    )
 
     const zeros: u64[] = match {
         needs_padding => Array.filled(stride, 0),
@@ -312,8 +332,10 @@ function mutationTarget(table: Expressions, index: u64): u32? {
 
         return match {
             op == TransformKind.Filter => target,
-            op == TransformKind.Map && table.types[index] == table.types[target] =>
-                target,
+            (
+                - op == TransformKind.Map
+                - and table.types[index] == table.types[target]
+            ) => target,
             _ => null
         }
     }

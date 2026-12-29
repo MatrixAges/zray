@@ -66,8 +66,10 @@ function matchBinary(check: Check, id: u32, field: u32): Match? {
 
     const peeled = loop({ id: operand }, {
         while: s =>
-            expressions.kinds[s.id] == E.Unary &&
-            unary(expressions.rhs[s.id]) == UnaryOperator.Widen,
+            (
+                - expressions.kinds[s.id] == E.Unary
+                - and unary(expressions.rhs[s.id]) == UnaryOperator.Widen
+            ),
         next: s => {
             s.id = expressions.lhs[s.id]
         },
@@ -79,10 +81,10 @@ function matchBinary(check: Check, id: u32, field: u32): Match? {
             return null
         }
 
-        if (
-            unary(expressions.rhs[peeled]) != UnaryOperator.IntPopCount ||
-                expressions.types[id] != type_id_u64
-        ) {
+        if ((
+            - unary(expressions.rhs[peeled]) != UnaryOperator.IntPopCount
+            - or expressions.types[id] != type_id_u64
+        )) {
             return null
         }
 

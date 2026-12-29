@@ -23,9 +23,11 @@ export default function (in: Input): Output {
     const raw = binding.intrinsic
 
     const json_op: u8? = match {
-        raw.is_not_null &&
-            raw >= first_json_intrinsic &&
-            raw <= last_json_intrinsic => raw,
+        (
+            - raw.is_not_null
+            - and raw >= first_json_intrinsic
+            - and raw <= last_json_intrinsic
+        ) => raw,
         _ => null
     }
 

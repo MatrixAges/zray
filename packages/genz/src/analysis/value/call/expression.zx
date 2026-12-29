@@ -10,9 +10,9 @@ import type { Dispatch as Input, DispatchResult as Output } from "./model"
 export default function (in: Input): Output {
     const unchecked: Probe = { checked: false, value: null }
 
-    const ordinary = in.normalize || (
-        in.active && query({ value: in.query, property: Property.Represented })
-    )
+    const is_represented = query({ value: in.query, property: Property.Represented })
+    const active_represented = in.active && is_represented
+    const ordinary = in.normalize || active_represented
 
     if (ordinary) {
         return { route: Expression.Value, probe: unchecked }

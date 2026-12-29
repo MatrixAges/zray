@@ -106,44 +106,42 @@ export default function (in: Input): Output {
                 })
 
                 const keys = in.existing_keys
-                const matched_existing = match {
-                    cache_row.is_not_null =>
-                        bytes.equals(
-                            bytes.slice(
-                                keys.bytes,
-                                cache_row * keys.stride + keys.offset,
-                                cache_row * keys.stride + keys.offset + 32
-                            ),
-                            key
-                        ) &&
-                        (
-                            memory.readTextColumn(
-                                in.existing_sources,
-                                cache_row,
-                                false
-                            ).or_empty
-                        ) == source,
-                    _ => false
+                const ex_source: string? = match {
+                    cache_row.is_null => null,
+                    _ => memory.readTextColumn(
+                        in.existing_sources,
+                        cache_row,
+                        false
+                    ).or_empty
+                }
+                const matched_source: string? = match {
+                    cache_row.is_null => null,
+                    ex_source.is_null => null,
+                    ex_source != source => null,
+                    _ => match bytes.equals(
+                        bytes.slice(
+                            keys.bytes,
+                            cache_row * keys.stride + keys.offset,
+                            cache_row * keys.stride + keys.offset + 32
+                        ),
+                        key
+                    ) {
+                        true => ex_source,
+                        _ => null
+                    }
                 }
 
                 const next_slot = state.keys.length
 
-                if (matched_existing && cache_row.is_not_null) {
-                    const ex_source =
-                        memory.readTextColumn(
-                            in.existing_sources,
-                            cache_row,
-                            false
-                        ).or_empty
-
+                if (matched_source.is_not_null) {
                     state.keys = state.keys.push(key).value
-                    state.sources = state.sources.push(ex_source).value
+                    state.sources = state.sources.push(matched_source).value
                     state.heads = state.heads.push(in.borrow ? i + 1 : 0).value
                     state.prev = state.prev.push(0).value
 
                     state.steps = state.steps.push({
                         reuse: true,
-                        source: ex_source,
+                        source: matched_source,
                         save_source: "",
                         save_rows: []
                     }).value

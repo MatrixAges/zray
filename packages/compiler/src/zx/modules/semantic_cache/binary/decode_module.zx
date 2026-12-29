@@ -95,9 +95,11 @@ export default function (in: Input): Output {
         - and compiled_ok
     )
 
-    const consumed_ok = s_end.meta_pos == metadata.length &&
-        s_end.str_pos == strings.length &&
-        s_end.col_pos == layout.column_starts.length
+    const consumed_ok = (
+        - s_end.meta_pos == metadata.length
+        - and s_end.str_pos == strings.length
+        - and s_end.col_pos == layout.column_starts.length
+    )
 
     const valid = s_end.valid && digests_ok && consumed_ok
 

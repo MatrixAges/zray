@@ -35,9 +35,9 @@ export default function (in: Input): Output {
             const it = guard.borrows_restore[s.idx]
 
             const copy_used = (
-                it.symbol < s.used.length &&
-                    s.used[it.symbol] &&
-                    it.source < s.used.length
+                - it.symbol < s.used.length
+                - and s.used[it.symbol]
+                - and it.source < s.used.length
             )
 
             if (copy_used) {

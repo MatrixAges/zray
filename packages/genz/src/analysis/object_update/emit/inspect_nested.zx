@@ -51,7 +51,10 @@ export default function (in: Input): Output {
     const is_selected = flagAt(environment.selected, type_idx)
 
     const excluded =
-        flagAt(environment.borrowed, type_idx) || flagAt(environment.unboxed, type_idx)
+        (
+            - flagAt(environment.borrowed, type_idx)
+            - or flagAt(environment.unboxed, type_idx)
+        )
 
     if (!is_selected || excluded) {
         return null
@@ -153,14 +156,17 @@ function scanChildren(req: {
             const same_type = is_field && expressions.types[sub_target] == req.child_type
             const maybe_unchanged = same_field && is_plain && same_type
 
-            const is_unchanged = maybe_unchanged && matchesPath({
-                expressions,
-                flags: req.environment.flags,
-                expr_id: sub_target,
-                root_ref: req.root_ref,
-                path_fields: req.path_fields,
-                allow_prefix: false
-            })
+            const is_unchanged = match {
+                !maybe_unchanged => false,
+                _ => matchesPath({
+                    expressions,
+                    flags: req.environment.flags,
+                    expr_id: sub_target,
+                    root_ref: req.root_ref,
+                    path_fields: req.path_fields,
+                    allow_prefix: false
+                })
+            }
 
             if (is_unchanged) {
                 cur.unchanged = cur.unchanged.push(sub_val).value

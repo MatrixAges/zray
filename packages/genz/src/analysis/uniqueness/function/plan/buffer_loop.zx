@@ -27,12 +27,11 @@ export default function (in: Input): Output {
 
     const result_initial = { slot: 0, valid: true, product: false }
 
-    const result_scope = { source: in.source, type_id }
+    const slot_count = in.source.context.body.counts[type_id]
+    const result_scope = { source: in.source, type_id, slot_count }
 
     return loop(result_initial, {
-        while: state => state.valid &&
-            state.slot < (result_scope.source.context.body
-                .counts[result_scope.type_id]),
+        while: state => state.valid && state.slot < result_scope.slot_count,
         next: state => {
 
             const list = listType({

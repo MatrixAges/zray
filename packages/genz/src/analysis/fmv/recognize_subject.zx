@@ -20,9 +20,11 @@ export default function (in: Input): Output {
     const row: u64 = subject
 
     const is_tier_ref =
-        tier_sym.is_not_null &&
-        expressions.kinds[row] == ExpressionKind.Reference &&
-        expressions.lhs[row] == tier_sym
+        (
+            - tier_sym.is_not_null
+            - and expressions.kinds[row] == ExpressionKind.Reference
+            - and expressions.lhs[row] == tier_sym
+        )
 
     if (is_tier_ref) {
         return tier_type

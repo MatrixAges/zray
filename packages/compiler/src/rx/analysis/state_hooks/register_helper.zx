@@ -7,7 +7,10 @@ export type Output = { helpers: HelperOut[], alias: string }
 export default function (in: Input): Output {
     const existing = in.helpers.find(
         h =>
-            h.is_selector == in.is_selector && h.target_index == in.target_index
+            (
+                - h.is_selector == in.is_selector
+                - and h.target_index == in.target_index
+            )
     )
 
     if (existing.is_not_null) {

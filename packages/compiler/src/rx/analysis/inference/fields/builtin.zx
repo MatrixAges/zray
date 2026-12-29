@@ -36,7 +36,11 @@ export type Output = Plan?
 
 export default function (in: Input): Output {
     const unresolvable =
-        in.kind == Kind.Unknown || in.kind == Kind.Object || in.kind == Kind.Sequence
+        (
+            - in.kind == Kind.Unknown
+            - or in.kind == Kind.Object
+            - or in.kind == Kind.Sequence
+        )
 
     if (unresolvable) {
         return null
@@ -47,8 +51,10 @@ export default function (in: Input): Output {
     }
 
     if (in.name == "is_null" || in.name == "is_not_null") {
-        const is_opt = in.kind == Kind.Optional ||
-            (in.kind == Kind.Known && in.type_kind == kind_optional)
+        const is_opt = (
+            - in.kind == Kind.Optional
+            - or (in.kind == Kind.Known && in.type_kind == kind_optional)
+        )
 
         if (is_opt) {
             return { route: Route.KnownMember, value: scalar_bool }
@@ -104,7 +110,10 @@ export default function (in: Input): Output {
     }
 
     const is_tuple =
-        in.kind == Kind.Tuple || (in.kind == Kind.Known && in.type_kind == kind_tuple)
+        (
+            - in.kind == Kind.Tuple
+            - or (in.kind == Kind.Known && in.type_kind == kind_tuple)
+        )
 
     if (is_tuple) {
         const len = in.children.length
@@ -173,18 +182,22 @@ export default function (in: Input): Output {
     }
 
     const is_union_tag =
-        in.kind == Kind.Known &&
-        in.type_kind == kind_tagged_union &&
-        in.name == "tag_name"
+        (
+            - in.kind == Kind.Known
+            - and in.type_kind == kind_tagged_union
+            - and in.name == "tag_name"
+        )
 
     if (is_union_tag) {
         return { route: Route.KnownMember, value: scalar_string }
     }
 
     const is_error_name =
-        in.kind == Kind.Known &&
-        in.type_kind == kind_error_set &&
-        in.name == "name"
+        (
+            - in.kind == Kind.Known
+            - and in.type_kind == kind_error_set
+            - and in.name == "name"
+        )
 
     if (is_error_name) {
         return { route: Route.KnownMember, value: scalar_string }

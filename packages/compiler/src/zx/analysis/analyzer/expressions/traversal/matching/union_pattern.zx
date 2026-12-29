@@ -35,7 +35,10 @@ export default function (in: Input): Output {
     const is_enum = target.kind == Kind.Enumeration
 
     const is_cursor_step =
-        target.kind == Kind.TaggedUnion && target.label == cursor_step_label
+        (
+            - target.kind == Kind.TaggedUnion
+            - and target.label == cursor_step_label
+        )
 
     const is_call = pat.kind == ExprKind.Call
     const is_field = !is_call
@@ -66,12 +69,14 @@ export default function (in: Input): Output {
 
     const qualified = match {
         !is_cursor_step || bare => false,
-        in.source.tree.nodes[variant_expr.first].kind != ExprKind.Identifier => false,
-        _ => readName({
-            source: in.source,
-            kind: NameKind.Expression,
-            index: variant_expr.first
-        }).text == "Cursor"
+        _ => match in.source.tree.nodes[variant_expr.first].kind {
+            ExprKind.Identifier => readName({
+                source: in.source,
+                kind: NameKind.Expression,
+                index: variant_expr.first
+            }).text == "Cursor",
+            _ => false
+        }
     }
 
     if (!bare && !qualified) {

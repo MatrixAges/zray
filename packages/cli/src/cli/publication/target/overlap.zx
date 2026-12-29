@@ -12,7 +12,10 @@ export default function (in: Input): Output {
 
     const logical_overlap = loop(0, {
         while: index =>
-            index < logical_inputs.length && logical_inputs[index] != logical,
+            (
+                - index < logical_inputs.length
+                - and logical_inputs[index] != logical
+            ),
         next: index => {
             index += 1
         },
@@ -25,7 +28,10 @@ export default function (in: Input): Output {
 
     return loop(0, {
         while: index =>
-            index < physical_inputs.length && physical_inputs[index] != physical,
+            (
+                - index < physical_inputs.length
+                - and physical_inputs[index] != physical
+            ),
         next: index => {
             index += 1
         },

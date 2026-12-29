@@ -58,8 +58,10 @@ export default function (in: Input): Output {
         next: s => {
             const item_id = extra[first + s.pos]
             const item_idx: u64 = item_id
-            const empty_str = kinds[item_idx] == ExpressionKind.String &&
-                strings[lhs[item_idx]].is_empty
+            const empty_str = (
+                - kinds[item_idx] == ExpressionKind.String
+                - and strings[lhs[item_idx]].is_empty
+            )
 
             if (empty_str) {
                 s.pos += 1

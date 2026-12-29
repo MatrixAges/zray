@@ -26,10 +26,10 @@ export default function (in: Input): Output {
     const expressions = program.body.expressions
     const payload = in.node.id
 
-    if (
-        payload >= expressions.kinds.length ||
-            in.walk_context.depth > max_nesting_depth
-    ) {
+    if ((
+        - payload >= expressions.kinds.length
+        - or in.walk_context.depth > max_nesting_depth
+    )) {
         return { state: in.state, local: in.local, next: StepNext.Done(false) }
     }
 
@@ -42,7 +42,10 @@ export default function (in: Input): Output {
         const paths = program.body.stores.paths
 
         const is_lref =
-            slot < paths.length && slotKind(paths[slot]) == SlotKind.LocalRef
+            (
+                - slot < paths.length
+                - and slotKind(paths[slot]) == SlotKind.LocalRef
+            )
 
         const ok = flags.is_zero || (!in_task && is_lref)
 

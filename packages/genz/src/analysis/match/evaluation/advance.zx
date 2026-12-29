@@ -1,3 +1,5 @@
+import { Operation } from "./model"
+
 import type { Cursor } from "./model"
 
 export type Input = [Cursor, u32]
@@ -9,10 +11,17 @@ export default function (in: Input): Output {
 
     const buf0: u32[] = Array.withCapacity(cursor.values.length + 1)
     const buf1 = buf0.appendSliceAssumeCapacity(cursor.values)
+    const next_index = cursor.index + 1
+
+    const at_literal = (
+        - next_index < cursor.operations.length
+        - and cursor.operations[next_index] == Operation.Literal
+    )
 
     return {
         ...cursor,
-        index: cursor.index + 1,
-        values: buf1.appendAssumeCapacity(value)
+        index: next_index,
+        values: buf1.appendAssumeCapacity(value),
+        at_literal
     }
 }

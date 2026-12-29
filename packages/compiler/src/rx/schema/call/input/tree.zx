@@ -51,21 +51,26 @@ export default function (in: Input): Output {
                             key: argument_attribute
                         }).is_not_null
 
-                        if (
-                            !has_input && attribute({
+                        if (!has_input) {
+                            const has_fn = attribute({
                                 tree,
                                 node: call,
                                 key: function_attribute
                             }).is_not_null
-                        ) {
-                            state.finding = call
+
+                            if (has_fn) {
+                                state.finding = call
+                            }
                         }
                     }
 
                     state.frame.available = state.frame.sequential
                 } else {
-                    state.frame.available = state.frame.sequential && tag == task_tag &&
-                        attribute({ ...visit, key: output_attribute }).is_not_null
+                    state.frame.available = (
+                        - state.frame.sequential
+                        - and tag == task_tag
+                        - and attribute({ ...visit, key: output_attribute }).is_not_null
+                    )
 
                     const nested = children(visit)
 

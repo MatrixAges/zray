@@ -73,10 +73,14 @@ export default function (in: Input): Output {
         const has_c_extern = in.privates.private_functions.some(item => item.c_extern)
         const has_privates = in.privates.private_functions.is_not_empty && !has_c_extern
 
-        const no_type_exports =
-            declarations_stage.declarations.declarations.is_empty &&
-            declarations_stage.constants.is_empty &&
-            !declarations_stage.prefix.imports.imports.some(item => item.exported)
+        const has_reexport =
+            declarations_stage.prefix.imports.imports.some(item => item.exported)
+
+        const no_type_exports = (
+            - declarations_stage.declarations.declarations.is_empty
+            - and declarations_stage.constants.is_empty
+            - and !has_reexport
+        )
 
         const empty_types = !has_c_extern && no_type_exports
 
@@ -107,9 +111,11 @@ export default function (in: Input): Output {
     }
 
     const exported_private =
-        token.word == Keyword.Export &&
-        index + 1 < tokens.length &&
-        tokens[index + 1].word == Keyword.Function
+        (
+            - token.word == Keyword.Export
+            - and index + 1 < tokens.length
+            - and tokens[index + 1].word == Keyword.Function
+        )
 
     if (exported_private) {
         return {
@@ -136,10 +142,17 @@ export default function (in: Input): Output {
 
     if (async_fn) {
         const has_fn =
-            index + 3 < tokens.length && tokens[index + 3].word == Keyword.Function
+            (
+                - index + 3 < tokens.length
+                - and tokens[index + 3].word == Keyword.Function
+            )
 
         const has_star =
-            has_fn && index + 4 < tokens.length && tokens[index + 4].symbol == Symbol.Star
+            (
+                - has_fn
+                - and index + 4 < tokens.length
+                - and tokens[index + 4].symbol == Symbol.Star
+            )
 
         const end = match {
             has_star => tokens[index + 4].span.end,

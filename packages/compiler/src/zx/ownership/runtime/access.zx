@@ -41,11 +41,17 @@ export default function (in: Input): Output {
             id: in.symbols.types[in.position]
         })
 
-        const cursor = target.kind == Kind.TaggedUnion &&
-            strings.startsWith(target.label, cursor_state_prefix)
+        const cursor = (
+            - target.kind == Kind.TaggedUnion
+            - and strings.startsWith(target.label, cursor_state_prefix)
+        )
 
         const is_affine =
-            target.kind == Kind.Task || target.kind == Kind.PageRegion || cursor
+            (
+                - target.kind == Kind.Task
+                - or target.kind == Kind.PageRegion
+                - or cursor
+            )
 
         if (is_affine) {
             return {

@@ -26,8 +26,10 @@ export type Output = { state: Prepared, blocks: Blocks }
 export default function (in: Input): Output {
     return loop({ pos: 0, state: in.state, blocks: in.blocks }, {
         while: cur =>
-            cur.state.diagnostic.message.is_empty &&
-            cur.pos < in.params.length,
+            (
+                - cur.state.diagnostic.message.is_empty
+                - and cur.pos < in.params.length
+            ),
         next: cur => {
             const param = in.params[cur.pos]
 
@@ -66,8 +68,10 @@ export default function (in: Input): Output {
             if (bound.state.diagnostic.message.is_empty) {
                 const sym = integers.narrow(bound.state.local.symbols.names.length - 1)
                 const is_mut =
-                    cur.pos < 32 &&
-                    ((in.mut_mask >> integers.narrow(cur.pos)) & 1).is_not_zero
+                    (
+                        - cur.pos < 32
+                        - and ((in.mut_mask >> integers.narrow(cur.pos)) & 1).is_not_zero
+                    )
 
                 cur.state = {
                     ...bound.state,

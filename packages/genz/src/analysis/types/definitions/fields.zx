@@ -23,11 +23,11 @@ export default function (in: Input): Output {
         field_aligns: empty_align,
         fields: { ...emptyFields({}), alignment: empty_align }
     }, {
-        while: current => current.valid &&
-            (
-                current.type_index < current.source.kinds.length ||
-                    current.field_index < current.field_end
-            ),
+        while: current => match {
+            !current.valid => false,
+            current.type_index < current.source.kinds.length => true,
+            _ => current.field_index < current.field_end
+        },
         next: current => {
             if (current.field_index < current.field_end) {
                 const field = current.field_index
@@ -64,12 +64,13 @@ export default function (in: Input): Output {
                     current.field_end = first + count
                     current.field_base = first
                     current.field_aligns = match {
-                        type_kind == Kind.Object &&
-                            current.source.labels[index].bytes.is_not_empty =>
-                            parseFieldAlign({
-                                label: current.source.labels[index].bytes,
-                                count
-                            }),
+                        (
+                            - type_kind == Kind.Object
+                            - and current.source.labels[index].bytes.is_not_empty
+                        ) => parseFieldAlign({
+                            label: current.source.labels[index].bytes,
+                            count
+                        }),
                         _ => empty_align
                     }
                 }

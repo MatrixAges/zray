@@ -38,10 +38,10 @@ export default function (in: Input): Output {
         control: in.control
     }
 
-    if (
-        state.control.phase == Phase.StoreAssign ||
-            state.expression.control.token.symbol == Symbol.Assign
-    ) {
+    if ((
+        - state.control.phase == Phase.StoreAssign
+        - or state.expression.control.token.symbol == Symbol.Assign
+    )) {
         return expect({
             state,
             symbol: Symbol.Assign,

@@ -49,7 +49,10 @@ export default function (in: Input): Output {
             const no_stores = functions.stores[index].paths.is_empty
 
             const no_mut_params =
-                index >= functions.mut_masks.length || functions.mut_masks[index].is_zero
+                (
+                    - index >= functions.mut_masks.length
+                    - or functions.mut_masks[index].is_zero
+                )
 
             const eligible = (
                 - current.pure[index]
@@ -60,31 +63,43 @@ export default function (in: Input): Output {
                 - and same_kinds
             )
 
-            const primitives =
-                primitive({ types: current.types, id: input_type }) &&
-                primitive({
+            const in_prim = primitive({ types: current.types, id: input_type })
+
+            const primitives = match {
+                !in_prim => false,
+                _ => primitive({
                     types: current.types,
                     id: functions.output_types[index]
                 })
+            }
 
             const empty =
-                current.types.kinds[input].is_zero &&
-                current.types.first[input].is_zero
+                (
+                    - current.types.kinds[input].is_zero
+                    - and current.types.first[input].is_zero
+                )
 
             const table = functions.expressions[index]
 
             const has_throw = eligible && hasThrowExpr(table)
 
-            const has_error = has_throw || (
-                eligible && functions.control[index].results.some(
-                    result => result.is_not_null &&
-                        current.types.kinds[table.types[result]] == kind_error_set
+            const error_return = match {
+                !eligible => false,
+                _ => functions.control[index].results.some(
+                    result => (
+                        - result.is_not_null
+                        - and current.types.kinds[table.types[result]] == kind_error_set
+                    )
                 )
-            )
+            }
+
+            const has_error = has_throw || error_return
 
             const is_threaded =
-                index < current.threaded.length &&
-                current.threaded[index]
+                (
+                    - index < current.threaded.length
+                    - and current.threaded[index]
+                )
 
             const candidate = (
                 - eligible
@@ -108,13 +123,15 @@ export default function (in: Input): Output {
                 }
             }
 
-            if (
-                candidate &&
-                    simple({
-                        control: functions.control[index],
-                        root: functions.roots[index]
-                    })
-            ) {
+            const is_simple = match {
+                !candidate => false,
+                _ => simple({
+                    control: functions.control[index],
+                    root: functions.roots[index]
+                })
+            }
+
+            if (is_simple) {
                 const counted = loop({
                     table,
                     index,
@@ -127,8 +144,10 @@ export default function (in: Input): Output {
                     position: 0
                 }, {
                     while: items =>
-                        items.cost <= items.limit &&
-                        items.position < items.table.kinds.length,
+                        (
+                            - items.cost <= items.limit
+                            - and items.position < items.table.kinds.length
+                        ),
                     next: items => {
                         const expr_kind = items.table.kinds[items.position]
 
@@ -202,10 +221,10 @@ function hasThrowExpr(table: Expressions): bool {
     return loop({ pos: 0, found: false }, {
         while: s => !s.found && s.pos < table.kinds.length,
         next: s => {
-            if (
-                table.kinds[s.pos] == ExpressionKind.Unary &&
-                    decodeUnaryOperator(table.rhs[s.pos]) == UnaryOperator.Throw
-            ) {
+            if ((
+                - table.kinds[s.pos] == ExpressionKind.Unary
+                - and decodeUnaryOperator(table.rhs[s.pos]) == UnaryOperator.Throw
+            )) {
                 s.found = true
             }
 

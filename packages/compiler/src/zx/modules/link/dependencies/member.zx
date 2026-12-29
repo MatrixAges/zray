@@ -18,12 +18,12 @@ export default function (in: Input): Output {
 
     const member = provider.members
 
-    if (
-        memory.readTextColumn(member.namespaces, row, true).is_not_null || !valid({
-            bindings: member,
-            row
-        })
-    ) {
+    const has_namespace =
+        memory.readTextColumn(member.namespaces, row, true).is_not_null
+
+    const is_valid = valid({ bindings: member, row })
+
+    if (has_namespace || !is_valid) {
         return Status.Invalid
     }
 
@@ -37,12 +37,12 @@ export default function (in: Input): Output {
 
     const intrinsic = memory.readColumnOptionalU8(member.intrinsics, row)
 
-    if (
-        intrinsic != memory.readColumnOptionalU8(bindings.intrinsics, local) || !valid({
-            bindings,
-            row: local
-        })
-    ) {
+    const same_intrinsic =
+        intrinsic == memory.readColumnOptionalU8(bindings.intrinsics, local)
+
+    const local_valid = valid({ bindings, row: local })
+
+    if (!same_intrinsic || !local_valid) {
         return Status.Conflict
     }
 

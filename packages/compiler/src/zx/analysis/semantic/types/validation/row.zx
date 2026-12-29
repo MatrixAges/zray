@@ -44,11 +44,17 @@ export default function (in: Input): Output {
     }
 
     if (type_kind == Kind.AlignedSlice) {
-        const valid_align = second >= 1 && second <= 536870912 &&
-            (second & (second - 1)).is_zero
+        const valid_align = (
+            - second >= 1
+            - and second <= 536870912
+            - and (second & (second - 1)).is_zero
+        )
 
-        const valid_elem = first.is_not_zero && first < in.index &&
-            kind(in.table.kinds[first]) != Kind.Task
+        const valid_elem = (
+            - first.is_not_zero
+            - and first < in.index
+            - and kind(in.table.kinds[first]) != Kind.Task
+        )
 
         return valid_elem && valid_align
     }
@@ -126,8 +132,10 @@ export default function (in: Input): Output {
 
     if (has_fields) {
         const invalid_union =
-            type_kind == Kind.TaggedUnion &&
-            (in.table.labels[in.index].is_empty || second.is_zero)
+            (
+                - type_kind == Kind.TaggedUnion
+                - and (in.table.labels[in.index].is_empty || second.is_zero)
+            )
 
         if (invalid_union) {
             return false

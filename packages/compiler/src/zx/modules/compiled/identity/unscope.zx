@@ -22,9 +22,12 @@ export default function (in: Input): Output {
         display_prefix: "",
         more: true
     }, {
-        while: st =>
-            st.more &&
-            bytes.startsWithText(in.bytes, st.offset, library_scope_prefix),
+        while: st => {
+            const starts_prefix =
+                bytes.startsWithText(in.bytes, st.offset, library_scope_prefix)
+
+            return st.more && starts_prefix
+        },
         next: st => {
             const parsed = loop({
                 pos: st.offset + library_scope_prefix.length,

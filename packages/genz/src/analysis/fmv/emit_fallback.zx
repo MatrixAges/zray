@@ -163,8 +163,10 @@ export default function (in: Input): Output {
             arms: fmv.arms,
             block_spans: fmv.block_spans,
             trailing_unreach:
-                with_else.arm_values.length > built_lits.arm_values.length &&
-                built_lits.fallback_arm.is_null,
+                (
+                    - with_else.arm_values.length > built_lits.arm_values.length
+                    - and built_lits.fallback_arm.is_null
+                ),
             existing_results: with_else.arm_results
         }),
     }

@@ -58,7 +58,10 @@ export default function (in: Input): Output {
         const target: u64 = exprs.lhs[id]
 
         const target_ref =
-            target >= start && exprs.kinds[target] == ExpressionKind.Reference
+            (
+                - target >= start
+                - and exprs.kinds[target] == ExpressionKind.Reference
+            )
 
         const ref_match = target_ref && exprs.lhs[target] == symbol
 
@@ -96,10 +99,10 @@ export default function (in: Input): Output {
             if (child >= scan.start) {
                 const ck = scan.exprs.kinds[child]
 
-                if (
-                    ck == ExpressionKind.Reference &&
-                        scan.exprs.lhs[child] == scan.symbol
-                ) {
+                if ((
+                    - ck == ExpressionKind.Reference
+                    - and scan.exprs.lhs[child] == scan.symbol
+                )) {
                     scan.ok = false
                 }
             }

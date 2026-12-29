@@ -23,8 +23,10 @@ export default function (in: Input): Output {
         valid: true,
         root: 0
     }, {
-        while: current => current.valid &&
-            (current.stack.is_not_empty || current.root < current.roots.length),
+        while: current => match current.valid {
+            false => false,
+            _ => current.stack.is_not_empty || current.root < current.roots.length
+        },
         next: current => {
             if (current.stack.is_empty) {
                 const id = current.roots[current.root]
@@ -63,16 +65,25 @@ export default function (in: Input): Output {
                 const not_condition_parameter =
                     symbol != current.source.condition_parameter
 
-                const defined = match {
-                    !reference => false,
-                    !not_parameter || !not_condition_parameter => false,
-                    !contains({
+                const skip_defined = (
+                    - !reference
+                    - or !not_parameter
+                    - or !not_condition_parameter
+                )
+
+                const not_contained = match skip_defined {
+                    true => false,
+                    _ => !contains({
                         types: current.source.source.types,
                         id: table.types[index],
                         products: false
-                    }) => false,
-                    _ => current.definitions.kinds[symbol] ==
-                        Definition.Value
+                    })
+                }
+
+                const defined = match {
+                    skip_defined => false,
+                    not_contained => false,
+                    _ => current.definitions.kinds[symbol] == Definition.Value
                 }
 
                 const dependency: u32? = match {

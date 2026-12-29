@@ -32,7 +32,10 @@ export default function (in: Input): Output {
 
     return loop({ state: copy(in.state), pos: 0, refs: empty_refs }, {
         while: cur =>
-            cur.pos < parsed.refs.length && cur.state.diagnostic.message.is_empty,
+            (
+                - cur.pos < parsed.refs.length
+                - and cur.state.diagnostic.message.is_empty
+            ),
         next: cur => {
             const r = parsed.refs[cur.pos]
             const no_name: string? = null
@@ -141,8 +144,10 @@ function hasCollision(req: {
 
     const root_hit = parsed.roots.some(
         rt =>
-            rt.export_name.is_not_null &&
-            text({ source, span: rt.export_name }).text == name
+            (
+                - rt.export_name.is_not_null
+                - and text({ source, span: rt.export_name }).text == name
+            )
     )
 
     if (root_hit) {

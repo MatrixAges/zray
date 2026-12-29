@@ -16,7 +16,10 @@
     />
 
     <Return
-        value={!$ctx.fingerprint.failed && $ctx.fingerprint.has_stamp &&
-            $ctx.fingerprint.fingerprint == $ctx.check_header.fp_hex}
+        value={(
+            - !$ctx.fingerprint.failed
+            - and $ctx.fingerprint.has_stamp
+            - and $ctx.fingerprint.fingerprint == $ctx.check_header.fp_hex
+        )}
     />
 </Module>

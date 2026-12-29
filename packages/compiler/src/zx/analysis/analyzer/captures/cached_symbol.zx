@@ -14,8 +14,10 @@ export default function (in: Input): Output {
     const path: u32[] = []
 
     const route = loop({ frame: in.captures.current, path }, {
-        while: state => state.frame.is_not_null &&
-            (in.owner.is_null || state.frame != in.owner),
+        while: state => (
+            - state.frame.is_not_null
+            - and (in.owner.is_null || state.frame != in.owner)
+        ),
         next: state => {
             const frame = state.frame
 

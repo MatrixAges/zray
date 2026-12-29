@@ -33,7 +33,10 @@ export default function (in: Input): Output {
         valid: true
     }, {
         while: current =>
-            current.valid && current.index < current.expressions.kinds.length,
+            (
+                - current.valid
+                - and current.index < current.expressions.kinds.length
+            ),
         next: current => {
             const kind = current.expressions.kinds[current.index]
 
@@ -41,31 +44,38 @@ export default function (in: Input): Output {
                 const target: u64 = current.expressions
                     .extra[current.expressions.lhs[current.index]]
 
-                current.valid = target == current.limit ||
-                    (target < current.limit && current.allowed[target])
+                current.valid = (
+                    - target == current.limit
+                    - or (target < current.limit && current.allowed[target])
+                )
             } else if (kind == ExpressionKind.Binary) {
                 const operator =
                     decodeBinaryOperator(current.expressions.rhs[current.index])
 
-                if (
-                    operator == BinaryOperator.Equal ||
-                        operator == BinaryOperator.NotEqual
-                ) {
+                if ((
+                    - operator == BinaryOperator.Equal
+                    - or operator == BinaryOperator.NotEqual
+                )) {
                     const base: u64 = current.expressions.lhs[current.index]
                     const left: u64 = current.expressions.extra[base]
                     const right: u64 = current.expressions.extra[base + 1]
 
-                    if (
-                        current.expressions.kinds[left] != ExpressionKind.None &&
-                            current.expressions.kinds[right] != ExpressionKind.None
-                    ) {
-                        current.valid = !represented({
+                    if ((
+                        - current.expressions.kinds[left] != ExpressionKind.None
+                        - and current.expressions.kinds[right] != ExpressionKind.None
+                    )) {
+                        const left_rep = represented({
                             types: current.types,
                             id: current.expressions.types[left]
-                        }) && !represented({
-                            types: current.types,
-                            id: current.expressions.types[right]
                         })
+
+                        current.valid = match {
+                            left_rep => false,
+                            _ => !represented({
+                                types: current.types,
+                                id: current.expressions.types[right]
+                            })
+                        }
                     }
                 }
             }

@@ -15,11 +15,10 @@ export default function (in: Input): Output {
     const found = loop({ pos: in.first, found: no_throw }, {
         while: st => st.found.is_null && st.pos < exprs.kinds.length,
         next: st => {
-            if (
-                exprs.kinds[st.pos] == ExpressionKind.Unary &&
-                    decodeUnaryOperator(exprs.rhs[st.pos]) == UnaryOperator.Throw
-            ) {
-                st.found = st.pos
+            if (exprs.kinds[st.pos] == ExpressionKind.Unary) {
+                if (decodeUnaryOperator(exprs.rhs[st.pos]) == UnaryOperator.Throw) {
+                    st.found = st.pos
+                }
             }
 
             st.pos += 1
