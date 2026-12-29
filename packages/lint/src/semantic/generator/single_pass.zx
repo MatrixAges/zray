@@ -104,12 +104,11 @@ function builtByPushLoop(req: Input, raw_val: u64): bool {
                 if (is_push) {
                     const sp = validExprSpan(req, state.row)
 
-                    const inside =
-                        (
-                            - sp.is_not_null
-                            - and sp.start >= body_span.start
-                            - and sp.end <= body_span.end
-                        )
+                    const inside = (
+                        - sp.is_not_null
+                        - and sp.start >= body_span.start
+                        - and sp.end <= body_span.end
+                    )
 
                     if (inside) {
                         state.found = true

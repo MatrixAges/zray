@@ -156,23 +156,21 @@ function collectPrefixAtoms(ast: ParsedAst, root_id: u32): AtomChar[] {
                     const sub = collectExactAtoms(ast, ast.node_a[nid])
                     const min_u64: u64 = min
                     const is_fixed = min == max && min <= 64
-                    const can_fixed =
-                        (
-                            - is_fixed
-                            - and sub.ok
-                            - and sub.atoms.length * min_u64 <= 256
-                        )
+                    const can_fixed = (
+                        - is_fixed
+                        - and sub.ok
+                        - and sub.atoms.length * min_u64 <= 256
+                    )
 
                     if (can_fixed) {
                         s.atoms = appendRepeated(s.atoms, sub.atoms, min_u64)
                     } else {
                         const reps: u64 = min_u64 < 64 ? min_u64 : 64
-                        const can_rep =
-                            (
-                                - sub.ok
-                                - and sub.atoms.is_not_empty
-                                - and sub.atoms.length * reps <= 256
-                            )
+                        const can_rep = (
+                            - sub.ok
+                            - and sub.atoms.is_not_empty
+                            - and sub.atoms.length * reps <= 256
+                        )
 
                         if (can_rep) {
                             s.atoms = appendRepeated(s.atoms, sub.atoms, reps)

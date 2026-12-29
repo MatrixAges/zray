@@ -69,12 +69,11 @@ export default function (in: Input): Output {
                 current.valid = false
             } else {
                 const tag = kind(current.source.types.kinds[target])
-                const nominal =
-                    (
-                        - tag == Kind.Enumeration
-                        - or tag == Kind.TaggedUnion
-                        - or tag == Kind.NativeReference
-                    )
+                const nominal = (
+                    - tag == Kind.Enumeration
+                    - or tag == Kind.TaggedUnion
+                    - or tag == Kind.NativeReference
+                )
 
                 const origin_name = origins.names[current.index]
                 const label_match = origin_name == current.source.types.labels[target]

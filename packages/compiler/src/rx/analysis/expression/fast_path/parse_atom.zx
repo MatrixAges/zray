@@ -61,7 +61,9 @@ export default function (in: Input): Output {
             first: inner.root,
             condition_terms: child.condition_terms,
             condition_list: false,
-            expression_list: false
+            expression_list: false,
+            parenthesized: false,
+            outer_span: { start: 0, end: 0 }
         }
 
         if (empty && inner.nodes.is_single) {
@@ -170,7 +172,9 @@ export default function (in: Input): Output {
                 first: state.root,
                 condition_terms: child.condition_terms,
                 condition_list: false,
-                expression_list: false
+                expression_list: false,
+                parenthesized: false,
+                outer_span: { start: 0, end: 0 }
             }
 
             const next_root = state.nodes.length

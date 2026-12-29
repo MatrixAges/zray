@@ -110,12 +110,11 @@ export default function (in: Input): Output {
 
     const widen_left = mismatch && widens({ from: left_type, to: right_type })
 
-    const widen_right =
-        (
-            - mismatch
-            - and !widen_left
-            - and widens({ from: right_type, to: left_type })
-        )
+    const widen_right = (
+        - mismatch
+        - and !widen_left
+        - and widens({ from: right_type, to: left_type })
+    )
 
     const incompatible = mismatch && !widen_left && !widen_right
 
@@ -163,12 +162,11 @@ export default function (in: Input): Output {
 
     const numeric = operand >= scalar_u8 && operand <= scalar_f64
 
-    const optional_aggregate =
-        (
-            - flags.equality
-            - and target.kind == Kind.Optional
-            - and !comparable({ tables, type_id: operand })
-        )
+    const optional_aggregate = (
+        - flags.equality
+        - and target.kind == Kind.Optional
+        - and !comparable({ tables, type_id: operand })
+    )
 
     const condition = match {
         !optional_aggregate => false,

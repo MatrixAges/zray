@@ -184,12 +184,11 @@ export default function (in: Input): Output {
         root: access.index_val
     })
 
-    const upper_fits =
-        (
-            - upper.is_not_null
-            - and access.width <= tlen.len
-            - and upper.bound <= tlen.len - access.width
-        )
+    const upper_fits = (
+        - upper.is_not_null
+        - and access.width <= tlen.len
+        - and upper.bound <= tlen.len - access.width
+    )
 
     if (upper_fits) {
         const fb = match {

@@ -59,17 +59,15 @@ export default function (in: Input): Output {
 }
 
 function matchesSumSub(sub: SumSub, fact: Fact, needed: u64): bool {
-    const direct_match =
-        (
-            - sameKey({ a: sub.a, b: fact.idx })
-            - and sameKey({ a: sub.b, b: fact.rhs })
-        )
+    const direct_match = (
+        - sameKey({ a: sub.a, b: fact.idx })
+        - and sameKey({ a: sub.b, b: fact.rhs })
+    )
 
-    const swap_match =
-        (
-            - sameKey({ a: sub.a, b: fact.rhs })
-            - and sameKey({ a: sub.b, b: fact.idx })
-        )
+    const swap_match = (
+        - sameKey({ a: sub.a, b: fact.rhs })
+        - and sameKey({ a: sub.b, b: fact.idx })
+    )
 
     if (!direct_match && !swap_match) {
         return false
@@ -177,11 +175,10 @@ function verifySum(input: VerifyInput): bool {
             const fb = facts[witness.fact_b]
             const is_min = fb.kind == FactKind.Positive || fb.kind == FactKind.LessVar
 
-            const matches_either =
-                (
-                    - sameKey({ a: fb.arr, b: fa.idx })
-                    - or sameKey({ a: fb.arr, b: fa.rhs })
-                )
+            const matches_either = (
+                - sameKey({ a: fb.arr, b: fa.idx })
+                - or sameKey({ a: fb.arr, b: fa.rhs })
+            )
 
             const ok_min = is_min && matches_either && fb.len >= sum_sub.sub_amt
 
@@ -238,12 +235,11 @@ function verifyVarLengthMin(input: VerifyInput): bool {
     const fa = facts[witness.fact_a]
     const fb = facts[witness.fact_b]
 
-    const is_bound =
-        (
-            - fa.kind == FactKind.LessEqLen
-            - or fa.kind == FactKind.UpperBound
-            - or fa.kind == FactKind.LengthEqVar
-        )
+    const is_bound = (
+        - fa.kind == FactKind.LessEqLen
+        - or fa.kind == FactKind.UpperBound
+        - or fa.kind == FactKind.LengthEqVar
+    )
 
     const is_min = fb.kind == FactKind.Positive || fb.kind == FactKind.LessVar
     const ok_kinds = is_bound && is_min && fa.idx.valid

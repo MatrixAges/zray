@@ -74,11 +74,10 @@ export default function (in: Input): Output {
     if (in.store_count.is_zero) {
         const outside_scope = !in.thread && top_level && !in.has_top_scope
 
-        const skip_site =
-            (
-                - outside_scope
-                - or (storage_free && kind != ExpressionKind.Call)
-            )
+        const skip_site = (
+            - outside_scope
+            - or (storage_free && kind != ExpressionKind.Call)
+        )
 
         if (skip_site) {
             return null

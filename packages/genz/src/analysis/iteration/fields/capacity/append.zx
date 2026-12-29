@@ -94,11 +94,10 @@ export default function (in: Input): Output {
                         if (pushed && init_field.is_not_null) {
                             const initial_index: u64 = init_field
                             const init_kind = exprs.kinds[initial_index]
-                            const empty_list =
-                                (
-                                    - init_kind == ExpressionKind.List
-                                    - and exprs.rhs[initial_index].is_zero
-                                )
+                            const empty_list = (
+                                - init_kind == ExpressionKind.List
+                                - and exprs.rhs[initial_index].is_zero
+                            )
 
                             if (empty_list || init_kind == ExpressionKind.Reference) {
                                 current.found = current.found.push({

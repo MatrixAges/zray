@@ -29,34 +29,31 @@ export default function (in: Input): Output {
         while: state => !state.done && state.depth < 16,
         next: state => {
             const tid: u64 = state.type_id
-            const tid_invalid =
-                (
-                    - tid >= in.types.kinds.length
-                    - or tid >= in.layout.unwrapped.length
-                    - or tid >= in.counts.length
-                )
+            const tid_invalid = (
+                - tid >= in.types.kinds.length
+                - or tid >= in.layout.unwrapped.length
+                - or tid >= in.counts.length
+            )
 
             if (tid_invalid) {
                 state.done = true
             } else {
                 const owner: u64 = in.layout.unwrapped[tid]
-                const owner_invalid =
-                    (
-                        - owner >= in.types.kinds.length
-                        - or owner >= in.layout.offsets.length
-                        - or owner >= in.layout.members.length
-                    )
+                const owner_invalid = (
+                    - owner >= in.types.kinds.length
+                    - or owner >= in.layout.offsets.length
+                    - or owner >= in.layout.members.length
+                )
 
                 if (owner_invalid) {
                     state.done = true
                 } else {
                     const k = kind(in.types.kinds[owner])
-                    const is_aggregate =
-                        (
-                            - k == Kind.Object
-                            - or k == Kind.TaggedUnion
-                            - or k == Kind.Tuple
-                        )
+                    const is_aggregate = (
+                        - k == Kind.Object
+                        - or k == Kind.TaggedUnion
+                        - or k == Kind.Tuple
+                    )
 
                     if (is_aggregate) {
                         const offsets = in.layout.offsets[owner]

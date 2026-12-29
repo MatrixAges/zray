@@ -26,11 +26,10 @@ export default function (in: Input): Output {
     const subj_type = state.local.expressions.types[subj_idx]
     const subj_kind = state.local.expressions.kinds[subj_idx]
 
-    const literal_int =
-        (
-            - subj_kind == ExpressionKind.Integer
-            - or subj_kind == ExpressionKind.NegativeInteger
-        )
+    const literal_int = (
+        - subj_kind == ExpressionKind.Integer
+        - or subj_kind == ExpressionKind.NegativeInteger
+    )
 
     const can_reuse = match {
         literal_int => true,
@@ -124,11 +123,10 @@ export default function (in: Input): Output {
 
             const wrapped = appendBlock({ table: with_branch, first: start })
 
-            const next_returns =
-                (
-                    - s.blocks.returns[case_body]
-                    - and s.cur_returns
-                )
+            const next_returns = (
+                - s.blocks.returns[case_body]
+                - and s.cur_returns
+            )
 
             s.state = {
                 ...subj_ref.state,

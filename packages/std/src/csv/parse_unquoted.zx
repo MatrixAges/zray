@@ -37,18 +37,16 @@ export default function parseUnquoted(in: Input): Output {
             const entry = indices[s.i]
             const is_row_end = (entry & row_end_flag).is_not_zero
             const pos = entry & offset_mask
-            const has_cr =
-                (
-                    - is_row_end
-                    - and pos > s.field_start
-                    - and pos < in.source.length
-                )
-            const is_crlf =
-                (
-                    - has_cr
-                    - and in.source[pos] == lf_byte
-                    - and in.source[pos - 1] == cr_byte
-                )
+            const has_cr = (
+                - is_row_end
+                - and pos > s.field_start
+                - and pos < in.source.length
+            )
+            const is_crlf = (
+                - has_cr
+                - and in.source[pos] == lf_byte
+                - and in.source[pos - 1] == cr_byte
+            )
             const f_end: u32 = is_crlf ? pos -% 1 : pos
 
             s.fields = s.fields.appendAssumeCapacity({

@@ -111,17 +111,15 @@ export default function (in: Input): Output {
     const acc_symbol = expressions.extra[first + 4]
     const elem_symbol = expressions.extra[first + 5]
 
-    const left_is_acc =
-        (
-            - expressions.kinds[left] == ExpressionKind.Reference
-            - and expressions.lhs[left] == acc_symbol
-        )
+    const left_is_acc = (
+        - expressions.kinds[left] == ExpressionKind.Reference
+        - and expressions.lhs[left] == acc_symbol
+    )
 
-    const right_is_acc =
-        (
-            - expressions.kinds[right] == ExpressionKind.Reference
-            - and expressions.lhs[right] == acc_symbol
-        )
+    const right_is_acc = (
+        - expressions.kinds[right] == ExpressionKind.Reference
+        - and expressions.lhs[right] == acc_symbol
+    )
 
     if (left_is_acc == right_is_acc) {
         return rejected

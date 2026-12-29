@@ -41,12 +41,11 @@ export default function (in: Input): Output {
                 id: entry.value.index
             }
 
-            const output =
-                (
-                    - source.native.is_null
-                    - and !entry.value.enumeration
-                    - and name.text == "Output"
-                )
+            const output = (
+                - source.native.is_null
+                - and !entry.value.enumeration
+                - and name.text == "Output"
+            )
             const skip_output = output && (cursorArgs(args).is_not_zero || isSeq(args))
             const skip = entry.hook || skip_output
 

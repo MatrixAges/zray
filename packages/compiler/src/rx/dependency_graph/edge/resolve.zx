@@ -126,9 +126,10 @@ function resolveRootRelative(
 ): Output {
     const tail_bytes = req.tail.bytes
 
-    const empty_or_abs =
-        tail_bytes.is_empty ||
-        bytes.startsWithText(tail_bytes, 0, directory_separator)
+    const empty_or_abs = (
+        - tail_bytes.is_empty
+        - or bytes.startsWithText(tail_bytes, 0, directory_separator)
+    )
 
     if (empty_or_abs) {
         return { included: true, target: 0, issue: Issue.InvalidPath }

@@ -183,12 +183,11 @@ export default function (in: Input): Output {
         return { ...in.state, phase: Phase.Done }
     }
 
-    const is_zero_prefix =
-        (
-            - in.state.phase == Phase.Integer
-            - and in.state.end == 1
-            - and in.state.last_byte == ascii_digit_first
-        )
+    const is_zero_prefix = (
+        - in.state.phase == Phase.Integer
+        - and in.state.end == 1
+        - and in.state.last_byte == ascii_digit_first
+    )
 
     if (is_zero_prefix) {
         const marker = in.byte | 32

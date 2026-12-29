@@ -126,12 +126,11 @@ export default function (in: Input): Output {
                 return { ...state, frames: state.frames.push(child).value }
             }
 
-            const is_system_app =
-                (
-                    - name == "Atomic"
-                    - or name == "AlignedSlice"
-                    - or name == "FixedArray"
-                )
+            const is_system_app = (
+                - name == "Atomic"
+                - or name == "AlignedSlice"
+                - or name == "FixedArray"
+            )
 
             if (is_system_app) {
                 return systemNode({ state: in, value })

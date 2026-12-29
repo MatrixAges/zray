@@ -25,15 +25,16 @@ export default function (in: Input): Output {
             const port = readPorts({ source, row: state.row })
             const op = port.intrinsic
 
-            const in_json_range =
-                (
-                    - op.is_not_null
-                    - and op >= first_json_intrinsic
-                    - and op <= last_json_intrinsic
-                )
+            const in_json_range = (
+                - op.is_not_null
+                - and op >= first_json_intrinsic
+                - and op <= last_json_intrinsic
+            )
 
-            const is_intrinsic =
-                (op.is_not_null && op < utility_intrinsic_count) || in_json_range
+            const is_intrinsic = (
+                - op.is_not_null && op < utility_intrinsic_count
+                - or in_json_range
+            )
 
             state.found = port.id.is_not_null || is_intrinsic
             state.row += 1

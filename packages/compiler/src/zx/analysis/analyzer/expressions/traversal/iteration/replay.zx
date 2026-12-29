@@ -92,11 +92,10 @@ export default function (in: Input): Output {
                 const entry = row({ table: source, index })
                 const fields = entry.kind == Kind.Object || entry.kind == Kind.TaggedUnion
                 const tuple = entry.kind == Kind.Tuple
-                const named =
-                    (
-                        - entry.kind == Kind.ErrorSet
-                        - or entry.kind == Kind.Enumeration
-                    )
+                const named = (
+                    - entry.kind == Kind.ErrorSet
+                    - or entry.kind == Kind.Enumeration
+                )
                 const end = entry.offset + entry.count
                 const indirect = fields || tuple
 

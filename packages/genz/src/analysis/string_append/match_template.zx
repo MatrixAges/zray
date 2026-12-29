@@ -44,11 +44,10 @@ export default function (in: Input): Output {
         while: state => !state.found && state.pos < count,
         next: state => {
             const item: u64 = in.expressions.extra[first + state.pos]
-            const empty_str =
-                (
-                    - in.expressions.kinds[item] == ExpressionKind.String
-                    - and in.expressions.strings[in.expressions.lhs[item]].is_empty
-                )
+            const empty_str = (
+                - in.expressions.kinds[item] == ExpressionKind.String
+                - and in.expressions.strings[in.expressions.lhs[item]].is_empty
+            )
 
             if (empty_str) {
                 state.pos += 1
@@ -66,11 +65,10 @@ export default function (in: Input): Output {
     const prefix_expr = in.expressions.extra[first + prefix_pos]
     const p_id: u64 = prefix_expr
 
-    const valid_field =
-        (
-            - in.expressions.kinds[p_id] == ExpressionKind.Field
-            - and in.expressions.rhs[p_id] == in.field_index
-        )
+    const valid_field = (
+        - in.expressions.kinds[p_id] == ExpressionKind.Field
+        - and in.expressions.rhs[p_id] == in.field_index
+    )
 
     if (!valid_field) {
         return empty_out
@@ -78,11 +76,10 @@ export default function (in: Input): Output {
 
     const target_id: u64 = in.expressions.lhs[p_id]
 
-    const is_target =
-        (
-            - in.expressions.kinds[target_id] == ExpressionKind.Reference
-            - and in.expressions.lhs[target_id] == in.symbol_id
-        )
+    const is_target = (
+        - in.expressions.kinds[target_id] == ExpressionKind.Reference
+        - and in.expressions.lhs[target_id] == in.symbol_id
+    )
 
     if (!is_target) {
         return empty_out
@@ -92,11 +89,10 @@ export default function (in: Input): Output {
         while: state => state.valid && state.pos < count,
         next: state => {
             const item: u64 = in.expressions.extra[first + state.pos]
-            const empty_str =
-                (
-                    - in.expressions.kinds[item] == ExpressionKind.String
-                    - and in.expressions.strings[in.expressions.lhs[item]].is_empty
-                )
+            const empty_str = (
+                - in.expressions.kinds[item] == ExpressionKind.String
+                - and in.expressions.strings[in.expressions.lhs[item]].is_empty
+            )
 
             if (!empty_str) {
                 const t_id: u64 = in.expressions.types[item]

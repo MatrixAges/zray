@@ -27,12 +27,11 @@ export default function (in: Input): Output {
             const shared = selection.is_null && catalog.buckets.shared_private[row]
             const visible = exported[row] || shared
 
-            const included =
-                (
-                    - selected
-                    - and visible
-                    - and catalog.buckets.owner[row] < catalog.shards.length
-                )
+            const included = (
+                - selected
+                - and visible
+                - and catalog.buckets.owner[row] < catalog.shards.length
+            )
 
             if (included) {
                 const original = names[row].bytes

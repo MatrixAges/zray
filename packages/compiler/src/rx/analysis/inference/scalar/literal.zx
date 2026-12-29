@@ -20,12 +20,11 @@ export default function (in: Input): Output {
     const marker: u8 =
         in.text.length >= 2 && in.text[0] == ascii_digit_first ? in.text[1] | 32 : 0
 
-    const is_prefixed =
-        (
-            - marker == ascii_lower_x
-            - or marker == ascii_lower_b
-            - or marker == ascii_lower_o
-        )
+    const is_prefixed = (
+        - marker == ascii_lower_x
+        - or marker == ascii_lower_b
+        - or marker == ascii_lower_o
+    )
 
     const has_float_marker = in.text.some(
         byte =>

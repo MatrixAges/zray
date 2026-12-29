@@ -144,11 +144,10 @@ function scanExpressions(
                 - and kinds[exprs.types[exprs.extra[lhs]]] == kind_vector
             )) {
                 const op = decodeBinary(rhs)
-                const equal =
-                    (
-                        - op == BinaryOperator.Equal
-                        - or op == BinaryOperator.NotEqual
-                    )
+                const equal = (
+                    - op == BinaryOperator.Equal
+                    - or op == BinaryOperator.NotEqual
+                )
 
                 const compare = match op {
                     BinaryOperator.VecEq => true,
@@ -188,11 +187,10 @@ function isLoad16(source: Source, id: u32): bool {
     const native = source.native_namespaces
     const module = external.modules[ext]
 
-    const standard =
-        (
-            - native.is_null
-            - or native.modules.import_names[module] == "zxc_standard"
-        )
+    const standard = (
+        - native.is_null
+        - or native.modules.import_names[module] == "zxc_standard"
+    )
 
     return standard && member[0] == "simd" && member[1] == "loadVec16"
 }

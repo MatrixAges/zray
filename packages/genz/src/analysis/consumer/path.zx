@@ -21,11 +21,10 @@ export default function (in: Input): Output {
                 const next_id: u64 = current.table.lhs[current.id]
                 current.id = next_id
             } else {
-                current.valid =
-                    (
-                        - kind == ExpressionKind.Reference
-                        - and current.table.lhs[current.id] == current.symbol
-                    )
+                current.valid = (
+                    - kind == ExpressionKind.Reference
+                    - and current.table.lhs[current.id] == current.symbol
+                )
                 current.done = true
             }
         },

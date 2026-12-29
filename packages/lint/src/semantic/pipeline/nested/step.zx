@@ -49,12 +49,11 @@ export default function (in: Input): Output {
         }
     })
 
-    const leaf_seed =
-        (
-            - args.is_single
-            - and !scan.failed
-            - and scan.call_count.is_zero
-        )
+    const leaf_seed = (
+        - args.is_single
+        - and !scan.failed
+        - and scan.call_count.is_zero
+    )
 
     const has_single_inner = !scan.failed && scan.call_count == 1
 
@@ -132,12 +131,11 @@ function callArgs(req: Source, row: u64): u64[] {
     const op_rhs: u64 = req.expr_rhs[operand]
     const op_brackets = op_span.is_null || req.source[op_span.start] != '['
 
-    const synthetic_tuple =
-        (
-            - req.expr_kinds[operand] == ExpressionKind.Tuple
-            - and op_brackets
-            - and op_lhs + op_rhs <= req.expr_extra.length
-        )
+    const synthetic_tuple = (
+        - req.expr_kinds[operand] == ExpressionKind.Tuple
+        - and op_brackets
+        - and op_lhs + op_rhs <= req.expr_extra.length
+    )
 
     if (!synthetic_tuple) {
         return [operand]

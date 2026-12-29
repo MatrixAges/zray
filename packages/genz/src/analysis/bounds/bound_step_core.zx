@@ -306,12 +306,11 @@ function stepUnary(
         return StepAction.Continue({ id: operand, clear_proj: false })
     }
 
-    const bit_count =
-        (
-            - uop == UnaryOperator.IntClz
-            - or uop == UnaryOperator.IntCtz
-            - or uop == UnaryOperator.IntPopCount
-        )
+    const bit_count = (
+        - uop == UnaryOperator.IntClz
+        - or uop == UnaryOperator.IntCtz
+        - or uop == UnaryOperator.IntPopCount
+    )
 
     if (bit_count && isUnsigned(operand_type)) {
         const width = unsignedLimits(operand_type).width

@@ -113,11 +113,10 @@ function runStart(req: { kinds: StatementKind[], first: u64, cursor: u64 }): u64
         next: state => {
             const kind = req.kinds[state.cursor - 1]
 
-            state.stop =
-                (
-                    - kind == StatementKind.Branch
-                    - or kind == StatementKind.Switch
-                )
+            state.stop = (
+                - kind == StatementKind.Branch
+                - or kind == StatementKind.Switch
+            )
 
             if (!state.stop) {
                 state.cursor -= 1

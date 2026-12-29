@@ -79,36 +79,32 @@ function intersectSummary(cur: Summary, call: CallSummary): Summary {
 }
 
 function mergeRelPair(a: Fact, b: Fact): Fact? {
-    const a_upper =
-        (
-            - a.kind == FactKind.UpperBound
-            - or a.kind == FactKind.LessEqLen
-            - or a.kind == FactKind.LengthEqVar
-        )
+    const a_upper = (
+        - a.kind == FactKind.UpperBound
+        - or a.kind == FactKind.LessEqLen
+        - or a.kind == FactKind.LengthEqVar
+    )
 
-    const b_upper =
-        (
-            - b.kind == FactKind.UpperBound
-            - or b.kind == FactKind.LessEqLen
-            - or b.kind == FactKind.LengthEqVar
-        )
+    const b_upper = (
+        - b.kind == FactKind.UpperBound
+        - or b.kind == FactKind.LessEqLen
+        - or b.kind == FactKind.LengthEqVar
+    )
 
     if (a.kind == FactKind.SumBound && b.kind == FactKind.SumBound) {
         if (!sameKey({ a: a.arr, b: b.arr })) {
             return null
         }
 
-        const direct =
-            (
-                - sameKey({ a: a.idx, b: b.idx })
-                - and sameKey({ a: a.rhs, b: b.rhs })
-            )
+        const direct = (
+            - sameKey({ a: a.idx, b: b.idx })
+            - and sameKey({ a: a.rhs, b: b.rhs })
+        )
 
-        const swapped =
-            (
-                - sameKey({ a: a.idx, b: b.rhs })
-                - and sameKey({ a: a.rhs, b: b.idx })
-            )
+        const swapped = (
+            - sameKey({ a: a.idx, b: b.rhs })
+            - and sameKey({ a: a.rhs, b: b.idx })
+        )
 
         if (!direct && !swapped) {
             return null

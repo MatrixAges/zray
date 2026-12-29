@@ -12,11 +12,10 @@ export default function (in: Input): Output {
     const os = in.os ?? in.host_os
     const arch_bytes = arch.bytes
 
-    const is_wasm_arch =
-        (
-            - bytes.startsWithText(arch_bytes, 0, wasm32)
-            - or bytes.startsWithText(arch_bytes, 0, wasm64)
-        )
+    const is_wasm_arch = (
+        - bytes.startsWithText(arch_bytes, 0, wasm32)
+        - or bytes.startsWithText(arch_bytes, 0, wasm64)
+    )
 
     const wasm = is_wasm_arch && os == freestanding
 

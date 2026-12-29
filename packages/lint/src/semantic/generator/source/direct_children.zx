@@ -67,42 +67,37 @@ export default function (in: Input): Output {
         _ => with_edges
     }
 
-    const nf1 =
-        (
-            - kind == ExprKind.Field
-            - or kind == ExprKind.Unary
-            - or kind == ExprKind.Capture
-        )
+    const nf1 = (
+        - kind == ExprKind.Field
+        - or kind == ExprKind.Unary
+        - or kind == ExprKind.Capture
+    )
 
-    const nf2 =
-        (
-            - kind == ExprKind.Propagate
-            - or kind == ExprKind.Async
-            - or kind == ExprKind.Await
-        )
+    const nf2 = (
+        - kind == ExprKind.Propagate
+        - or kind == ExprKind.Async
+        - or kind == ExprKind.Await
+    )
 
-    const nf3 =
-        (
-            - kind == ExprKind.Cancel
-            - or kind == ExprKind.Call
-            - or kind == ExprKind.Lambda
-        )
+    const nf3 = (
+        - kind == ExprKind.Cancel
+        - or kind == ExprKind.Call
+        - or kind == ExprKind.Lambda
+    )
 
-    const nf4 =
-        (
-            - kind == ExprKind.Index
-            - or kind == ExprKind.Range
-            - or kind == ExprKind.Binary
-        )
+    const nf4 = (
+        - kind == ExprKind.Index
+        - or kind == ExprKind.Range
+        - or kind == ExprKind.Binary
+    )
 
     const nf5 = kind == ExprKind.Conditional || kind == ExprKind.Pipeline
 
-    const yielding =
-        (
-            - kind == ExprKind.Yield
-            - or kind == ExprKind.YieldAll
-            - or kind == ExprKind.Throw
-        )
+    const yielding = (
+        - kind == ExprKind.Yield
+        - or kind == ExprKind.YieldAll
+        - or kind == ExprKind.Throw
+    )
 
     const nf_front = nf1 || nf2 || yielding
     const nf_mid = nf3 || nf4 || kind == ExprKind.Mut
@@ -115,12 +110,11 @@ export default function (in: Input): Output {
         _ => with_map
     }
 
-    const ns1 =
-        (
-            - kind == ExprKind.Index
-            - or kind == ExprKind.Range
-            - or kind == ExprKind.Binary
-        )
+    const ns1 = (
+        - kind == ExprKind.Index
+        - or kind == ExprKind.Range
+        - or kind == ExprKind.Binary
+    )
 
     const match_cond = kind == ExprKind.Match && node.flag
     const ns2 = kind == ExprKind.Conditional || kind == ExprKind.Pipeline || match_cond

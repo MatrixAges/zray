@@ -86,11 +86,10 @@ export default function (in: Input): Output {
                     } else {
                         fields.total += fields.words[child_index]
                         fields.nested = fields.nested || fields.managed[child_index]
-                        fields.has_atomic =
-                            (
-                                - fields.has_atomic
-                                - or fields.atomic[child_index]
-                            )
+                        fields.has_atomic = (
+                            - fields.has_atomic
+                            - or fields.atomic[child_index]
+                        )
                     }
 
                     fields.index += 1
@@ -106,11 +105,10 @@ export default function (in: Input): Output {
                 )
             })
 
-            const fixed_forward =
-                (
-                    - target == Kind.FixedArray
-                    - and first >= fields.words.length
-                )
+            const fixed_forward = (
+                - target == Kind.FixedArray
+                - and first >= fields.words.length
+            )
 
             const width = match {
                 fixed_forward => 0,
@@ -158,11 +156,10 @@ export default function (in: Input): Output {
             }
 
             const count_value = in.counts[index]
-            const safe_count =
-                (
-                    - count_value == 1
-                    - or count_value == multi_site_constructions
-                )
+            const safe_count = (
+                - count_value == 1
+                - or count_value == multi_site_constructions
+            )
             const borrow_ok = safe_count && in.embedded[index]
 
             const entry_readonly = (
@@ -175,14 +172,13 @@ export default function (in: Input): Output {
             const site_borrow = !in.frozen[index] && !in.escaped[index] && borrow_ok
             const any_borrow = site_borrow || entry_readonly
 
-            const borrowed =
-                (
-                    - target == Kind.Object
-                    - and !in.boxed[index]
-                    - and !is_atomic
-                    - and width >= minimum_words
-                    - and any_borrow
-                )
+            const borrowed = (
+                - target == Kind.Object
+                - and !in.boxed[index]
+                - and !is_atomic
+                - and width >= minimum_words
+                - and any_borrow
+            )
 
             state.chosen = state.chosen.push(borrowed).value
             state.words = fields.words.push(borrowed ? 1 : width).value

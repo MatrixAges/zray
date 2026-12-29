@@ -61,12 +61,11 @@ function matchedInstall(ok: ParseSuccess): Output {
     const path = getString({ success: ok, name: "path" })
     const index = getString({ success: ok, name: "index" })
 
-    const valid =
-        (
-            - ok.command_id == cmd_pkg_install
-            - and validOptionalValue(path)
-            - and validOptionalValue(index)
-        )
+    const valid = (
+        - ok.command_id == cmd_pkg_install
+        - and validOptionalValue(path)
+        - and validOptionalValue(index)
+    )
 
     if (!valid) {
         return {

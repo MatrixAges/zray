@@ -52,11 +52,10 @@ export default function (in: Input): Output {
                 const count: u64 = table.rhs[id]
                 const end = (table.lhs[id] + 1) + count
 
-                const bound =
-                    (
-                        - count.is_not_zero
-                        - and table.kinds[position] == ExpressionKind.Reference
-                    )
+                const bound = (
+                    - count.is_not_zero
+                    - and table.kinds[position] == ExpressionKind.Reference
+                )
                 const same = (
                     - bound
                     - and decodeOptional(table.extra[end - 1]) == table.lhs[position]
@@ -123,12 +122,11 @@ export default function (in: Input): Output {
                     return: state => state.pending
                 })
             } else {
-                current.valid =
-                    (
-                        - kind == ExpressionKind.Object
-                        - or kind == ExpressionKind.Tuple
-                        - or kind == ExpressionKind.UnionValue
-                    )
+                current.valid = (
+                    - kind == ExpressionKind.Object
+                    - or kind == ExpressionKind.Tuple
+                    - or kind == ExpressionKind.UnionValue
+                )
             }
         },
         return: state => state.valid

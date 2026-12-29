@@ -10,12 +10,11 @@ export default function (in: Input): Output {
         next: current => {
             const part = current.parts[current.index]
 
-            current.valid =
-                (
-                    - part.is_not_empty
-                    - and !part.some(byte => byte.is_zero)
-                    - and validate(part)
-                )
+            current.valid = (
+                - part.is_not_empty
+                - and !part.some(byte => byte.is_zero)
+                - and validate(part)
+            )
             current.index += 1
         },
         return: state => state.valid

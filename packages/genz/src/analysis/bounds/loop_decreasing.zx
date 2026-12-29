@@ -141,12 +141,11 @@ function findUpperArray(input: Input): PathKey? {
 }
 
 function matchLenFact(fact: Fact, key: PathKey, cond_param: u32?): PathKey? {
-    const is_bound =
-        (
-            - fact.kind == FactKind.LessEqLen
-            - or fact.kind == FactKind.UpperBound
-            - or fact.kind == FactKind.LengthEqVar
-        )
+    const is_bound = (
+        - fact.kind == FactKind.LessEqLen
+        - or fact.kind == FactKind.UpperBound
+        - or fact.kind == FactKind.LengthEqVar
+    )
 
     const skip_cond = cond_param.is_not_null && fact.arr.symbol == cond_param
 

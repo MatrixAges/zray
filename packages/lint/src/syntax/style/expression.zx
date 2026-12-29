@@ -89,11 +89,10 @@ export default function (in: Input): Output {
     const cond_bullet = node.condition_list && atBullet(source, span.start)
     const expr_bullet = node.expression_list && atBullet(source, span.start)
 
-    const check_expression =
-        (
-            - visit.kind == Kind.ExpressionItem
-            - or (visit.item && expr_bullet)
-        )
+    const check_expression = (
+        - visit.kind == Kind.ExpressionItem
+        - or (visit.item && expr_bullet)
+    )
 
     if (check_expression) {
         const line_start = lineStart(source, span.start)

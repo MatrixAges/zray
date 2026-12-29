@@ -171,11 +171,10 @@ function stepFinishOrItem(req: {
         }
     }
 
-    const is_cond =
-        (
-            - stmt.kind == StatementKind.Branch
-            - or stmt.kind == StatementKind.Switch
-        )
+    const is_cond = (
+        - stmt.kind == StatementKind.Branch
+        - or stmt.kind == StatementKind.Switch
+    )
 
     if (is_cond && stmtContainsResult({ blocks: buf.blocks, si })) {
         return openCond({

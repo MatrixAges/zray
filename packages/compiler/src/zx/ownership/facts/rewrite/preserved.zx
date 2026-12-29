@@ -6,11 +6,10 @@ export type Input = { left: u64, right: u64, action: RewriteAction }
 export type Output = bool
 
 export default function (in: Input): Output {
-    const paired =
-        (
-            - in.action == RewriteAction.Join
-            - or in.action == RewriteAction.ReleaseNewLoans
-        )
+    const paired = (
+        - in.action == RewriteAction.Join
+        - or in.action == RewriteAction.ReleaseNewLoans
+    )
 
     const identical = paired && in.left == in.right
 

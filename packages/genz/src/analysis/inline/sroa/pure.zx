@@ -30,11 +30,10 @@ export default function pure(in: Input): Output {
             while: s => s.ok && s.pos < end + evaluated,
             next: s => {
                 const child = exprs.extra[s.pos]
-                const repeated =
-                    (
-                        - s.pos >= end
-                        - and exprs.extra.slice(first, end).includes(child)
-                    )
+                const repeated = (
+                    - s.pos >= end
+                    - and exprs.extra.slice(first, end).includes(child)
+                )
 
                 if (!repeated) {
                     s.ok = pure({ exprs, id: child })

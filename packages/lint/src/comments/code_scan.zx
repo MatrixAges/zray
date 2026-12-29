@@ -53,12 +53,11 @@ export default function (in: Input): Output {
 
                 state.offset = next_offset
             } else if (state.in_template) {
-                const starts_interpolation =
-                    (
-                        - byte == ascii_dollar
-                        - and next_offset < source.length
-                        - and source[next_offset] == ascii_open_brace
-                    )
+                const starts_interpolation = (
+                    - byte == ascii_dollar
+                    - and next_offset < source.length
+                    - and source[next_offset] == ascii_open_brace
+                )
 
                 if (state.escaped) {
                     state.escaped = false

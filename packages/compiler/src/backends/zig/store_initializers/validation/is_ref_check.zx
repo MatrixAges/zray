@@ -20,12 +20,11 @@ export default function (in: Input): Output {
 
     const ok_kind = table.kinds[out_idx]
 
-    const is_atomic_scalar =
-        (
-            - ok_kind == kind_scalar
-            - and table.first[out_idx] != scalar_void
-            - and table.first[out_idx] != scalar_string
-        )
+    const is_atomic_scalar = (
+        - ok_kind == kind_scalar
+        - and table.first[out_idx] != scalar_void
+        - and table.first[out_idx] != scalar_string
+    )
 
     const is_local_atomic = ok_kind == kind_enumeration || is_atomic_scalar
     const is_native_ref = ok_kind == kind_native_reference
@@ -40,11 +39,10 @@ export default function (in: Input): Output {
     const is_scalar = has_in && table.kinds[in_idx] == kind_scalar
     const valid_input = is_scalar && table.first[in_idx] == scalar_void
 
-    const no_store_contract =
-        (
-            - in.unit.body.stores.paths.is_empty
-            - and in.unit.contracts.kinds.is_empty
-        )
+    const no_store_contract = (
+        - in.unit.body.stores.paths.is_empty
+        - and in.unit.contracts.kinds.is_empty
+    )
 
     if (!valid_input || !no_store_contract) {
         return { is_ref: true, valid: false, needs_ir_check: false }

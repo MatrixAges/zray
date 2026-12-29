@@ -42,17 +42,15 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_json_dec =
-        (
-            - op == SystemOpKind.JsonDecode
-            - or op == SystemOpKind.JsonTryDecode
-        )
+    const is_json_dec = (
+        - op == SystemOpKind.JsonDecode
+        - or op == SystemOpKind.JsonTryDecode
+    )
 
-    const is_json_enc =
-        (
-            - op == SystemOpKind.JsonEncode
-            - or op == SystemOpKind.JsonEncodePretty
-        )
+    const is_json_enc = (
+        - op == SystemOpKind.JsonEncode
+        - or op == SystemOpKind.JsonEncodePretty
+    )
 
     if (is_json_dec || is_json_enc) {
         const adapted = match {

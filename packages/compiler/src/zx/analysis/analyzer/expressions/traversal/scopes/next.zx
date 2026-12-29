@@ -126,18 +126,16 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_yield =
-        (
-            - statement.kind == StatementKind.Yield
-            - or statement.kind == StatementKind.YieldAll
-        )
+    const is_yield = (
+        - statement.kind == StatementKind.Yield
+        - or statement.kind == StatementKind.YieldAll
+    )
 
-    const in_active_gen =
-        (
-            - !frame.value_block
-            - and work.frames.generators.is_not_empty
-            - and frame.gen_symbol.is_not_null
-        )
+    const in_active_gen = (
+        - !frame.value_block
+        - and work.frames.generators.is_not_empty
+        - and frame.gen_symbol.is_not_null
+    )
 
     const active_yield = in_active_gen && is_yield
 

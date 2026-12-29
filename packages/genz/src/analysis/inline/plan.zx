@@ -48,11 +48,10 @@ export default function (in: Input): Output {
             const local = functions.externals[index].is_null
             const no_stores = functions.stores[index].paths.is_empty
 
-            const no_mut_params =
-                (
-                    - index >= functions.mut_masks.length
-                    - or functions.mut_masks[index].is_zero
-                )
+            const no_mut_params = (
+                - index >= functions.mut_masks.length
+                - or functions.mut_masks[index].is_zero
+            )
 
             const eligible = (
                 - current.pure[index]
@@ -73,11 +72,10 @@ export default function (in: Input): Output {
                 })
             }
 
-            const empty =
-                (
-                    - current.types.kinds[input].is_zero
-                    - and current.types.first[input].is_zero
-                )
+            const empty = (
+                - current.types.kinds[input].is_zero
+                - and current.types.first[input].is_zero
+            )
 
             const table = functions.expressions[index]
 
@@ -95,11 +93,10 @@ export default function (in: Input): Output {
 
             const has_error = has_throw || error_return
 
-            const is_threaded =
-                (
-                    - index < current.threaded.length
-                    - and current.threaded[index]
-                )
+            const is_threaded = (
+                - index < current.threaded.length
+                - and current.threaded[index]
+            )
 
             const candidate = (
                 - eligible

@@ -166,21 +166,18 @@ function analyzeAliasList(
                     } else if (k == ExpressionKind.Field) {
                         const target = table.lhs[cur]
 
-                        const same_field =
-                            (
-                                - field_idx.is_not_null
-                                - and table.rhs[cur] == field_idx
-                            )
-                        const is_ref =
-                            (
-                                - target < table.kinds.length
-                                - and table.kinds[target] == ExpressionKind.Reference
-                            )
-                        const in_state =
-                            (
-                                - is_ref
-                                - and state_syms.includes(table.lhs[target])
-                            )
+                        const same_field = (
+                            - field_idx.is_not_null
+                            - and table.rhs[cur] == field_idx
+                        )
+                        const is_ref = (
+                            - target < table.kinds.length
+                            - and table.kinds[target] == ExpressionKind.Reference
+                        )
+                        const in_state = (
+                            - is_ref
+                            - and state_syms.includes(table.lhs[target])
+                        )
                         const is_state_field = same_field && in_state
 
                         if (is_state_field) {

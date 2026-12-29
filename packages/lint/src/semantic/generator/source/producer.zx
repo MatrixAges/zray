@@ -26,12 +26,11 @@ export default function (in: Input): Output {
             const priv = header.private_functions[cur.idx]
             const rt = priv.return_type
 
-            const returns_list =
-                (
-                    - !priv.generator
-                    - and rt < header.types.nodes.length
-                    - and header.types.nodes[rt].kind == TypeKind.List
-                )
+            const returns_list = (
+                - !priv.generator
+                - and rt < header.types.nodes.length
+                - and header.types.nodes[rt].kind == TypeKind.List
+            )
 
             if (returns_list) {
                 const built = producerBuild({ source, header, body_block: priv.body })

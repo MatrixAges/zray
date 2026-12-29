@@ -60,11 +60,10 @@ export default function (in: Input): Output {
     const borrow_self = in.borrow_input && in.symbol.is_zero && !in.iteration
     const sym_index: u64 = in.symbol
 
-    const borrow_alias =
-        (
-            - sym_index < in.borrowed_symbols.length
-            - and in.borrowed_symbols[sym_index]
-        )
+    const borrow_alias = (
+        - sym_index < in.borrowed_symbols.length
+        - and in.borrowed_symbols[sym_index]
+    )
 
     const ptr_symbol = borrow_self || borrow_alias
     const raw_abi_input = in.abi_state && in.symbol.is_zero

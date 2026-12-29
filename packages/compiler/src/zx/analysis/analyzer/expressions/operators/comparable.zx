@@ -24,27 +24,24 @@ export default function (in: Input): Output {
             if (value.kind == Kind.Optional) {
                 current.id = value.first
             } else {
-                const enum_ok =
-                    (
-                        - value.kind == Kind.Enumeration
-                        - and !isCapability({ tables: current.tables, id: current.id })
-                    )
+                const enum_ok = (
+                    - value.kind == Kind.Enumeration
+                    - and !isCapability({ tables: current.tables, id: current.id })
+                )
 
-                const byte_list =
-                    (
-                        - value.kind == Kind.List
-                        - and value.first == scalar_u8
-                    )
+                const byte_list = (
+                    - value.kind == Kind.List
+                    - and value.first == scalar_u8
+                )
 
-                current.comparable =
-                    (
-                        - value.kind == Kind.Scalar
-                        - and value.first.is_not_zero
-                        - or enum_ok
-                        - or value.kind == Kind.Vector
-                        - or value.kind == Kind.ErrorSet
-                        - or byte_list
-                    )
+                current.comparable = (
+                    - value.kind == Kind.Scalar
+                    - and value.first.is_not_zero
+                    - or enum_ok
+                    - or value.kind == Kind.Vector
+                    - or value.kind == Kind.ErrorSet
+                    - or byte_list
+                )
                 current.done = true
             }
         },

@@ -39,12 +39,11 @@ export default function (in: Input): Output {
         const ext_info = functions.external
         const has_effects = ext_info.io[ext] || ext_info.process[ext]
 
-        const has_runtime =
-            (
-                - ext_info.fallible[ext]
-                - or ext_info.allocators[ext]
-                - or has_effects
-            )
+        const has_runtime = (
+            - ext_info.fallible[ext]
+            - or ext_info.allocators[ext]
+            - or has_effects
+        )
 
         if (has_runtime) {
             return null

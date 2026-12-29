@@ -58,12 +58,11 @@ export default function (in: Input): Output {
     const r = in.read[callee]
     const target: u64 = integers.narrowSigned(slot_signed)
 
-    const out_of_range =
-        (
-            - target >= h.length
-            - or target >= w.length
-            - or target >= r.length
-        )
+    const out_of_range = (
+        - target >= h.length
+        - or target >= w.length
+        - or target >= r.length
+    )
 
     if (out_of_range) {
         return true
@@ -81,11 +80,10 @@ export default function (in: Input): Output {
         return true
     }
 
-    const ret_only =
-        (
-            - callee < in.return_only.length
-            - and in.return_only[callee]
-        )
+    const ret_only = (
+        - callee < in.return_only.length
+        - and in.return_only[callee]
+    )
 
     return !ret_only
 }

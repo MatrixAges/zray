@@ -195,12 +195,11 @@ export default function (in: Input): Output {
             const offsets = in.environment.context.body.layout.offsets[owner]
             const members = in.environment.context.body.layout.members[owner]
 
-            const has_variant =
-                (
-                    - payload.is_not_null
-                    - and variant < offsets.length
-                    - and variant < members.length
-                )
+            const has_variant = (
+                - payload.is_not_null
+                - and variant < offsets.length
+                - and variant < members.length
+            )
 
             if (has_variant) {
                 const v_off = offsets[variant]
@@ -242,11 +241,10 @@ export default function (in: Input): Output {
                 in.environment.context.body.expressions.extra[lhs[node]]
             )
 
-            const unique_sys =
-                (
-                    - sys_op == SystemOpKind.AlignedSliceAlloc
-                    - or sys_op == SystemOpKind.PageRegionIntoAlignedSlice
-                )
+            const unique_sys = (
+                - sys_op == SystemOpKind.AlignedSliceAlloc
+                - or sys_op == SystemOpKind.PageRegionIntoAlignedSlice
+            )
 
             return { ...current, value: unique_sys ? Knowledge.Unique : Knowledge.None }
 

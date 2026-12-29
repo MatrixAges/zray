@@ -166,12 +166,11 @@ function matchModFact(
         return null
     }
 
-    const direct_mod =
-        (
-            - fact.kind == FactKind.LengthEqVar
-            - or fact.kind == FactKind.LessEqLen
-            - or fact.kind == FactKind.UpperBound
-        )
+    const direct_mod = (
+        - fact.kind == FactKind.LengthEqVar
+        - or fact.kind == FactKind.LessEqLen
+        - or fact.kind == FactKind.UpperBound
+    )
 
     if (direct_mod) {
         if (sameKey({ a: fact.arr, b: req.target_key })) {
@@ -249,12 +248,11 @@ function findLengthEqVar(
 
                 s.slot = index.prev_idx[pos]
 
-                const match_eq =
-                    (
-                        - f.kind == FactKind.LengthEqVar
-                        - and sameKey({ a: f.idx, b: var_key })
-                        - and sameKey({ a: f.arr, b: target_key })
-                    )
+                const match_eq = (
+                    - f.kind == FactKind.LengthEqVar
+                    - and sameKey({ a: f.idx, b: var_key })
+                    - and sameKey({ a: f.arr, b: target_key })
+                )
 
                 if (match_eq) {
                     s.found = integers.narrow(pos)
@@ -270,12 +268,11 @@ function findLengthEqVar(
             s.pos -= 1
             const f = facts[s.pos]
 
-            const match_eq =
-                (
-                    - f.kind == FactKind.LengthEqVar
-                    - and sameKey({ a: f.idx, b: var_key })
-                    - and sameKey({ a: f.arr, b: target_key })
-                )
+            const match_eq = (
+                - f.kind == FactKind.LengthEqVar
+                - and sameKey({ a: f.idx, b: var_key })
+                - and sameKey({ a: f.arr, b: target_key })
+            )
 
             if (match_eq) {
                 s.found = integers.narrow(s.pos)

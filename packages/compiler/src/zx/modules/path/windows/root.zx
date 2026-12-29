@@ -30,11 +30,10 @@ export default function (in: Input): Output {
             return { kind: RootKind.Rooted, end: 1 }
         }
 
-        const device =
-            (
-                - in.length > 2
-                - and (in[2] == ascii_dot || in[2] == ascii_question)
-            )
+        const device = (
+            - in.length > 2
+            - and (in[2] == ascii_dot || in[2] == ascii_question)
+        )
 
         const device_root = device && (in.length == 3 || isSeparator(in[3]))
 
@@ -52,12 +51,11 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const relative =
-        (
-            - single_utf16_unit_utf8_len.is_zero
-            - or single_utf16_unit_utf8_len >= in.length
-            - or in[single_utf16_unit_utf8_len] != ascii_colon
-        )
+    const relative = (
+        - single_utf16_unit_utf8_len.is_zero
+        - or single_utf16_unit_utf8_len >= in.length
+        - or in[single_utf16_unit_utf8_len] != ascii_colon
+    )
 
     if (relative) {
         return { kind: RootKind.Relative, end: 0 }

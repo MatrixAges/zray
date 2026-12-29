@@ -100,11 +100,10 @@ export default function (in: Input): Output {
                     })
                 } else {
                     const is_ev = decl.target_kind == ListenerTargetKind.EventName
-                    const missing_t =
-                        (
-                            - decl.param_name.is_not_null
-                            - and decl.type_node.is_null
-                        )
+                    const missing_t = (
+                        - decl.param_name.is_not_null
+                        - and decl.type_node.is_null
+                    )
 
                     if (is_ev && missing_t) {
                         cur.state = failState(cur.state, {

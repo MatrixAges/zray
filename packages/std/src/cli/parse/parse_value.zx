@@ -42,12 +42,11 @@ export default function (in: Input): Output {
         return { value: ParsedValue.Flag(flag_val), issue: none_err }
     }
 
-    const is_text_kind =
-        (
-            - opt.kind == OptionKind.String
-            - or opt.kind == OptionKind.Positional
-            - or opt.kind == OptionKind.StringList
-        )
+    const is_text_kind = (
+        - opt.kind == OptionKind.String
+        - or opt.kind == OptionKind.Positional
+        - or opt.kind == OptionKind.StringList
+    )
 
     if (is_text_kind) {
         return { value: ParsedValue.Text(raw), issue: none_err }

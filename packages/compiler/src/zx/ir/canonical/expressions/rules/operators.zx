@@ -148,11 +148,10 @@ export default function (in: Input): Output {
     const category = numeric(element)
 
     if (comparison) {
-        const equality =
-            (
-                - operator == BinaryOperator.VecEq
-                - or operator == BinaryOperator.VecNe
-            )
+        const equality = (
+            - operator == BinaryOperator.VecEq
+            - or operator == BinaryOperator.VecNe
+        )
 
         const comparable_lane = equality || category != Numeric.Other
         const boolean = context.table.first[in.type_id] == scalar_bool
@@ -193,11 +192,10 @@ export default function (in: Input): Output {
         return false
     }
 
-    const equality =
-        (
-            - operator == BinaryOperator.Equal
-            - or operator == BinaryOperator.NotEqual
-        )
+    const equality = (
+        - operator == BinaryOperator.Equal
+        - or operator == BinaryOperator.NotEqual
+    )
 
     const optional_equality = equality && target == Kind.Optional
 
@@ -220,11 +218,10 @@ export default function (in: Input): Output {
     }
 
     if (equality) {
-        const byte_list =
-            (
-                - target == Kind.List
-                - and context.table.first[left] == scalar_u8
-            )
+        const byte_list = (
+            - target == Kind.List
+            - and context.table.first[left] == scalar_u8
+        )
 
         const valid_equality = (
             - number

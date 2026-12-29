@@ -266,6 +266,7 @@ pub const NativeTree = struct {
                 .condition_list = node.condition_list,
                 .expression_list = node.expression_list,
                 .condition_terms = node.condition_terms,
+                .parenthesized = node.parenthesized,
                 .value = try materialize(context, @FieldType(zx.ast.Expression, "value"), node.read()),
             };
         }

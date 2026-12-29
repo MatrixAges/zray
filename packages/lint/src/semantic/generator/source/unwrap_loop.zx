@@ -97,11 +97,10 @@ function findField(arg: {
 
     const node = exprs.nodes[obj_row]
 
-    const bad =
-        (
-            - node.kind != ExprKind.Object
-            - or node.head + node.count > exprs.extra_data.length
-        )
+    const bad = (
+        - node.kind != ExprKind.Object
+        - or node.head + node.count > exprs.extra_data.length
+    )
 
     if (bad) {
         return null
@@ -119,11 +118,10 @@ function findField(arg: {
                 const sp = field.name
 
                 const span_ok = sp.start < sp.end && sp.end <= source.length
-                const text_ok =
-                    (
-                        - span_ok
-                        - and bytes.equals(source.slice(sp.start, sp.end), target)
-                    )
+                const text_ok = (
+                    - span_ok
+                    - and bytes.equals(source.slice(sp.start, sp.end), target)
+                )
                 const matched = !field.spread && text_ok
 
                 if (matched) {

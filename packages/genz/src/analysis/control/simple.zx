@@ -43,12 +43,11 @@ export default function (in: Input): Output {
                     const payload: u64 =
                         statements.control.statement_payloads[statements.position]
 
-                    const non_simple =
-                        (
-                            - kind == StatementKind.Parallel
-                            - or kind == StatementKind.StoreSet
-                            - or kind == StatementKind.MutBind
-                        )
+                    const non_simple = (
+                        - kind == StatementKind.Parallel
+                        - or kind == StatementKind.StoreSet
+                        - or kind == StatementKind.MutBind
+                    )
 
                     if (non_simple) {
                         statements.valid = false

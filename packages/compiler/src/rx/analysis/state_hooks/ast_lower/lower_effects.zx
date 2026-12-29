@@ -45,19 +45,17 @@ export default function (in: Input): Output {
         return emptyErrorOutput(in.diagnostic)
     }
 
-    const missing_main =
-        (
-            - in.hooks.is_null
-            - or in.main_prog.is_null
-            - or in.main_pool.is_null
-        )
+    const missing_main = (
+        - in.hooks.is_null
+        - or in.main_prog.is_null
+        - or in.main_pool.is_null
+    )
 
-    const missing_eff =
-        (
-            - in.eff_buf.is_null
-            - or in.orig_program.is_null
-            - or in.analyzed.is_null
-        )
+    const missing_eff = (
+        - in.eff_buf.is_null
+        - or in.orig_program.is_null
+        - or in.analyzed.is_null
+    )
 
     if (missing_main || missing_eff) {
         const no_diag: DiagnosticOut? = null

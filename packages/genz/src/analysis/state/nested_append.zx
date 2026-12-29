@@ -48,11 +48,10 @@ export default function (in: Input): Output {
                     const target_lhs: u64 = expressions.lhs[target]
                     const operation =
                         decodeCollectionKind(expressions.extra[target_lhs])
-                    const is_push =
-                        (
-                            - operation == CollectionKind.Push
-                            - or operation == CollectionKind.Append
-                        )
+                    const is_push = (
+                        - operation == CollectionKind.Push
+                        - or operation == CollectionKind.Append
+                    )
                     const is_concat = operation == CollectionKind.Concat
 
                     state.active = is_push || is_concat

@@ -67,12 +67,11 @@ export default function (in: Input): Output {
                         _ => 0
                     }
 
-                    const needs_cb =
-                        (
-                            - kind == StageKind.Map
-                            - or kind == StageKind.Filter
-                            - or kind == StageKind.TakeWhile
-                        )
+                    const needs_cb = (
+                        - kind == StageKind.Map
+                        - or kind == StageKind.Filter
+                        - or kind == StageKind.TakeWhile
+                    )
 
                     const cb_diag: Diagnostic = match (needs_cb && has_arg) {
                         true => validateLambda({

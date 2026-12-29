@@ -75,11 +75,10 @@ export default function (in: Input): Output {
                         Kind.List => kind(in.types.kinds[first]),
                         _ => Kind.Scalar
                     }
-                    const first_aggregate =
-                        (
-                            - first_kind == Kind.Object
-                            - or first_kind == Kind.Tuple
-                        )
+                    const first_aggregate = (
+                        - first_kind == Kind.Object
+                        - or first_kind == Kind.Tuple
+                    )
                     const row = match target {
                         Kind.List =>
                             (
@@ -166,17 +165,15 @@ export default function (in: Input): Output {
                     cur.end = first + in.types.second[cur.index]
                     cur.found = false
                 } else {
-                    const wrapped =
-                        (
-                            - target == Kind.List
-                            - or target == Kind.Optional
-                        )
-                    const inherited =
-                        (
-                            - !cur.carriers[cur.index]
-                            - and wrapped
-                            - and cur.carriers[first]
-                        )
+                    const wrapped = (
+                        - target == Kind.List
+                        - or target == Kind.Optional
+                    )
+                    const inherited = (
+                        - !cur.carriers[cur.index]
+                        - and wrapped
+                        - and cur.carriers[first]
+                    )
 
                     if (inherited) {
                         cur.carriers[cur.index] = true

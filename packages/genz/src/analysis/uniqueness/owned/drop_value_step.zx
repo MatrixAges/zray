@@ -58,11 +58,10 @@ export default function (in: Input): Output {
     if (k == ExpressionKind.String) {
         const str_idx: u64 = table.lhs[idx]
 
-        const empty =
-            (
-                - str_idx < table.strings.length
-                - and table.strings[str_idx].bytes.is_empty
-            )
+        const empty = (
+            - str_idx < table.strings.length
+            - and table.strings[str_idx].bytes.is_empty
+        )
 
         return { ok: empty, work, iter_work }
     }
@@ -224,12 +223,11 @@ export default function (in: Input): Output {
         return { ok: true, work: next_work, iter_work }
     }
 
-    const step_expr =
-        (
-            - k == ExpressionKind.ListOperation
-            - or k == ExpressionKind.TupleField
-            - or k == ExpressionKind.Field
-        )
+    const step_expr = (
+        - k == ExpressionKind.ListOperation
+        - or k == ExpressionKind.TupleField
+        - or k == ExpressionKind.Field
+    )
 
     if (step_expr) {
         return stepValueExpr({

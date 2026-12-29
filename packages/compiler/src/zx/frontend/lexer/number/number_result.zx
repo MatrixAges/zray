@@ -33,12 +33,11 @@ export default function (in: Input): Output {
         return { end: in.end, diagnostic: invalid_digit_separator }
     }
 
-    const radix_digits =
-        (
-            - in.phase == Phase.HexDigits
-            - or in.phase == Phase.BinDigits
-            - or in.phase == Phase.OctDigits
-        )
+    const radix_digits = (
+        - in.phase == Phase.HexDigits
+        - or in.phase == Phase.BinDigits
+        - or in.phase == Phase.OctDigits
+    )
 
     if (radix_digits) {
         return { end: in.end, diagnostic: "" }

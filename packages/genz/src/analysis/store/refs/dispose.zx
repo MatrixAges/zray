@@ -213,11 +213,10 @@ function emitDisposeCase(req: {
     const sc_slot = open(req.state.statements)
     const sc_rdy = open(sc_slot.state)
 
-    const has_disp =
-        (
-            - req.index < objects.dispose_modules.length
-            - and objects.dispose_modules[req.index].is_not_empty
-        )
+    const has_disp = (
+        - req.index < objects.dispose_modules.length
+        - and objects.dispose_modules[req.index].is_not_empty
+    )
 
     const after_disp = emitMaybeDispose({
         state: { ...req.state, context: store_false.state, statements: sc_rdy.state },

@@ -23,12 +23,11 @@ export default function (in: Input): Output {
         return { borrowed: empty_borrowed, rendered: empty_rendered }
     }
 
-    const unsupported_root =
-        (
-            - first.kind != ExprKind.Binary
-            - and first.kind != ExprKind.Unary
-            - and first.kind != ExprKind.Field
-        )
+    const unsupported_root = (
+        - first.kind != ExprKind.Binary
+        - and first.kind != ExprKind.Unary
+        - and first.kind != ExprKind.Field
+    )
 
     if (unsupported_root) {
         return { borrowed: empty_borrowed, rendered: empty_rendered }
@@ -80,11 +79,10 @@ export default function (in: Input): Output {
 
                 const confirms_present = field_name == "is_not_null" && state.truth
                 const confirms_absent = field_name == "is_null" && !state.truth
-                const field_confirms =
-                    (
-                        - is_null_field
-                        - and (confirms_present || confirms_absent)
-                    )
+                const field_confirms = (
+                    - is_null_field
+                    - and (confirms_present || confirms_absent)
+                )
 
                 const equality = node.operator == Operator.Equal && !state.truth
                 const inequality = node.operator == Operator.NotEqual && state.truth

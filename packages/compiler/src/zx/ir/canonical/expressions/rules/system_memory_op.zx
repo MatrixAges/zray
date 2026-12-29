@@ -163,17 +163,15 @@ export default function (in: Input): Output {
     )) {
         const header_ok = count == 1 && flags.is_zero
 
-        const kinds_ok =
-            (
-                - target_kind == Kind.PageRegion
-                - and target == Kind.AlignedSlice
-            )
+        const kinds_ok = (
+            - target_kind == Kind.PageRegion
+            - and target == Kind.AlignedSlice
+        )
 
-        const shape_ok =
-            (
-                - table.first[type_id] == scalar_u8
-                - and table.second[type_id] == 4096
-            )
+        const shape_ok = (
+            - table.first[type_id] == scalar_u8
+            - and table.second[type_id] == 4096
+        )
 
         return header_ok && kinds_ok && shape_ok
     }

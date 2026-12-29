@@ -23,15 +23,17 @@ export default function (in: Input): Output {
             const name = (memory.readTextColumn(left.names, row, false).or_empty)
             const type_id = readU32({ ...left.types, row })
 
-            state.equal =
-                name == (memory.readTextColumn(right.names, row, false).or_empty) &&
-                type_id == readU32({ ...right.types, row }) &&
-                equal({
-                    previous: left.values,
-                    current: right.values,
-                    left: row,
-                    right: row
-                })
+            const right_name = memory.readTextColumn(right.names, row, false).or_empty
+            const same_name = name == right_name
+            const same_type = type_id == readU32({ ...right.types, row })
+            const same_val = equal({
+                previous: left.values,
+                current: right.values,
+                left: row,
+                right: row
+            })
+
+            state.equal = same_name && same_type && same_val
             state.row += 1
         },
         return: state => state.equal

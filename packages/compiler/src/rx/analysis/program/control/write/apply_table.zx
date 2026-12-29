@@ -72,16 +72,14 @@ export default function (in: Input): Output {
                             state.parallel_count[row] = statement.count
                         }
                     case StatementKind.Switch:
-                        const has_bounds =
-                            (
-                                - statement.first.is_not_null
-                                - and statement.count.is_not_null
-                            )
-                        const has_meta =
-                            (
-                                - statement.value.is_not_null
-                                - and statement.exhaustive.is_not_null
-                            )
+                        const has_bounds = (
+                            - statement.first.is_not_null
+                            - and statement.count.is_not_null
+                        )
+                        const has_meta = (
+                            - statement.value.is_not_null
+                            - and statement.exhaustive.is_not_null
+                        )
 
                         if (has_bounds && has_meta) {
                             state.selection_subjects[row] = statement.value

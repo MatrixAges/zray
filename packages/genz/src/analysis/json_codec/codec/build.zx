@@ -98,11 +98,10 @@ function emitDecoders(mut s: State, syms: Symbols, ids: u32[]): void {
 
             if (in_bounds) {
                 const k = kind(cur.st.source.types.kinds[idx])
-                const is_jv =
-                    (
-                        - k == Kind.TaggedUnion
-                        - and isJsonValue({ types: cur.st.source.types, id: tid })
-                    )
+                const is_jv = (
+                    - k == Kind.TaggedUnion
+                    - and isJsonValue({ types: cur.st.source.types, id: tid })
+                )
 
                 switch (k) {
                     case Kind.Optional:

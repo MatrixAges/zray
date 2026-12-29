@@ -10,11 +10,10 @@ export type Input = Unavailable
 export type Output = VisitResult
 
 export default function (in: Input): Output {
-    const is_state =
-        (
-            - strings.endsWith(in.path, ".state.zx")
-            - or strings.endsWith(in.path, ".listener.zx")
-        )
+    const is_state = (
+        - strings.endsWith(in.path, ".state.zx")
+        - or strings.endsWith(in.path, ".listener.zx")
+    )
 
     const is_plain_zx = in.kind == Kind.Zx && !is_state
     const can_skip = !in.first && is_plain_zx

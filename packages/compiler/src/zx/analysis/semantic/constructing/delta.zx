@@ -10,17 +10,15 @@ export type Input = { delta: Table, candidate: Candidate }
 export type Output = Table
 
 export default function (in: Input): Output {
-    const named =
-        (
-            - in.candidate.kind == Kind.ErrorSet
-            - or in.candidate.kind == Kind.Enumeration
-        )
+    const named = (
+        - in.candidate.kind == Kind.ErrorSet
+        - or in.candidate.kind == Kind.Enumeration
+    )
 
-    const fields =
-        (
-            - in.candidate.kind == Kind.Object
-            - or in.candidate.kind == Kind.TaggedUnion
-        )
+    const fields = (
+        - in.candidate.kind == Kind.Object
+        - or in.candidate.kind == Kind.TaggedUnion
+    )
 
     const is_tuple = in.candidate.kind == Kind.Tuple
     const row = layout({ table: in.delta, candidate: in.candidate })

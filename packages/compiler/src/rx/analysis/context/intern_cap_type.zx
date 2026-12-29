@@ -6,7 +6,7 @@ import {
     kind_tuple
 } from "core/type_table/const"
 
-import type { Table, Tables } from "core/type_table/model"
+import type { Table } from "core/type_table/model"
 
 export type Candidate = {
     code: u8,
@@ -17,65 +17,52 @@ export type Candidate = {
     names: string[]
 }
 
-export type Input = { tables: Tables, row: Candidate }
+export default function internCapType(
+    mut delta: Table,
+    base: Table,
+    row: Candidate
+): u32 {
+    const found_base = lookup(base, row)
 
-export type Output = { delta: Table, id: u32 }
-
-export default function (in: Input): Output {
-    const { tables, row } = in
-
-    const base = lookup(tables.base, row)
-
-    if (base.is_not_null) {
-        return { delta: tables.delta, id: integers.narrow(base) }
+    if (found_base.is_not_null) {
+        return integers.narrow(found_base)
     }
 
-    const offset = tables.base.kinds.length
-    const found = lookup(tables.delta, row)
+    const offset = base.kinds.length
+    const found_delta = lookup(delta, row)
 
-    if (found.is_not_null) {
-        return { delta: tables.delta, id: integers.narrow(offset + found) }
+    if (found_delta.is_not_null) {
+        return integers.narrow(offset + found_delta)
     }
 
-    const d = tables.delta
     const fields = row.code == kind_object || row.code == kind_tagged_union
     const tuple = row.code == kind_tuple
     const errors = row.code == kind_error_set
 
     const first = match {
-        fields => integers.narrow(d.field_types.length),
-        tuple => integers.narrow(d.children.length),
-        errors => integers.narrow(d.names.length),
+        fields => integers.narrow(delta.field_types.length),
+        tuple => integers.narrow(delta.children.length),
+        errors => integers.narrow(delta.names.length),
         _ => row.first
     }
 
-    const id = integers.narrow(offset + d.kinds.length)
+    const id: u32 = integers.narrow(offset + delta.kinds.length)
 
-    return {
-        id,
-        delta: {
-            kinds: copy(d.kinds).push(row.code).value,
-            labels: copy(d.labels).push(row.label).value,
-            first: copy(d.first).push(first).value,
-            second: copy(d.second).push(row.second).value,
-            children: match {
-                tuple => copy(d.children).concat(row.ids).value,
-                _ => d.children
-            },
-            field_names: match {
-                fields => copy(d.field_names).concat(row.names).value,
-                _ => d.field_names
-            },
-            field_types: match {
-                fields => copy(d.field_types).concat(row.ids).value,
-                _ => d.field_types
-            },
-            names: match {
-                errors => copy(d.names).concat(row.names).value,
-                _ => d.names
-            }
-        }
+    delta.kinds = delta.kinds.push(row.code).value
+    delta.labels = delta.labels.push(row.label).value
+    delta.first = delta.first.push(first).value
+    delta.second = delta.second.push(row.second).value
+
+    if (tuple) {
+        delta.children = delta.children.concat(row.ids).value
+    } else if (fields) {
+        delta.field_names = delta.field_names.concat(row.names).value
+        delta.field_types = delta.field_types.concat(row.ids).value
+    } else if (errors) {
+        delta.names = delta.names.concat(row.names).value
     }
+
+    return id
 }
 
 function lookup(table: Table, row: Candidate): u64? {

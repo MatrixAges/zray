@@ -72,24 +72,22 @@ export default function (in: Input): Output {
         const first: u64 = in.expressions.lhs[id]
         const op = decodeCollectionKind(in.expressions.extra[first])
 
-        const skip =
-            (
-                - op == CollectionKind.Slice
-                - or op == CollectionKind.MapGet
-                - or op == CollectionKind.MapHas
-                - or op == CollectionKind.SetHas
-            )
+        const skip = (
+            - op == CollectionKind.Slice
+            - or op == CollectionKind.MapGet
+            - or op == CollectionKind.MapHas
+            - or op == CollectionKind.SetHas
+        )
 
         if (skip) {
             return empty
         }
 
-        const grow_in_place =
-            (
-                - integers.andBits(in.raw_flags, frontier_flag).is_not_zero
-                - or integers.andBits(in.raw_flags, buffered_flag).is_not_zero
-                - or integers.andBits(in.raw_flags, in_place_flag).is_not_zero
-            )
+        const grow_in_place = (
+            - integers.andBits(in.raw_flags, frontier_flag).is_not_zero
+            - or integers.andBits(in.raw_flags, buffered_flag).is_not_zero
+            - or integers.andBits(in.raw_flags, in_place_flag).is_not_zero
+        )
 
         const in_place = match op {
             CollectionKind.AssumeCapacitySlice =>

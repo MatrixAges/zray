@@ -134,12 +134,11 @@ function verifyModulo(input: Input): bool {
         return false
     }
 
-    const direct_mod =
-        (
-            - fa.kind == FactKind.LengthEqVar
-            - or fa.kind == FactKind.LessEqLen
-            - or fa.kind == FactKind.UpperBound
-        )
+    const direct_mod = (
+        - fa.kind == FactKind.LengthEqVar
+        - or fa.kind == FactKind.LessEqLen
+        - or fa.kind == FactKind.UpperBound
+    )
 
     if (direct_mod) {
         return sameArr({
@@ -243,12 +242,11 @@ function verifyStaticConst(input: Input): bool {
             const limit: u64 = parent_min ? fc.len - 1 : fc.len
             const needed: u64 = parent_min ? 0 : access.amount + access.width
 
-            const fits =
-                (
-                    - sameKey({ a: fc.idx, b: effective_key })
-                    - and needed <= len
-                    - and limit.is_positive
-                )
+            const fits = (
+                - sameKey({ a: fc.idx, b: effective_key })
+                - and needed <= len
+                - and limit.is_positive
+            )
 
             if (fits && limit - 1 <= len - needed) {
                 return true

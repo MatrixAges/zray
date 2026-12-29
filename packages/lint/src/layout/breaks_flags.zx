@@ -188,8 +188,31 @@ export default function (in: Input): Output {
         _ => graph.trailers[index - 1] - colon.length
     }
 
+    const assign_list = (
+        - layout
+        - and token.newline
+        - and !token.comment
+        - and index.is_positive
+        - and token.text == open_call
+        - and token.multiline
+    )
+
+    const join_assign_list = match {
+        !assign_list => false,
+        graph.input.tokens[index - 1].text != assign => false,
+        graph.input.tokens[index - 1].comment => false,
+        _ => graph.gaps[index] + token.text.length <= budget
+    }
+
     const join_return = return_width.is_positive && return_width <= budget
-    const join = flat || attached || join_return
+
+    const join = (
+        - flat
+        - or attached
+        - or join_return
+        - or join_assign_list
+    )
+
     const line = !join && requested
 
     const next_is_colon = match {

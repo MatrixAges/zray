@@ -1,0 +1,112 @@
+import integers from "std:integer"
+import strings from "std:string"
+import { pctx_prefix } from "core/store_table/const"
+
+import type { Stores } from "core/store_table/model"
+
+export type PartitionedStores = {
+    pctx_indices: u32[],
+    pctx_types: u32[],
+    pctx_paths: string[],
+    non_pctx_indices: u32[],
+    non_pctx_stores: Stores
+}
+
+export type MappedSlots = { ok: bool, slots: u32[], types: u32[] }
+
+export type Input = { stores: Stores, st_paths?: string[], only_pctx?: bool }
+
+export type Output = { partitioned: PartitionedStores, mapped: MappedSlots }
+
+export default function (in: Input): Output {
+    if (in.st_paths.is_not_null) {
+        return {
+            partitioned: emptyPartition(),
+            mapped: mapSlots(in.stores, in.st_paths, in.only_pctx.or_false)
+        }
+    }
+
+    return {
+        partitioned: partitionStores(in.stores),
+        mapped: { ok: false, slots: [], types: [] }
+    }
+}
+
+function emptyPartition(): PartitionedStores {
+    return {
+        pctx_indices: [],
+        pctx_types: [],
+        pctx_paths: [],
+        non_pctx_indices: [],
+        non_pctx_stores: {
+            paths: [],
+            handles: [],
+            types: [],
+            readable: [],
+            writable: []
+        }
+    }
+}
+
+function partitionStores(stores: Stores): PartitionedStores {
+    const empty_u: u32[] = []
+
+    const split = loop({ pos: 0, pctx: empty_u, rest: empty_u }, {
+        while: st => st.pos < stores.paths.length,
+        next: st => {
+            const idx: u32 = integers.narrow(st.pos)
+
+            if (strings.startsWith(stores.paths[st.pos], pctx_prefix)) {
+                st.pctx = st.pctx.push(idx).value
+            } else {
+                st.rest = st.rest.push(idx).value
+            }
+
+            st.pos += 1
+        }
+    })
+
+    return {
+        pctx_indices: split.pctx,
+        pctx_types: split.pctx.map(i => stores.types[i]).value,
+        pctx_paths: split.pctx.map(i => stores.paths[i]).value,
+        non_pctx_indices: split.rest,
+        non_pctx_stores: {
+            paths: split.rest.map(i => stores.paths[i]).value,
+            handles: split.rest.map(i => stores.handles[i]).value,
+            types: split.rest.map(i => stores.types[i]).value,
+            readable: split.rest.map(i => stores.readable[i]).value,
+            writable: split.rest.map(i => stores.writable[i]).value
+        }
+    }
+}
+
+function mapSlots(stores: Stores, st_paths: string[], only_pctx: bool): MappedSlots {
+    const empty_u: u32[] = []
+
+    return loop({
+        pos: 0,
+        ok: true,
+        slots: empty_u,
+        types: empty_u
+    }, {
+        while: c => c.ok && c.pos < stores.paths.length,
+        next: c => {
+            const p = stores.paths[c.pos]
+
+            if (!only_pctx || strings.startsWith(p, pctx_prefix)) {
+                const slot = st_paths.indexOf(p)
+
+                c.ok = slot.is_not_null
+
+                if (slot.is_not_null) {
+                    c.slots = c.slots.push(integers.narrow(slot)).value
+                    c.types = c.types.push(stores.types[c.pos]).value
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => ({ ok: c.ok, slots: c.slots, types: c.types })
+    })
+}

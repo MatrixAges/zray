@@ -60,12 +60,11 @@ export default function compressLevel1(in: Input): Output {
 
             s.head[h] = rel_pos
 
-            const in_win =
-                (
-                    - cur_rel != none_u32
-                    - and cur_rel < rel_pos
-                    - and rel_pos - cur_rel <= win32
-                )
+            const in_win = (
+                - cur_rel != none_u32
+                - and cur_rel < rel_pos
+                - and rel_pos - cur_rel <= win32
+            )
             const cur = in_win ? s.base_pos + cur_rel : 0
 
             const matched = in_win && bytes.readU32LeOrZero(in.src, cur) == v4

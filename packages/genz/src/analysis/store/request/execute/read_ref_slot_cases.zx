@@ -99,11 +99,10 @@ function emitSlotCase(req: {
 
     const sc_slot = open(req.stmts)
 
-    const sync =
-        (
-            - req.index < req.objects.ref_sync.length
-            - and req.objects.ref_sync[req.index]
-        )
+    const sync = (
+        - req.index < req.objects.ref_sync.length
+        - and req.objects.ref_sync[req.index]
+    )
 
     const locked = acquireUnsync({
         ctx: ct_slot.state,
@@ -114,17 +113,15 @@ function emitSlotCase(req: {
         yes: req.yes
     })
 
-    const has_io =
-        (
-            - req.index < req.objects.ref_init_io.length
-            - and req.objects.ref_init_io[req.index]
-        )
+    const has_io = (
+        - req.index < req.objects.ref_init_io.length
+        - and req.objects.ref_init_io[req.index]
+    )
 
-    const has_proc =
-        (
-            - req.index < req.objects.ref_init_process.length
-            - and req.objects.ref_init_process[req.index]
-        )
+    const has_proc = (
+        - req.index < req.objects.ref_init_process.length
+        - and req.objects.ref_init_process[req.index]
+    )
 
     const ret_expr = refValue({
         ctx: locked.ctx,

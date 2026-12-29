@@ -105,12 +105,11 @@ export default function (in: Input): Output {
                         if (alias != max_u32) {
                             const alias_u64: u64 = alias
 
-                            const propagate_owned =
-                                (
-                                    - has_storage[row]
-                                    - and cur.owned[alias_u64]
-                                    - and !cur.owned[row]
-                                )
+                            const propagate_owned = (
+                                - has_storage[row]
+                                - and cur.owned[alias_u64]
+                                - and !cur.owned[row]
+                            )
 
                             if (propagate_owned) {
                                 cur.owned[row] = true
@@ -153,22 +152,20 @@ export default function (in: Input): Output {
                                 const is_call = pkind == ExpressionKind.Call
                                 const call_needs_block = has_storage[p] || use != Use.Read
 
-                                const safe_str_call =
-                                    (
-                                        - is_call
-                                        - and isScalarStringSafeCall({ source, row: p })
-                                    )
+                                const safe_str_call = (
+                                    - is_call
+                                    - and isScalarStringSafeCall({ source, row: p })
+                                )
 
                                 const call_blocks = (
                                     - is_call
                                     - and call_needs_block
                                     - and !safe_str_call
                                 )
-                                const list_blocks =
-                                    (
-                                        - pkind == ExpressionKind.ListOperation
-                                        - and use == Use.Borrow
-                                    )
+                                const list_blocks = (
+                                    - pkind == ExpressionKind.ListOperation
+                                    - and use == Use.Borrow
+                                )
                                 const blocks_parent = call_blocks || list_blocks
 
                                 if (blocks_parent) {
@@ -204,12 +201,11 @@ export default function (in: Input): Output {
                                 }
                             }
 
-                            const borrow_escapes =
-                                (
-                                    - cur.live[p] == func_escape
-                                    - and use == Use.Borrow
-                                    - and has_storage[c]
-                                )
+                            const borrow_escapes = (
+                                - cur.live[p] == func_escape
+                                - and use == Use.Borrow
+                                - and has_storage[c]
+                            )
 
                             if (borrow_escapes) {
                                 if (cur.live[c] != func_escape) {

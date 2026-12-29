@@ -40,11 +40,10 @@ export default function (in: Input): Output {
             }
 
             const drop_apply = imp.count == 1 && name == "__zx_apply_fn"
-            const eff_alias =
-                (
-                    - imp.kind == ImportKind.TypeOnly
-                    - and strings.startsWith(name, "__ZxEff")
-                )
+            const eff_alias = (
+                - imp.kind == ImportKind.TypeOnly
+                - and strings.startsWith(name, "__ZxEff")
+            )
 
             const txn_alias = in.effects_has_env && eff_alias
 

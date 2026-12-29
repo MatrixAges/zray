@@ -23,11 +23,10 @@ export default function (in: Input): Output {
     if (name != method_pick && name != method_omit) {
         const owner = tree.nodes[callee.first]
 
-        const qualified =
-            (
-                - owner.kind == ExprKind.Field
-                - and tree.nodes[owner.first].kind == ExprKind.Identifier
-            )
+        const qualified = (
+            - owner.kind == ExprKind.Field
+            - and tree.nodes[owner.first].kind == ExprKind.Identifier
+        )
 
         const root = match {
             qualified => tree.nodes[owner.first],

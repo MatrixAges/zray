@@ -155,11 +155,10 @@ export default function (in: Input): Output {
         if (eq_var) {
             const fb = facts[witness.fact_b]
 
-            const arr_min =
-                (
-                    - fb.kind == FactKind.NonEmpty
-                    - or fb.kind == FactKind.StaticLength
-                )
+            const arr_min = (
+                - fb.kind == FactKind.NonEmpty
+                - or fb.kind == FactKind.StaticLength
+            )
 
             return arr_min && sameKey({ a: fb.arr, b: fa.arr }) && fb.len >= lb
         }
@@ -223,17 +222,15 @@ function checkArrSub(
             return false
         }
 
-        const forward =
-            (
-                - sameKey({ a: fa.arr, b: arr })
-                - and sameKey({ a: fa.idx, b: barr })
-            )
+        const forward = (
+            - sameKey({ a: fa.arr, b: arr })
+            - and sameKey({ a: fa.idx, b: barr })
+        )
 
-        const backward =
-            (
-                - sameKey({ a: fa.arr, b: barr })
-                - and sameKey({ a: fa.idx, b: arr })
-            )
+        const backward = (
+            - sameKey({ a: fa.arr, b: barr })
+            - and sameKey({ a: fa.idx, b: arr })
+        )
 
         return forward || backward
     }
@@ -242,12 +239,11 @@ function checkArrSub(
         return false
     }
 
-    const bound =
-        (
-            - fa.kind == FactKind.UpperBound
-            - or fa.kind == FactKind.LessEqLen
-            - or fa.kind == FactKind.LengthEqVar
-        )
+    const bound = (
+        - fa.kind == FactKind.UpperBound
+        - or fa.kind == FactKind.LessEqLen
+        - or fa.kind == FactKind.LengthEqVar
+    )
 
     return bound && sameKey({ a: fa.idx, b: rhs.b_key }) && sameKey({ a: fa.arr, b: arr })
 }

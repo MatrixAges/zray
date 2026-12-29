@@ -89,16 +89,14 @@ function escapesRoot(tail: string): bool {
             const width = end - state.offset
             const is_dot = width == 1 && source[state.offset] == ascii_dot
 
-            const dot_pair =
-                (
-                    - width == 2
-                    - and source[state.offset] == ascii_dot
-                )
-            const is_parent =
-                (
-                    - dot_pair
-                    - and source[state.offset + 1] == ascii_dot
-                )
+            const dot_pair = (
+                - width == 2
+                - and source[state.offset] == ascii_dot
+            )
+            const is_parent = (
+                - dot_pair
+                - and source[state.offset + 1] == ascii_dot
+            )
 
             if (is_parent) {
                 if (state.depth.is_zero) {

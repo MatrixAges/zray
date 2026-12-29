@@ -116,11 +116,10 @@ export default function (in: Input): Output {
 
         const matched_kind = row({ tables, id: type_id.id }).kind
 
-        const owner_kind =
-            (
-                - matched_kind == Kind.Enumeration
-                - or matched_kind == Kind.TaggedUnion
-            )
+        const owner_kind = (
+            - matched_kind == Kind.Enumeration
+            - or matched_kind == Kind.TaggedUnion
+        )
 
         if (type_id.found && owner_kind) {
             const names = in.source.type_only_imports

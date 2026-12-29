@@ -25,11 +25,10 @@ export default function (in: Input): Output {
         while: s => s.i < in.count,
         next: s => {
             const raw = memory.readTextColumn(in.paths, s.i, false).or_empty
-            const is_state =
-                (
-                    - strings.endsWith(raw, app_listener_suffix)
-                    - or strings.endsWith(raw, app_state_suffix)
-                )
+            const is_state = (
+                - strings.endsWith(raw, app_listener_suffix)
+                - or strings.endsWith(raw, app_state_suffix)
+            )
 
             if (is_state) {
                 const norm = normalizeStatePath(raw, in.root_dir)

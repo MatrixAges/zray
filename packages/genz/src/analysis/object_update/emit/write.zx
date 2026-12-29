@@ -105,12 +105,11 @@ function writeMulti(req: { state: Input, changes: Changes }): Output {
                 name: indexedValueName(state.source.value_name, cur.index)
             })
 
-            const reset =
-                (
-                    - reset_fields.is_not_null
-                    - and cur.index < reset_fields.length
-                    - and reset_fields[cur.index]
-                )
+            const reset = (
+                - reset_fields.is_not_null
+                - and cur.index < reset_fields.length
+                - and reset_fields[cur.index]
+            )
 
             const step = writeMember({
                 context: value.state,

@@ -80,11 +80,10 @@ export default function (in: Input): Output {
 
                 const single_prev = previous.end == previous.start + 1
                 const member_access = single_prev && source[previous.start] == ascii_dot
-                const dot_here =
-                    (
-                        - token.end == token.start + 1
-                        - and source[token.start] == ascii_dot
-                    )
+                const dot_here = (
+                    - token.end == token.start + 1
+                    - and source[token.start] == ascii_dot
+                )
 
                 if (member_access || dot_here) {
                     state.saw_dot = true
@@ -120,16 +119,14 @@ export default function (in: Input): Output {
                             previous.start,
                             previous.end
                         )
-                        const is_const_keyword =
-                            (
-                                - previous.kind == Kind.Identifier
-                                - and bytes.equals(prev_bytes, const_keyword)
-                            )
-                        const is_assign =
-                            (
-                                - next_token.end == next_token.start + 1
-                                - and source[next_token.start] == ascii_equals
-                            )
+                        const is_const_keyword = (
+                            - previous.kind == Kind.Identifier
+                            - and bytes.equals(prev_bytes, const_keyword)
+                        )
+                        const is_assign = (
+                            - next_token.end == next_token.start + 1
+                            - and source[next_token.start] == ascii_equals
+                        )
                         const is_const_decl = is_const_keyword && is_assign
 
                         if (!is_const_decl) {
@@ -162,25 +159,22 @@ export default function (in: Input): Output {
                     }
                 } else if (token.kind == Kind.Builtin) {
                     const tok_bytes = bytes.slice(source, token.start, token.end)
-                    const is_import =
-                        (
-                            - token.end - token.start == import_builtin.length
-                            - and source[token.start] == ascii_at
-                            - and bytes.equals(tok_bytes, import_builtin)
-                        )
+                    const is_import = (
+                        - token.end - token.start == import_builtin.length
+                        - and source[token.start] == ascii_at
+                        - and bytes.equals(tok_bytes, import_builtin)
+                    )
                     const call = is_import ? imported(after) : null
 
                     if (call.is_not_null) {
-                        const has_eq =
-                            (
-                                - single_prev
-                                - and source[previous.start] == ascii_equals
-                            )
-                        const at_binding =
-                            (
-                                - before.kind == Kind.Identifier
-                                - and has_eq
-                            )
+                        const has_eq = (
+                            - single_prev
+                            - and source[previous.start] == ascii_equals
+                        )
+                        const at_binding = (
+                            - before.kind == Kind.Identifier
+                            - and has_eq
+                        )
                         const binding: u8[]? = match {
                             at_binding =>
                                 bytes.slice(source, before.start, before.end),

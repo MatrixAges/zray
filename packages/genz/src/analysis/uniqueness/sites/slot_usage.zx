@@ -23,11 +23,10 @@ export default function (in: Input): Output {
         next: site => {
             const left = site.index
             const left_role = sites.role[left]
-            const in_range =
-                (
-                    - in.slot >= sites.lo[left]
-                    - and in.slot < sites.hi[left]
-                )
+            const in_range = (
+                - in.slot >= sites.lo[left]
+                - and in.slot < sites.hi[left]
+            )
             const candidate = left_role != Role.observe && in_range
 
             if (candidate) {

@@ -131,11 +131,10 @@ export default function (in: Input): Output {
     }
 
     if (has_fields) {
-        const invalid_union =
-            (
-                - type_kind == Kind.TaggedUnion
-                - and (in.table.labels[in.index].is_empty || second.is_zero)
-            )
+        const invalid_union = (
+            - type_kind == Kind.TaggedUnion
+            - and (in.table.labels[in.index].is_empty || second.is_zero)
+        )
 
         if (invalid_union) {
             return false

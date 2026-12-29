@@ -48,11 +48,10 @@ export default function (in: Input): Output {
                         target: target({ graph: request.graph, root })
                     })
 
-                    const sequence =
-                        (
-                            - plan.route == IndexRoute.List
-                            - or plan.route == IndexRoute.Tuple
-                        )
+                    const sequence = (
+                        - plan.route == IndexRoute.List
+                        - or plan.route == IndexRoute.Tuple
+                    )
                     const type_id: u32? = match {
                         plan.route == IndexRoute.String => scalar_u8,
                         sequence && plan.declared => plan.child,

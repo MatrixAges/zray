@@ -71,11 +71,10 @@ export default function (in: Input): Output {
                 current.stack.is_empty => null,
                 _ => current.stack[current.stack.length - 1]
             }
-            const inside_angle =
-                (
-                    - parent.is_not_null
-                    - and current.input.tokens[parent].text == less
-                )
+            const inside_angle = (
+                - parent.is_not_null
+                - and current.input.tokens[parent].text == less
+            )
             const double_close = match {
                 token.text != shift_right => false,
                 !inside_angle => false,
@@ -93,37 +92,33 @@ export default function (in: Input): Output {
                     index: current.index
                 })
             }
-            const closing =
-                (
-                    - token.closing
-                    - or generic_close
-                    - or token.text == close_object
-                    - or token.text == close_call
-                    - or token.text == close_list
-                )
-            const opening =
-                (
-                    - token.opening
-                    - or generic_open
-                    - or token.text == open_object
-                    - or token.text == open_call
-                    - or token.text == open_list
-                )
+            const closing = (
+                - token.closing
+                - or generic_close
+                - or token.text == close_object
+                - or token.text == close_call
+                - or token.text == close_list
+            )
+            const opening = (
+                - token.opening
+                - or generic_open
+                - or token.text == open_object
+                - or token.text == open_call
+                - or token.text == open_list
+            )
             const previous = match {
                 current.index.is_zero => "",
                 _ => current.input.tokens[current.index - 1].text
             }
-            const next_is_colon =
-                (
-                    - current.index + 1 < current.input.tokens.length
-                    - and current.input.tokens[current.index + 1].text == colon
-                )
+            const next_is_colon = (
+                - current.index + 1 < current.input.tokens.length
+                - and current.input.tokens[current.index + 1].text == colon
+            )
             const default_label = token.text == keyword_default && next_is_colon
-            const selection =
-                (
-                    - parent.is_not_null
-                    - and (token.text == keyword_case || default_label)
-                )
+            const selection = (
+                - parent.is_not_null
+                - and (token.text == keyword_case || default_label)
+            )
             const prior_selection = selection && current.selections[parent]
 
             const depth = (
@@ -132,19 +127,17 @@ export default function (in: Input): Output {
                 - sub (prior_selection ? 1 : 0)
             )
 
-            const previous_generic_open =
-                (
-                    - parent.is_not_null
-                    - and parent + 1 == current.index
-                    - and previous == less
-                )
+            const previous_generic_open = (
+                - parent.is_not_null
+                - and parent + 1 == current.index
+                - and previous == less
+            )
             const previous_angle = previous == greater || previous == shift_right
-            const previous_generic_close =
-                (
-                    - current.index.is_not_zero
-                    - and current.partners[current.index - 1].is_not_null
-                    - and previous_angle
-                )
+            const previous_generic_close = (
+                - current.index.is_not_zero
+                - and current.partners[current.index - 1].is_not_null
+                - and previous_angle
+            )
 
             const gap = gapWidth({
                 previous,
@@ -157,12 +150,11 @@ export default function (in: Input): Output {
                 previous_generic_close
             })
 
-            const previous_operator =
-                (
-                    - operatorPriority(previous) != no_operator
-                    - and !previous_generic_open
-                    - and !previous_generic_close
-                )
+            const previous_operator = (
+                - operatorPriority(previous) != no_operator
+                - and !previous_generic_open
+                - and !previous_generic_close
+            )
 
             const condition = (
                 - token.boundary

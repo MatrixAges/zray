@@ -16,12 +16,11 @@ export default function (in: Input): Output {
             if (req.expr_kinds[state.idx] == ExpressionKind.Scope) {
                 const sp_idx = state.idx * 2
 
-                const same_sp =
-                    (
-                        - sp_idx + 1 < req.expr_spans.length
-                        - and req.expr_spans[sp_idx] == loop_span.start
-                        - and req.expr_spans[sp_idx + 1] == loop_span.end
-                    )
+                const same_sp = (
+                    - sp_idx + 1 < req.expr_spans.length
+                    - and req.expr_spans[sp_idx] == loop_span.start
+                    - and req.expr_spans[sp_idx + 1] == loop_span.end
+                )
 
                 if (same_sp && scopeUsesRow(req, state.idx, row)) {
                     state.found = true
@@ -51,11 +50,10 @@ function scopeUsesRow(req: Req, scope_row: u64, row: u64): bool {
                 st.found = true
             } else if (val < req.expr_kinds.length) {
                 const vk = req.expr_kinds[val]
-                const is_proj =
-                    (
-                        - vk == ExpressionKind.TupleField
-                        - or vk == ExpressionKind.Field
-                    )
+                const is_proj = (
+                    - vk == ExpressionKind.TupleField
+                    - or vk == ExpressionKind.Field
+                )
 
                 if (is_proj && req.expr_lhs[val] == row) {
                     st.found = true

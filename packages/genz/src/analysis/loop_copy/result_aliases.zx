@@ -38,11 +38,10 @@ export default function (in: Input): Output {
         const bound = sym < bindings.has_rhs.length && bindings.has_rhs[sym]
         const part = sym < bindings.is_part.length && bindings.is_part[sym]
 
-        const direct =
-            (
-                - !bound
-                - or expressions.kinds[bindings.rhs[sym]] == ExpressionKind.Call
-            )
+        const direct = (
+            - !bound
+            - or expressions.kinds[bindings.rhs[sym]] == ExpressionKind.Call
+        )
 
         if (!part && direct) {
             return []

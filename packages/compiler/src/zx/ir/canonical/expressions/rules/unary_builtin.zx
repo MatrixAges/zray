@@ -53,12 +53,11 @@ export default function (in: Input): Output {
             return false
         }
 
-        const bits =
-            (
-                - dst == scalar_bool
-                - or dst_num == Numeric.Integer
-                - or dst_num == Numeric.Signed
-            )
+        const bits = (
+            - dst == scalar_bool
+            - or dst_num == Numeric.Integer
+            - or dst_num == Numeric.Signed
+        )
 
         return match in.operator {
             UnaryOperator.VecReduceMax => dst_num != Numeric.Other,

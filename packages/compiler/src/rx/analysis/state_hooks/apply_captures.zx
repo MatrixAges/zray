@@ -147,11 +147,10 @@ function stepWork(req: {
     const node = program.expressions.nodes[item.index]
     const k = node.kind
 
-    const deny_rw =
-        (
-            - skip_name.is_not_null
-            - and (k == ExprKind.StateBlock || k == ExprKind.Match)
-        )
+    const deny_rw = (
+        - skip_name.is_not_null
+        - and (k == ExprKind.StateBlock || k == ExprKind.Match)
+    )
 
     if (deny_rw) {
         return { ...st, ok: false }

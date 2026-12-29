@@ -158,21 +158,19 @@ function checkThreadCall(source: Input, row: u64): u32? {
     const arg: u64 = expressions.extra[call_lhs + 1]
     const callee_idx: u64 = callee
 
-    const is_ref =
-        (
-            - arg < expressions.kinds.length
-            - and expressions.kinds[arg] == ExpressionKind.Reference
-        )
+    const is_ref = (
+        - arg < expressions.kinds.length
+        - and expressions.kinds[arg] == ExpressionKind.Reference
+    )
 
     if (!is_ref || expressions.lhs[arg].is_not_zero) {
         return null
     }
 
-    const ok_id =
-        (
-            - callee_idx < input_types.length
-            - and callee_idx < value_functions.length
-        )
+    const ok_id = (
+        - callee_idx < input_types.length
+        - and callee_idx < value_functions.length
+    )
 
     if (!ok_id || !value_functions[callee_idx]) {
         return null
@@ -186,11 +184,10 @@ function checkThreadCall(source: Input, row: u64): u32? {
     const same_state = input_types[callee_idx] == out && out == state_type
     const out_idx: u64 = out
 
-    const is_obj =
-        (
-            - out_idx < types_kinds.length
-            - and kind(types_kinds[out_idx]) == Kind.Object
-        )
+    const is_obj = (
+        - out_idx < types_kinds.length
+        - and kind(types_kinds[out_idx]) == Kind.Object
+    )
 
     if (!same_state || !is_obj) {
         return null

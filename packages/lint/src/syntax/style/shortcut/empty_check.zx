@@ -26,17 +26,15 @@ export default function (in: Input): Output {
     const zero = "0"
     const one = "1"
 
-    const left_zero =
-        (
-            - isLengthOrSize(left, in.source)
-            - and isIntLiteral(right, in.source, zero)
-        )
+    const left_zero = (
+        - isLengthOrSize(left, in.source)
+        - and isIntLiteral(right, in.source, zero)
+    )
 
-    const right_zero =
-        (
-            - isLengthOrSize(right, in.source)
-            - and isIntLiteral(left, in.source, zero)
-        )
+    const right_zero = (
+        - isLengthOrSize(right, in.source)
+        - and isIntLiteral(left, in.source, zero)
+    )
 
     const len_eq_zero = left_zero || right_zero
 
@@ -48,17 +46,15 @@ export default function (in: Input): Output {
             return { span: node.span, message: msg_is_empty }
         }
 
-        const left_one =
-            (
-                - isLengthField(left, in.source)
-                - and isIntLiteral(right, in.source, one)
-            )
+        const left_one = (
+            - isLengthField(left, in.source)
+            - and isIntLiteral(right, in.source, one)
+        )
 
-        const right_one =
-            (
-                - isLengthField(right, in.source)
-                - and isIntLiteral(left, in.source, one)
-            )
+        const right_one = (
+            - isLengthField(right, in.source)
+            - and isIntLiteral(left, in.source, one)
+        )
 
         if (left_one || right_one) {
             return { span: node.span, message: msg_is_single }

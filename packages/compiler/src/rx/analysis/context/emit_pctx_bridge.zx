@@ -1,12 +1,12 @@
 import integers from "std:integer"
-import strings from "std:string"
 import { type_id_void } from "core/const"
-import { pctx_defer_handle, pctx_prefix } from "core/store_table/const"
+import { pctx_defer_handle } from "core/store_table/const"
 import { kind_tuple } from "core/type_table/const"
 
 import { effectWrapperIr } from "../state_hooks"
 import buildPctxBridge from "./build_pctx_bridge"
 import internCapType from "./intern_cap_type"
+import storeSlots from "./pctx_store_slots"
 
 import type { Stores } from "core/store_table/model"
 import type { Table } from "core/type_table/model"
@@ -46,28 +46,21 @@ export type DeferReq = {
 
 export type EntryReq = { fn_id: u32, info: FnInfo, register_context: bool }
 
-export type Input = {
-    src: PlanInput,
-    st: EmitState,
-    defer?: DeferReq,
-    entry?: EntryReq
-}
+export type BridgeReq = { src: PlanInput, defer?: DeferReq, entry?: EntryReq }
 
-export type Output = { id: u32, st: EmitState }
-
-export default function (in: Input): Output {
-    if (in.defer.is_not_null) {
-        return lowerDeferClone(in.src, in.st, in.defer)
+export default function emitPctxBridge(mut st: EmitState, req: BridgeReq): u32 {
+    if (req.defer.is_not_null) {
+        return lowerDeferClone(st, req.src, req.defer)
     }
 
-    if (in.entry.is_not_null) {
-        return resolveCachedBridge(in.src, in.st, in.entry)
+    if (req.entry.is_not_null) {
+        return resolveCachedBridge(st, req.src, req.entry)
     }
 
-    return { id: 0, st: in.st }
+    return 0
 }
 
-function lowerDeferClone(src: PlanInput, st: EmitState, req: DeferReq): Output {
+function lowerDeferClone(mut st: EmitState, src: PlanInput, req: DeferReq): u32 {
     const { cl, eff_target_id, eff_in_type, clean_stores, clean_slots } = req
 
     const src_file = src.fn_files[cl.orig_fn_id]
@@ -99,24 +92,25 @@ function lowerDeferClone(src: PlanInput, st: EmitState, req: DeferReq): Output {
         )
     }
 
-    const with_clean = copy(st.entries).push(clean_entry).value
+    st.entries = st.entries.push(clean_entry).value
 
-    const pctx_mapped = mapSlots(req.orig_eff_stores, cl.stores.paths, true)
-    const non_pctx_mapped = mapSlots(clean_stores, cl.stores.paths, false)
+    const pctx_mapped = storeSlots({
+        stores: req.orig_eff_stores,
+        st_paths: cl.stores.paths,
+        only_pctx: true
+    }).mapped
+
+    const non_pctx_mapped = storeSlots({
+        stores: clean_stores,
+        st_paths: cl.stores.paths,
+        only_pctx: false
+    }).mapped
 
     if (!pctx_mapped.ok || !non_pctx_mapped.ok) {
-        return {
-            id: 0,
-            st: {
-                ok: false,
-                error_message:
-                    "missing defer store slot during capability lowering",
-                delta: st.delta,
-                entries: with_clean,
-                cache_keys: st.cache_keys,
-                cache_vals: st.cache_vals
-            }
-        }
+        st.ok = false
+        st.error_message = "missing defer store slot during capability lowering"
+
+        return 0
     }
 
     const orig_in = src.fn_inputs[cl.orig_fn_id]
@@ -134,7 +128,7 @@ function lowerDeferClone(src: PlanInput, st: EmitState, req: DeferReq): Output {
         non_pctx_slots: non_pctx_mapped.slots
     })
 
-    const sync_id: u32 = integers.narrow(src.fn_files.length + with_clean.length)
+    const sync_id: u32 = integers.narrow(src.fn_files.length + st.entries.length)
     const sync_handles = copy(cl.stores.handles).with(0, pctx_defer_handle)
 
     const sync_entry: CapEmitEntry = {
@@ -150,17 +144,9 @@ function lowerDeferClone(src: PlanInput, st: EmitState, req: DeferReq): Output {
         )
     }
 
-    return {
-        id: sync_id,
-        st: {
-            ok: st.ok,
-            error_message: st.error_message,
-            delta: st.delta,
-            entries: with_clean.push(sync_entry).value,
-            cache_keys: st.cache_keys,
-            cache_vals: st.cache_vals
-        }
-    }
+    st.entries = st.entries.push(sync_entry).value
+
+    return sync_id
 }
 
 function deferSynth(
@@ -183,19 +169,16 @@ function deferSynth(
     }
 }
 
-function resolveCachedBridge(src: PlanInput, st: EmitState, entry: EntryReq): Output {
+function resolveCachedBridge(mut st: EmitState, src: PlanInput, entry: EntryReq): u32 {
     const { fn_id, info, register_context } = entry
 
     const hit_idx = st.cache_keys.indexOf(fn_id)
 
     if (hit_idx.is_not_null) {
-        return {
-            id: st.cache_vals[hit_idx],
-            st
-        }
+        return st.cache_vals[hit_idx]
     }
 
-    const part = partitionStores(info.stores)
+    const part = storeSlots({ stores: info.stores }).partitioned
     const orig_in = info.input_type
     const orig_out = info.output_type
     const orig_in_void = orig_in == type_id_void
@@ -203,14 +186,12 @@ function resolveCachedBridge(src: PlanInput, st: EmitState, entry: EntryReq): Ou
     const head: u32[] = [orig_in]
     const elems = orig_in_void ? part.pctx_types : head.concat(part.pctx_types).value
 
-    const bridge_type = match {
-        direct_wrap => {
-            id: part.pctx_types[0],
-            delta: st.delta
-        },
-        _ => internCapType({
-            tables: { base: src.types, delta: st.delta },
-            row: {
+    const bridge_type_id: u32 = match {
+        direct_wrap => part.pctx_types[0],
+        _ => internCapType(
+            st.delta,
+            src.types,
+            {
                 code: kind_tuple,
                 label: "",
                 first: 0,
@@ -218,7 +199,7 @@ function resolveCachedBridge(src: PlanInput, st: EmitState, entry: EntryReq): Ou
                 ids: elems,
                 names: []
             }
-        })
+        )
     }
 
     const bridge_ir = buildPctxBridge({
@@ -228,7 +209,7 @@ function resolveCachedBridge(src: PlanInput, st: EmitState, entry: EntryReq): Ou
         orig_output_type: orig_out,
         orig_input_void: orig_in_void,
         orig_output_void: orig_out == type_id_void,
-        bridge_input_type: bridge_type.id,
+        bridge_input_type: bridge_type_id,
         pctx_slot_indices: part.pctx_indices,
         pctx_types: part.pctx_types,
         non_pctx_slots: part.non_pctx_indices
@@ -251,7 +232,7 @@ function resolveCachedBridge(src: PlanInput, st: EmitState, entry: EntryReq): Ou
         synth: {
             new_fn_id: new_id,
             file_name: `${info.file_name}::__zx_pctx_bind_${new_id}`,
-            input_type: bridge_type.id,
+            input_type: bridge_type_id,
             output_type: orig_out,
             orchestration: part.non_pctx_indices.is_not_empty,
             stores: part.non_pctx_stores,
@@ -263,88 +244,9 @@ function resolveCachedBridge(src: PlanInput, st: EmitState, entry: EntryReq): Ou
         }
     }
 
-    return {
-        id: new_id,
-        st: {
-            ok: st.ok,
-            error_message: st.error_message,
-            delta: bridge_type.delta,
-            entries: copy(st.entries).push(synth_entry).value,
-            cache_keys: copy(st.cache_keys).push(fn_id).value,
-            cache_vals: copy(st.cache_vals).push(new_id).value
-        }
-    }
-}
+    st.entries = st.entries.push(synth_entry).value
+    st.cache_keys = st.cache_keys.push(fn_id).value
+    st.cache_vals = st.cache_vals.push(new_id).value
 
-function partitionStores(stores: Stores): {
-    pctx_indices: u32[],
-    pctx_types: u32[],
-    pctx_paths: string[],
-    non_pctx_indices: u32[],
-    non_pctx_stores: Stores
-} {
-    const empty_u: u32[] = []
-
-    const split = loop({ pos: 0, pctx: empty_u, rest: empty_u }, {
-        while: st => st.pos < stores.paths.length,
-        next: st => {
-            const idx: u32 = integers.narrow(st.pos)
-
-            if (strings.startsWith(stores.paths[st.pos], pctx_prefix)) {
-                st.pctx = st.pctx.push(idx).value
-            } else {
-                st.rest = st.rest.push(idx).value
-            }
-
-            st.pos += 1
-        }
-    })
-
-    return {
-        pctx_indices: split.pctx,
-        pctx_types: split.pctx.map(i => stores.types[i]).value,
-        pctx_paths: split.pctx.map(i => stores.paths[i]).value,
-        non_pctx_indices: split.rest,
-        non_pctx_stores: {
-            paths: split.rest.map(i => stores.paths[i]).value,
-            handles: split.rest.map(i => stores.handles[i]).value,
-            types: split.rest.map(i => stores.types[i]).value,
-            readable: split.rest.map(i => stores.readable[i]).value,
-            writable: split.rest.map(i => stores.writable[i]).value
-        }
-    }
-}
-
-function mapSlots(
-    stores: Stores,
-    st_paths: string[],
-    only_pctx: bool
-): { ok: bool, slots: u32[], types: u32[] } {
-    const empty_u: u32[] = []
-
-    return loop({
-        pos: 0,
-        ok: true,
-        slots: empty_u,
-        types: empty_u
-    }, {
-        while: c => c.ok && c.pos < stores.paths.length,
-        next: c => {
-            const p = stores.paths[c.pos]
-
-            if (!only_pctx || strings.startsWith(p, pctx_prefix)) {
-                const slot = st_paths.indexOf(p)
-
-                c.ok = slot.is_not_null
-
-                if (slot.is_not_null) {
-                    c.slots = c.slots.push(integers.narrow(slot)).value
-                    c.types = c.types.push(stores.types[c.pos]).value
-                }
-            }
-
-            c.pos += 1
-        },
-        return: c => ({ ok: c.ok, slots: c.slots, types: c.types })
-    })
+    return new_id
 }

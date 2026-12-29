@@ -66,11 +66,10 @@ export default function compressTwoTable(in: Input): Output {
                 const hit_s = old_s.is_not_zero && back_s < window_size
                 const long_ok = hit_l && back_l < at
                 const short_ok = hit_s && back_s < at
-                const use_long =
-                    (
-                        - long_ok
-                        - and simd.loadU32Le(src, at - back_l - 1) == word.trunc_u32
-                    )
+                const use_long = (
+                    - long_ok
+                    - and simd.loadU32Le(src, at - back_l - 1) == word.trunc_u32
+                )
                 const back = use_long ? back_l : back_s
                 const valid = match {
                     use_long => true,

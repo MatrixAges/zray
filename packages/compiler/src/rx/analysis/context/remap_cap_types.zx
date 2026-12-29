@@ -43,7 +43,7 @@ export default function (in: Input): Output {
 
     const mapped: u32?[] = Array.filled(base.kinds.length, null)
 
-    const result = loop({ pos: 0, mapped, delta: tables.delta }, {
+    const result = loop({ pos: 0, mapped, delta: copy(tables.delta) }, {
         while: s => s.pos < order.length,
         next: s => {
             const id = order[s.pos]
@@ -54,10 +54,7 @@ export default function (in: Input): Output {
             }
 
             if (row.is_not_null) {
-                const added = intern({ tables: { base, delta: s.delta }, row })
-
-                s.mapped[id] = added.id
-                s.delta = added.delta
+                s.mapped[id] = intern(mut s.delta, base, row)
             }
 
             s.pos += 1

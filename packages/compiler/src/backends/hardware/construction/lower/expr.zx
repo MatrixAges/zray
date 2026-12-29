@@ -112,12 +112,11 @@ function stepExpr(program: Program, walk: ExprWalk): ExprWalk {
         res_safes: rest_safes
     }
 
-    const is_agg =
-        (
-            - kind == ExpressionKind.Object
-            - or kind == ExpressionKind.Tuple
-            - or kind == ExpressionKind.Scope
-        )
+    const is_agg = (
+        - kind == ExpressionKind.Object
+        - or kind == ExpressionKind.Tuple
+        - or kind == ExpressionKind.Scope
+    )
 
     if (is_agg) {
         return exprAggregate({

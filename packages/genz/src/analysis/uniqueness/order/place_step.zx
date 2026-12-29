@@ -20,18 +20,16 @@ export default function (in: Input): Output {
         return { next: null, direct: false, indexed: false }
     }
 
-    const field_or_ref =
-        (
-            - expr_kind == ExpressionKind.Field
-            - or expr_kind == ExpressionKind.TupleField
-            - or expr_kind == ExpressionKind.MutRef
-        )
+    const field_or_ref = (
+        - expr_kind == ExpressionKind.Field
+        - or expr_kind == ExpressionKind.TupleField
+        - or expr_kind == ExpressionKind.MutRef
+    )
 
-    const optional_step =
-        (
-            - in.include_index_optional
-            - and expr_kind == ExpressionKind.OptionalValue
-        )
+    const optional_step = (
+        - in.include_index_optional
+        - and expr_kind == ExpressionKind.OptionalValue
+    )
 
     if (field_or_ref || optional_step) {
         return { next: lhs, direct: true, indexed: false }

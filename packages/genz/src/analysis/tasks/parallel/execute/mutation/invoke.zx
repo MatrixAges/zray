@@ -85,11 +85,10 @@ export default function (in: Input): Output {
     const types = in.emit.cache.types
     const output_id = in.call.output_types[id]
 
-    const empty =
-        (
-            - types.kinds[output_id] == kind_scalar
-            - and types.first[output_id] == scalar_void
-        )
+    const empty = (
+        - types.kinds[output_id] == kind_scalar
+        - and types.first[output_id] == scalar_void
+    )
 
     const result = match {
         in.shadows.is_empty => invoked,

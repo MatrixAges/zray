@@ -88,11 +88,10 @@ export default function (in: Input): Output {
                             index: previous.index
                         })
 
-                        previous.valid =
-                            (
-                                - earlier.name != previous.name
-                                - or (earlier.namespace.or_empty) != previous.namespace
-                            )
+                        previous.valid = (
+                            - earlier.name != previous.name
+                            - or (earlier.namespace.or_empty) != previous.namespace
+                        )
                         previous.index += 1
                     },
                     return: state => state.valid
@@ -102,20 +101,18 @@ export default function (in: Input): Output {
             if (current.valid) {
                 if (intrinsic.is_not_null) {
                     const kind_count = current.input.table.kinds.length
-                    const cap_ports =
-                        (
-                            - id.is_null
-                            - and input_type.is_null
-                            - and output_type.is_not_null
-                        )
+                    const cap_ports = (
+                        - id.is_null
+                        - and input_type.is_null
+                        - and output_type.is_not_null
+                    )
 
                     const valid_cap = cap_ports && output_type < kind_count
-                    const valid_plain =
-                        (
-                            - id.is_null
-                            - and input_type.is_null
-                            - and output_type.is_null
-                        )
+                    const valid_plain = (
+                        - id.is_null
+                        - and input_type.is_null
+                        - and output_type.is_null
+                    )
 
                     current.valid = match {
                         intrinsic == capability_hook_intrinsic => valid_cap,

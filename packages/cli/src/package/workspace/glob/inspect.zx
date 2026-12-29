@@ -25,12 +25,11 @@ export default function (in: Input): Output {
         next: s => {
             const rule = component({ text: pattern, from: s.p, pattern: true })
             const part = component({ text: path, from: s.t, pattern: false })
-            const globstar =
-                (
-                    - rule.end - rule.start == 2
-                    - and pattern[rule.start] == ascii_asterisk
-                    - and pattern[rule.start + 1] == ascii_asterisk
-                )
+            const globstar = (
+                - rule.end - rule.start == 2
+                - and pattern[rule.start] == ascii_asterisk
+                - and pattern[rule.start + 1] == ascii_asterisk
+            )
 
             if (globstar) {
                 s.anchor = rule.end

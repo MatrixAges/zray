@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import createFixture from './fixture.ts'
+
+const executable = resolve(process.argv[2])
 
 for (const argv of [
     ['lint', 'main.zx', '--semantic', '--semantic'],
@@ -289,6 +294,68 @@ test('semantic lint / CL-2 preserves vertical RX condition list formatting witho
     try {
         const result = fixture.run(['lint', 'main.rx'])
         assert.equal(result.status, 0, result.stderr)
+    } finally {
+        fixture.cleanup()
+    }
+})
+
+test('semantic lint / DX-91 format anchors condition list opening paren onto assignment line idempotently', () => {
+    const expected = `export type Input = { a: bool, b: bool }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const x = (
+        - in.a
+        - and in.b
+    )
+
+    return x
+}
+`
+
+    const fixture = createFixture({
+        'main.zx': `export type Input = { a: bool, b: bool }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const x =
+        (
+            - in.a
+            - and in.b
+        )
+
+    return x
+}
+`
+    })
+
+    try {
+        const first = spawnSync(executable, ['format', '--write', 'main.zx'], {
+            cwd: fixture.root,
+            encoding: 'utf8',
+            timeout: 60_000,
+            env: { ...process.env, ZXC_CACHE_DIR: `${fixture.root}/cache` }
+        })
+        assert.ifError(first.error)
+        assert.equal(first.status, 0, first.stderr)
+        assert.equal(first.stderr, '')
+        assert.equal(readFileSync(join(fixture.root, 'main.zx'), 'utf8'), expected)
+
+        const second = spawnSync(executable, ['format', 'main.zx'], {
+            cwd: fixture.root,
+            encoding: 'utf8',
+            timeout: 60_000,
+            env: { ...process.env, ZXC_CACHE_DIR: `${fixture.root}/cache` }
+        })
+        assert.ifError(second.error)
+        assert.equal(second.status, 0, second.stderr)
+        assert.equal(second.stderr, '')
+        assert.equal(second.stdout, expected)
+
+        const linted = fixture.run(['lint', 'main.zx'])
+        assert.equal(linted.status, 0, linted.stderr)
     } finally {
         fixture.cleanup()
     }

@@ -33,12 +33,11 @@ export default function (in: Input): Output {
         next: s => {
             const is_live = s.u < live.length && live[s.u]
 
-            const is_ref =
-                (
-                    - is_live
-                    - and table.kinds[s.u] == ExpressionKind.Reference
-                    - and table.lhs[s.u] == sym
-                )
+            const is_ref = (
+                - is_live
+                - and table.kinds[s.u] == ExpressionKind.Reference
+                - and table.lhs[s.u] == sym
+            )
 
             if (is_ref) {
                 const u_id = integers.narrow(s.u)

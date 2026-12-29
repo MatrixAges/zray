@@ -15,11 +15,10 @@ export default function (in: Input): Output {
     const depth = render.frames.length
     const opening = token.kind == JsonKind.OpenObject || token.kind == JsonKind.OpenArray
 
-    const closing =
-        (
-            - token.kind == JsonKind.CloseObject
-            - or token.kind == JsonKind.CloseArray
-        )
+    const closing = (
+        - token.kind == JsonKind.CloseObject
+        - or token.kind == JsonKind.CloseArray
+    )
 
     if (closing) {
         const { parts, frames } = render

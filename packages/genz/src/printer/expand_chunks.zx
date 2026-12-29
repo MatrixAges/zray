@@ -76,11 +76,10 @@ export default function (in: Input): Output {
                 current.stack = current.stack.pop().value
             }
 
-            const expression =
-                (
-                    - raw.action == Action.Expression
-                    - or raw.action == Action.ReturnOperand
-                )
+            const expression = (
+                - raw.action == Action.Expression
+                - or raw.action == Action.ReturnOperand
+            )
             const projected = expression && raw.index.is_not_zero
             const breaks = match {
                 current.scopes.is_empty => empty,
@@ -195,11 +194,10 @@ export default function (in: Input): Output {
                     current.functions = current.functions.pop().value
                 } else if (frame.action == Action.Block) {
                     const outer = current.scopes
-                    const outer_replacements =
-                        (
-                            - outer.is_not_empty
-                            - and outer[outer.length - 1].has_replacements
-                        )
+                    const outer_replacements = (
+                        - outer.is_not_empty
+                        - and outer[outer.length - 1].has_replacements
+                    )
 
                     const plan = block({
                         outer_replacements,

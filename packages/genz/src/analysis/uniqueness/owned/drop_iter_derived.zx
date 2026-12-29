@@ -142,11 +142,10 @@ function collectNonDerived(
                     } else if (k == ExpressionKind.TupleField) {
                         const src = table.lhs[top]
 
-                        const is_op =
-                            (
-                                - src < table.kinds.length
-                                - and table.kinds[src] == ExpressionKind.ListOperation
-                            )
+                        const is_op = (
+                            - src < table.kinds.length
+                            - and table.kinds[src] == ExpressionKind.ListOperation
+                        )
 
                         if (table.rhs[top].is_zero && is_op) {
                             s.work = s.work.push(table.extra[table.lhs[src] + 1]).value

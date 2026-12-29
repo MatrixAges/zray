@@ -79,12 +79,11 @@ export default function (in: Input): Output {
                 decodeOptional(in.expressions.extra[scope_first + 1 + s.b_idx])
             const val: u64 =
                 in.expressions.extra[scope_first + 1 + binding_count + s.b_idx]
-            const obj_match =
-                (
-                    - sym.is_not_null
-                    - and in.expressions.types[val] == state_type
-                    - and in.expressions.kinds[val] == ExpressionKind.Object
-                )
+            const obj_match = (
+                - sym.is_not_null
+                - and in.expressions.types[val] == state_type
+                - and in.expressions.kinds[val] == ExpressionKind.Object
+            )
 
             if ((
                 - obj_match
@@ -126,18 +125,16 @@ export default function (in: Input): Output {
     const scope_result = in.expressions.extra[scope_first]
     const sr_idx: u64 = scope_result
 
-    const sr_obj =
-        (
-            - in.expressions.kinds[sr_idx] == ExpressionKind.Object
-            - and in.expressions.types[sr_idx] == state_type
-        )
+    const sr_obj = (
+        - in.expressions.kinds[sr_idx] == ExpressionKind.Object
+        - and in.expressions.types[sr_idx] == state_type
+    )
 
-    const sr_is_obj =
-        (
-            - !scan.invalid_field
-            - and sr_obj
-            - and in.expressions.rhs[sr_idx] == field_count
-        )
+    const sr_is_obj = (
+        - !scan.invalid_field
+        - and sr_obj
+        - and in.expressions.rhs[sr_idx] == field_count
+    )
 
     const final_scan = match sr_is_obj {
         true => scanFields({
@@ -166,12 +163,11 @@ export default function (in: Input): Output {
 
     const no_chain = !sr_is_obj && scan.chain_syms.length <= 1
 
-    const no_candidates =
-        (
-            - final_scan.invalid
-            - or no_chain
-            - or final_scan.raw_matches.is_empty
-        )
+    const no_candidates = (
+        - final_scan.invalid
+        - or no_chain
+        - or final_scan.raw_matches.is_empty
+    )
 
     if (no_candidates) {
         return null
@@ -223,12 +219,11 @@ export default function (in: Input): Output {
         next: s => {
             const entry = final_scan.raw_matches[s.pos]
             const f_idx: u64 = entry.field_index
-            const keep =
-                (
-                    - final_scan.used[f_idx]
-                    - and !final_scan.disqualified[f_idx]
-                    - and !check.disqualified[f_idx]
-                )
+            const keep = (
+                - final_scan.used[f_idx]
+                - and !final_scan.disqualified[f_idx]
+                - and !check.disqualified[f_idx]
+            )
 
             if (keep) {
                 const existing = s.field_to_slot[f_idx]

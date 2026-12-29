@@ -31,12 +31,11 @@ export default function (in: Input): Output {
 
     const is_local = columns.is_null || in.import_index < locals.length
 
-    const local_has_mask =
-        (
-            - is_local
-            - and mut_masks.is_not_null
-            - and in.import_index < mut_masks.length
-        )
+    const local_has_mask = (
+        - is_local
+        - and mut_masks.is_not_null
+        - and in.import_index < mut_masks.length
+    )
 
     if (local_has_mask) {
         return mut_masks[in.import_index]

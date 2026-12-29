@@ -45,12 +45,11 @@ export default function (in: Input): Output {
 
         const no_opt: u32? = null
 
-        const is_int_subject =
-            (
-                - frame.subject.is_not_null
-                - and frame.subject_type >= scalar_u8
-                - and frame.subject_type <= scalar_i64
-            )
+        const is_int_subject = (
+            - frame.subject.is_not_null
+            - and frame.subject_type >= scalar_u8
+            - and frame.subject_type <= scalar_i64
+        )
 
         const checked = match {
             is_int_subject => foldArm({

@@ -73,11 +73,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const property_keyword =
-        (
-            - in.control.phase == Phase.PatternKey
-            - and token.kind == Kind.Keyword
-        )
+    const property_keyword = (
+        - in.control.phase == Phase.PatternKey
+        - and token.kind == Kind.Keyword
+    )
 
     if (token.kind != Kind.Identifier && !property_keyword) {
         return fail({ state: in, code: "syntax", message: "expected a binding name" })

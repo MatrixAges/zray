@@ -1,7 +1,8 @@
 import bytes from "std:bytes"
-import encoding from "std:encoding"
 import { ascii_carriage_return, ascii_line_feed } from "core/ascii/const"
 import { borrowU8Range } from "memory"
+
+import { width } from "@/condition"
 
 import {
     match_arm_width,
@@ -48,7 +49,7 @@ export default function (in: Input): Output {
 
     const wide = (
         - text.length > match_arm_width
-        - and textWidth(text) > match_arm_width
+        - and width(text) > match_arm_width
     )
 
     if (wrapped || wide) {
@@ -59,26 +60,4 @@ export default function (in: Input): Output {
     }
 
     return null
-}
-
-function textWidth(text: u8[]): u64 {
-    const [failure, _] = try encoding.decodeUtf8(text)
-
-    if (failure.is_not_null) {
-        return text.length
-    }
-
-    return loop({ index: 0, count: 0 }, {
-        while: state => state.index < text.length,
-        next: state => {
-            const byte = text[state.index]
-
-            if (byte < 128 || byte >= 192) {
-                state.count += 1
-            }
-
-            state.index += 1
-        },
-        return: state => state.count
-    })
 }

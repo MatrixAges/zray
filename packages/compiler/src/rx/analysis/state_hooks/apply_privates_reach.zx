@@ -121,12 +121,11 @@ function usesIoType(req: {
     end: u64
 }): bool {
     return req.program.types.nodes.some(n => {
-        const in_range =
-            (
-                - n.kind == TypeKind.Named
-                - and n.name.start >= req.start
-                - and n.name.end <= req.end
-            )
+        const in_range = (
+            - n.kind == TypeKind.Named
+            - and n.name.start >= req.start
+            - and n.name.end <= req.end
+        )
 
         const nm = encoding.sliceBytes(req.source, n.name.start, n.name.end)
 

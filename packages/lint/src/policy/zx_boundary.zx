@@ -160,32 +160,28 @@ export default function (in: Input): Output {
 }
 
 function isLocalFilePrefix(raw: u8[]): bool {
-    const is_rel =
-        (
-            - bytes.startsWithText(raw, 0, "./")
-            - or bytes.startsWithText(raw, 0, "../")
-        )
+    const is_rel = (
+        - bytes.startsWithText(raw, 0, "./")
+        - or bytes.startsWithText(raw, 0, "../")
+    )
 
-    const is_root_or_caret =
-        (
-            - raw.is_not_empty
-            - and (raw[0] == '@' || raw[0] == '^')
-        )
+    const is_root_or_caret = (
+        - raw.is_not_empty
+        - and (raw[0] == '@' || raw[0] == '^')
+    )
 
     const is_dots = raw.length >= 4 && raw[0] == '.' && raw[1] == '.'
 
-    const has_num_parent =
-        (
-            - is_dots
-            - and raw[2] >= '0'
-            - and raw[2] <= '9'
-        )
+    const has_num_parent = (
+        - is_dots
+        - and raw[2] >= '0'
+        - and raw[2] <= '9'
+    )
 
-    const is_num_parent =
-        (
-            - has_num_parent
-            - and bytes.indexOfScalar(raw, 0, '/').is_not_null
-        )
+    const is_num_parent = (
+        - has_num_parent
+        - and bytes.indexOfScalar(raw, 0, '/').is_not_null
+    )
 
     return is_rel || is_root_or_caret || is_num_parent
 }

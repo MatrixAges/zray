@@ -37,17 +37,15 @@ export default function (in: Input): Output {
     const prev_len = in.current.out_held.length
     const prev_ok = prev_len >= out_count + 1
 
-    const prev_hdr =
-        (
-            - prev_ok
-            - and in.current.out_held[0] == out_count + 1
-        )
+    const prev_hdr = (
+        - prev_ok
+        - and in.current.out_held[0] == out_count + 1
+    )
 
-    const prev_end =
-        (
-            - prev_ok
-            - and in.current.out_held[out_count] == prev_len
-        )
+    const prev_end = (
+        - prev_ok
+        - and in.current.out_held[out_count] == prev_len
+    )
 
     const has_prev = out_count >= 1 && prev_hdr && prev_end
 

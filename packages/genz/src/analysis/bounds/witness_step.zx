@@ -317,12 +317,11 @@ function checkDirectFact(input: Input, key: PathKey): u64? {
 
     const fact = input.facts[input.fact_c]
 
-    const matches =
-        (
-            - fact.kind == FactKind.LessConst
-            - and fact.len.is_positive
-            - and sameKey({ a: fact.idx, b: key })
-        )
+    const matches = (
+        - fact.kind == FactKind.LessConst
+        - and fact.len.is_positive
+        - and sameKey({ a: fact.idx, b: key })
+    )
 
     return matches ? fact.len - 1 : null
 }

@@ -31,11 +31,10 @@ export default function (in: Input): Output {
     const val_alias = boxed && state.source.val_aliases_abi[index]
     const view_alias = boxed && changed && state.source.view_aliases_abi[index]
 
-    const pruned =
-        (
-            - index < source.element_storage.length
-            - and source.element_storage[index]
-        )
+    const pruned = (
+        - index < source.element_storage.length
+        - and source.element_storage[index]
+    )
 
     const has_origin = aggregate && !unboxed && !pruned
 
@@ -112,12 +111,11 @@ export default function (in: Input): Output {
         - and source.selected[child]
     )
 
-    const inline_view =
-        (
-            - child_kind == Kind.Object
-            - or child_kind == Kind.Tuple
-            - or child_kind == Kind.TaggedUnion
-        )
+    const inline_view = (
+        - child_kind == Kind.Object
+        - or child_kind == Kind.Tuple
+        - or child_kind == Kind.TaggedUnion
+    )
 
     const view = match {
         target == Kind.Optional => changed ? start + 1 : value,

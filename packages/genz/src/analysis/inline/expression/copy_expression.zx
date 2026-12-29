@@ -41,19 +41,17 @@ export default function (in: Input): Output {
         span_end: source.spans[id * 2 + 1]
     }
 
-    const num_lit =
-        (
-            - kind == ExpressionKind.Integer
-            - or kind == ExpressionKind.NegativeInteger
-            - or kind == ExpressionKind.Float
-        )
+    const num_lit = (
+        - kind == ExpressionKind.Integer
+        - or kind == ExpressionKind.NegativeInteger
+        - or kind == ExpressionKind.Float
+    )
 
-    const other_lit =
-        (
-            - kind == ExpressionKind.String
-            - or kind == ExpressionKind.Boolean
-            - or kind == ExpressionKind.None
-        )
+    const other_lit = (
+        - kind == ExpressionKind.String
+        - or kind == ExpressionKind.Boolean
+        - or kind == ExpressionKind.None
+    )
 
     const is_literal = num_lit || other_lit || kind == ExpressionKind.Unit
 

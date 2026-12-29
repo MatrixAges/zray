@@ -68,22 +68,20 @@ export default function (in: Input): Output {
                 _ => no_group
             }
 
-            const excludes_alloc_error =
-                (
-                    - err_group.is_not_null
-                    - and !group_flags.alloc[err_group]
-                )
+            const excludes_alloc_error = (
+                - err_group.is_not_null
+                - and !group_flags.alloc[err_group]
+            )
             const has_capture = (
                 - !is_ext
                 - and excludes_alloc_error
                 - and in.expressions[r].kinds.includes(ExpressionKind.Capture)
             )
             const known_non_alloc = excludes_alloc_error && !has_capture
-            const parallel_fn =
-                (
-                    - err_group.is_not_null
-                    - and group_flags.parallel[err_group]
-                )
+            const parallel_fn = (
+                - err_group.is_not_null
+                - and group_flags.parallel[err_group]
+            )
             const opaque_fn = r >= in.externals.length || !is_pure
 
             const pure_or_local = is_pure || is_local
@@ -100,12 +98,11 @@ export default function (in: Input): Output {
             st.known_non_allocating[r] = known_non_alloc
             st.opaque_target[r] = opaque_fn || is_ext
             st.eligible[r] = !has_mut_param && (int_alloc || ext_alloc)
-            st.self_allocates[r] =
-                (
-                    - opaque_fn
-                    - or parallel_fn
-                    - or in.expressions[r].kinds.is_empty
-                )
+            st.self_allocates[r] = (
+                - opaque_fn
+                - or parallel_fn
+                - or in.expressions[r].kinds.is_empty
+            )
             st.r += 1
         }
     })
@@ -121,12 +118,11 @@ export default function (in: Input): Output {
         while: st => st.r < fn_count,
         next: st => {
             const r = st.r
-            const skip =
-                (
-                    - flags.opaque_target[r]
-                    - or flags.known_non_allocating[r]
-                    - or st.self_allocates[r]
-                )
+            const skip = (
+                - flags.opaque_target[r]
+                - or flags.known_non_allocating[r]
+                - or st.self_allocates[r]
+            )
 
             if (skip) {
                 st.call_edges = st.call_edges.appendAssumeCapacity(no_callees)
@@ -193,11 +189,10 @@ export default function (in: Input): Output {
                             ),
                         next: state => {
                             const fn_row: u64 = state.queue[state.cursor]
-                            const done =
-                                (
-                                    - scanned.self_allocates[fn_row]
-                                    - or (fn_row < start_row && out.result[fn_row])
-                                )
+                            const done = (
+                                - scanned.self_allocates[fn_row]
+                                - or (fn_row < start_row && out.result[fn_row])
+                            )
 
                             state.cursor += 1
 

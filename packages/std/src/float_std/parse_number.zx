@@ -135,11 +135,10 @@ export default function parseNumber(in: Input): Output {
         return invalidNumber(0)
     }
 
-    const has_exp =
-        (
-            - frac_scan.pos < len
-            - and (in[frac_scan.pos] == exp_lo || in[frac_scan.pos] == exp_hi)
-        )
+    const has_exp = (
+        - frac_scan.pos < len
+        - and (in[frac_scan.pos] == exp_lo || in[frac_scan.pos] == exp_hi)
+    )
 
     const exp_res = match has_exp {
         true => scanExponent(in, frac_scan.pos + 1, frac_scan.underscores),

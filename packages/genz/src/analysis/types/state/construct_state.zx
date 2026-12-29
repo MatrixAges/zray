@@ -33,12 +33,11 @@ export default function (in: Input): Output {
             }
             const aggregate = target == Kind.Object || target == Kind.Tuple
             const fresh = selected_type && !current.state_claimed[slot]
-            const fresh_view =
-                (
-                    - selected_type
-                    - and aggregate
-                    - and !current.view_claimed[slot]
-                )
+            const fresh_view = (
+                - selected_type
+                - and aggregate
+                - and !current.view_claimed[slot]
+            )
 
             current.build = step({ state: current.build, fresh, fresh_view })
 

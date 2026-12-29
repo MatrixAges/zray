@@ -76,11 +76,10 @@ export default function (in: Input): Output {
     const empty = emptyTables()
     const zero: u32 = 0
 
-    const keep_entry_body =
-        (
-            - record.body_kind == BodyKind.Entry
-            - and record.own_function.is_null
-        )
+    const keep_entry_body = (
+        - record.body_kind == BodyKind.Entry
+        - and record.own_function.is_null
+    )
 
     const entry_input_type = match {
         keep_entry_body => type_map[entry.input_type],

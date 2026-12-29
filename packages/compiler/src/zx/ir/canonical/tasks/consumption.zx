@@ -52,11 +52,10 @@ export default function (in: Input): Output {
                     const child: u64 = current.expressions.lhs[payload]
                     const child_kind = current.expressions.kinds[child]
 
-                    current.valid =
-                        (
-                            - child_kind == ExpressionKind.Task
-                            - or child_kind == ExpressionKind.Reference
-                        )
+                    current.valid = (
+                        - child_kind == ExpressionKind.Task
+                        - or child_kind == ExpressionKind.Reference
+                    )
                     current.uses[child] += 1
                     current.index += 1
                 } else if ((
@@ -119,11 +118,10 @@ export default function (in: Input): Output {
         next: current => {
             const type_id: u64 = current.expressions.types[current.index]
 
-            current.valid =
-                (
-                    - kind(current.table.kinds[type_id]) != Kind.Task
-                    - or current.uses[current.index] == 1
-                )
+            current.valid = (
+                - kind(current.table.kinds[type_id]) != Kind.Task
+                - or current.uses[current.index] == 1
+            )
             current.index += 1
         },
         return: state => state.valid

@@ -42,12 +42,11 @@ export default function (in: Input): Output {
             in.state.local.expressions.kinds[in.value] ==
             ExpressionKind.Capture
 
-        const complete =
-            (
-                - simple
-                - and target.kind == Kind.Tuple
-                - and statement.count <= target.second
-            )
+        const complete = (
+            - simple
+            - and target.kind == Kind.Tuple
+            - and statement.count <= target.second
+        )
 
         if (captured && !simple) {
             return {

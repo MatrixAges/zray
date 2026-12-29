@@ -47,11 +47,10 @@ export default function (in: Input): Output {
             const scope_root =
                 memory.readTextColumn(in.scope_roots, s.idx, false).or_empty
             const scope_bytes = scope_root.bytes
-            const in_scope_len =
-                (
-                    - scope_bytes.length > root_bytes.length
-                    - and path_bytes.length >= scope_bytes.length
-                )
+            const in_scope_len = (
+                - scope_bytes.length > root_bytes.length
+                - and path_bytes.length >= scope_bytes.length
+            )
 
             if (in_scope_len && bytes.startsWith(path_bytes, 0, scope_bytes)) {
                 if (path_bytes.length == scope_bytes.length) {

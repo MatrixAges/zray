@@ -62,11 +62,10 @@ function classifyWidenCallee(input: Source, fn_index: u64): u8 {
 
     const mod: u64 = input.ext_modules[ext]
 
-    const is_std_integer =
-        (
-            - mod < input.native_specifiers.length
-            - and input.native_specifiers[mod] == "std:integer"
-        )
+    const is_std_integer = (
+        - mod < input.native_specifiers.length
+        - and input.native_specifiers[mod] == "std:integer"
+    )
 
     if (!is_std_integer) {
         return 0

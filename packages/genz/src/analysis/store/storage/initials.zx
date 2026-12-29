@@ -30,17 +30,15 @@ function importSlotModules(req: { state: Input, index: u64 }): Output {
         module_name: objects.modules[req.index].bytes
     })
 
-    const is_owned =
-        (
-            - req.index < objects.ref_kinds.length
-            - and objects.ref_kinds[req.index] == 1
-        )
+    const is_owned = (
+        - req.index < objects.ref_kinds.length
+        - and objects.ref_kinds[req.index] == 1
+    )
 
-    const has_dispose =
-        (
-            - req.index < objects.dispose_modules.length
-            - and objects.dispose_modules[req.index].is_not_empty
-        )
+    const has_dispose = (
+        - req.index < objects.dispose_modules.length
+        - and objects.dispose_modules[req.index].is_not_empty
+    )
 
     if (!is_owned || !has_dispose) {
         return with_init

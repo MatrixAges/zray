@@ -30,11 +30,10 @@ export default function (in: Input): Output {
     const arg = nodes.arguments[index]
     const arg_row: u64 = arg
 
-    const is_known_tuple =
-        (
-            - kind == Kind.Known
-            - and tables.base.kinds[arg_row] == kind_tuple
-        )
+    const is_known_tuple = (
+        - kind == Kind.Known
+        - and tables.base.kinds[arg_row] == kind_tuple
+    )
 
     const tuple_first: u64 = is_known_tuple ? tables.base.first[arg_row] : 0
     const tuple_count: u64 = is_known_tuple ? tables.base.second[arg_row] : 0

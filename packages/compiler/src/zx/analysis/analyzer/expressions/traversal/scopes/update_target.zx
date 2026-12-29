@@ -57,12 +57,11 @@ export default function (in: Input): Output {
     const root_id: u64 = mut_root.or_zero
     const is_non_state_root = mut_root.is_not_null && root_id != state_symbol
 
-    const is_mut_target =
-        (
-            - is_non_state_root
-            - and root_id < work.state.local.mut_symbols.length
-            - and work.state.local.mut_symbols[root_id]
-        )
+    const is_mut_target = (
+        - is_non_state_root
+        - and root_id < work.state.local.mut_symbols.length
+        - and work.state.local.mut_symbols[root_id]
+    )
 
     if (is_mut_target) {
         const flushed = flushPending(work)

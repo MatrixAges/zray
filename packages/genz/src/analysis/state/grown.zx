@@ -163,16 +163,14 @@ export default function (in: Input): Output {
             const local = state.functions.externals[pos].is_null
             const is_object = kind(in.program.types.kinds[row]) == Kind.Object
             const out_object = kind(in.program.types.kinds[out_row]) == Kind.Object
-            const fn_cap =
-                (
-                    - pos < cap_calls.fn_flags.length
-                    - and cap_calls.fn_flags[pos]
-                )
-            const fn_mut =
-                (
-                    - pos < mut_calls.fn_flags.length
-                    - and mut_calls.fn_flags[pos]
-                )
+            const fn_cap = (
+                - pos < cap_calls.fn_flags.length
+                - and cap_calls.fn_flags[pos]
+            )
+            const fn_mut = (
+                - pos < mut_calls.fn_flags.length
+                - and mut_calls.fn_flags[pos]
+            )
             const mut_threaded = fn_mut && in.has_list[out_row]
             const in_active = fn_cap || mut_threaded
             const out_active = fn_cap || fn_mut

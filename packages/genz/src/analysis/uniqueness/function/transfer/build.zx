@@ -109,11 +109,10 @@ export default function (in: Input): Output {
                 const callee: u64 = expressions.extra[lhs]
                 const argument: u64 = expressions.extra[lhs + 1]
 
-                const return_only =
-                    (
-                        - callee < op_scope.body.return_only.length
-                        - and op_scope.body.return_only[callee]
-                    )
+                const return_only = (
+                    - callee < op_scope.body.return_only.length
+                    - and op_scope.body.return_only[callee]
+                )
                 const has_held = callee < op_scope.body.held.length
                 const has_written = callee < op_scope.body.written.length
 
@@ -154,11 +153,10 @@ export default function (in: Input): Output {
                         state.transfers = loop({ transfers: state.transfers, slot: 0 }, {
                             while: s => s.slot < slot_scope.count,
                             next: s => {
-                                const unheld_or_observed =
-                                    (
-                                        - !slot_scope.held[s.slot]
-                                        - or slot_scope.call_observed
-                                    )
+                                const unheld_or_observed = (
+                                    - !slot_scope.held[s.slot]
+                                    - or slot_scope.call_observed
+                                )
 
                                 if ((
                                     - !slot_scope.written[s.slot]

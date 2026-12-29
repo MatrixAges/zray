@@ -43,11 +43,10 @@ export default function (in: Input): Output {
     const effective = local.path
     const dot_rel = effective == "." || effective == ".."
 
-    const slash_rel =
-        (
-            - strings.startsWith(effective, "./")
-            - or strings.startsWith(effective, "../")
-        )
+    const slash_rel = (
+        - strings.startsWith(effective, "./")
+        - or strings.startsWith(effective, "../")
+    )
 
     if (dot_rel || slash_rel) {
         return { target: resolvePlatform([[paths.directory, effective], false]) }

@@ -11,19 +11,17 @@ export default function (in: Input): Output {
 
     const resets = in.reset_fields
 
-    const in_range =
-        (
-            - in.field_pos.is_not_null
-            - and resets.is_not_null
-            - and in.field_pos < resets.length
-        )
+    const in_range = (
+        - in.field_pos.is_not_null
+        - and resets.is_not_null
+        - and in.field_pos < resets.length
+    )
 
-    const can_reset =
-        (
-            - in.active
-            - and in_range
-            - and resets[in.field_pos]
-        )
+    const can_reset = (
+        - in.active
+        - and in_range
+        - and resets[in.field_pos]
+    )
 
     if (can_reset) {
         return emitReset({ state: value.state, target: in.target, value: value.id })

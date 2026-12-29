@@ -70,12 +70,11 @@ function isSameSlotField(
         ObjectQuery.UnwrapScopes({ table, start: fval, limit: 8 })
     ).expr.or_zero
 
-    const valid_field =
-        (
-            - val < table.kinds.length
-            - and table.kinds[val] == ExpressionKind.Field
-            - and table.rhs[val] == fid
-        )
+    const valid_field = (
+        - val < table.kinds.length
+        - and table.kinds[val] == ExpressionKind.Field
+        - and table.rhs[val] == fid
+    )
 
     if (!valid_field) {
         return false
@@ -156,11 +155,10 @@ function sameRefOrNode(table: Expressions, a: u32, b: u32): bool {
                 s.ok = table.lhs[ua] == table.lhs[ub]
                 s.done = true
             } else {
-                const same_field_kind =
-                    (
-                        - table.kinds[ua] == ExpressionKind.Field
-                        - and table.kinds[ub] == ExpressionKind.Field
-                    )
+                const same_field_kind = (
+                    - table.kinds[ua] == ExpressionKind.Field
+                    - and table.kinds[ub] == ExpressionKind.Field
+                )
 
                 if (same_field_kind && table.rhs[ua] == table.rhs[ub]) {
                     s.ca = table.lhs[ua]

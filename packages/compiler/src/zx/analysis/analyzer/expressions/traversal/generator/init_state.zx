@@ -27,11 +27,10 @@ export default function (in: Input): Output {
     const target_mod = base_frame.gen.module_idx
     const cur_mod = in.current_module
 
-    const need_swap =
-        (
-            - target_mod.is_not_null
-            - and (cur_mod.is_null || cur_mod != target_mod)
-        )
+    const need_swap = (
+        - target_mod.is_not_null
+        - and (cur_mod.is_null || cur_mod != target_mod)
+    )
 
     const consumer_mod: u32? = need_swap ? (cur_mod ?? max_u32) : null
 

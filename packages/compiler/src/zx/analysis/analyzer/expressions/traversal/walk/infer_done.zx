@@ -160,11 +160,10 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const is_already_optional =
-        (
-            - resolved_base.is_not_null
-            - and row({ tables, id: resolved_base }).kind == Kind.Optional
-        )
+    const is_already_optional = (
+        - resolved_base.is_not_null
+        - and row({ tables, id: resolved_base }).kind == Kind.Optional
+    )
 
     const restored_state = trimActive({
         probe: scanned.probe,

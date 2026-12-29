@@ -185,11 +185,10 @@ export default function (in: Input): Output {
         const count: u64 = expressions.rhs[in.payload]
         const op = decodeSystemOpKind(expressions.extra[lhs])
 
-        const is_release =
-            (
-                - op == SystemOpKind.PageRegionRelease
-                - or op == SystemOpKind.PageRegionIntoAlignedSlice
-            )
+        const is_release = (
+            - op == SystemOpKind.PageRegionRelease
+            - or op == SystemOpKind.PageRegionIntoAlignedSlice
+        )
 
         const is_owned_result = match op {
             SystemOpKind.PageRegionMap => true,
@@ -240,11 +239,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_sequence =
-        (
-            - in.kind == ExpressionKind.List
-            - or in.kind == ExpressionKind.Template
-        )
+    const is_sequence = (
+        - in.kind == ExpressionKind.List
+        - or in.kind == ExpressionKind.Template
+    )
 
     if (is_sequence || in.kind == ExpressionKind.Map) {
         return {

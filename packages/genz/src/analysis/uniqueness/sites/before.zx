@@ -16,11 +16,10 @@ export default function (in: Input): Output {
     const seen = nodes.time[observation]
     const other_parent = sites.parent[in.observation]
 
-    const extended =
-        (
-            - sites.edge[in.observation] >= in.query.plan.edge_count
-            - or sites.role[in.observation] == Role.initial
-        )
+    const extended = (
+        - sites.edge[in.observation] >= in.query.plan.edge_count
+        - or sites.role[in.observation] == Role.initial
+    )
 
     if (extended) {
         const boundary: u64 = match {

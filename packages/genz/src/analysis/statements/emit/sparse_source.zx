@@ -39,11 +39,10 @@ export default function (in: Input): Output {
 
     const is_return = control.statement_kinds[statement] == StatementKind.Result
 
-    const root =
-        (
-            - scope_first.is_zero
-            - and scope_count == control.statement_kinds.length
-        )
+    const root = (
+        - scope_first.is_zero
+        - and scope_count == control.statement_kinds.length
+    )
 
     const unit = context.output_type == scalar_void
     const fallthrough = root && unit

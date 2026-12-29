@@ -129,12 +129,11 @@ function directCollectSpan(arg: {
 
     const mc = methodCall({ source, exprs, row: p2 })
 
-    const is_collect_method =
-        (
-            - mc.is_not_null
-            - and mc.receiver == call_row
-            - and mc.is_collect
-        )
+    const is_collect_method = (
+        - mc.is_not_null
+        - and mc.receiver == call_row
+        - and mc.is_collect
+    )
 
     const valid_collect = is_collect_method && mc.arg_count.is_zero
 

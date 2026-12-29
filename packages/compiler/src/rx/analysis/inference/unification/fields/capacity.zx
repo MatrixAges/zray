@@ -3,11 +3,10 @@ import { minimum_indexed_fields, minimum_indexed_queries } from "./const"
 import type { Input, Scan as Output } from "./model"
 
 export default function (in: Input): Output {
-    const indexed =
-        (
-            - in.existing.length >= minimum_indexed_fields
-            - and in.incoming.length >= minimum_indexed_queries
-        )
+    const indexed = (
+        - in.existing.length >= minimum_indexed_fields
+        - and in.incoming.length >= minimum_indexed_queries
+    )
 
     return { ...in, indexed }
 }

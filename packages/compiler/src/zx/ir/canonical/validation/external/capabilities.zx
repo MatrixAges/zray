@@ -34,17 +34,15 @@ export default function (in: Input): Output {
         native_references: true
     })
 
-    const has_borrowed_in =
-        (
-            - input_native
-            - and hasBorrowedNative({ table: in.table, id: input_type })
-        )
+    const has_borrowed_in = (
+        - input_native
+        - and hasBorrowedNative({ table: in.table, id: input_type })
+    )
 
-    const has_borrowed_out =
-        (
-            - output_native
-            - and hasBorrowedNative({ table: in.table, id: output_type })
-        )
+    const has_borrowed_out = (
+        - output_native
+        - and hasBorrowedNative({ table: in.table, id: output_type })
+    )
 
     const unowned_native = has_borrowed_out && !input_native
     const ext_id = in.functions.externals[in.index]

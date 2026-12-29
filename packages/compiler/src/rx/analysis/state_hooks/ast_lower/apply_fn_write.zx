@@ -40,11 +40,10 @@ export default function (in: Input): Output {
     if (wc.is_dispatch) {
         const next_curs = copy(in.curs).with(u, { base_name: cur_name, field_name: "" })
 
-        const emit_shared =
-            (
-                - wp.shared_payload_var.is_not_empty
-                - and !in.emitted_shared.includes(wp.shared_payload_var)
-            )
+        const emit_shared = (
+            - wp.shared_payload_var.is_not_empty
+            - and !in.emitted_shared.includes(wp.shared_payload_var)
+        )
 
         const shared_res = match {
             emit_shared => emitSharedConst(

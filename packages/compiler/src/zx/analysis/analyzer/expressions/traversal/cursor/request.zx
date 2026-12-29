@@ -147,12 +147,11 @@ export default function (in: Input): Output {
 
     const returns = sig.cursor_return_type != scalar_void
 
-    const invalid_value =
-        (
-            - kind == StatementKind.Result
-            - and !returns
-            - and stmt.first.is_not_zero
-        )
+    const invalid_value = (
+        - kind == StatementKind.Result
+        - and !returns
+        - and stmt.first.is_not_zero
+    )
 
     const message = match {
         kind == StatementKind.Throw =>

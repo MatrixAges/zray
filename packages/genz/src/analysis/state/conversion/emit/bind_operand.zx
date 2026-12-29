@@ -38,12 +38,11 @@ export default function (in: Input): Output {
         _ => !unboxed && !in.absent_origin
     }
 
-    const omits_source =
-        (
-            - aggregate
-            - and source.plan.count[node].is_zero
-            - and !uses_origin
-        )
+    const omits_source = (
+        - aggregate
+        - and source.plan.count[node].is_zero
+        - and !uses_origin
+    )
 
     const needs_operand = aggregate || category == Operation.Optional
 

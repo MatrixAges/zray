@@ -125,11 +125,10 @@ function resolveHook(req: Input, decl: DeclRow): HookResult {
     const cap_msg = "export hook must return a capability type"
     const bad_name = !strings.startsWith(hook_name, "use") || hook_name.length <= 3
 
-    const bad_node =
-        (
-            - decl.value >= req.type_nodes.length
-            - or !req.type_nodes[decl.value].is_named
-        )
+    const bad_node = (
+        - decl.value >= req.type_nodes.length
+        - or !req.type_nodes[decl.value].is_named
+    )
 
     if (bad_name || bad_node) {
         const msg =

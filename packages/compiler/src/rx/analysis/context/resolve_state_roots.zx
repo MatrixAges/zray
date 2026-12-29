@@ -151,11 +151,10 @@ function findSlice(
 
             if (sl.def_idx == args.def_idx) {
                 const is_def_slot = sl.is_default || args.default_slice
-                const is_def_ref =
-                    (
-                        - args.ref.import_source.is_not_null
-                        - and args.ref.import_is_default
-                    )
+                const is_def_ref = (
+                    - args.ref.import_source.is_not_null
+                    - and args.ref.import_is_default
+                )
                 const match_default = is_def_ref && is_def_slot
 
                 const has_src = args.ref.import_source.is_not_null
@@ -165,11 +164,10 @@ function findSlice(
                     _ => args.ref.local_name
                 }
 
-                const has_named_exp =
-                    (
-                        - sl.export_name.is_not_null
-                        - and sl.export_name == wanted
-                    )
+                const has_named_exp = (
+                    - sl.export_name.is_not_null
+                    - and sl.export_name == wanted
+                )
                 const has_match_name = has_named_exp || sl.name == wanted
                 const match_named = !is_def_ref && has_match_name
 

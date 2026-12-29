@@ -34,23 +34,20 @@ export default function (in: Input): Output {
 function isCleanCallee(source: Source, callee: u64): bool {
     const not_ext = callee < source.externals.length && source.externals[callee].is_null
 
-    const in_fn_bounds =
-        (
-            - callee < source.pure.length
-            - and callee < source.local.length
-        )
+    const in_fn_bounds = (
+        - callee < source.pure.length
+        - and callee < source.local.length
+    )
 
-    const pure_or_local =
-        (
-            - in_fn_bounds
-            - and (source.pure[callee] || source.local[callee])
-        )
+    const pure_or_local = (
+        - in_fn_bounds
+        - and (source.pure[callee] || source.local[callee])
+    )
 
-    const no_mut =
-        (
-            - callee >= source.functions.mut_masks.length
-            - or source.functions.mut_masks[callee].is_zero
-        )
+    const no_mut = (
+        - callee >= source.functions.mut_masks.length
+        - or source.functions.mut_masks[callee].is_zero
+    )
 
     const has_body = callee < source.functions.expressions.length
 
@@ -112,11 +109,10 @@ function inputFreeSafe(source: Source, start_fn: u64): bool {
                             exprs.types[sc.row]
                         ])
 
-                        const known_non_alloc =
-                            (
-                                - sub < source.callee_allocates.length
-                                - and !source.callee_allocates[sub]
-                            )
+                        const known_non_alloc = (
+                            - sub < source.callee_allocates.length
+                            - and !source.callee_allocates[sub]
+                        )
 
                         if (!isCleanCallee(source, sub)) {
                             sc.safe = false

@@ -142,46 +142,22 @@ function collectRoots(branch: BranchStores): { reads: string[], writes: string[]
     return loop({ pos: 0, reads: empty_reads, writes: empty_writes }, {
         while: st => st.pos < branch.paths.length,
         next: st => {
-            const next_acc = collectSlot({
-                path: branch.paths[st.pos],
-                readable: branch.readable[st.pos],
-                writable: branch.writable[st.pos],
-                reads: st.reads,
-                writes: st.writes
-            })
+            const path = branch.paths[st.pos]
 
-            st.reads = next_acc.reads
-            st.writes = next_acc.writes
+            if (!strings.startsWith(path, "$lref.")) {
+                if (branch.readable[st.pos] && !st.reads.includes(path)) {
+                    st.reads = st.reads.push(path).value
+                }
+
+                if (branch.writable[st.pos] && !st.writes.includes(path)) {
+                    st.writes = st.writes.push(path).value
+                }
+            }
+
             st.pos += 1
         },
         return: st => ({ reads: st.reads, writes: st.writes })
     })
-}
-
-function collectSlot(req: {
-    path: string,
-    readable: bool,
-    writable: bool,
-    reads: string[],
-    writes: string[]
-}): { reads: string[], writes: string[] } {
-    if (strings.startsWith(req.path, "$lref.")) {
-        return { reads: req.reads, writes: req.writes }
-    }
-
-    const key = req.path
-
-    const next_reads = match {
-        req.readable && !req.reads.includes(key) => copy(req.reads).push(key).value,
-        _ => req.reads
-    }
-
-    const next_writes = match {
-        req.writable && !req.writes.includes(key) => copy(req.writes).push(key).value,
-        _ => req.writes
-    }
-
-    return { reads: next_reads, writes: next_writes }
 }
 
 function hasOverlap(left: string[], right: string[]): bool {

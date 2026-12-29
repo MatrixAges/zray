@@ -46,12 +46,11 @@ export default function (in: Input): Output {
         const child: u64 = types.first[row]
         const child_kind = kind(types.kinds[child])
 
-        const rows =
-            (
-                - child_kind == Kind.Object
-                - or child_kind == Kind.Tuple
-                - or child_kind == Kind.TaggedUnion
-            )
+        const rows = (
+            - child_kind == Kind.Object
+            - or child_kind == Kind.Tuple
+            - or child_kind == Kind.TaggedUnion
+        )
 
         const elements = {
             ...source.pick(

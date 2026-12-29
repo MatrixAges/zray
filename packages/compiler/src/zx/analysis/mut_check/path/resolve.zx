@@ -73,12 +73,11 @@ export default function (in: Input): Output {
                     st.via_sym = lhs
                 }
 
-                const follow_alias =
-                    (
-                        - in.follow_aliases
-                        - and info.alias_is_ref[lhs]
-                        - and info.alias_expr[lhs].is_not_null
-                    )
+                const follow_alias = (
+                    - in.follow_aliases
+                    - and info.alias_is_ref[lhs]
+                    - and info.alias_expr[lhs].is_not_null
+                )
 
                 if ((
                     - info.classes[lhs] == RootClass.MutLocal
@@ -140,12 +139,11 @@ function effectiveRootClass(
     const cls = info.classes[sym]
     const captured = info.sym_depth[sym] < closure_depth
 
-    const readonly_cap =
-        (
-            - captured
-            - and cls != RootClass.MutParam
-            - and cls != RootClass.MutLocal
-        )
+    const readonly_cap = (
+        - captured
+        - and cls != RootClass.MutParam
+        - and cls != RootClass.MutLocal
+    )
 
     if (readonly_cap) {
         return RootClass.ReadOnlyCapture

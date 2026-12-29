@@ -43,22 +43,20 @@ export default function (in: Input): Output {
     if (condition) {
         const first = reference({ mapping: in.mapping, id: source.first }) == target.first
 
-        const has_second =
-            (
-                - source.kind == Kind.Vector
-                - or source.kind == Kind.AlignedSlice
-                - or source.kind == Kind.FixedArray
-            )
+        const has_second = (
+            - source.kind == Kind.Vector
+            - or source.kind == Kind.AlignedSlice
+            - or source.kind == Kind.FixedArray
+        )
 
         if (has_second) {
             return first && source.second == target.second
         }
 
-        const two_children =
-            (
-                - source.kind == Kind.Task
-                - or source.kind == Kind.Map
-            )
+        const two_children = (
+            - source.kind == Kind.Task
+            - or source.kind == Kind.Map
+        )
 
         const second_matches = match {
             !two_children => true,

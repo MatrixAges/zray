@@ -41,11 +41,10 @@ export default function (in: Input): Output {
         const slot: u64 = expressions.lhs[payload]
         const paths = program.body.stores.paths
 
-        const is_lref =
-            (
-                - slot < paths.length
-                - and slotKind(paths[slot]) == SlotKind.LocalRef
-            )
+        const is_lref = (
+            - slot < paths.length
+            - and slotKind(paths[slot]) == SlotKind.LocalRef
+        )
 
         const ok = flags.is_zero || (!in_task && is_lref)
 

@@ -57,35 +57,30 @@ export default function (in: Input): Output {
             const types = current.program.types
             const input_idx: u64 = input
             const flat_list_input = isFlatListInput(types, current.queries, input_idx)
-            const non_growing =
-                (
-                    - index < current.grows.length
-                    - and !current.grows[index]
-                )
-            const is_pure =
-                (
-                    - index < current.pure.length
-                    - and current.pure[index]
-                )
+            const non_growing = (
+                - index < current.grows.length
+                - and !current.grows[index]
+            )
+            const is_pure = (
+                - index < current.pure.length
+                - and current.pure[index]
+            )
             const readonly_fn = non_growing && is_pure
-            const readonly_slice_scalar =
-                (
-                    - flat_list_input
-                    - and readonly_fn
-                    - and isScalarOutput(types, output, output_state)
-                )
+            const readonly_slice_scalar = (
+                - flat_list_input
+                - and readonly_fn
+                - and isScalarOutput(types, output, output_state)
+            )
             const input_represented = input_state || inline_rows
-            const represented =
-                (
-                    - output_state
-                    - or (input_represented && !readonly_slice_scalar)
-                )
+            const represented = (
+                - output_state
+                - or (input_represented && !readonly_slice_scalar)
+            )
             const native = functions.externals[index].is_not_null
-            const has_mut_param =
-                (
-                    - index < functions.mut_masks.length
-                    - and functions.mut_masks[index].is_not_zero
-                )
+            const has_mut_param = (
+                - index < functions.mut_masks.length
+                - and functions.mut_masks[index].is_not_zero
+            )
 
             const has_mut_expr =
                 functions.expressions[index].kinds.some(tag => match tag {

@@ -70,12 +70,11 @@ function collectScopeIds(arg: {
             const sp = node.span
             const span_valid = sp.start < sp.end && sp.end <= source.length
 
-            const matched =
-                (
-                    - node.kind == ExprKind.Identifier
-                    - and span_valid
-                    - and bytes.equals(source.slice(sp.start, sp.end), target)
-                )
+            const matched = (
+                - node.kind == ExprKind.Identifier
+                - and span_valid
+                - and bytes.equals(source.slice(sp.start, sp.end), target)
+            )
 
             if (matched) {
                 st.out = st.out.push(e).value

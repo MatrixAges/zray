@@ -45,11 +45,10 @@ export default function (in: Input): Output {
     const compared = flags == comparison
     const row = tree.offsets[id]
 
-    const cast =
-        (
-            - tree.tags[id] == E.Builtin
-            - and tree.builtin_name[row] == B.As
-        )
+    const cast = (
+        - tree.tags[id] == E.Builtin
+        - and tree.builtin_name[row] == B.As
+    )
 
     if (cast && tree.builtin_arguments[row].length == 2) {
         const args = tree.builtin_arguments[row]
@@ -86,11 +85,10 @@ export default function (in: Input): Output {
 
         const candidate = duplicate || annotated || literal
 
-        const safe_float =
-            (
-                - !isFloatLiteral(tree, stmts, inner)
-                - or isF64Target(tree, target)
-            )
+        const safe_float = (
+            - !isFloatLiteral(tree, stmts, inner)
+            - or isF64Target(tree, target)
+        )
 
         if (candidate && safe_float) {
             return resultFrame(in, inner, typed)
@@ -103,11 +101,10 @@ export default function (in: Input): Output {
 function resultFrame(input: Input, id: u32, typed: bool): Frame {
     const { frame } = input
 
-    const omit =
-        (
-            - frame.flags == binding_target
-            - and objectMatches(input, id, frame.count)
-        )
+    const omit = (
+        - frame.flags == binding_target
+        - and objectMatches(input, id, frame.count)
+    )
 
     const flags: u8 = omit ? typed_ctx | omit_object_type : typed.to_u8
 

@@ -148,16 +148,14 @@ export default function (in: Input): Output {
                     const tree = in.ast[0].expressions
                     const unwrapped = unwrapExpr(tree, in.breaks, rhs)
                     const view = viewReceiver(tree, unwrapped)
-                    const simple_view =
-                        (
-                            - view.is_not_null
-                            - and tree.tags[fieldRoot(tree, view)] == E.Identifier
-                        )
-                    const named_cast =
-                        (
-                            - tree.tags[unwrapped] == E.Builtin
-                            - and tree.builtin_name[tree.offsets[unwrapped]] == B.As
-                        )
+                    const simple_view = (
+                        - view.is_not_null
+                        - and tree.tags[fieldRoot(tree, view)] == E.Identifier
+                    )
+                    const named_cast = (
+                        - tree.tags[unwrapped] == E.Builtin
+                        - and tree.builtin_name[tree.offsets[unwrapped]] == B.As
+                    )
                     const named_view_or_cast = view.is_not_null || named_cast
 
                     const fallback = match {
@@ -167,11 +165,10 @@ export default function (in: Input): Output {
                     }
                     const target = forward ?? fallback
 
-                    const single =
-                        (
-                            - use.count == 1
-                            - and (forward.is_not_null || target.owner == use.stmt)
-                        )
+                    const single = (
+                        - use.count == 1
+                        - and (forward.is_not_null || target.owner == use.stmt)
+                    )
                     const assignment = single && stmts.tags[target.id] == S.Assignment
                     const can_move_named = named_view_or_cast || assignment
 
@@ -184,12 +181,11 @@ export default function (in: Input): Output {
                     }
 
                     const safe = (movable || assignment) && typeSafe(in, item, target)
-                    const plain_ident_copy =
-                        (
-                            - named
-                            - and stmts.constant_type_expr[row].is_null
-                            - and tree.tags[unwrapped] == E.Identifier
-                        )
+                    const plain_ident_copy = (
+                        - named
+                        - and stmts.constant_type_expr[row].is_null
+                        - and tree.tags[unwrapped] == E.Identifier
+                    )
                     const named_alias = named && named_view_or_cast
                     const alias_origin = temp || named_alias || plain_ident_copy
 
@@ -202,12 +198,11 @@ export default function (in: Input): Output {
                             s.eager_order = use.order
                         }
 
-                        const identity =
-                            (
-                                - stmts.constant_type_expr[row].is_null
-                                - and stmts.tags[target.id] == S.Assignment
-                                - and tree.tags[unwrapped] == E.Identifier
-                            )
+                        const identity = (
+                            - stmts.constant_type_expr[row].is_null
+                            - and stmts.tags[target.id] == S.Assignment
+                            - and tree.tags[unwrapped] == E.Identifier
+                        )
 
                         const forward_identity = identity && i.is_not_zero
 
@@ -242,17 +237,15 @@ export default function (in: Input): Output {
                 }
 
                 if (i.is_not_zero) {
-                    const forwarded_owner =
-                        (
-                            - s.forwarded.is_not_empty
-                            - and s.forwarded.has(item.owner)
-                        )
-                    const aliased =
-                        (
-                            - s.omitted[i]
-                            - and s.aliases.is_not_empty
-                            - and s.aliases.has(name)
-                        )
+                    const forwarded_owner = (
+                        - s.forwarded.is_not_empty
+                        - and s.forwarded.has(item.owner)
+                    )
+                    const aliased = (
+                        - s.omitted[i]
+                        - and s.aliases.is_not_empty
+                        - and s.aliases.has(name)
+                    )
 
                     if (!forwarded_owner && !aliased) {
                         s.positions = s.positions.set(item.owner, i).value

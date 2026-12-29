@@ -191,11 +191,10 @@ export default function (in: Input): Output {
         })
     }
 
-    const is_cmpxchg =
-        (
-            - op == SystemOpKind.AtomicCmpXchgWeak
-            - or op == SystemOpKind.AtomicCmpXchgStrong
-        )
+    const is_cmpxchg = (
+        - op == SystemOpKind.AtomicCmpXchgWeak
+        - or op == SystemOpKind.AtomicCmpXchgStrong
+    )
 
     if (is_cmpxchg) {
         const ok_ord = flags & 255

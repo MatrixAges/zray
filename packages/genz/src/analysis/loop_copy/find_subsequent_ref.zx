@@ -29,11 +29,10 @@ export default function (in: Input): Output {
         }, {
             while: s => s.idx < count,
             next: s => {
-                const is_field =
-                    (
-                        - in.reachable[s.idx]
-                        - and in.expressions.kinds[s.idx] == ExpressionKind.Field
-                    )
+                const is_field = (
+                    - in.reachable[s.idx]
+                    - and in.expressions.kinds[s.idx] == ExpressionKind.Field
+                )
 
                 if (is_field && in.expressions.rhs[s.idx] != s.target_field) {
                     const base: u64 = in.expressions.lhs[s.idx]
@@ -43,11 +42,10 @@ export default function (in: Input): Output {
                     }
                 }
 
-                const is_object =
-                    (
-                        - in.reachable[s.idx]
-                        - and in.expressions.kinds[s.idx] == ExpressionKind.Object
-                    )
+                const is_object = (
+                    - in.reachable[s.idx]
+                    - and in.expressions.kinds[s.idx] == ExpressionKind.Object
+                )
 
                 if (is_object) {
                     const offset: u64 = in.expressions.lhs[s.idx]
@@ -160,11 +158,10 @@ export default function (in: Input): Output {
                             }
                             const is_synthetic = strings.startsWith(raw, "$")
                             const better_tier = s.synthetic && !is_synthetic
-                            const same_tier =
-                                (
-                                    - s.synthetic == is_synthetic
-                                    - and e_start < s.span_start
-                                )
+                            const same_tier = (
+                                - s.synthetic == is_synthetic
+                                - and e_start < s.span_start
+                            )
                             const beats = !s.found || better_tier || same_tier
 
                             if (beats) {

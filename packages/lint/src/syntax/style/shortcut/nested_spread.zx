@@ -103,11 +103,10 @@ function nestedTarget(req: Input, field_pos: u64, base_text: u8[]): ShortcutIssu
     const recv_text = normalizedSpan(req.source, exprs.nodes[if0_node.first].span)
     const inner_name = sliceSpan({ source: req.source, span: if0_node.name })
 
-    const same_target =
-        (
-            - bytes.equals(recv_text, base_text)
-            - and bytes.equals(inner_name, fname)
-        )
+    const same_target = (
+        - bytes.equals(recv_text, base_text)
+        - and bytes.equals(inner_name, fname)
+    )
 
     if (!same_target) {
         return null

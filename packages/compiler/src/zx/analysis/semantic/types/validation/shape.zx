@@ -123,34 +123,31 @@ export default function (in: Input): Output {
             if (condition_2) {
                 current.valid = false
             } else if (type_kind == Kind.Object || type_kind == Kind.TaggedUnion) {
-                current.valid =
-                    (
-                        - first == current.field_end
-                        - and first <= current.table.field_types.length
-                        - and count <= current.table.field_types.length - first
-                    )
+                current.valid = (
+                    - first == current.field_end
+                    - and first <= current.table.field_types.length
+                    - and count <= current.table.field_types.length - first
+                )
 
                 if (current.valid) {
                     current.field_end += count
                 }
             } else if (type_kind == Kind.Tuple) {
-                current.valid =
-                    (
-                        - first == current.child_end
-                        - and first <= current.table.children.length
-                        - and count <= current.table.children.length - first
-                    )
+                current.valid = (
+                    - first == current.child_end
+                    - and first <= current.table.children.length
+                    - and count <= current.table.children.length - first
+                )
 
                 if (current.valid) {
                     current.child_end += count
                 }
             } else if (type_kind == Kind.Enumeration || type_kind == Kind.ErrorSet) {
-                current.valid =
-                    (
-                        - first == current.name_end
-                        - and first <= current.table.names.length
-                        - and count <= current.table.names.length - first
-                    )
+                current.valid = (
+                    - first == current.name_end
+                    - and first <= current.table.names.length
+                    - and count <= current.table.names.length - first
+                )
 
                 if (current.valid) {
                     current.name_end += count

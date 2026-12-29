@@ -33,12 +33,11 @@ export default function (in: Input): Output {
 
             if (in.mode == OpKind.ExcludeStart) {
                 const is_open_brace = token.text == open_object
-                const keep_object =
-                    (
-                        - !in.flag
-                        - and is_open_brace
-                        - and insideParamList(state.tokens, index)
-                    )
+                const keep_object = (
+                    - !in.flag
+                    - and is_open_brace
+                    - and insideParamList(state.tokens, index)
+                )
 
                 state.tokens[index] = {
                     ...token,

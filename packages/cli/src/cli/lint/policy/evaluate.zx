@@ -78,12 +78,11 @@ export default function (in: Input): Output {
             const message = result.message
 
             if (message.is_not_null) {
-                const hint =
-                    (
-                        - kind == large_input
-                        - or kind == prefer_loop_throw
-                        - or kind == borrowed_param_cow_copy
-                    )
+                const hint = (
+                    - kind == large_input
+                    - or kind == prefer_loop_throw
+                    - or kind == borrowed_param_cow_copy
+                )
                 const warning = hint
                 const line = render(
                     request.path,
@@ -138,11 +137,10 @@ function collectLocalPrefixes(items: Finding[]): LocalPrefix[] {
         next: s => {
             const item = items[s.i]
 
-            const valid_decl =
-                (
-                    - isValidPrefixName(item.text)
-                    - and item.extra.is_not_empty
-                )
+            const valid_decl = (
+                - isValidPrefixName(item.text)
+                - and item.extra.is_not_empty
+            )
 
             if (item.kind == prefix_decl && valid_decl) {
                 const seen = s.out.some(entry => entry.name == item.text)

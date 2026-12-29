@@ -67,11 +67,10 @@ export default function (in: Input): Output {
 
             if (bound.state.diagnostic.message.is_empty) {
                 const sym = integers.narrow(bound.state.local.symbols.names.length - 1)
-                const is_mut =
-                    (
-                        - cur.pos < 32
-                        - and ((in.mut_mask >> integers.narrow(cur.pos)) & 1).is_not_zero
-                    )
+                const is_mut = (
+                    - cur.pos < 32
+                    - and ((in.mut_mask >> integers.narrow(cur.pos)) & 1).is_not_zero
+                )
 
                 cur.state = {
                     ...bound.state,

@@ -71,21 +71,19 @@ export default function (in: Input): Output {
             } else {
                 const index = current.index
                 const target = kind(current.types.kinds[index])
-                const product =
-                    (
-                        - target == Kind.Object
-                        - or target == Kind.Tuple
-                        - or target == Kind.TaggedUnion
-                    )
+                const product = (
+                    - target == Kind.Object
+                    - or target == Kind.Tuple
+                    - or target == Kind.TaggedUnion
+                )
                 const first: u64 = current.types.first[index]
 
                 if (product) {
                     current.scanning = true
-                    current.object =
-                        (
-                            - target == Kind.Object
-                            - or target == Kind.TaggedUnion
-                        )
+                    current.object = (
+                        - target == Kind.Object
+                        - or target == Kind.TaggedUnion
+                    )
                     current.pos = first
                     current.end =
                         first + current.types.second[index]
@@ -183,21 +181,19 @@ export default function (in: Input): Output {
             } else {
                 const index = cur.index
                 const target = kind(cur.types.kinds[index])
-                const product =
-                    (
-                        - target == Kind.Object
-                        - or target == Kind.Tuple
-                        - or target == Kind.TaggedUnion
-                    )
+                const product = (
+                    - target == Kind.Object
+                    - or target == Kind.Tuple
+                    - or target == Kind.TaggedUnion
+                )
                 const first: u64 = cur.types.first[index]
 
                 if (product) {
                     cur.scanning = true
-                    cur.object =
-                        (
-                            - target == Kind.Object
-                            - or target == Kind.TaggedUnion
-                        )
+                    cur.object = (
+                        - target == Kind.Object
+                        - or target == Kind.TaggedUnion
+                    )
                     cur.pos = first
                     cur.end = first + cur.types.second[index]
                     cur.valid = true

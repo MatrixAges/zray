@@ -82,19 +82,17 @@ function inspectIteration(req: Input, row: u64): Span? {
 
     const body_span_outer = validSpan(req, raw_body)
 
-    const is_scope =
-        (
-            - raw_body < req.expr_kinds.length
-            - and req.expr_kinds[raw_body] == ExpressionKind.Scope
-            - and req.expr_lhs[raw_body] < req.expr_extra.length
-        )
+    const is_scope = (
+        - raw_body < req.expr_kinds.length
+        - and req.expr_kinds[raw_body] == ExpressionKind.Scope
+        - and req.expr_lhs[raw_body] < req.expr_extra.length
+    )
 
-    const same_span =
-        (
-            - body_span_outer.is_not_null
-            - and body_span_outer.start == span.start
-            - and body_span_outer.end == span.end
-        )
+    const same_span = (
+        - body_span_outer.is_not_null
+        - and body_span_outer.start == span.start
+        - and body_span_outer.end == span.end
+    )
 
     const unwrap_body = is_scope && same_span
 
@@ -164,11 +162,10 @@ function validBody(req: Input, body_row: u64, spec: SearchSpec): bool {
             const espan = validSpan(req, state.row)
 
             if (espan.is_not_null) {
-                const inside =
-                    (
-                        - espan.start >= body_span.start
-                        - and espan.end <= body_span.end
-                    )
+                const inside = (
+                    - espan.start >= body_span.start
+                    - and espan.end <= body_span.end
+                )
 
                 if (inside && kind == ExpressionKind.Index) {
                     const target_text = normalizedText(req, req.expr_lhs[state.row])
@@ -178,11 +175,10 @@ function validBody(req: Input, body_row: u64, spec: SearchSpec): bool {
                     } else {
                         const rhs: u64 = req.expr_rhs[state.row]
 
-                        const is_ref =
-                            (
-                                - rhs < req.expr_kinds.length
-                                - and req.expr_kinds[rhs] == ExpressionKind.Reference
-                            )
+                        const is_ref = (
+                            - rhs < req.expr_kinds.length
+                            - and req.expr_kinds[rhs] == ExpressionKind.Reference
+                        )
 
                         if (is_ref || isIdxAccess(req, rhs, spec.idx_suffix)) {
                             state.failed = true
@@ -208,12 +204,11 @@ function validBody(req: Input, body_row: u64, spec: SearchSpec): bool {
                                 - isIdxAccess(req, lhs, spec.idx_suffix)
                                 - and rhs < req.expr_kinds.length
                             )) {
-                                const is_one =
-                                    (
-                                        - req.expr_kinds[rhs] == ExpressionKind.Integer
-                                        - and req.expr_lhs[rhs] == 1
-                                        - and req.expr_rhs[rhs].is_zero
-                                    )
+                                const is_one = (
+                                    - req.expr_kinds[rhs] == ExpressionKind.Integer
+                                    - and req.expr_lhs[rhs] == 1
+                                    - and req.expr_rhs[rhs].is_zero
+                                )
 
                                 if (!is_one) {
                                     state.failed = true

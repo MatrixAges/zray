@@ -170,11 +170,10 @@ export default function (in: Input): Output {
         id: type_id.id
     }).kind
 
-    const enum_or_union =
-        (
-            - owner_kind == Kind.Enumeration
-            - or owner_kind == Kind.TaggedUnion
-        )
+    const enum_or_union = (
+        - owner_kind == Kind.Enumeration
+        - or owner_kind == Kind.TaggedUnion
+    )
 
     if (type_id.found && enum_or_union) {
         if (
@@ -258,11 +257,10 @@ function isUnshadowedMemoryOrder(req: Request): bool {
         index: req.node
     })
 
-    const has_injected =
-        (
-            - req.state.local.expression_bindings.is_not_empty
-            - or req.state.local.expression_units.is_not_empty
-        )
+    const has_injected = (
+        - req.state.local.expression_bindings.is_not_empty
+        - or req.state.local.expression_units.is_not_empty
+    )
 
     if (has_injected) {
         const binding = injected({

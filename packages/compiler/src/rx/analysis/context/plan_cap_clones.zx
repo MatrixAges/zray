@@ -204,11 +204,10 @@ function stepFunction(fn_id: u32, sig: string, args: StepArgs): MapState {
         }
     })
 
-    const has_pctx =
-        (
-            - args.has_pctx_tag
-            - and args.fn_stores[fn_idx].paths.includes(pctx_self_path)
-        )
+    const has_pctx = (
+        - args.has_pctx_tag
+        - and args.fn_stores[fn_idx].paths.includes(pctx_self_path)
+    )
 
     if (remaps.remap_old.is_empty && !has_pctx) {
         return st

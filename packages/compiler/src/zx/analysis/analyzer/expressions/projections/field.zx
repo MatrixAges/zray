@@ -39,11 +39,10 @@ export default function (in: Input): Output {
 
     const target = row({ tables, id: type_id })
 
-    const is_system_len =
-        (
-            - target.kind == Kind.AlignedSlice
-            - or target.kind == Kind.PageRegion
-        )
+    const is_system_len = (
+        - target.kind == Kind.AlignedSlice
+        - or target.kind == Kind.PageRegion
+    )
 
     const has_length = match target.kind {
         Kind.List => true,
@@ -56,11 +55,10 @@ export default function (in: Input): Output {
 
     const has_size = target.kind == Kind.Map || target.kind == Kind.Set
 
-    const len_name =
-        (
-            - in.name.text == "length"
-            - or (is_system_len && in.name.text == "len")
-        )
+    const len_name = (
+        - in.name.text == "length"
+        - or (is_system_len && in.name.text == "len")
+    )
 
     const is_length = has_length && len_name
 
@@ -120,12 +118,11 @@ export default function (in: Input): Output {
             value: in.target
         })
 
-        const matches_active =
-            (
-                - active_variant.is_not_null
-                - and found.index < found.count
-                - and integers.narrow(found.index) == active_variant
-            )
+        const matches_active = (
+            - active_variant.is_not_null
+            - and found.index < found.count
+            - and integers.narrow(found.index) == active_variant
+        )
 
         if (!matches_active) {
             return {

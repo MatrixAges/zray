@@ -11,8 +11,10 @@ export type Output = State
 
 export default function (in: Input): Output {
     return loop(in, {
-        while: current =>
-            (!current.unknown || current.collect) && current.frames.is_not_empty,
+        while: current => (
+            - !current.unknown || current.collect
+            - and current.frames.is_not_empty
+        ),
         next: current => {
             const frame = current.frames[current.frames.length - 1]
 

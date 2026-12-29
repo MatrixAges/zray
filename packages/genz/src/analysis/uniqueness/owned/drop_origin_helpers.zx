@@ -54,40 +54,36 @@ function hasCopyOnSymOrField(
             if (top < table.kinds.length && !s.seen[top]) {
                 s.seen[top] = true
 
-                const is_copy =
-                    (
-                        - table.kinds[top] == ExpressionKind.Unary
-                        - and decodeUnaryOperator(table.rhs[top]) == UnaryOperator.Copy
-                    )
+                const is_copy = (
+                    - table.kinds[top] == ExpressionKind.Unary
+                    - and decodeUnaryOperator(table.rhs[top]) == UnaryOperator.Copy
+                )
 
                 if (is_copy) {
                     const arg: u64 = table.lhs[top]
                     const in_bounds = arg < table.kinds.length
 
                     if (field_id.is_null) {
-                        s.hit =
-                            (
-                                - in_bounds
-                                - and table.kinds[arg] == ExpressionKind.Reference
-                                - and table.lhs[arg] == sym
-                            )
+                        s.hit = (
+                            - in_bounds
+                            - and table.kinds[arg] == ExpressionKind.Reference
+                            - and table.lhs[arg] == sym
+                        )
                     } else {
-                        const is_field_hit =
-                            (
-                                - in_bounds
-                                - and table.kinds[arg] == ExpressionKind.Field
-                                - and table.rhs[arg] == field_id
-                            )
+                        const is_field_hit = (
+                            - in_bounds
+                            - and table.kinds[arg] == ExpressionKind.Field
+                            - and table.rhs[arg] == field_id
+                        )
 
                         if (is_field_hit) {
                             const base: u64 = table.lhs[arg]
 
-                            s.hit =
-                                (
-                                    - base < table.kinds.length
-                                    - and table.kinds[base] == ExpressionKind.Reference
-                                    - and table.lhs[base] == sym
-                                )
+                            s.hit = (
+                                - base < table.kinds.length
+                                - and table.kinds[base] == ExpressionKind.Reference
+                                - and table.lhs[base] == sym
+                            )
                         }
                     }
                 }

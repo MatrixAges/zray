@@ -147,18 +147,16 @@ export default function (in: Input): Output {
 
                 if (kind == S.Constant) {
                     const origin = stmts.constant_synthetic[row]
-                    const temp =
-                        (
-                            - origin == constant_temp
-                            - or origin >= constant_temp_operand
-                        )
+                    const temp = (
+                        - origin == constant_temp
+                        - or origin >= constant_temp_operand
+                    )
 
-                    const track =
-                        (
-                            - temp
-                            - or origin == constant_local
-                            - or origin == constant_native_result
-                        )
+                    const track = (
+                        - temp
+                        - or origin == constant_local
+                        - or origin == constant_native_result
+                    )
 
                     const prefix: u8? = match origin {
                         constant_local => 'v',

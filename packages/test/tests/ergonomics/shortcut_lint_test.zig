@@ -1781,3 +1781,103 @@ test "CL-1: multiline-logical-expression exempts single-term wraps, single-line 
 
     try std.testing.expectEqual(@as(usize, 0), issues.len);
 }
+
+test "DX-91: mixed_logical, multiline_binary, and multiline_logical use ExprNode parenthesized/outer_span" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const clean = try collectZxSyntax(alloc,
+        \\export type Input = {
+        \\    a: bool,
+        \\    b: bool,
+        \\    c: bool,
+        \\    x: u64,
+        \\    y: u64,
+        \\    text: string,
+        \\    flag: bool,
+        \\    other: bool
+        \\}
+        \\
+        \\export type Output = {
+        \\    logic_comment: bool,
+        \\    logic_string: bool,
+        \\    bin_comment_left: u64,
+        \\    bin_comment_right: u64,
+        \\    bin_multiline_paren: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const logic_comment = (in.a /* ) */ || in.b) && in.c
+        \\    const logic_string = (in.text == "&&" || in.flag) && in.other
+        \\    const bin_comment_left = (in.x /* ) */) + in.y
+        \\    const bin_comment_right = in.x + /* ( */ in.y
+        \\    const bin_multiline_paren = (
+        \\        in.x
+        \\    ) + in.y
+        \\
+        \\    return {
+        \\        logic_comment,
+        \\        logic_string,
+        \\        bin_comment_left,
+        \\        bin_comment_right,
+        \\        bin_multiline_paren
+        \\    }
+        \\}
+        \\
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), clean.len);
+
+    const call_allowed = try collectZxSyntax(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return foo(
+        \\        in.a && in.b
+        \\    )
+        \\}
+        \\
+        \\function foo(v: bool): bool {
+        \\    return v
+        \\}
+        \\
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), call_allowed.len);
+
+    const logical_msg = "avoid line-wrapped logical expression";
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x = (
+        \\        in.a && in.b
+        \\    )
+        \\
+        \\    return x
+        \\}
+        \\
+    , logical_msg);
+
+    try expectSingleShortcut(alloc,
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const x =
+        \\        (in.a || in.b) && in.c
+        \\
+        \\    return x
+        \\}
+        \\
+    , logical_msg);
+}

@@ -64,12 +64,11 @@ export default function parseDecimal(in: Input): Output {
                 if (ch != '_') {
                     const d: u8 = ch - '0'
 
-                    const is_leading_frac_zero =
-                        (
-                            - int_res.int_sig.is_zero
-                            - and s.num_digits.is_zero
-                            - and d.is_zero
-                        )
+                    const is_leading_frac_zero = (
+                        - int_res.int_sig.is_zero
+                        - and s.num_digits.is_zero
+                        - and d.is_zero
+                    )
 
                     if (is_leading_frac_zero) {
                         s.frac_lead += 1
@@ -102,11 +101,10 @@ export default function parseDecimal(in: Input): Output {
         _ => -frac_lead_i
     }
 
-    const has_exp =
-        (
-            - frac_res.pos < len
-            - and (raw[frac_res.pos] == 'e' || raw[frac_res.pos] == 'E')
-        )
+    const has_exp = (
+        - frac_res.pos < len
+        - and (raw[frac_res.pos] == 'e' || raw[frac_res.pos] == 'E')
+    )
 
     const exp_adj = match has_exp {
         true => parseDecExp(raw, frac_res.pos + 1),

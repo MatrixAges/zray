@@ -36,11 +36,10 @@ export default function (in: Input): Output {
     const held = in.held[callee]
     const written = in.written[callee]
 
-    const out_of_range =
-        (
-            - in.in_slot >= held.length
-            - or in.in_slot >= written.length
-        )
+    const out_of_range = (
+        - in.in_slot >= held.length
+        - or in.in_slot >= written.length
+    )
 
     if (out_of_range || written[in.in_slot]) {
         return true
@@ -50,11 +49,10 @@ export default function (in: Input): Output {
         return false
     }
 
-    const ret_only =
-        (
-            - callee < in.return_only.length
-            - and in.return_only[callee]
-        )
+    const ret_only = (
+        - callee < in.return_only.length
+        - and in.return_only[callee]
+    )
 
     if (!ret_only) {
         return true
@@ -68,11 +66,10 @@ export default function (in: Input): Output {
 
     const text_slots = in.text_held[callee]
 
-    const is_text_held =
-        (
-            - in.in_slot < text_slots.length
-            - and text_slots[in.in_slot]
-        )
+    const is_text_held = (
+        - in.in_slot < text_slots.length
+        - and text_slots[in.in_slot]
+    )
 
     if (is_text_held || callee >= in.out_held.length) {
         return true

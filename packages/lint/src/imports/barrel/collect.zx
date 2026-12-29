@@ -111,30 +111,27 @@ function normAt(source: u8[], span: Span): u8[] {
 }
 
 function syntaxIssue(norm: u8[]): string? {
-    const is_self =
-        (
-            - bytes.equals(norm, ".")
-            - or bytes.equals(norm, "./")
-            - or bytes.equals(norm, "./index")
-        )
+    const is_self = (
+        - bytes.equals(norm, ".")
+        - or bytes.equals(norm, "./")
+        - or bytes.equals(norm, "./index")
+    )
 
     if (is_self) {
         return msg_self_import
     }
 
-    const is_native =
-        (
-            - bytes.startsWithText(norm, 0, "std:")
-            - or bytes.startsWithText(norm, 0, "zig:")
-            - or bytes.startsWithText(norm, 0, "c:")
-        )
+    const is_native = (
+        - bytes.startsWithText(norm, 0, "std:")
+        - or bytes.startsWithText(norm, 0, "zig:")
+        - or bytes.startsWithText(norm, 0, "c:")
+    )
 
-    const explicit =
-        (
-            - !is_native
-            - and norm.length >= 6
-            - and bytes.startsWithText(norm, norm.length - 6, "/index")
-        )
+    const explicit = (
+        - !is_native
+        - and norm.length >= 6
+        - and bytes.startsWithText(norm, norm.length - 6, "/index")
+    )
 
     if (explicit) {
         return msg_explicit_index
@@ -148,12 +145,11 @@ function groupDir(norm: u8[]): u8[] {
         return ""
     }
 
-    const is_rel =
-        (
-            - bytes.startsWithText(norm, 0, "./")
-            - or bytes.startsWithText(norm, 0, "../")
-            - or bytes.startsWithText(norm, 0, "@/")
-        )
+    const is_rel = (
+        - bytes.startsWithText(norm, 0, "./")
+        - or bytes.startsWithText(norm, 0, "../")
+        - or bytes.startsWithText(norm, 0, "@/")
+    )
 
     const last_slash = bytes.lastIndexOfScalar(norm, '/')
 
@@ -167,12 +163,11 @@ function groupDir(norm: u8[]): u8[] {
 
     const dir = norm.slice(0, last_slash)
 
-    const exempt =
-        (
-            - bytes.equals(dir, ".")
-            - or bytes.equals(dir, "@")
-            - or isPureAncestor(dir)
-        )
+    const exempt = (
+        - bytes.equals(dir, ".")
+        - or bytes.equals(dir, "@")
+        - or isPureAncestor(dir)
+    )
 
     if (exempt) {
         return ""
@@ -215,18 +210,16 @@ function isSecondInGroup(source: u8[], header: Header, limit: u64): bool {
 function isLocalExport(path: u8[]): bool {
     const valid_prefix = bytes.startsWithText(path, 0, "./") && path.length > 2
 
-    const ends_parent =
-        (
-            - path.length >= 3
-            - and bytes.startsWithText(path, path.length - 3, "/..")
-        )
+    const ends_parent = (
+        - path.length >= 3
+        - and bytes.startsWithText(path, path.length - 3, "/..")
+    )
 
-    const has_parent =
-        (
-            - bytes.indexOfText(path, 0, "/../").is_not_null
-            - or ends_parent
-            - or bytes.equals(path, "./..")
-        )
+    const has_parent = (
+        - bytes.indexOfText(path, 0, "/../").is_not_null
+        - or ends_parent
+        - or bytes.equals(path, "./..")
+    )
 
     return valid_prefix && !has_parent
 }

@@ -177,11 +177,10 @@ function findTxSlot(paths: string[], writable: bool[]): u64 {
         while: c => !c.done && c.pos < paths.length,
         next: c => {
             const p = paths[c.pos]
-            const is_ref =
-                (
-                    - strings.startsWith(p, "$ref.")
-                    - or strings.startsWith(p, "$lref.")
-                )
+            const is_ref = (
+                - strings.startsWith(p, "$ref.")
+                - or strings.startsWith(p, "$lref.")
+            )
 
             if (writable[c.pos] && !is_ref) {
                 c.found = c.pos

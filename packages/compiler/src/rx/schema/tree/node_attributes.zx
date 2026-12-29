@@ -65,11 +65,10 @@ export default function (in: Input): Output {
                 state.index = state.row
                 state.invalid_kind = true
             } else {
-                const check_empty =
-                    (
-                        - state.issue == Issue.None
-                        - and (attr.expression || role != Role.Value)
-                    )
+                const check_empty = (
+                    - state.issue == Issue.None
+                    - and (attr.expression || role != Role.Value)
+                )
 
                 if (check_empty && !hasContent(val.bytes)) {
                     state.issue = Issue.Empty

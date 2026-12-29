@@ -97,11 +97,10 @@ export default function (in: Input): Output {
         while: s => s.idx < sorted.length,
         next: s => {
             const candidate = sorted[s.idx]
-            const is_dup =
-                (
-                    - s.items.is_not_empty
-                    - and s.items[s.items.length - 1] == candidate
-                )
+            const is_dup = (
+                - s.items.is_not_empty
+                - and s.items[s.items.length - 1] == candidate
+            )
 
             if (!is_dup) {
                 s.items = s.items.push(candidate).value

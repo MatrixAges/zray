@@ -131,12 +131,11 @@ function jsonAliases(ctx: Input): Aliases {
             const imp = hdr.imports[s.i]
             s.i += 1
             const p = imp.path
-            const ok_j =
-                (
-                    - imp.kind != ImportKind.TypeOnly
-                    - and p.end > p.start + 2
-                    - and bytes.equals(src.slice(p.start + 1, p.end - 1), "std:json")
-                )
+            const ok_j = (
+                - imp.kind != ImportKind.TypeOnly
+                - and p.end > p.start + 2
+                - and bytes.equals(src.slice(p.start + 1, p.end - 1), "std:json")
+            )
 
             if (ok_j && imp.first + imp.count <= hdr.import_names.length) {
                 if (imp.kind == ImportKind.Function && imp.count.is_positive) {

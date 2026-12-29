@@ -130,12 +130,11 @@ export default function parseTapeBytes(in: Input): Output {
                             const object = byte == '{'
                             const close: u64 = object ? '}' : ']'
                             const idx = s.tape.length
-                            const empty =
-                                (
-                                    - vp + 1 < count
-                                    - and limit < raw.length
-                                    - and raw[limit] == close
-                                )
+                            const empty = (
+                                - vp + 1 < count
+                                - and limit < raw.length
+                                - and raw[limit] == close
+                            )
 
                             if (empty) {
                                 const end = (close << tag_shift) | idx
@@ -173,11 +172,10 @@ export default function parseTapeBytes(in: Input): Output {
                                         trimQuoteEnd(raw, first, raw_end),
                                     _ => raw_end
                                 }
-                                const quoted =
-                                    (
-                                        - last_byte == 34
-                                        - or (valid_end && raw[end] == 34)
-                                    )
+                                const quoted = (
+                                    - last_byte == 34
+                                    - or (valid_end && raw[end] == 34)
+                                )
                                 const slen = quoted ? end - first : 0
                                 const fits = first <= offset_mask && slen <= field_mask
                                 const direct = quoted && fits

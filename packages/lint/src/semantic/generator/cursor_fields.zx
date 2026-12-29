@@ -98,12 +98,11 @@ function hasYieldOptional(req: Req, ty: u64): bool {
             const name = req.type_field_names[first + state.idx]
             const field_ty: u64 = req.type_field_types[first + state.idx]
 
-            const is_opt =
-                (
-                    - field_ty < req.type_kinds.length
-                    - and kindOf(req.type_kinds[field_ty]) == Kind.Optional
-                    - and !isIgnoredOptionalName(name)
-                )
+            const is_opt = (
+                - field_ty < req.type_kinds.length
+                - and kindOf(req.type_kinds[field_ty]) == Kind.Optional
+                - and !isIgnoredOptionalName(name)
+            )
 
             if (is_opt) {
                 state.opt_count += 1

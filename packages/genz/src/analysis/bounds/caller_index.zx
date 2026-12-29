@@ -209,11 +209,10 @@ function buildSingleTarget(req: {
     const in_bounds = target_u64 < fn_count && target_u64 < internal.length
     const is_internal = in_bounds && internal[target_u64]
 
-    const has_body =
-        (
-            - target_u64 < externals_len
-            - and functions.externals[target_u64].is_null
-        )
+    const has_body = (
+        - target_u64 < externals_len
+        - and functions.externals[target_u64].is_null
+    )
 
     if (!is_internal || !has_body) {
         return null
@@ -223,11 +222,10 @@ function buildSingleTarget(req: {
         return null
     }
 
-    const entry_hit =
-        (
-            - entry_expressions.is_not_null
-            - and hasCallTo(entry_expressions, target)
-        )
+    const entry_hit = (
+        - entry_expressions.is_not_null
+        - and hasCallTo(entry_expressions, target)
+    )
 
     const entry_calls: bool[] = match {
         entry_hit => [true],

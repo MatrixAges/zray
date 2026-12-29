@@ -39,11 +39,10 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
     const inner_id = types.first[idx]
     const inner_idx: u64 = inner_id
 
-    const inner_is_scalar =
-        (
-            - inner_idx < types.kinds.length
-            - and kind(types.kinds[inner_idx]) == Kind.Scalar
-        )
+    const inner_is_scalar = (
+        - inner_idx < types.kinds.length
+        - and kind(types.kinds[inner_idx]) == Kind.Scalar
+    )
 
     const inner_is_str = inner_is_scalar && types.first[inner_idx] == scalar_string
     const opt_ty = s.source.abi_types[idx]

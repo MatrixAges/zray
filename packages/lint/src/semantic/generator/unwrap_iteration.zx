@@ -97,12 +97,11 @@ function stepScope(
     const res: u64 = req.expr_extra[lhs]
     const res_sp = validSpan(req, res)
 
-    const same_sp =
-        (
-            - res_sp.is_not_null
-            - and res_sp.start == outer_span.start
-            - and res_sp.end == outer_span.end
-        )
+    const same_sp = (
+        - res_sp.is_not_null
+        - and res_sp.start == outer_span.start
+        - and res_sp.end == outer_span.end
+    )
 
     if (same_sp) {
         return { ...state, cur: res }

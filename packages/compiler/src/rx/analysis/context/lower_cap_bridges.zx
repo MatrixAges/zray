@@ -39,7 +39,7 @@ export default function (in: Input): Output {
             emit: {
                 ok: true,
                 error_message: "",
-                delta: planned.added_types,
+                delta: copy(planned.added_types),
                 entries: empty_entries,
                 cache_keys: empty_u,
                 cache_vals: empty_u
@@ -50,11 +50,7 @@ export default function (in: Input): Output {
     }, {
         while: c => c.st.emit.ok && c.pos < planned.clones.length,
         next: c => {
-            c.st = stepClone({
-                src,
-                st: c.st,
-                cl: planned.clones[c.pos]
-            })
+            stepClone(mut c.st, src, planned.clones[c.pos])
             c.pos += 1
         },
         return: c => c.st
@@ -103,17 +99,14 @@ export default function (in: Input): Output {
                 const info = lookupFn({ src, entries: c.emit_st.entries, fn_id })
 
                 if (info.stores.paths.some(p => strings.startsWith(p, pctx_prefix))) {
-                    const resolved = emitPctxBridge({
-                        src,
-                        st: c.emit_st,
-                        entry: { fn_id, info, register_context: true }
-                    })
+                    const resolved_id = emitPctxBridge(
+                        mut c.emit_st,
+                        { src, entry: { fn_id, info, register_context: true } }
+                    )
 
                     const rw_call: u32 = integers.narrow(idx)
-                    const next_rw = { call_idx: rw_call, new_fn_id: resolved.id }
+                    const next_rw = { call_idx: rw_call, new_fn_id: resolved_id }
                     const existing = c.rewrites.findIndex(rw => rw.call_idx == rw_call)
-
-                    c.emit_st = resolved.st
 
                     if (existing.is_not_null) {
                         c.rewrites[existing] = next_rw

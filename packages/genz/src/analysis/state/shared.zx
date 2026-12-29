@@ -69,12 +69,11 @@ export default function (in: Input): Output {
                     - list_object
                     - and kind(current.types.kinds[index]) == Kind.Object
                 )) {
-                    const is_push =
-                        (
-                            - operation == CollectionKind.Push
-                            - or operation == CollectionKind.AppendAssumeCapacity
-                            - or operation == CollectionKind.Append
-                        )
+                    const is_push = (
+                        - operation == CollectionKind.Push
+                        - or operation == CollectionKind.AppendAssumeCapacity
+                        - or operation == CollectionKind.Append
+                    )
 
                     const reused = match is_push {
                         false => true,
@@ -185,11 +184,10 @@ export default function (in: Input): Output {
                 if (target_record) {
                     const is_filter = operation == TransformKind.Filter
 
-                    const valid_operation =
-                        (
-                            - operation == TransformKind.Sort
-                            - and in.visible[index]
-                        )
+                    const valid_operation = (
+                        - operation == TransformKind.Sort
+                        - and in.visible[index]
+                    )
 
                     const reused = match {
                         is_filter || valid_operation => true,
@@ -221,12 +219,11 @@ export default function (in: Input): Output {
                 const list: u64 = expressions.types[current.index]
                 const child = in.types.first[list]
                 const index: u64 = child
-                const record =
-                    (
-                        - inlineRows(in.element_storage, in.state_elements, list)
-                        - and in.records[index]
-                        - and kind(in.types.kinds[index]) == Kind.Object
-                    )
+                const record = (
+                    - inlineRows(in.element_storage, in.state_elements, list)
+                    - and in.records[index]
+                    - and kind(in.types.kinds[index]) == Kind.Object
+                )
 
                 if (record) {
                     const first: u64 = expressions.lhs[current.index]

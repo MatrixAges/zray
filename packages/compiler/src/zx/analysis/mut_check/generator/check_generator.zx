@@ -155,11 +155,10 @@ function checkBindAcrossYield(
 
     const y_kind = source.blocks.statements[stmts[first_yield_pos]].kind
 
-    const direct_yield =
-        (
-            - y_kind == StatementKind.Yield
-            - or y_kind == StatementKind.YieldAll
-        )
+    const direct_yield = (
+        - y_kind == StatementKind.Yield
+        - or y_kind == StatementKind.YieldAll
+    )
 
     const scan_start = match direct_yield {
         true => first_yield_pos + 1,

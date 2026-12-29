@@ -26,17 +26,15 @@ export default function (in: Input): Output {
         return false
     }
 
-    const forward =
-        (
-            - sameKey({ a: sf.arr, b: candidate })
-            - and sameKey({ a: sf.idx, b: target })
-        )
+    const forward = (
+        - sameKey({ a: sf.arr, b: candidate })
+        - and sameKey({ a: sf.idx, b: target })
+    )
 
-    const backward =
-        (
-            - sameKey({ a: sf.arr, b: target })
-            - and sameKey({ a: sf.idx, b: candidate })
-        )
+    const backward = (
+        - sameKey({ a: sf.arr, b: target })
+        - and sameKey({ a: sf.idx, b: candidate })
+    )
 
     return forward || backward
 }

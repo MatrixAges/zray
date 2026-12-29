@@ -69,11 +69,10 @@ export default function (in: Input): Output {
                         const order = prev.is_null ? s.weight : prev.order
                         const blocked = node.blocked || (prev.is_not_null && prev.blocked)
                         const ordered = s.ordered && (prev.is_null || prev.ordered)
-                        const conditional =
-                            (
-                                - node.conditional
-                                - or (prev.is_not_null && prev.conditional)
-                            )
+                        const conditional = (
+                            - node.conditional
+                            - or (prev.is_not_null && prev.conditional)
+                        )
 
                         s.uses = s.uses.set(name, {
                             stmt,

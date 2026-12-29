@@ -30,12 +30,11 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const require_forwarded =
-        (
-            - in.count.is_not_zero
-            - and !in.orchestration
-            - and !allow_internal
-        )
+    const require_forwarded = (
+        - in.count.is_not_zero
+        - and !in.orchestration
+        - and !allow_internal
+    )
 
     const condition = match {
         !validate(in.available) => true,
@@ -88,12 +87,11 @@ export default function (in: Input): Output {
             const slot = current.index
 
             if ((id & pctx_local_slot_mask).is_not_zero) {
-                current.valid =
-                    (
-                        - !duplicate.found
-                        - and slotKind(required.paths[slot]) == SlotKind.ProviderContext
-                        - and !required.writable[slot]
-                    )
+                current.valid = (
+                    - !duplicate.found
+                    - and slotKind(required.paths[slot]) == SlotKind.ProviderContext
+                    - and !required.writable[slot]
+                )
             } else {
                 const index: u64 = id
 
@@ -106,11 +104,10 @@ export default function (in: Input): Output {
 
                     const handle = available.handles[index]
 
-                    const forwarded =
-                        (
-                            - strings.startsWith(handle, cap_handle_prefix)
-                            - or strings.startsWith(handle, "$__zx_pctx")
-                        )
+                    const forwarded = (
+                        - strings.startsWith(handle, cap_handle_prefix)
+                        - or strings.startsWith(handle, "$__zx_pctx")
+                    )
 
                     current.valid = match {
                         require_forwarded && !forwarded => false,

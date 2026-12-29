@@ -35,12 +35,11 @@ export default function (in: Input): Output {
     const cond_span = validExprSpan(req, req.expr_extra[lhs + 4])
     const body_span = validExprSpan(req, req.expr_extra[lhs + 5])
 
-    const has_spans =
-        (
-            - loop_span.is_not_null
-            - and cond_span.is_not_null
-            - and body_span.is_not_null
-        )
+    const has_spans = (
+        - loop_span.is_not_null
+        - and cond_span.is_not_null
+        - and body_span.is_not_null
+    )
 
     if (!has_spans) {
         return false
@@ -95,19 +94,17 @@ function collectInnerRefs(args: {
     return loop({ row: 0, refs: empty_u64 }, {
         while: state => state.row < req.expr_kinds.length && state.refs.length <= 2,
         next: state => {
-            const is_live_ref =
-                (
-                    - state.row != skip_row
-                    - and state.row < live.length
-                    - and live[state.row]
-                )
+            const is_live_ref = (
+                - state.row != skip_row
+                - and state.row < live.length
+                - and live[state.row]
+            )
 
-            const is_ref =
-                (
-                    - is_live_ref
-                    - and req.expr_kinds[state.row] == ExpressionKind.Reference
-                    - and req.expr_types[state.row] == sym_ty
-                )
+            const is_ref = (
+                - is_live_ref
+                - and req.expr_kinds[state.row] == ExpressionKind.Reference
+                - and req.expr_types[state.row] == sym_ty
+            )
 
             if (is_ref) {
                 const sp = validExprSpan(req, state.row)
@@ -167,11 +164,10 @@ function hasSeqAccess(args: {
     const has_len = loop({ row: 0, ok: false }, {
         while: state => !state.ok && state.row < req.expr_kinds.length,
         next: state => {
-            const is_len =
-                (
-                    - req.expr_kinds[state.row] == ExpressionKind.Length
-                    - and req.expr_lhs[state.row] == len_ref
-                )
+            const is_len = (
+                - req.expr_kinds[state.row] == ExpressionKind.Length
+                - and req.expr_lhs[state.row] == len_ref
+            )
 
             if (is_len) {
                 const sp = validExprSpan(req, state.row)
@@ -193,11 +189,10 @@ function hasSeqAccess(args: {
     return loop({ row: 0, ok: false }, {
         while: state => !state.ok && state.row < req.expr_kinds.length,
         next: state => {
-            const is_idx =
-                (
-                    - req.expr_kinds[state.row] == ExpressionKind.Index
-                    - and req.expr_lhs[state.row] == idx_ref
-                )
+            const is_idx = (
+                - req.expr_kinds[state.row] == ExpressionKind.Index
+                - and req.expr_lhs[state.row] == idx_ref
+            )
 
             if (is_idx) {
                 const rhs: u64 = req.expr_rhs[state.row]

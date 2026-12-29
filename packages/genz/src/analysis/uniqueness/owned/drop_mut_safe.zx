@@ -44,12 +44,11 @@ export default function (in: Input): Output {
         next: s => {
             const is_live = s.r < live.length && live[s.r]
 
-            const is_ref =
-                (
-                    - is_live
-                    - and table.kinds[s.r] == ExpressionKind.Reference
-                    - and table.lhs[s.r] == proj_sym
-                )
+            const is_ref = (
+                - is_live
+                - and table.kinds[s.r] == ExpressionKind.Reference
+                - and table.lhs[s.r] == proj_sym
+            )
 
             if (is_ref && !isSafeProjRef(in, integers.narrow(s.r))) {
                 s.ok = false
@@ -74,12 +73,11 @@ function findMutProject(table: Expressions, links: TreeLinks, u: u32): u32? {
             } else if (table.kinds[parent] == ExpressionKind.MutProject) {
                 const extra_idx: u64 = table.lhs[parent]
 
-                const hit =
-                    (
-                        - table.rhs[parent].is_zero
-                        - and extra_idx < table.extra.length
-                        - and table.extra[extra_idx] == s.cur
-                    )
+                const hit = (
+                    - table.rhs[parent].is_zero
+                    - and extra_idx < table.extra.length
+                    - and table.extra[extra_idx] == s.cur
+                )
 
                 if (hit) {
                     s.proj = parent

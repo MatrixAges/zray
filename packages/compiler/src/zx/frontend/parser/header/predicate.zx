@@ -13,11 +13,10 @@ export default function (in: Input): Output {
     if (in.control.phase == HeaderPhase.Predicate) {
         const parsed = parse({ expression: in.expression, tree: in.body })
 
-        const failed =
-            (
-                - parsed.control.expression_diagnostic
-                - or parsed.control.diagnostic.message.is_not_empty
-            )
+        const failed = (
+            - parsed.control.expression_diagnostic
+            - or parsed.control.diagnostic.message.is_not_empty
+        )
 
         const phase = failed ? HeaderPhase.Done : HeaderPhase.ContractClose
 

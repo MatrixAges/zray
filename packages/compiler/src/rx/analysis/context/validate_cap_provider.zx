@@ -39,11 +39,10 @@ export default function (in: Input): Output {
     if (dot.is_not_null) {
         const bad_edge = dot.is_zero || dot + 1 >= cap_str.length
 
-        const extra_dot =
-            (
-                - !bad_edge
-                - and bytes.indexOfScalar(cap_str.bytes, dot + 1, '.').is_not_null
-            )
+        const extra_dot = (
+            - !bad_edge
+            - and bytes.indexOfScalar(cap_str.bytes, dot + 1, '.').is_not_null
+        )
 
         if (bad_edge || extra_dot) {
             return fail(
@@ -200,11 +199,10 @@ function buildMethodPair(args: {
         }
     }
 
-    const type_mismatch =
-        (
-            - member.input_type != spec.input_type
-            - or member.output_type != spec.output_type
-        )
+    const type_mismatch = (
+        - member.input_type != spec.input_type
+        - or member.output_type != spec.output_type
+    )
 
     if (type_mismatch) {
         return fail(

@@ -50,11 +50,10 @@ export default function (in: Input): Output {
 
     const is_selected = flagAt(environment.selected, type_idx)
 
-    const excluded =
-        (
-            - flagAt(environment.borrowed, type_idx)
-            - or flagAt(environment.unboxed, type_idx)
-        )
+    const excluded = (
+        - flagAt(environment.borrowed, type_idx)
+        - or flagAt(environment.unboxed, type_idx)
+    )
 
     if (!is_selected || excluded) {
         return null

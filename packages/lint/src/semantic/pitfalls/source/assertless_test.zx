@@ -77,17 +77,15 @@ export default function (in: Input): Output {
 function isTest(ctx: Input): bool {
     const { path, source, header } = ctx
 
-    const suffix =
-        (
-            - strings.endsWith(path, "_test.zx")
-            - or strings.endsWith(path, "_tests.zx")
-        )
+    const suffix = (
+        - strings.endsWith(path, "_test.zx")
+        - or strings.endsWith(path, "_tests.zx")
+    )
 
-    const dir =
-        (
-            - strings.startsWith(path, "tests/")
-            - or strings.indexOf(path, "/tests/").is_not_null
-        )
+    const dir = (
+        - strings.startsWith(path, "tests/")
+        - or strings.indexOf(path, "/tests/").is_not_null
+    )
 
     if (suffix || !dir) {
         return suffix

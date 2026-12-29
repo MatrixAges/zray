@@ -132,12 +132,11 @@ function resolveObject(q: {
                 s.cur = table.extra[table.lhs[s.cur]]
                 s.depth += 1
             } else if (k == ExpressionKind.Reference) {
-                const blocked =
-                    (
-                        - store_backed.is_not_null
-                        - and s.cur < store_backed.length
-                        - and store_backed[s.cur]
-                    )
+                const blocked = (
+                    - store_backed.is_not_null
+                    - and s.cur < store_backed.length
+                    - and store_backed[s.cur]
+                )
                 const sym = table.lhs[s.cur]
                 const excl = match {
                     links.is_null => true,

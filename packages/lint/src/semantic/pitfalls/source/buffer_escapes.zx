@@ -30,11 +30,10 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const mut_default =
-        (
-            - stmt.kind == StatementKind.MutBind
-            - and stmt.second.is_positive
-        )
+    const mut_default = (
+        - stmt.kind == StatementKind.MutBind
+        - and stmt.second.is_positive
+    )
 
     if (stmt.kind == StatementKind.StateUpdate) {
         const target = nodes[stmt.first]

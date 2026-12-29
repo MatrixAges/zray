@@ -70,18 +70,16 @@ export default function (in: Input): Output {
 
             if (!wildcard || original.is_not_empty) {
                 const cap_method = strings.startsWith(original, capability_method_prefix)
-                const cap_ns_or_wildcard =
-                    (
-                        - cap_method
-                        - and (namespace || wildcard)
-                    )
+                const cap_ns_or_wildcard = (
+                    - cap_method
+                    - and (namespace || wildcard)
+                )
                 const skip_ns_hook = namespace && isCapHook(request, index)
-                const direct_cap_method =
-                    (
-                        - cap_method
-                        - and !namespace
-                        - and !wildcard
-                    )
+                const direct_cap_method = (
+                    - cap_method
+                    - and !namespace
+                    - and !wildcard
+                )
 
                 if (!skip_ns_hook) {
                     if (direct_cap_method) {
@@ -91,11 +89,10 @@ export default function (in: Input): Output {
                     } else {
                         const stripped: string? =
                             cap_ns_or_wildcard ? stripCapMethod(original) : null
-                        const skip_unknown_cap =
-                            (
-                                - cap_ns_or_wildcard
-                                - and stripped.is_null
-                            )
+                        const skip_unknown_cap = (
+                            - cap_ns_or_wildcard
+                            - and stripped.is_null
+                        )
 
                         if (!skip_unknown_cap) {
                             const name = match {
@@ -164,11 +161,10 @@ export default function (in: Input): Output {
                                     _ => null
                                 }
 
-                                const forwarding_default =
-                                    (
-                                        - request.reexport
-                                        - and local == default_export
-                                    )
+                                const forwarding_default = (
+                                    - request.reexport
+                                    - and local == default_export
+                                )
                                 const raw_public =
                                     forwarding_default ? "" : local
                                 const public_name = stripped ?? raw_public
@@ -195,11 +191,10 @@ export default function (in: Input): Output {
                                             current.function_indices.push(callable).value
                                     }
                                 } else {
-                                    const enum_ok =
-                                        (
-                                            - constant.is_not_null
-                                            - and request.kind == ImportKind.Enumeration
-                                        )
+                                    const enum_ok = (
+                                        - constant.is_not_null
+                                        - and request.kind == ImportKind.Enumeration
+                                    )
 
                                     if (enum_ok) {
                                         current.constant_names =
@@ -220,11 +215,10 @@ export default function (in: Input): Output {
                                             ),
                                             _ => Kind.Scalar
                                         }
-                                        const enum_or_union =
-                                            (
-                                                - target_kind == Kind.Enumeration
-                                                - or target_kind == Kind.TaggedUnion
-                                            )
+                                        const enum_or_union = (
+                                            - target_kind == Kind.Enumeration
+                                            - or target_kind == Kind.TaggedUnion
+                                        )
                                         const type_only = !value_import
                                         const allowed = (
                                             - request.reexport

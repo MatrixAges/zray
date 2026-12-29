@@ -22,12 +22,11 @@ export default function (in: Input): Output {
         next: value => {
             const byte = value.source[value.offset]
 
-            value.valid =
-                (
-                    - byte != ascii_null
-                    - and byte != ascii_colon
-                    - and byte != ascii_backslash
-                )
+            value.valid = (
+                - byte != ascii_null
+                - and byte != ascii_colon
+                - and byte != ascii_backslash
+            )
 
             if (byte == ascii_slash) {
                 value.start = value.offset + 1

@@ -138,12 +138,11 @@ function scanLocal(input: Input, facts: Fact[]): Output {
 }
 
 function validCandidate(input: Input, fact: Fact): u32? {
-    const valid_kind =
-        (
-            - fact.kind == FactKind.LessVar
-            - and fact.arr.valid
-            - and fact.arr.field_depth.is_zero
-        )
+    const valid_kind = (
+        - fact.kind == FactKind.LessVar
+        - and fact.arr.valid
+        - and fact.arr.field_depth.is_zero
+    )
 
     if (!valid_kind || !sameKey({ a: fact.idx, b: input.key })) {
         return null

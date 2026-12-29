@@ -29,6 +29,7 @@ pub const Expression = struct {
     condition_list: bool = false,
     expression_list: bool = false,
     condition_terms: u16 = 1,
+    parenthesized: bool = false,
     value: union(enum) {
         number: []const u8,
         string: []const u8,

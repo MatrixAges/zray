@@ -71,11 +71,10 @@ export default function (in: Input): Output {
         next: state => {
             const node = in.watch.events[state.pos]
             const slot: u64 = node
-            const has_head =
-                (
-                    - slot < in.watch.head.length
-                    - and in.watch.head[slot].is_not_zero
-                )
+            const has_head = (
+                - slot < in.watch.head.length
+                - and in.watch.head[slot].is_not_zero
+            )
 
             const seen = has_head && state.cleared.includes(node)
 
@@ -92,11 +91,10 @@ export default function (in: Input): Output {
                         const idx = walk.cur - 1
                         const pos_idx: u64 = idx
                         const item = in.watch.items[pos_idx]
-                        const skip =
-                            (
-                                - item.lane == WatchLane.Index
-                                - and in.index_resolved[item.row]
-                            )
+                        const skip = (
+                            - item.lane == WatchLane.Index
+                            - and in.index_resolved[item.row]
+                        )
 
                         if (!skip) {
                             const root = representative({
@@ -104,11 +102,10 @@ export default function (in: Input): Output {
                                 value: item.root
                             })
                             const tag = in.kinds[root]
-                            const is_seq =
-                                (
-                                    - item.lane != WatchLane.NonNull
-                                    - and tag == Kind.Sequence
-                                )
+                            const is_seq = (
+                                - item.lane != WatchLane.NonNull
+                                - and tag == Kind.Sequence
+                            )
                             const blocked = tag == Kind.Unknown || is_seq
 
                             if (!blocked) {

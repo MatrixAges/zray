@@ -45,17 +45,15 @@ export default function (in: Input): Output {
                         next: s => {
                             const existing = s.out[s.pos]
 
-                            const adjacent_or_overlap =
-                                (
-                                    - existing.lo <= s.cand.hi
-                                    - and s.cand.lo <= existing.hi
-                                )
-                            const same_key =
-                                (
-                                    - adjacent_or_overlap
-                                    - and existing.delta == s.cand.delta
-                                    - and existing.region == s.cand.region
-                                )
+                            const adjacent_or_overlap = (
+                                - existing.lo <= s.cand.hi
+                                - and s.cand.lo <= existing.hi
+                            )
+                            const same_key = (
+                                - adjacent_or_overlap
+                                - and existing.delta == s.cand.delta
+                                - and existing.region == s.cand.region
+                            )
                             const matched = match {
                                 !same_key => false,
                                 _ => sameArms({
@@ -99,12 +97,11 @@ export default function (in: Input): Output {
 
             pass.frames = merged.out
             pass.scratch = prev
-            pass.changed =
-                (
-                    - merged.grew
-                    - and merged.out.length > 1
-                    - and canMerge(merged.out, pass.arm_pool)
-                )
+            pass.changed = (
+                - merged.grew
+                - and merged.out.length > 1
+                - and canMerge(merged.out, pass.arm_pool)
+            )
         },
         return: pass => pass.frames
     })
@@ -142,12 +139,11 @@ function canMerge (frames: Frame[], arm_pool: u32[]): bool {
                 next: inner => {
                     const b = inner.frames[inner.j]
                     const span = inner.a.lo <= b.hi && b.lo <= inner.a.hi
-                    const key =
-                        (
-                            - span
-                            - and inner.a.delta == b.delta
-                            - and inner.a.region == b.region
-                        )
+                    const key = (
+                        - span
+                        - and inner.a.delta == b.delta
+                        - and inner.a.region == b.region
+                    )
 
                     const matched = match {
                         !key => false,

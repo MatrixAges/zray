@@ -173,12 +173,11 @@ function bodyHasPush(req: Input, body_span: Span): bool {
 
                 if (is_push) {
                     const sp = validSpan(req, state.row)
-                    const inside =
-                        (
-                            - sp.is_not_null
-                            - and sp.start >= body_span.start
-                            - and sp.end <= body_span.end
-                        )
+                    const inside = (
+                        - sp.is_not_null
+                        - and sp.start >= body_span.start
+                        - and sp.end <= body_span.end
+                    )
 
                     if (inside) {
                         state.found = true

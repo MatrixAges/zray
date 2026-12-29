@@ -138,12 +138,11 @@ export default function (in: Input): Output {
 
             const sym_idx: u64 = root_sym.or_zero
 
-            const is_mut_root =
-                (
-                    - root_sym.is_not_null
-                    - and sym_idx < in.state.local.mut_symbols.length
-                    - and in.state.local.mut_symbols[sym_idx]
-                )
+            const is_mut_root = (
+                - root_sym.is_not_null
+                - and sym_idx < in.state.local.mut_symbols.length
+                - and in.state.local.mut_symbols[sym_idx]
+            )
 
             if (!is_mut_root) {
                 const name = paramName({
@@ -154,11 +153,10 @@ export default function (in: Input): Output {
                     arg_index: frame.index
                 })
 
-                const has_bytes =
-                    (
-                        - arg_node.span.start <= arg_node.span.end
-                        - and arg_node.span.end <= in.source.bytes.length
-                    )
+                const has_bytes = (
+                    - arg_node.span.start <= arg_node.span.end
+                    - and arg_node.span.end <= in.source.bytes.length
+                )
 
                 const raw_place = match has_bytes {
                     true => readText({

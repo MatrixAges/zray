@@ -65,16 +65,14 @@ export default function (in: Input): Output {
                     const callee_cost = in.costs[callee]
 
                     if (callee_cost.is_not_zero) {
-                        const single_use =
-                            (
-                                - in.call_counts[callee] == 1
-                                - and callee_cost <= single_use_inline_budget
-                            )
-                        const small_caller =
-                            (
-                                - callee_cost <= small_inline_budget
-                                - and table.kinds.length <= 256
-                            )
+                        const single_use = (
+                            - in.call_counts[callee] == 1
+                            - and callee_cost <= single_use_inline_budget
+                        )
+                        const small_caller = (
+                            - callee_cost <= small_inline_budget
+                            - and table.kinds.length <= 256
+                        )
 
                         if (in_loop) {
                             const budget = match {
@@ -182,16 +180,14 @@ export default function (in: Input): Output {
                                 const cost = scan.costs[callee]
 
                                 if (cost.is_not_zero) {
-                                    const single_loop =
-                                        (
-                                            - scan.call_counts[callee] == 1
-                                            - and cost <= loop_inline_budget
-                                        )
-                                    const small_call =
-                                        (
-                                            - cost <= small_inline_budget
-                                            - and scan.table.kinds.length <= 256
-                                        )
+                                    const single_loop = (
+                                        - scan.call_counts[callee] == 1
+                                        - and cost <= loop_inline_budget
+                                    )
+                                    const small_call = (
+                                        - cost <= small_inline_budget
+                                        - and scan.table.kinds.length <= 256
+                                    )
 
                                     if (single_loop || small_call) {
                                         scan.calls =

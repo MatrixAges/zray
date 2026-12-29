@@ -329,6 +329,7 @@ pub const IndexedSyntax = struct {
                     .condition_list = node.condition_list,
                     .expression_list = node.expression_list,
                     .condition_terms = @intCast(node.condition_terms),
+                    .parenthesized = node.parenthesized,
                 };
             }
             pub fn typeValue(self: *const Self, index: u64) Model.Type {
@@ -356,6 +357,7 @@ pub const IndexedSyntax = struct {
                 condition_list: bool,
                 expression_list: bool,
                 condition_terms: u16,
+                parenthesized: bool,
                 pub const Value = union(enum) {
                     number: []const u8,
                     string: []const u8,

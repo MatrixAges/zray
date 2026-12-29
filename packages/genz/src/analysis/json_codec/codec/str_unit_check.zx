@@ -19,12 +19,11 @@ export default function (
             const types = cur.st.source.types
             const f_idx: u64 = types.field_types[spec.first + cur.i]
             const in_bounds = f_idx < types.kinds.length
-            const is_void =
-                (
-                    - in_bounds
-                    - and types.kinds[f_idx].is_zero
-                    - and types.first[f_idx].is_zero
-                )
+            const is_void = (
+                - in_bounds
+                - and types.kinds[f_idx].is_zero
+                - and types.first[f_idx].is_zero
+            )
 
             if (!is_void) {
                 ifStmt(mut cur.st.rt.context, {

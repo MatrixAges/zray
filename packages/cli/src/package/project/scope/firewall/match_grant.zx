@@ -34,11 +34,10 @@ function advance(source: Routes, frontier: u64[], name: string): u64[] {
             if (s.index < edgeCount(routes)) {
                 const edge = edgeAt({ routes, index: s.index })
                 const target = edge.target
-                const matches =
-                    (
-                        - edge.name == name
-                        - or source.graph.manifests[target].name == name
-                    )
+                const matches = (
+                    - edge.name == name
+                    - or source.graph.manifests[target].name == name
+                )
 
                 if (matches && !s.targets.includes(target)) {
                     s.targets = s.targets.push(target).value

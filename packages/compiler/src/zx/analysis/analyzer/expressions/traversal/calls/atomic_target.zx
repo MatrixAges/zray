@@ -29,11 +29,10 @@ export type Output = Work
 export default function (in: Input): Output {
     const { work, call_node, name, target, args, span } = in
 
-    const in_draft =
-        (
-            - work.frames.drafts.is_not_empty
-            - or work.state.local.draft_symbol.is_not_null
-        )
+    const in_draft = (
+        - work.frames.drafts.is_not_empty
+        - or work.state.local.draft_symbol.is_not_null
+    )
 
     if (in_draft) {
         return fail({
@@ -75,11 +74,10 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    const is_cmpxchg =
-        (
-            - op == SystemOpKind.AtomicCmpXchgWeak
-            - or op == SystemOpKind.AtomicCmpXchgStrong
-        )
+    const is_cmpxchg = (
+        - op == SystemOpKind.AtomicCmpXchgWeak
+        - or op == SystemOpKind.AtomicCmpXchgStrong
+    )
 
     const elem = target.first
 

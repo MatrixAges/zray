@@ -33,11 +33,10 @@ export default function (in: Input): Output {
             const conv = in.tokens[index + 1]
             const conv_text = in.source.slice(conv.span.start, conv.span.end)
 
-            const is_c =
-                (
-                    - conv.kind == Kind.String
-                    - and bytes.equals(conv_text, "\"c\"")
-                )
+            const is_c = (
+                - conv.kind == Kind.String
+                - and bytes.equals(conv_text, "\"c\"")
+            )
 
             if (!is_c) {
                 return fail({
@@ -55,11 +54,10 @@ export default function (in: Input): Output {
 
             const after = in.tokens[index + 2]
 
-            const is_type_or_enum =
-                (
-                    - after.word == Keyword.Type
-                    - or after.word == Keyword.Enum
-                )
+            const is_type_or_enum = (
+                - after.word == Keyword.Type
+                - or after.word == Keyword.Enum
+            )
 
             if (is_type_or_enum) {
                 return {

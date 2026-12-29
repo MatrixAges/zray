@@ -105,12 +105,11 @@ function collectLocalSyms(arg: Input): Output {
                                 const rhs = table.extra[first + 1 + count + b.k]
 
                                 if (sym.is_not_null && rhs < table.types.length) {
-                                    const is_state_bind =
-                                        (
-                                            - field_idx.is_not_null
-                                            - and table.types[rhs] == state_type
-                                            - and !b.state_syms.includes(sym)
-                                        )
+                                    const is_state_bind = (
+                                        - field_idx.is_not_null
+                                        - and table.types[rhs] == state_type
+                                        - and !b.state_syms.includes(sym)
+                                    )
 
                                     if (is_state_bind) {
                                         const ok_state = checkStateBinding(

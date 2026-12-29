@@ -60,11 +60,10 @@ export default function (in: Input): Output {
                     const target: u64 = current.expressions
                         .extra[current.expressions.lhs[payload]]
 
-                    const stores_ok =
-                        (
-                            - current.allow_stores
-                            - or current.expressions.rhs[payload].is_zero
-                        )
+                    const stores_ok = (
+                        - current.allow_stores
+                        - or current.expressions.rhs[payload].is_zero
+                    )
                     const self_call = match {
                         !stores_ok => false,
                         current.self_function.is_null => false,

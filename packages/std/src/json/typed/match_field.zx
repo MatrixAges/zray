@@ -58,21 +58,19 @@ export default function (in: Input): Output {
         const i0 = indices[0]
         const i1 = indices[1]
 
-        const ok0 =
-            (
-                - i0 < matcher.names.length
-                - and bucket.disc < matcher.names[i0].bytes.length
-                - and matcher.names[i0].bytes[bucket.disc] == byte
-            )
+        const ok0 = (
+            - i0 < matcher.names.length
+            - and bucket.disc < matcher.names[i0].bytes.length
+            - and matcher.names[i0].bytes[bucket.disc] == byte
+        )
 
         const check1 = !ok0 && i1 < matcher.names.length
 
-        const ok1 =
-            (
-                - check1
-                - and bucket.disc < matcher.names[i1].bytes.length
-                - and matcher.names[i1].bytes[bucket.disc] == byte
-            )
+        const ok1 = (
+            - check1
+            - and bucket.disc < matcher.names[i1].bytes.length
+            - and matcher.names[i1].bytes[bucket.disc] == byte
+        )
 
         const cand = ok0 ? i0 : i1
 

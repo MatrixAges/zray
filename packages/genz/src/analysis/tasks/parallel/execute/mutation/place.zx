@@ -117,11 +117,10 @@ export default function (in: Input): Output {
                 }
 
                 const step_row: u64 = step
-                const proven =
-                    (
-                        - step_row < in.proven_bounds.length
-                        - and in.proven_bounds[step_row]
-                    )
+                const proven = (
+                    - step_row < in.proven_bounds.length
+                    - and in.proven_bounds[step_row]
+                )
 
                 const elem = indexAddress({
                     state: parent_ptr.state,
@@ -135,11 +134,10 @@ export default function (in: Input): Output {
                 })
 
                 s.emit = publishContext({ emit: item.state, context: elem.state })
-                s.emit.lower.flags.uses_allocator =
-                    (
-                        - s.emit.lower.flags.uses_allocator
-                        - or list
-                    )
+                s.emit.lower.flags.uses_allocator = (
+                    - s.emit.lower.flags.uses_allocator
+                    - or list
+                )
                 s.value = elem.id
                 s.indirect = true
                 s.offset += 1
@@ -148,17 +146,15 @@ export default function (in: Input): Output {
 
                 const in_state = s.emit.lower.flags.state_active
 
-                const is_selected =
-                    (
-                        - type_id < selected.length
-                        - and selected[type_id]
-                    )
+                const is_selected = (
+                    - type_id < selected.length
+                    - and selected[type_id]
+                )
 
-                const has_unboxed =
-                    (
-                        - type_id < in.unboxed.length
-                        - and in.unboxed[type_id]
-                    )
+                const has_unboxed = (
+                    - type_id < in.unboxed.length
+                    - and in.unboxed[type_id]
+                )
 
                 const is_unboxed = in_state && is_selected && has_unboxed
 

@@ -206,11 +206,10 @@ function hasTopScope(arg: { source: Source, time: u32[] }): bool {
                 } else if (kind == ExpressionKind.Call) {
                     const callee: u64 = extra[lhs[s.row]]
 
-                    const ext_or_impure =
-                        (
-                            - source.externals[callee].is_not_null
-                            - or (!source.pure[callee] && !source.local[callee])
-                        )
+                    const ext_or_impure = (
+                        - source.externals[callee].is_not_null
+                        - or (!source.pure[callee] && !source.local[callee])
+                    )
 
                     if ((
                         - ext_or_impure
@@ -253,11 +252,10 @@ function ephemeralCalls(arg: {
             const child: u64 = edges.child[s.edge]
 
             if (child < n) {
-                const is_top_bind =
-                    (
-                        - edges.parent[s.edge] == max_u32
-                        - and edges.role[s.edge] == Role.bind
-                    )
+                const is_top_bind = (
+                    - edges.parent[s.edge] == max_u32
+                    - and edges.role[s.edge] == Role.bind
+                )
 
                 if (is_top_bind) {
                     if (s.has_top_bind[child]) {

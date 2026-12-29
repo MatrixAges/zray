@@ -52,16 +52,14 @@ export default function (in: Input): Output {
         while: pair => !pair.found && pair.index < in.end,
         next: pair => {
             const right = pair.index
-            const in_range =
-                (
-                    - in.slot >= sites.lo[right]
-                    - and in.slot < sites.hi[right]
-                )
-            const same =
-                (
-                    - sites.edge[in.left] == sites.edge[right]
-                    - and sites.delta[in.left] == sites.delta[right]
-                )
+            const in_range = (
+                - in.slot >= sites.lo[right]
+                - and in.slot < sites.hi[right]
+            )
+            const same = (
+                - sites.edge[in.left] == sites.edge[right]
+                - and sites.delta[in.left] == sites.delta[right]
+            )
 
             const competing = (
                 - in.left != right
@@ -117,11 +115,10 @@ export default function (in: Input): Output {
                     consumer: in.left
                 })
 
-                const right_obs_ordered =
-                    (
-                        - right_role == Role.observe
-                        - and ordered
-                    )
+                const right_obs_ordered = (
+                    - right_role == Role.observe
+                    - and ordered
+                )
 
                 const both_void = left_void && right_void
                 const left_seq = left_void && right_obs_ordered

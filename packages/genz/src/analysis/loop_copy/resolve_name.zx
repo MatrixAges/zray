@@ -39,11 +39,10 @@ export default function (in: Input): Output {
                 const bt = loop({ t: start_bt, depth: 0, done: false }, {
                     while: u => !u.done && u.depth < 8,
                     next: u => {
-                        const in_bounds =
-                            (
-                                - u.t < in.types.kinds.length
-                                - and u.t < in.types.first.length
-                            )
+                        const in_bounds = (
+                            - u.t < in.types.kinds.length
+                            - and u.t < in.types.first.length
+                        )
 
                         if (!in_bounds) {
                             u.done = true
@@ -61,29 +60,25 @@ export default function (in: Input): Output {
                     valid_bt => kind(in.types.kinds[bt]),
                     _ => Kind.Scalar
                 }
-                const is_named_aggregate =
-                    (
-                        - target_kind == Kind.Object
-                        - or target_kind == Kind.TaggedUnion
-                    )
-                const bt_ok =
-                    (
-                        - valid_bt
-                        - and is_named_aggregate
-                        - and bt < in.types.first.length
-                    )
-                const has_fields =
-                    (
-                        - bt_ok
-                        - and bt < in.types.second.length
-                        - and f_idx < in.types.second[bt]
-                    )
+                const is_named_aggregate = (
+                    - target_kind == Kind.Object
+                    - or target_kind == Kind.TaggedUnion
+                )
+                const bt_ok = (
+                    - valid_bt
+                    - and is_named_aggregate
+                    - and bt < in.types.first.length
+                )
+                const has_fields = (
+                    - bt_ok
+                    - and bt < in.types.second.length
+                    - and f_idx < in.types.second[bt]
+                )
                 const f_offset = has_fields ? in.types.first[bt] + f_idx : 0
-                const valid_field =
-                    (
-                        - has_fields
-                        - and f_offset < in.types.field_names.length
-                    )
+                const valid_field = (
+                    - has_fields
+                    - and f_offset < in.types.field_names.length
+                )
                 const f_name =
                     valid_field ? in.types.field_names[f_offset] : "field"
 

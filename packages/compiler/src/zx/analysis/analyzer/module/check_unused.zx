@@ -16,12 +16,11 @@ export default function (in: Input): Output {
 
     const skip_for_type_only = analysis.type_only && analysis.c_exports.is_empty
 
-    const skip =
-        (
-            - analysis.state.diagnostic.message.is_not_empty
-            - or skip_for_type_only
-            - or privates.is_null
-        )
+    const skip = (
+        - analysis.state.diagnostic.message.is_not_empty
+        - or skip_for_type_only
+        - or privates.is_null
+    )
 
     if (skip) {
         return analysis

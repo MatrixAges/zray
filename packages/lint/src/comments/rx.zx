@@ -35,18 +35,16 @@ export default function (in: Input): Output {
             const next_offset = state.offset + 1
 
             const has_html_comment_bytes = state.offset + 3 < in.length
-            const starts_html_bang =
-                (
-                    - has_html_comment_bytes
-                    - and byte == ascii_less_than
-                    - and in[next_offset] == ascii_bang
-                )
-            const has_html_dashes =
-                (
-                    - has_html_comment_bytes
-                    - and in[state.offset + 2] == ascii_minus
-                    - and in[state.offset + 3] == ascii_minus
-                )
+            const starts_html_bang = (
+                - has_html_comment_bytes
+                - and byte == ascii_less_than
+                - and in[next_offset] == ascii_bang
+            )
+            const has_html_dashes = (
+                - has_html_comment_bytes
+                - and in[state.offset + 2] == ascii_minus
+                - and in[state.offset + 3] == ascii_minus
+            )
             const starts_html_comment = starts_html_bang && has_html_dashes
 
             if (state.quote.is_not_zero) {

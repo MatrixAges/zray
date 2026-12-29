@@ -35,11 +35,10 @@ export default function (in: Input): Output {
         used_string_append: in.dispatch.used_string_append
     })
 
-    const is_suspending =
-        (
-            - in.dispatch.work.is_not_null
-            - or in.dispatch.action.is_not_null
-        )
+    const is_suspending = (
+        - in.dispatch.work.is_not_null
+        - or in.dispatch.action.is_not_null
+    )
 
     if (!is_suspending) {
         const res = handleRegularFinish({

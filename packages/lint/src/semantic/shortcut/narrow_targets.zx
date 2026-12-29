@@ -39,12 +39,11 @@ export default function (in: Input): Output {
                     s.pos = parsed.next_pos
                     s.at_stmt_start = false
                 } else {
-                    const is_comment =
-                        (
-                            - ch == '/'
-                            - and s.pos + 1 < source.length
-                            - and source[s.pos + 1] == '/'
-                        )
+                    const is_comment = (
+                        - ch == '/'
+                        - and s.pos + 1 < source.length
+                        - and source[s.pos + 1] == '/'
+                    )
 
                     if (is_comment) {
                         s.pos = skipLineComment(source, s.pos + 2)

@@ -194,11 +194,10 @@ export default function (in: Input): Output {
                     current.types.names[current.index].bytes
                 ).value
             } else {
-                const object =
-                    (
-                        - current.tag == Kind.Object
-                        - or current.tag == Kind.TaggedUnion
-                    )
+                const object = (
+                    - current.tag == Kind.Object
+                    - or current.tag == Kind.TaggedUnion
+                )
                 const child = match {
                     object => current.types.field_types[current.index],
                     _ => current.types.children[current.index]

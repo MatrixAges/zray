@@ -63,16 +63,14 @@ export default function (in: Input): Output {
     }
 
     const suspends = blocks.statements.some(stmt => {
-        const inside =
-            (
-                - stmt.span.start >= body.span.start
-                - and stmt.span.end <= body.span.end
-            )
-        const tail =
-            (
-                - stmt.kind == StatementKind.Yield
-                - or stmt.kind == StatementKind.YieldAll
-            )
+        const inside = (
+            - stmt.span.start >= body.span.start
+            - and stmt.span.end <= body.span.end
+        )
+        const tail = (
+            - stmt.kind == StatementKind.Yield
+            - or stmt.kind == StatementKind.YieldAll
+        )
         const exits = stmt.kind == StatementKind.Result && stmt.first.is_zero
 
         const expression = match {
@@ -86,11 +84,10 @@ export default function (in: Input): Output {
     })
 
     const nested = tree.nodes.some(expr => {
-        const inside =
-            (
-                - expr.span.start >= body.span.start
-                - and expr.span.end <= body.span.end
-            )
+        const inside = (
+            - expr.span.start >= body.span.start
+            - and expr.span.end <= body.span.end
+        )
         return inside && (expr.kind == ExprKind.Yield || expr.kind == ExprKind.YieldAll)
     })
 
@@ -99,11 +96,10 @@ export default function (in: Input): Output {
     }
 
     const forbidden = tree.nodes.some(expr => {
-        const inside =
-            (
-                - expr.span.start >= cond.span.start
-                - and expr.span.end <= cond.span.end
-            )
+        const inside = (
+            - expr.span.start >= cond.span.start
+            - and expr.span.end <= cond.span.end
+        )
         return inside && (expr.kind == ExprKind.Yield || expr.kind == ExprKind.YieldAll)
     })
 

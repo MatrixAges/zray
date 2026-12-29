@@ -17,18 +17,16 @@ export default function (in: Input): Output {
     const has_csr_len = cached.out_held.length >= 2
     const row_bound: u64 = has_csr_len ? cached.out_held[0] : 0
 
-    const bound_ok =
-        (
-            - has_csr_len
-            - and row_bound >= 2
-            - and row_bound <= cached.out_held.length
-        )
+    const bound_ok = (
+        - has_csr_len
+        - and row_bound >= 2
+        - and row_bound <= cached.out_held.length
+    )
 
-    const csr_valid =
-        (
-            - bound_ok
-            - and cached.out_held[row_bound - 1] == cached.out_held.length
-        )
+    const csr_valid = (
+        - bound_ok
+        - and cached.out_held[row_bound - 1] == cached.out_held.length
+    )
 
     return lens_ok && (out_empty || csr_valid)
 }

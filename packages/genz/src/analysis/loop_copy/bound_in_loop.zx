@@ -177,12 +177,11 @@ function peelExpression (
         while: state => !state.done && state.steps < 64,
         next: state => {
             const rk = state.expressions.kinds[state.cur]
-            const is_proj =
-                (
-                    - rk == ExpressionKind.TupleField
-                    - or rk == ExpressionKind.Field
-                    - or rk == ExpressionKind.OptionalValue
-                )
+            const is_proj = (
+                - rk == ExpressionKind.TupleField
+                - or rk == ExpressionKind.Field
+                - or rk == ExpressionKind.OptionalValue
+            )
 
             if (is_proj) {
                 state.cur = state.expressions.lhs[state.cur]

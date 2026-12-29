@@ -33,12 +33,11 @@ export default function (in: Input): Output {
 
     const provider_kind = readByte({ column: provider.kinds, row: export_id })
 
-    const invalid_enum =
-        (
-            - enumeration
-            - and provider_kind != kind_enumeration
-            - and provider_kind != kind_tagged_union
-        )
+    const invalid_enum = (
+        - enumeration
+        - and provider_kind != kind_enumeration
+        - and provider_kind != kind_tagged_union
+    )
 
     if (invalid_enum) {
         return Status.Conflict

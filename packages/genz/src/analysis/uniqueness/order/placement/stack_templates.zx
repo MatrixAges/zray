@@ -91,12 +91,11 @@ export default function (in: Input): Output {
                     )
 
                     if (eligible) {
-                        const stack_only =
-                            (
-                                - !norm.has_float
-                                - and static_max.is_not_null
-                                - and static_max <= max_cap
-                            )
+                        const stack_only = (
+                            - !norm.has_float
+                            - and static_max.is_not_null
+                            - and static_max <= max_cap
+                        )
 
                         const cap: u32 = match {
                             pieces.is_single => 24,
@@ -128,11 +127,10 @@ export default function (in: Input): Output {
 }
 
 function isZeroAllocTemplate(norm: Normalized, single: Piece?): bool {
-    const empty_static =
-        (
-            - norm.static_max.is_not_null
-            - and norm.static_max.is_zero
-        )
+    const empty_static = (
+        - norm.static_max.is_not_null
+        - and norm.static_max.is_zero
+    )
 
     if (norm.pieces.is_empty || empty_static) {
         return true

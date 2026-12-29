@@ -96,31 +96,28 @@ export default function (in: Input): Output {
         _ => work.functions.externals[fn_row]
     }
 
-    const native_tuple =
-        (
-            - external_slot.is_not_null
-            - and work.functions.external.tuples[external_slot]
-        )
+    const native_tuple = (
+        - external_slot.is_not_null
+        - and work.functions.external.tuples[external_slot]
+    )
 
     const target = row({
         tables: { base: work.state.types.context.base, delta: work.state.types.delta },
         id: input
     })
 
-    const is_local =
-        (
-            - work.imports.columns.is_null
-            - or in.index < work.imports.locals.length
-        )
+    const is_local = (
+        - work.imports.columns.is_null
+        - or in.index < work.imports.locals.length
+    )
 
     const local_tuples = work.imports.local_tuples
 
-    const is_local_private =
-        (
-            - is_local
-            - and local_tuples.is_not_null
-            - and in.index < local_tuples.length
-        )
+    const is_local_private = (
+        - is_local
+        - and local_tuples.is_not_null
+        - and in.index < local_tuples.length
+    )
 
     const returns_capability = match {
         imported.output_type.is_null => false,
@@ -152,11 +149,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const in_draft =
-        (
-            - work.frames.drafts.is_not_empty
-            - or work.state.local.draft_symbol.is_not_null
-        )
+    const in_draft = (
+        - work.frames.drafts.is_not_empty
+        - or work.state.local.draft_symbol.is_not_null
+    )
 
     if (in_draft && !is_hook_call) {
         const raw_self = work.state.local.self_function

@@ -76,11 +76,10 @@ export default function (in: Input): Output {
         _ => fact.kind == FactKind.LessVar
     }
 
-    const same_pair =
-        (
-            - sameKey({ a: fact.idx, b: key })
-            - and sameKey({ a: fact.arr, b: bound })
-        )
+    const same_pair = (
+        - sameKey({ a: fact.idx, b: key })
+        - and sameKey({ a: fact.arr, b: bound })
+    )
 
     return matches && amt <= fact.len && same_pair
 }

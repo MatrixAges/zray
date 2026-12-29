@@ -266,11 +266,10 @@ function peelExpr(
                     s.cur = tree.field_target[off]
                 } else if (tag == E.Call && tree.call_kind[off] == call_list_view) {
                     const callee = tree.call_callee[off]
-                    const ok =
-                        (
-                            - tree.call_arguments[off].is_empty
-                            - and tree.tags[callee] == E.Field
-                        )
+                    const ok = (
+                        - tree.call_arguments[off].is_empty
+                        - and tree.tags[callee] == E.Field
+                    )
 
                     s.cur = ok ? tree.field_target[tree.offsets[callee]] : s.cur
                     s.rebuilt = s.rebuilt || ok

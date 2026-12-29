@@ -79,20 +79,18 @@ export default function (in: Input): Output {
 
     const elem_form = kind(in.types.kinds[elem_idx])
 
-    const is_str =
-        (
-            - elem_form == Kind.Scalar
-            - and in.types.first[elem_idx] == scalar_string
-        )
+    const is_str = (
+        - elem_form == Kind.Scalar
+        - and in.types.first[elem_idx] == scalar_string
+    )
 
     const non_str_scalar = elem_form == Kind.Scalar && !is_str
 
-    const leaf_free =
-        (
-            - non_str_scalar
-            - or elem_form == Kind.Enumeration
-            - or elem_form == Kind.ErrorSet
-        )
+    const leaf_free = (
+        - non_str_scalar
+        - or elem_form == Kind.Enumeration
+        - or elem_form == Kind.ErrorSet
+    )
 
     const leaf_heap = (
         - is_str

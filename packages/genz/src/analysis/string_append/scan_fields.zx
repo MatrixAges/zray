@@ -56,28 +56,25 @@ export default function (in: Input): Output {
                 const f_val =
                     in.expressions.extra[obj_first + 1 + in.field_count + f.f_i]
                 const fv_idx: u64 = f_val
-                const passthrough_fld =
-                    (
-                        - in.expressions.kinds[fv_idx] == ExpressionKind.Field
-                        - and in.expressions.rhs[fv_idx] == fld_index
-                    )
+                const passthrough_fld = (
+                    - in.expressions.kinds[fv_idx] == ExpressionKind.Field
+                    - and in.expressions.rhs[fv_idx] == fld_index
+                )
                 const fv_target: u64 = in.expressions.lhs[fv_idx]
-                const passthrough =
-                    (
-                        - passthrough_fld
-                        - and in.expressions.kinds[fv_target] == ExpressionKind.Reference
-                        - and in.expressions.lhs[fv_target] == in.cur_sym
-                    )
+                const passthrough = (
+                    - passthrough_fld
+                    - and in.expressions.kinds[fv_target] == ExpressionKind.Reference
+                    - and in.expressions.lhs[fv_target] == in.cur_sym
+                )
 
                 if (passthrough) {
                     f.allowed[fv_idx] = true
                 } else {
                     const ft_idx: u64 = in.types.field_types[in.field_base + f_idx]
-                    const is_str =
-                        (
-                            - kind(in.types.kinds[ft_idx]) == Kind.Scalar
-                            - and in.types.first[ft_idx] == scalar_string
-                        )
+                    const is_str = (
+                        - kind(in.types.kinds[ft_idx]) == Kind.Scalar
+                        - and in.types.first[ft_idx] == scalar_string
+                    )
 
                     if (is_str) {
                         const resolved_val = resolveFieldValue({

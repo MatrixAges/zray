@@ -102,11 +102,10 @@ export default function (in: Input): Output {
                     current.words = current.words.push(1).value
                     current.index += 1
                 } else if (target == Kind.Optional) {
-                    const ok =
-                        (
-                            - current.small[first]
-                            - and current.words[first] <= 3
-                        )
+                    const ok = (
+                        - current.small[first]
+                        - and current.words[first] <= 3
+                    )
                     const width = ok ? current.words[first] + 1 : 0
 
                     current.small = current.small.push(ok).value
@@ -122,12 +121,11 @@ export default function (in: Input): Output {
                         current.small = current.small.push(false).value
                         current.words = current.words.push(0).value
                     } else {
-                        const ok =
-                            (
-                                - count <= 4
-                                - and current.small[first]
-                                - and current.words[first] * count <= 4
-                            )
+                        const ok = (
+                            - count <= 4
+                            - and current.small[first]
+                            - and current.words[first] * count <= 4
+                        )
                         const width = ok ? current.words[first] * count : 0
 
                         current.small = current.small.push(ok).value
@@ -232,12 +230,11 @@ export default function (in: Input): Output {
                     } else if (target == Kind.FixedArray) {
                         const first: u64 = cur.types.first[index]
                         const count: u64 = cur.types.second[index]
-                        const ok =
-                            (
-                                - count <= 4
-                                - and cur.small[first]
-                                - and cur.words[first] * count <= 4
-                            )
+                        const ok = (
+                            - count <= 4
+                            - and cur.small[first]
+                            - and cur.words[first] * count <= 4
+                        )
 
                         if (ok) {
                             cur.small[index] = true

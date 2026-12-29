@@ -109,12 +109,11 @@ function checkSingleIter(
                         - kind == ExpressionKind.Object
                         - or kind == ExpressionKind.Tuple
                     )
-                    const update =
-                        (
-                            - step.projected
-                            - and req.length_only
-                            - and kind == ExpressionKind.ListUpdate
-                        )
+                    const update = (
+                        - step.projected
+                        - and req.length_only
+                        - and kind == ExpressionKind.ListUpdate
+                    )
                     const is_field_kind = kind == ExpressionKind.Field
                     const is_tuple_field = kind == ExpressionKind.TupleField
                     const proj_cand = (
@@ -192,12 +191,11 @@ function checkSingleIter(
                         const fld = expressions.rhs[id]
                         const bk = expressions.kinds[base.value]
 
-                        const struct_base =
-                            (
-                                - bk == ExpressionKind.Conditional
-                                - or bk == ExpressionKind.Object
-                                - or bk == ExpressionKind.Tuple
-                            )
+                        const struct_base = (
+                            - bk == ExpressionKind.Conditional
+                            - or bk == ExpressionKind.Object
+                            - or bk == ExpressionKind.Tuple
+                        )
 
                         const iter_id: u32? = match bk {
                             ExpressionKind.Iteration => base.value,
@@ -219,11 +217,10 @@ function checkSingleIter(
                                 _ => s.aliases
                             }
 
-                            const can_spawn =
-                                (
-                                    - req.allow_nested
-                                    - and s.spawned.length < req.budget
-                                )
+                            const can_spawn = (
+                                - req.allow_nested
+                                - and s.spawned.length < req.budget
+                            )
 
                             const cand: IterCandidate? = match can_spawn {
                                 true => innerIterCandidate(

@@ -35,12 +35,11 @@ export type Input = Receiver
 export type Output = Plan?
 
 export default function (in: Input): Output {
-    const unresolvable =
-        (
-            - in.kind == Kind.Unknown
-            - or in.kind == Kind.Object
-            - or in.kind == Kind.Sequence
-        )
+    const unresolvable = (
+        - in.kind == Kind.Unknown
+        - or in.kind == Kind.Object
+        - or in.kind == Kind.Sequence
+    )
 
     if (unresolvable) {
         return null
@@ -109,11 +108,10 @@ export default function (in: Input): Output {
         return null
     }
 
-    const is_tuple =
-        (
-            - in.kind == Kind.Tuple
-            - or (in.kind == Kind.Known && in.type_kind == kind_tuple)
-        )
+    const is_tuple = (
+        - in.kind == Kind.Tuple
+        - or (in.kind == Kind.Known && in.type_kind == kind_tuple)
+    )
 
     if (is_tuple) {
         const len = in.children.length
@@ -181,23 +179,21 @@ export default function (in: Input): Output {
         return null
     }
 
-    const is_union_tag =
-        (
-            - in.kind == Kind.Known
-            - and in.type_kind == kind_tagged_union
-            - and in.name == "tag_name"
-        )
+    const is_union_tag = (
+        - in.kind == Kind.Known
+        - and in.type_kind == kind_tagged_union
+        - and in.name == "tag_name"
+    )
 
     if (is_union_tag) {
         return { route: Route.KnownMember, value: scalar_string }
     }
 
-    const is_error_name =
-        (
-            - in.kind == Kind.Known
-            - and in.type_kind == kind_error_set
-            - and in.name == "name"
-        )
+    const is_error_name = (
+        - in.kind == Kind.Known
+        - and in.type_kind == kind_error_set
+        - and in.name == "name"
+    )
 
     if (is_error_name) {
         return { route: Route.KnownMember, value: scalar_string }

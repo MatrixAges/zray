@@ -31,11 +31,10 @@ export default function (in: Input): Output {
             } else {
                 const digit = byteToDigit(ch)
                 const limit = negative ? min_rem : pos_rem
-                const overflow =
-                    (
-                        - s.acc < min_div10
-                        - or (s.acc == min_div10 && digit > limit)
-                    )
+                const overflow = (
+                    - s.acc < min_div10
+                    - or (s.acc == min_div10 && digit > limit)
+                )
 
                 if (overflow) {
                     s.valid = false

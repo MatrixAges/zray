@@ -99,12 +99,11 @@ export default function (in: Input): Output {
         return { ok: false, work, iter_work }
     }
 
-    const unary_op =
-        (
-            - op == CollectionKind.Pop
-            - or op == CollectionKind.Sort
-            - or op == CollectionKind.Reverse
-        )
+    const unary_op = (
+        - op == CollectionKind.Pop
+        - or op == CollectionKind.Sort
+        - or op == CollectionKind.Reverse
+    )
 
     if (unary_op) {
         return { ok: true, work: work.push(recv).value, iter_work }

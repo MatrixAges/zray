@@ -28,12 +28,11 @@ export default function (in: Input): Output {
     const cap_check = containsCapability({ tables, id: in.context_type })
     const ref_check = contains({ tables, id: in.context_type, native_references: true })
 
-    const invalid_ctx =
-        (
-            - cap_check.has_capability
-            - or cap_check.invalid_container
-            - or ref_check
-        )
+    const invalid_ctx = (
+        - cap_check.has_capability
+        - or cap_check.invalid_container
+        - or ref_check
+    )
 
     if (invalid_ctx) {
         return {

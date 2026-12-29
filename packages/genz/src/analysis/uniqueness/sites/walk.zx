@@ -111,12 +111,11 @@ export default function (in: Input): Output {
                     const size = source.counts[type_id]
                     const kind = source.expressions.kinds[node]
                     const reached = source.nodes.time[node] != max_u32
-                    const projected =
-                        (
-                            - kind == ExpressionKind.Field
-                            - or kind == ExpressionKind.TupleField
-                            - or kind == ExpressionKind.OptionalValue
-                        )
+                    const projected = (
+                        - kind == ExpressionKind.Field
+                        - or kind == ExpressionKind.TupleField
+                        - or kind == ExpressionKind.OptionalValue
+                    )
 
                     const trackable = size.is_not_zero && reached && !projected
 

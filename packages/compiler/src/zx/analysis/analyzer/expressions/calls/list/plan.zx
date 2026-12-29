@@ -71,15 +71,14 @@ export default function (in: Input): Output {
         _ => CollectionKind.Push,
     }
 
-    const known =
-        (
-            - replacement
-            - or last_nth
-            - or search
-            - or same_storage
-            - or kind != CollectionKind.Push
-            - or in.name == method_push
-        )
+    const known = (
+        - replacement
+        - or last_nth
+        - or search
+        - or same_storage
+        - or kind != CollectionKind.Push
+        - or in.name == method_push
+    )
 
     const slice_range = (
         - kind == CollectionKind.Slice
@@ -105,11 +104,10 @@ export default function (in: Input): Output {
         _ => [],
     }
 
-    const same_storage_valid =
-        (
-            - in.list == type_id_string
-            - or in.element == type_id_u8
-        )
+    const same_storage_valid = (
+        - in.list == type_id_string
+        - or in.element == type_id_u8
+    )
 
     const invalid_sort = (
         - in.element < type_id_u8

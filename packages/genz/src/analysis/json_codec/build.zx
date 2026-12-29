@@ -62,17 +62,15 @@ export default function build(in: Input): Output {
         return finish(mut s, 0)
     }
 
-    const need_decode =
-        (
-            - scan_res.decode_roots.is_not_empty
-            - or scan_res.try_decode_roots.is_not_empty
-        )
+    const need_decode = (
+        - scan_res.decode_roots.is_not_empty
+        - or scan_res.try_decode_roots.is_not_empty
+    )
 
-    const need_encode =
-        (
-            - scan_res.encode_roots.is_not_empty
-            - or scan_res.encode_pretty_roots.is_not_empty
-        )
+    const need_encode = (
+        - scan_res.encode_roots.is_not_empty
+        - or scan_res.encode_pretty_roots.is_not_empty
+    )
 
     const leaf_res = buildLeaves(mut s, { decode: need_decode, encode: need_encode })
 

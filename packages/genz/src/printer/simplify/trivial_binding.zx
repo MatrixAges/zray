@@ -75,12 +75,11 @@ export default function (in: Input): Output {
 
     const root = fieldRoot(tree, id)
 
-    const allow_tail_mut =
-        (
-            - annotation.is_null
-            - and tree.tags[id] == E.Identifier
-            - and root == id
-        )
+    const allow_tail_mut = (
+        - annotation.is_null
+        - and tree.tags[id] == E.Identifier
+        - and root == id
+    )
 
     return stableIdentifier(input, item, { root, local: false, allow_tail_mut })
 }

@@ -48,11 +48,10 @@ export default function (in: Input): Output {
             } else if (byte == 13 || byte == 10) {
                 if (!current.locked && byte == 10) {
                     if (!current.has_newline) {
-                        current.crlf =
-                            (
-                                - current.offset.is_positive
-                                - and current.gap[current.offset - 1] == 13
-                            )
+                        current.crlf = (
+                            - current.offset.is_positive
+                            - and current.gap[current.offset - 1] == 13
+                        )
                         current.newline_start =
                             current.offset - (current.crlf ? 1 : 0)
                         current.has_newline = true

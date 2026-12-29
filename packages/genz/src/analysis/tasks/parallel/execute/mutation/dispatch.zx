@@ -144,11 +144,10 @@ export default function (in: Input): Output {
     const symbols = result.emit.lower.symbols
     const type_id = table.types[in.id]
 
-    const is_void =
-        (
-            - in.types.kinds[type_id] == kind_scalar
-            - and in.types.first[type_id] == scalar_void
-        )
+    const is_void = (
+        - in.types.kinds[type_id] == kind_scalar
+        - and in.types.first[type_id] == scalar_void
+    )
 
     return {
         emit: {
@@ -248,12 +247,11 @@ function writeTargetLayout(
         const field_agg = fk == Kind.Object || fk == Kind.Tuple
         const owner_view = owner_type < selected.length && !selected[owner_type]
 
-        const field_view =
-            (
-                - field_agg
-                - and field_type < selected.length
-                - and !selected[field_type]
-            )
+        const field_view = (
+            - field_agg
+            - and field_type < selected.length
+            - and !selected[field_type]
+        )
 
         return owner_view || field_view
     }
@@ -263,11 +261,10 @@ function writeTargetLayout(
         const owner_type: u64 = table.types[owner]
         const is_list = typeKind(types.kinds[owner_type]) == Kind.List
 
-        const elem_view =
-            (
-                - owner_type < state_elements.length
-                - and !state_elements[owner_type]
-            )
+        const elem_view = (
+            - owner_type < state_elements.length
+            - and !state_elements[owner_type]
+        )
 
         return is_list && elem_view
     }

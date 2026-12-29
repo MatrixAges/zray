@@ -36,19 +36,17 @@ export default function (in: Input): Output {
         - and name[5] == prefix[5]
     )
 
-    const is_loop_target =
-        (
-            - emit.lower.loop_state_symbol.is_not_null
-            - or emit.lower.loop_fields.is_not_null
-            - or is_state_prefix
-        )
+    const is_loop_target = (
+        - emit.lower.loop_state_symbol.is_not_null
+        - or emit.lower.loop_fields.is_not_null
+        - or is_state_prefix
+    )
 
-    const ineligible =
-        (
-            - !is_loop_target
-            - or emit.lower.flags.borrow_input
-            - or values.is_empty
-        )
+    const ineligible = (
+        - !is_loop_target
+        - or emit.lower.flags.borrow_input
+        - or values.is_empty
+    )
 
     if (ineligible) {
         return { reset_empty: null, reset_fields: null }
@@ -212,12 +210,11 @@ function canResetField(arg: {
 
     const empty_list = ik == ExpressionKind.List && expressions.rhs[ir_u64].is_zero
 
-    const quick_empty =
-        (
-            - empty_list
-            - or ik == ExpressionKind.Scope
-            - or ik == ExpressionKind.Reference
-        )
+    const quick_empty = (
+        - empty_list
+        - or ik == ExpressionKind.Scope
+        - or ik == ExpressionKind.Reference
+    )
 
     if (!quick_empty) {
         return false
@@ -286,11 +283,10 @@ function findIteration(arg: { table: Expressions, state_type: u32, target: u32 }
                     const init_expr = table.extra[first]
                     const body_expr = table.extra[first + 5]
 
-                    const same_type =
-                        (
-                            - init_expr < table.types.length
-                            - and table.types[init_expr] == state_type
-                        )
+                    const same_type = (
+                        - init_expr < table.types.length
+                        - and table.types[init_expr] == state_type
+                    )
 
                     if (same_type) {
                         const reaches = irIndex(

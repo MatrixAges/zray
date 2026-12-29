@@ -88,12 +88,11 @@ export default function (in: Input): Output {
     const child_row: u64 = child
     const binding: u64 = table.lhs[child_row]
 
-    const is_val_ref =
-        (
-            - table.kinds[child_row] == ExpressionKind.Reference
-            - and binding < definitions.kind.length
-            - and definitions.kind[binding] == Definition.Value
-        )
+    const is_val_ref = (
+        - table.kinds[child_row] == ExpressionKind.Reference
+        - and binding < definitions.kind.length
+        - and definitions.kind[binding] == Definition.Value
+    )
 
     const def_region = is_val_ref ? definitions.repeated[binding] : region
 
@@ -121,22 +120,20 @@ export default function (in: Input): Output {
             const has_stores = table.rhs[row].is_not_zero
             const input_type: u64 = source.functions.input_types[callee]
 
-            const opaque_input =
-                (
-                    - input_type < source.opaque_types.length
-                    - and source.opaque_types[input_type]
-                )
+            const opaque_input = (
+                - input_type < source.opaque_types.length
+                - and source.opaque_types[input_type]
+            )
 
             if (has_stores || opaque_input) {
                 return Use.Escape
             }
         }
 
-        const has_mut =
-            (
-                - callee < source.functions.mut_masks.length
-                - and source.functions.mut_masks[callee].is_not_zero
-            )
+        const has_mut = (
+            - callee < source.functions.mut_masks.length
+            - and source.functions.mut_masks[callee].is_not_zero
+        )
 
         if (has_mut) {
             return Use.Escape

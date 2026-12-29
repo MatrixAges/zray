@@ -10,11 +10,10 @@ export default function (in: Input): Output {
     const start = loop(in.from, {
         while: i => {
             const byte = i < text.length ? text[i] : ascii_null
-            const separator =
-                (
-                    - byte == ascii_slash
-                    - or (!pattern && byte == ascii_backslash)
-                )
+            const separator = (
+                - byte == ascii_slash
+                - or (!pattern && byte == ascii_backslash)
+            )
             const dot = pattern && byte == ascii_dot
             const boundary = i + 1 >= text.length || text[i + 1] == ascii_slash
 

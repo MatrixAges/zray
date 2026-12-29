@@ -8,12 +8,11 @@ export type Output = { floating: bool, separators: bool }
 export default function (in: Input): Output {
     const marker: u8 = in.length >= 2 && in[0] == ascii_digit_first ? in[1] | 32 : 0
 
-    const is_prefixed =
-        (
-            - marker == ascii_lower_x
-            - or marker == ascii_lower_b
-            - or marker == ascii_lower_o
-        )
+    const is_prefixed = (
+        - marker == ascii_lower_x
+        - or marker == ascii_lower_b
+        - or marker == ascii_lower_o
+    )
 
     const result = loop({
         source: in,
@@ -27,13 +26,12 @@ export default function (in: Input): Output {
             const byte = current.source[current.index]
 
             if (!current.prefixed) {
-                current.floating =
-                    (
-                        - current.floating
-                        - or byte == '.'
-                        - or byte == 'e'
-                        - or byte == 'E'
-                    )
+                current.floating = (
+                    - current.floating
+                    - or byte == '.'
+                    - or byte == 'e'
+                    - or byte == 'E'
+                )
             }
 
             current.separators = current.separators || byte == '_'

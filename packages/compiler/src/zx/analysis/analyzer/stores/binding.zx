@@ -108,19 +108,17 @@ export default function (in: Input): Output {
     }
 
     if (is_lref_path) {
-        const atomic_scalar =
-            (
-                - selected_kind == Kind.Scalar
-                - and selected_row.first != scalar_void
-                - and selected_row.first != scalar_string
-            )
+        const atomic_scalar = (
+            - selected_kind == Kind.Scalar
+            - and selected_row.first != scalar_void
+            - and selected_row.first != scalar_string
+        )
 
-        const valid_lref =
-            (
-                - atomic_scalar
-                - or selected_kind == Kind.Enumeration
-                - or selected_kind == Kind.NativeReference
-            )
+        const valid_lref = (
+            - atomic_scalar
+            - or selected_kind == Kind.Enumeration
+            - or selected_kind == Kind.NativeReference
+        )
 
         if (!valid_lref) {
             return {

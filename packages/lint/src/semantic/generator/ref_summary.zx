@@ -26,12 +26,11 @@ export default function (in: Input): Output {
     return loop({ row: 0, counts: seeded.counts, ref_first: seeded.ref_first }, {
         while: state => state.row < in.expr_kinds.length,
         next: state => {
-            const is_live_ref =
-                (
-                    - state.row < live.length
-                    - and live[state.row]
-                    - and in.expr_kinds[state.row] == ExpressionKind.Reference
-                )
+            const is_live_ref = (
+                - state.row < live.length
+                - and live[state.row]
+                - and in.expr_kinds[state.row] == ExpressionKind.Reference
+            )
 
             if (is_live_ref) {
                 const sym: u64 = in.expr_lhs[state.row]

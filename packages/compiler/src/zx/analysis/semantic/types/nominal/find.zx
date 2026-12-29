@@ -48,12 +48,11 @@ export default function (in: Input): Output {
             const base_types = tables.base.kinds.length
             const matched_hash = index.is_null || index.hashes[row] == key
             const same_kind = matched_hash && bindings.kinds[position] == origin.kind
-            const same_origin =
-                (
-                    - same_kind
-                    - and bindings.owners[position] == origin.owner
-                    - and bindings.members[position] == origin.member
-                )
+            const same_origin = (
+                - same_kind
+                - and bindings.owners[position] == origin.owner
+                - and bindings.members[position] == origin.member
+            )
 
             if (same_origin) {
                 const label = match {

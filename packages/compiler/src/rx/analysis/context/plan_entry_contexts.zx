@@ -31,15 +31,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const empty_bindings: EntryBinding[] = []
-    const empty_contexts: EntryContext[] = []
     const empty_calls: EntryDefaultCall[] = []
-    const no_captures: EntryCaptures? = null
 
-    const req_plan = planRequired(
-        in,
-        { bindings: empty_bindings, contexts: empty_contexts, captures: no_captures }
-    )
+    const req_plan = planRequired(in)
 
     const with_defaults = loop({
         k: 0,
@@ -79,14 +73,7 @@ export default function (in: Input): Output {
     }
 }
 
-function planRequired(
-    req: Input,
-    base: {
-        bindings: EntryBinding[],
-        contexts: EntryContext[],
-        captures?: EntryCaptures
-    }
-): {
+function planRequired(req: Input): {
     unit_input: bool,
     bindings: EntryBinding[],
     contexts: EntryContext[],
@@ -96,35 +83,29 @@ function planRequired(
         if (!req.unit_input) {
             return {
                 unit_input: false,
-                bindings: copy(base.bindings).push({
-                    name: "$in",
-                    type_id: req.input_type
-                }).value,
-                contexts: base.contexts,
-                captures: base.captures
+                bindings: [{ name: "$in", type_id: req.input_type }],
+                contexts: [],
+                captures: null
             }
         }
 
         return {
             unit_input: true,
-            bindings: base.bindings,
-            contexts: base.contexts,
-            captures: base.captures
+            bindings: [],
+            contexts: [],
+            captures: null
         }
     }
 
     if (req.orig_void && req.required_contexts.is_single) {
         return {
             unit_input: false,
-            bindings: copy(base.bindings).push({
-                name: "$in",
-                type_id: req.input_type
-            }).value,
-            contexts: copy(base.contexts).push({
+            bindings: [{ name: "$in", type_id: req.input_type }],
+            contexts: [{
                 identity: req.required_contexts[0].identity,
                 name: "$in"
-            }).value,
-            captures: base.captures
+            }],
+            captures: null
         }
     }
 
@@ -148,13 +129,15 @@ function planRequired(
         _ => [{ name: "$in", type_id: req.orig_input_type }]
     }
 
+    const empty_contexts: EntryContext[] = []
+
     return loop({
         k: 0,
         names: seed_names,
         positions: seed_positions,
         types: seed_types,
         bindings: seed_bindings,
-        contexts: copy(base.contexts)
+        contexts: empty_contexts
     }, {
         while: st => st.k < req.required_contexts.length,
         next: st => {

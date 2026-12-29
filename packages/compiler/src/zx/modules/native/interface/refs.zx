@@ -93,18 +93,16 @@ function checkDeclOpaque(owner: string, src: Source, index: u64): Diagnostic? {
 
     const val = node({ source: src, reference: decl.value })
 
-    const is_opaque_name =
-        (
-            - val.name.text == "opaque"
-            - or val.name.text == "mutable_opaque"
-        )
+    const is_opaque_name = (
+        - val.name.text == "opaque"
+        - or val.name.text == "mutable_opaque"
+    )
 
-    const is_legacy =
-        (
-            - val.kind == NodeKind.Named
-            - and val.count.is_zero
-            - and is_opaque_name
-        )
+    const is_legacy = (
+        - val.kind == NodeKind.Named
+        - and val.count.is_zero
+        - and is_opaque_name
+    )
 
     if (!is_legacy || isBootstrapOpaque(owner, decl.name.text)) {
         return null

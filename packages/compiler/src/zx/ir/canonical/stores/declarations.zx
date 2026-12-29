@@ -82,12 +82,11 @@ function validSlot(req: {
     }
 
     if (slot_kind == SlotKind.LocalRef) {
-        const atomic_scalar =
-            (
-                - k == Kind.Scalar
-                - and table.first[type_idx] != scalar_void
-                - and table.first[type_idx] != scalar_string
-            )
+        const atomic_scalar = (
+            - k == Kind.Scalar
+            - and table.first[type_idx] != scalar_void
+            - and table.first[type_idx] != scalar_string
+        )
 
         return atomic_scalar || k == Kind.Enumeration || k == Kind.NativeReference
     }

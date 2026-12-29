@@ -44,11 +44,10 @@ export default function (in: Input): Output {
     const external = ext.is_not_null
     const input_index: u64 = input
 
-    const has_atomic_input =
-        (
-            - !external
-            - and hasAtomic({ types: in.types, id: input })
-        )
+    const has_atomic_input = (
+        - !external
+        - and hasAtomic({ types: in.types, id: input })
+    )
 
     const eligible_input = match {
         has_atomic_input => true,
@@ -56,26 +55,26 @@ export default function (in: Input): Output {
         _ => eligibleNonAtomic({ types: in.types, id: input })
     }
 
-    const borrowed_input =
-        (
-            - input_index < in.borrowed_types.length
-            - and in.borrowed_types[input_index]
-        )
+    const borrowed_input = (
+        - input_index < in.borrowed_types.length
+        - and in.borrowed_types[input_index]
+    )
 
     const operand_row: u64 = in.operand
     const operand_symbol = in.expressions.lhs[operand_row]
     const operand_sym_idx: u64 = operand_symbol
 
-    const borrow_self =
-        (in.caller_borrow_input || has_atomic_input) && operand_symbol.is_zero
+    const borrow_self = (
+        - in.caller_borrow_input || has_atomic_input
+        - and operand_symbol.is_zero
+    )
 
     const borrow_len = in.caller_borrowed_symbols.length
 
-    const borrow_alias =
-        (
-            - operand_sym_idx < borrow_len
-            - and in.caller_borrowed_symbols[operand_sym_idx]
-        )
+    const borrow_alias = (
+        - operand_sym_idx < borrow_len
+        - and in.caller_borrowed_symbols[operand_sym_idx]
+    )
 
     const operand_borrow = borrow_self || borrow_alias
 

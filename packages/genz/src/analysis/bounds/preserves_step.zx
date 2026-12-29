@@ -136,11 +136,10 @@ export default function (in: Input): Output {
                     }
                 }
             } else if (s.path.field_depth.is_positive) {
-                const is_agg =
-                    (
-                        - kind == ExpressionKind.Object
-                        - or kind == ExpressionKind.Tuple
-                    )
+                const is_agg = (
+                    - kind == ExpressionKind.Object
+                    - or kind == ExpressionKind.Tuple
+                )
 
                 if (!is_agg) {
                     s.done = true
@@ -180,11 +179,10 @@ function findAlias(aliases: Alias[], sym: u32, path: PathKey): u64? {
             s.pos -= 1
             const a = aliases[s.pos]
 
-            const field_ok =
-                (
-                    - a.field.is_null
-                    - or (path.field_depth.is_positive && a.field == path.field0)
-                )
+            const field_ok = (
+                - a.field.is_null
+                - or (path.field_depth.is_positive && a.field == path.field0)
+            )
 
             const ok = a.symbol == sym && field_ok
 

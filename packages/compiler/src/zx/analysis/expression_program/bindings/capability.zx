@@ -12,12 +12,11 @@ export type Input = { analysis: Analysis, name?: string, type_id?: u32 }
 export type Output = Analysis
 
 export default function (in: Input): Output {
-    const skip =
-        (
-            - in.analysis.state.diagnostic.message.is_not_empty
-            - or in.name.is_null
-            - or in.type_id.is_null
-        )
+    const skip = (
+        - in.analysis.state.diagnostic.message.is_not_empty
+        - or in.name.is_null
+        - or in.type_id.is_null
+    )
 
     if (skip) {
         return in.analysis

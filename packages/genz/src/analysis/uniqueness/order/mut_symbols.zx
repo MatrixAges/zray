@@ -48,11 +48,10 @@ export default function (in: Input): Output {
 
     const has_projection = expressions.kinds.includes(ExpressionKind.MutProject)
 
-    const infer_writes =
-        (
-            - in.mut_mask.is_null
-            - and expressions.kinds.includes(ExpressionKind.MutWrite)
-        )
+    const infer_writes = (
+        - in.mut_mask.is_null
+        - and expressions.kinds.includes(ExpressionKind.MutWrite)
+    )
 
     if (!has_projection && !infer_writes) {
         return params

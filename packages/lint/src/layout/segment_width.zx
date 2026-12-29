@@ -78,24 +78,21 @@ export default function (in: Input): Output {
 
                         const forced =
                             current.input.graph.forced_wraps[current.index]
-                        const nonempty =
-                            (
-                                - partner.is_not_null
-                                - and partner > current.index + 1
-                            )
+                        const nonempty = (
+                            - partner.is_not_null
+                            - and partner > current.index + 1
+                        )
                         const obj_container = token.object && nonempty
-                        const list_container =
-                            (
-                                - token.text == open_list
-                                - and !token.block
-                                - and nonempty
-                            )
-                        const stop_token =
-                            (
-                                - forced
-                                - or obj_container
-                                - or list_container
-                            )
+                        const list_container = (
+                            - token.text == open_list
+                            - and !token.block
+                            - and nonempty
+                        )
+                        const stop_token = (
+                            - forced
+                            - or obj_container
+                            - or list_container
+                        )
 
                         current.done = stop_token || priority_end
                         current.index += 1

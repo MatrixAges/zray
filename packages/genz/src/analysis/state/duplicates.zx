@@ -129,11 +129,10 @@ export default function (in: Input): Output {
                 const k = types.kinds[idx]
                 const n = types.second[idx]
                 const small_mutated = has_list[idx] && n <= max_fields
-                const keep =
-                    (
-                        - kind(k) == Kind.Object
-                        - and (mut_owned[idx] || small_mutated)
-                    )
+                const keep = (
+                    - kind(k) == Kind.Object
+                    - and (mut_owned[idx] || small_mutated)
+                )
 
                 if (!state.boxed[idx] && !keep) {
                     state.boxed[idx] = true
@@ -155,22 +154,19 @@ export default function (in: Input): Output {
                 state.stack = state.stack.pop().value
 
                 if (!state.boxed[idx] && !small[idx]) {
-                    const aggregate =
-                        (
-                            - node_kind == Kind.Object
-                            - or node_kind == Kind.Tuple
-                        )
-                    const repeated =
-                        (
-                            - aggregate
-                            - and state.seen[idx] == state.generation
-                        )
+                    const aggregate = (
+                        - node_kind == Kind.Object
+                        - or node_kind == Kind.Tuple
+                    )
+                    const repeated = (
+                        - aggregate
+                        - and state.seen[idx] == state.generation
+                    )
                     const cycle_node = node_kind == Kind.TaggedUnion
-                    const revisited_union =
-                        (
-                            - cycle_node
-                            - and state.seen[idx] == state.generation
-                        )
+                    const revisited_union = (
+                        - cycle_node
+                        - and state.seen[idx] == state.generation
+                    )
 
                     const duplicate_object = (
                         - repeated

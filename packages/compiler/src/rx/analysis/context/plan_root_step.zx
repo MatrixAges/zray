@@ -69,11 +69,10 @@ export default function (in: Input): Output {
             const slot = s_start + c.pos
             const orig_path = in.fn_store_paths[slot]
             const handle = in.fn_store_handles[slot]
-            const is_tx_h =
-                (
-                    - handle == "__zx_tx_begin"
-                    - or handle == "__zx_tx_commit"
-                )
+            const is_tx_h = (
+                - handle == "__zx_tx_begin"
+                - or handle == "__zx_tx_commit"
+            )
 
             const is_defer_h = isEffectDeferHandle(handle)
             const is_lst_h = (

@@ -70,11 +70,10 @@ export default function (in: Input): Output {
                         state.first_tag_end = tag_end
                     }
 
-                    const out_of_order =
-                        (
-                            - state.has_prev_prefix
-                            - and bytes.lessThan(as_val.bytes, state.prev_as.bytes)
-                        )
+                    const out_of_order = (
+                        - state.has_prev_prefix
+                        - and bytes.lessThan(as_val.bytes, state.prev_as.bytes)
+                    )
 
                     if (state.saw_non_prefix || out_of_order) {
                         state.needs_hoist = true

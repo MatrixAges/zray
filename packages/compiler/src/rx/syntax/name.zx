@@ -21,12 +21,11 @@ export default function (in: Input): Output {
 
     const valid_byte = byte >= ascii_lower_first && byte <= ascii_lower_last
 
-    const alphabetic =
-        (
-            - byte >= ascii_upper_first
-            - and byte <= ascii_upper_last
-            - or (valid_byte)
-        )
+    const alphabetic = (
+        - byte >= ascii_upper_first
+        - and byte <= ascii_upper_last
+        - or (valid_byte)
+    )
 
     if (!alphabetic && byte != ascii_underscore) {
         return { end: in.offset, message: ascii_name_required }
@@ -36,28 +35,25 @@ export default function (in: Input): Output {
         while: value => !value.done && value.offset < value.source.length,
         next: value => {
             const current = value.source[value.offset]
-            const valid_current =
-                (
-                    - current >= ascii_lower_first
-                    - and current <= ascii_lower_last
-                )
+            const valid_current = (
+                - current >= ascii_lower_first
+                - and current <= ascii_lower_last
+            )
 
-            const valid_current_2 =
-                (
-                    - current >= ascii_digit_first
-                    - and current <= ascii_digit_last
-                )
+            const valid_current_2 = (
+                - current >= ascii_digit_first
+                - and current <= ascii_digit_last
+            )
 
-            const accepted =
-                (
-                    - current >= ascii_upper_first
-                    - and current <= ascii_upper_last
-                    - or (valid_current)
-                    - or (valid_current_2)
-                    - or current == ascii_underscore
-                    - or current == ascii_minus
-                    - or current == ascii_dot
-                )
+            const accepted = (
+                - current >= ascii_upper_first
+                - and current <= ascii_upper_last
+                - or (valid_current)
+                - or (valid_current_2)
+                - or current == ascii_underscore
+                - or current == ascii_minus
+                - or current == ascii_dot
+            )
             const offset = value.offset + (accepted ? 1 : 0)
 
             value = { ...value, offset, done: !accepted }

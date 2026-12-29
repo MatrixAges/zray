@@ -250,11 +250,10 @@ function stepExpanded(req: {
                     w.stop = true
                 } else if (kind == nfa_byte) {
                     const nxt = req.nfa.next[t.state]
-                    const has_byte =
-                        (
-                            - req.pos < req.text.length
-                            - and req.text[req.pos] == req.nfa.op_a[t.state]
-                        )
+                    const has_byte = (
+                        - req.pos < req.text.length
+                        - and req.text[req.pos] == req.nfa.op_a[t.state]
+                    )
 
                     if (has_byte && nxt != no_state) {
                         w.next = w.next.push({ state: nxt, start: t.start }).value

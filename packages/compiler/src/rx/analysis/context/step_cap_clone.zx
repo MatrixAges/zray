@@ -14,13 +14,11 @@ import type {
     Input as PlanInput
 } from "./cap_rewrite_model"
 
-export type Input = { src: PlanInput, st: LowerState, cl: CapClone }
-
-export type Output = LowerState
-
-export default function (in: Input): Output {
-    const { src, st, cl } = in
-
+export default function stepCapClone(
+    mut st: LowerState,
+    src: PlanInput,
+    cl: CapClone
+): void {
     const kinds = match {
         cl.inlined.is_not_null => cl.inlined.kinds,
         _ => src.fn_expressions[cl.orig_fn_id].kinds
@@ -57,67 +55,69 @@ export default function (in: Input): Output {
                 )
 
                 if (eff_has_non_pctx || fallback_idx.is_not_null) {
-                    const eff_res = match {
-                        has_pctx => emitPctxBridge({
-                            src,
-                            st: st.emit,
-                            entry: {
-                                fn_id: eff_fn_id,
-                                info: eff_info,
-                                register_context: false
+                    const eff_res_id = match {
+                        has_pctx => emitPctxBridge(
+                            st.emit,
+                            {
+                                src,
+                                entry: {
+                                    fn_id: eff_fn_id,
+                                    info: eff_info,
+                                    register_context: false
+                                }
                             }
-                        }),
-                        _ => { id: eff_fn_id, st: st.emit }
+                        ),
+                        _ => eff_fn_id
                     }
 
                     const et_info = lookupFn({
                         src,
-                        entries: eff_res.st.entries,
-                        fn_id: eff_res.id
+                        entries: st.emit.entries,
+                        fn_id: eff_res_id
                     })
 
                     const clean_spec =
                         buildCleanStores(cl.stores, et_info.stores, fallback_idx)
 
-                    const out = emitPctxBridge({
-                        src,
-                        st: eff_res.st,
-                        defer: {
-                            cl,
-                            eff_target_id: eff_res.id,
-                            eff_in_type: et_info.input_type,
-                            orig_eff_stores: eff_info.stores,
-                            clean_stores: clean_spec.stores,
-                            clean_slots: clean_spec.slots
+                    const sync_id = emitPctxBridge(
+                        st.emit,
+                        {
+                            src,
+                            defer: {
+                                cl,
+                                eff_target_id: eff_res_id,
+                                eff_in_type: et_info.input_type,
+                                orig_eff_stores: eff_info.stores,
+                                clean_stores: clean_spec.stores,
+                                clean_slots: clean_spec.slots
+                            }
                         }
-                    })
+                    )
 
-                    return {
-                        emit: out.st,
-                        id_map_old: copy(st.id_map_old).push(cl.new_fn_id).value,
-                        id_map_new: copy(st.id_map_new).push(out.id).value
-                    }
+                    st.id_map_old = st.id_map_old.push(cl.new_fn_id).value
+                    st.id_map_new = st.id_map_new.push(sync_id).value
+
+                    return
                 }
             }
         }
     }
 
     const final_id: u32 = integers.narrow(src.fn_files.length + st.emit.entries.length)
-    const next_old = copy(st.id_map_old).push(cl.new_fn_id).value
-    const next_new = copy(st.id_map_new).push(final_id).value
 
-    const extra = remapCloneExtra(cl, kinds, { old_ids: next_old, new_ids: next_new })
+    st.id_map_old = st.id_map_old.push(cl.new_fn_id).value
+    st.id_map_new = st.id_map_new.push(final_id).value
 
-    const next_entries = copy(st.emit.entries).push({
+    const extra = remapCloneExtra(
+        cl,
+        kinds,
+        { old_ids: st.id_map_old, new_ids: st.id_map_new }
+    )
+
+    st.emit.entries = st.emit.entries.push({
         clone: { ...cl, new_fn_id: final_id, extra },
         synth: null
     }).value
-
-    return {
-        emit: { ...st.emit, entries: next_entries },
-        id_map_old: next_old,
-        id_map_new: next_new
-    }
 }
 
 function buildCleanStores(

@@ -137,9 +137,10 @@ function resolveRootRelative(req: {
 }): Output {
     const tail_bytes = req.tail_text.bytes
 
-    const empty_or_abs =
-        tail_bytes.is_empty ||
-        bytes.startsWithText(tail_bytes, 0, directory_separator)
+    const empty_or_abs = (
+        - tail_bytes.is_empty
+        - or bytes.startsWithText(tail_bytes, 0, directory_separator)
+    )
 
     if (empty_or_abs) {
         return {

@@ -45,12 +45,11 @@ export default function trace(in: Input): Output {
                     const type_id = expressions.types[node]
                     const type_kind = typeKind(source.kinds[type_id])
 
-                    const is_collection =
-                        (
-                            - type_kind == Kind.List
-                            - or type_kind == Kind.Map
-                            - or type_kind == Kind.Set
-                        )
+                    const is_collection = (
+                        - type_kind == Kind.List
+                        - or type_kind == Kind.Map
+                        - or type_kind == Kind.Set
+                    )
 
                     const root_collection = request.slot.is_zero && is_collection
                     const leaf: u32? = root_collection ? request.node : request.outer
@@ -64,11 +63,10 @@ export default function trace(in: Input): Output {
                         _ => false
                     }
 
-                    const selection =
-                        (
-                            - kind == ExpressionKind.Match
-                            - or kind == ExpressionKind.UnionMatch
-                        )
+                    const selection = (
+                        - kind == ExpressionKind.Match
+                        - or kind == ExpressionKind.UnionMatch
+                    )
 
                     if ((
                         - kind == ExpressionKind.Field
@@ -160,12 +158,11 @@ export default function trace(in: Input): Output {
                         const offsets = body.layout.offsets[owner]
                         const members = body.layout.members[owner]
 
-                        const has_variant =
-                            (
-                                - value.is_not_null
-                                - and variant < offsets.length
-                                - and variant < members.length
-                            )
+                        const has_variant = (
+                            - value.is_not_null
+                            - and variant < offsets.length
+                            - and variant < members.length
+                        )
 
                         if (has_variant) {
                             const v_off = offsets[variant]

@@ -72,12 +72,11 @@ export default function (in: Input): Output {
                     const first: u64 = expressions.lhs[id]
                     const count: u64 = expressions.rhs[id]
 
-                    const is_param_ref =
-                        (
-                            - resolved.key.valid
-                            - and resolved.key.symbol == param
-                            - and resolved.key.field_depth.is_zero
-                        )
+                    const is_param_ref = (
+                        - resolved.key.valid
+                        - and resolved.key.symbol == param
+                        - and resolved.key.field_depth.is_zero
+                    )
 
                     if (kind == ExpressionKind.Scope) {
                         s.aliases = loop({ list: s.aliases, i: 0 }, {

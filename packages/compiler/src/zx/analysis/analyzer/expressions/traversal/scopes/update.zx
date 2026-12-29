@@ -91,18 +91,16 @@ export default function (in: Input): Output {
     const has_pending = hasPendingAtDepth(work.frames.pending_fields, top_depth)
     const should_defer = has_more_statements || has_pending
 
-    const direct_field =
-        (
-            - frame.places.length == 2
-            - and frame.places[1].kind == ExpressionKind.Field
-        )
+    const direct_field = (
+        - frame.places.length == 2
+        - and frame.places[1].kind == ExpressionKind.Field
+    )
 
-    const can_defer =
-        (
-            - direct_field
-            - and should_defer
-            - and isObjectSymbol(value.state, state_symbol)
-        )
+    const can_defer = (
+        - direct_field
+        - and should_defer
+        - and isObjectSymbol(value.state, state_symbol)
+    )
 
     if (can_defer) {
         return updatePending({

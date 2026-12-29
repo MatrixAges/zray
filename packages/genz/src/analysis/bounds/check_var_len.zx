@@ -56,19 +56,17 @@ export default function (in: Input): Output {
 
             s.slot = scan.prev.is_not_null ? scan.prev[pos] : pos
 
-            const is_bound =
-                (
-                    - fact.kind == FactKind.LessEqLen
-                    - or fact.kind == FactKind.UpperBound
-                    - or fact.kind == FactKind.LengthEqVar
-                )
+            const is_bound = (
+                - fact.kind == FactKind.LessEqLen
+                - or fact.kind == FactKind.UpperBound
+                - or fact.kind == FactKind.LengthEqVar
+            )
 
-            const ok =
-                (
-                    - is_bound
-                    - and fact.idx.valid
-                    - and sameKey({ a: fact.arr, b: access.target_key })
-                )
+            const ok = (
+                - is_bound
+                - and fact.idx.valid
+                - and sameKey({ a: fact.arr, b: access.target_key })
+            )
 
             if (ok) {
                 const req: u64 = needed > fact.len ? needed - fact.len : 0

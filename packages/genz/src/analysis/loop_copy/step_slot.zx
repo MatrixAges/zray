@@ -74,12 +74,11 @@ export default function (in: Input): Output {
         const offsets = in.slot_layout.offsets[owner]
         const members = in.slot_layout.members[owner]
 
-        const has_variant =
-            (
-                - payload.is_not_null
-                - and variant < offsets.length
-                - and variant < members.length
-            )
+        const has_variant = (
+            - payload.is_not_null
+            - and variant < offsets.length
+            - and variant < members.length
+        )
 
         if (has_variant) {
             const v_off = offsets[variant]
@@ -109,11 +108,10 @@ export default function (in: Input): Output {
         const member_offset = offsets[mi]
         const member_type: u64 = in.slot_layout.members[owner][mi]
 
-        const out_of_bounds =
-            (
-                - in.slot < member_offset
-                - or in.slot >= member_offset + in.slot_counts[member_type]
-            )
+        const out_of_bounds = (
+            - in.slot < member_offset
+            - or in.slot >= member_offset + in.slot_counts[member_type]
+        )
 
         if (out_of_bounds) {
             return { stepped: false, expr_id: in.expr_id, slot: in.slot }

@@ -94,11 +94,10 @@ export default function (in: Input): Output {
                     owner: child
                 })
 
-                const invalidated =
-                    (
-                        - !same_bind
-                        - and (!projected || uses[edge] == Use.Escape)
-                    )
+                const invalidated = (
+                    - !same_bind
+                    - and (!projected || uses[edge] == Use.Escape)
+                )
 
                 if (invalidated) {
                     state.eligible[child] = false
@@ -142,12 +141,11 @@ export default function (in: Input): Output {
                 const binding: u64 = expressions.lhs[row]
                 const non_value = definitions.kind[binding] != Definition.Value
 
-                const escaping_alias =
-                    (
-                        - crosses[row]
-                        - or non_value
-                        - or roots[row] == func_escape
-                    )
+                const escaping_alias = (
+                    - crosses[row]
+                    - or non_value
+                    - or roots[row] == func_escape
+                )
 
                 if (state.eligible[owner] && escaping_alias) {
                     state.eligible[owner] = false

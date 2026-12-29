@@ -61,21 +61,18 @@ export default function (in: Input): Output {
 
                 if (is_file) {
                     const raw = entry.name.bytes
-                    const is_zx =
-                        (
-                            - raw.length >= 3
-                            - and bytes.startsWithText(raw, raw.length - 3, ".zx")
-                        )
-                    const is_rx =
-                        (
-                            - raw.length >= 3
-                            - and bytes.startsWithText(raw, raw.length - 3, ".rx")
-                        )
-                    const is_pkg =
-                        (
-                            - entry.name == manifest_file
-                            - or (in.linting && entry.name == lock_file)
-                        )
+                    const is_zx = (
+                        - raw.length >= 3
+                        - and bytes.startsWithText(raw, raw.length - 3, ".zx")
+                    )
+                    const is_rx = (
+                        - raw.length >= 3
+                        - and bytes.startsWithText(raw, raw.length - 3, ".rx")
+                    )
+                    const is_pkg = (
+                        - entry.name == manifest_file
+                        - or (in.linting && entry.name == lock_file)
+                    )
                     const supported = is_zx || is_rx || is_pkg
 
                     if (supported) {

@@ -50,12 +50,11 @@ export default function (in: Input): Output {
         _ => out
     }
 
-    const diff_idx =
-        (
-            - !access.idx_key.valid
-            - or access.previous
-            - or !sameKey({ a: access.index_key, b: access.idx_key })
-        )
+    const diff_idx = (
+        - !access.idx_key.valid
+        - or access.previous
+        - or !sameKey({ a: access.index_key, b: access.idx_key })
+    )
 
     if (access.index_key.valid && diff_idx) {
         return with_idx.push({

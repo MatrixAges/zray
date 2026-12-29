@@ -15,12 +15,11 @@ export default function (in: Input): Output {
     const expressions = context.expressions
 
     if (in.kind == ExpressionKind.ListUpdate) {
-        const updatable =
-            (
-                - in.target == Kind.List
-                - or in.target == Kind.FixedArray
-                - or in.target == Kind.AlignedSlice
-            )
+        const updatable = (
+            - in.target == Kind.List
+            - or in.target == Kind.FixedArray
+            - or in.target == Kind.AlignedSlice
+        )
 
         if (!updatable) {
             return false

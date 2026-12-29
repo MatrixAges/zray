@@ -84,12 +84,11 @@ function collectOuterRefs(arg: {
             const outside =
                 !(stmt_span.start <= node.span.start && node.span.end <= stmt_span.end)
 
-            const is_use =
-                (
-                    - node.kind == ExprKind.Identifier
-                    - and outside
-                    - and sameText({ source, a: node.span, b: name_span })
-                )
+            const is_use = (
+                - node.kind == ExprKind.Identifier
+                - and outside
+                - and sameText({ source, a: node.span, b: name_span })
+            )
 
             if (is_use) {
                 cur.found = cur.found.push(e).value

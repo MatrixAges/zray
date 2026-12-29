@@ -120,21 +120,18 @@ export default function (in: Input): Output {
                         current.program.expressions
                             .extra[current.program.expressions.lhs[transform]]
                     )
-                const predicate =
-                    (
-                        - kind == TransformKind.Every
-                        - or kind == TransformKind.Some
-                    )
-                const retained =
-                    (
-                        - kind == TransformKind.Filter
-                        - or kind == TransformKind.Sort
-                    )
-                const reduced =
-                    (
-                        - kind == TransformKind.Reduce
-                        - and initial_state == State.Borrowed
-                    )
+                const predicate = (
+                    - kind == TransformKind.Every
+                    - or kind == TransformKind.Some
+                )
+                const retained = (
+                    - kind == TransformKind.Filter
+                    - or kind == TransformKind.Sort
+                )
+                const reduced = (
+                    - kind == TransformKind.Reduce
+                    - and initial_state == State.Borrowed
+                )
                 const element_is_ref = referenceType({
                     types: current.program.types,
                     id: element

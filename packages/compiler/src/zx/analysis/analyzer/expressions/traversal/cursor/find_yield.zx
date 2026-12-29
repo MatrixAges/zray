@@ -124,11 +124,10 @@ export default function (in: Input): Output {
                 const nested = match {
                     nested_expr => true,
                     _ => blocks.statements.some(stmt => {
-                        const inside =
-                            (
-                                - stmt.span.start >= span.start
-                                - and stmt.span.end <= span.end
-                            )
+                        const inside = (
+                            - stmt.span.start >= span.start
+                            - and stmt.span.end <= span.end
+                        )
                         const is_yield = (
                             - stmt.kind == StatementKind.Yield
                             - or stmt.kind == StatementKind.YieldAll
@@ -170,12 +169,11 @@ export default function (in: Input): Output {
                 s.stack = s.stack.push(first).value
             } else if (pair) {
                 const op = node.operator
-                const short =
-                    (
-                        - op == Operator.And
-                        - or op == Operator.Or
-                        - or op == Operator.Coalesce
-                    )
+                const short = (
+                    - op == Operator.And
+                    - or op == Operator.Or
+                    - or op == Operator.Coalesce
+                )
                 const lazy = kind == ExprKind.Binary && short
                 s.stack = s.stack.push({
                     ...visit,

@@ -72,11 +72,10 @@ export default function (in: Input): Output {
 
                 const target_idx: u64 = target
 
-                const aligned_candidate =
-                    (
-                        - is_sys_write
-                        - or kind == ExpressionKind.ListUpdate
-                    )
+                const aligned_candidate = (
+                    - is_sys_write
+                    - or kind == ExpressionKind.ListUpdate
+                )
 
                 const is_aligned = match {
                     !aligned_candidate => false,
@@ -109,15 +108,16 @@ export default function (in: Input): Output {
                     )
                 })
 
-                const input_blocked =
-                    (is_aligned || is_sys_write) && input_aligned
+                const input_blocked = (
+                    - is_aligned || is_sys_write
+                    - and input_aligned
+                )
 
-                const non_unique_aligned =
-                    (
-                        - is_aligned
-                        - and kind == ExpressionKind.ListUpdate
-                        - and !value(result.value).unique
-                    )
+                const non_unique_aligned = (
+                    - is_aligned
+                    - and kind == ExpressionKind.ListUpdate
+                    - and !value(result.value).unique
+                )
 
                 const flag = match {
                     input_blocked || non_unique_aligned => no_flags,

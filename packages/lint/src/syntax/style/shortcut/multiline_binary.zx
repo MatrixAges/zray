@@ -1,10 +1,5 @@
 import bytes from "std:bytes"
-import {
-    ascii_carriage_return,
-    ascii_close_paren,
-    ascii_line_feed,
-    ascii_open_paren
-} from "core/ascii/const"
+import { ascii_carriage_return, ascii_line_feed } from "core/ascii/const"
 import { borrowU8Range } from "memory"
 
 import { ExprKind, Operator } from "@/syntax/model"
@@ -50,26 +45,16 @@ export default function (in: Input): Output {
         return null
     }
 
-    const start = nodes[node.first].span.end
-    const end = nodes[node.second].span.start
+    const left = nodes[node.first]
+    const right = nodes[node.second]
+    const start = left.parenthesized ? left.outer_span.end : left.span.end
+    const end = right.parenthesized ? right.outer_span.start : right.span.start
 
     if (start >= end || end > in.source.length) {
         return null
     }
 
-    const between = borrowU8Range(in.source, start, end - start)
-    const close = bytes.lastIndexOfScalar(between, ascii_close_paren)
-
-    const op_start: u64 = match {
-        close.is_not_null => close + 1,
-        _ => 0
-    }
-
-    const op_end =
-        bytes.indexOfScalar(between, op_start, ascii_open_paren) ?? between.length
-
-    const gap = borrowU8Range(between, op_start, op_end - op_start)
-
+    const gap = borrowU8Range(in.source, start, end - start)
     const has_lf = bytes.indexOfScalar(gap, 0, ascii_line_feed).is_not_null
     const has_cr = bytes.indexOfScalar(gap, 0, ascii_carriage_return).is_not_null
 

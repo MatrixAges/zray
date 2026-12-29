@@ -19,9 +19,10 @@ export default function (in: Input): Output {
 
     const reachable = in.reachable_functions
 
-    return in.functions.expressions.some((table, i) =>
-        (reachable.is_null || reachable[i]) && hasJsonOp(table)
-    )
+    return in.functions.expressions.some((table, i) => (
+        - reachable.is_null || reachable[i]
+        - and hasJsonOp(table)
+    ))
 }
 
 function hasJsonOp(table: Expressions): bool {

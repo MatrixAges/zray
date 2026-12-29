@@ -29,11 +29,10 @@ export default function (in: Input): Output {
     if (element_kind == Kind.List) {
         const inner = in.types.first[element]
 
-        const is_byte_list =
-            (
-                - kind(in.types.kinds[inner]) == Kind.Scalar
-                - and in.types.first[inner] == scalar_u8
-            )
+        const is_byte_list = (
+            - kind(in.types.kinds[inner]) == Kind.Scalar
+            - and in.types.first[inner] == scalar_u8
+        )
 
         if (!is_byte_list) {
             return false

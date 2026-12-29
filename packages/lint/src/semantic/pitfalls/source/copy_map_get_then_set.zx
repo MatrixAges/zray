@@ -118,11 +118,10 @@ function matchCopyLookup(ctx: Input, block: Block, at: { pos: u64, rhs: u64 }): 
 
             if (prev_row < blocks.statements.length) {
                 const prev = blocks.statements[prev_row]
-                const is_bind =
-                    (
-                        - prev.kind == StatementKind.Constant
-                        - or prev.kind == StatementKind.MutBind
-                    )
+                const is_bind = (
+                    - prev.kind == StatementKind.Constant
+                    - or prev.kind == StatementKind.MutBind
+                )
 
                 if (is_bind) {
                     if (sameText({ source: ctx.source, a: prev.name, b: arg.span })) {
