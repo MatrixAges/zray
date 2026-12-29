@@ -286,6 +286,10 @@ fn publishSourceCapabilitiesAndHooks(state: *State, analyzed: Analyzed, surface:
         .ok => |members| surface.members = members,
         .diagnostic => |d| return diagnostic(state, d.source, d.value),
     }
+
+    if (frontend.project.standard_sources.isJsonEntry(path)) {
+        surface.members = try Binding.appendJsonMembers(state.allocator, surface.members);
+    }
 }
 
 fn isGenerator(parsed: *const Parse) bool {

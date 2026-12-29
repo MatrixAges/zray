@@ -77,3 +77,63 @@ const label = match status {
 ```
 
 条件按源码顺序检查，只计算命中分支的结果。值模式的目标只求值一次，必须为非 void 标量或枚举。必须有唯一的末尾 `_` 分支，允许尾逗号，结果类型必须一致。逻辑与使用 `&&`。不支持区间、结构解构和链式比较。
+
+### 强类型 JSON（std:json）
+
+从 `"std:json"` 导入 `json`，无需编写 `<T>` 泛型参数即可完成静态类型的编码与解码。`json.decode(raw)` 和 `json.tryDecode(raw)` 接收 `string` 或 `u8[]`，并通过上下文静态推导目标类型：显式变量标注（`const value: Type = ...`）、函数返回 `Output`、字段或实参的期望类型，或 `const [err, value]: [_, Type] = try json.decode(raw)`。`json.tryDecode(raw)` 要求目标类型为可选类型 `T?`，解码失败时返回 `null`。
+
+`json.encode(value)` 生成紧凑 JSON 字符串，`json.encodePretty({ value, indent })` 生成带缩进的 JSON 字符串（`indent` 为可选 `u8` 或 `u64`，默认为 `2`，上限裁剪为 `16`）。支持的类型包括：标量（`bool`、各整数位宽、`f32`、`f64`、`string`）、可选类型 `T?` 与可选字段 `name?: T`（缺失键或值为 `null` 均解码为 `null`）、列表 `T[]`、定长元组 `[A, B]`、对象与结构体（自动跳过未知字段，拒绝重复的已知字段和缺失的必填字段）、单元枚举（按变体名称字符串编解码）、标签联合（无载荷变体为变体名字符串，带载荷变体为单键对象 `{"Variant": payload}`）、`Map<string, V>`，以及用于动态子树的 `JsonValue` 逃生类型。
+
+```zx
+import json from "std:json"
+import { JsonValue } from "std:json"
+
+export enum Role {
+    Admin,
+    Member
+}
+
+export enum Payload {
+    Empty,
+    Note(string)
+}
+
+export type User = {
+    name: string,
+    role: Role,
+    tags: string[],
+    nickname?: string,
+    pair: [u64, string],
+    scores: Map<string, u64>,
+    payload: Payload,
+    extra: JsonValue
+}
+
+export type Input = { raw: string, strict: bool }
+
+export type Output = { compact: string, pretty: string, valid: bool }
+
+export default function (in: Input): Output {
+    if (in.strict) {
+        const user: User = json.decode(in.raw)
+
+        return {
+            compact: json.encode(user),
+            pretty: json.encodePretty({ value: user, indent: 2 }),
+            valid: true
+        }
+    }
+
+    const maybe: User? = json.tryDecode(in.raw)
+
+    if (maybe.is_null) {
+        return { compact: "", pretty: "", valid: false }
+    }
+
+    return {
+        compact: json.encode(maybe),
+        pretty: json.encodePretty({ value: maybe }),
+        valid: true
+    }
+}
+```

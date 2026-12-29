@@ -532,6 +532,13 @@ export default function (in: Input): Output {
 - **纯值与算法**：`std:integer`、`std:float`、`std:float/codec`、`std:math`、`std:string`、`std:bytes`、`std:bytes/scan`、`std:utf`、`std:encoding`、`std:encoding/codec`、`std:json`、`std:csv`、`std:url`、`std:url/search_params`、`std:querystring`、`std:path`、`std:regex`、`std:zlib`、`std:compress`、`std:hash`、`std:crypto`、`std:crypto/blake3`、`std:bitset`、`std:rand`、`std:simd`、`std:cli`。
 - **能力与状态**：`std:fs`、`std:http`、`std:process`、`std:child_process`、`std:time`、`std:random`、`std:log`、`std:state`、`std:os`（仅只读目标信息查询）。
 
+#### 强类型零拷贝 `std:json`（`decode` / `tryDecode` / `encode` / `encodePretty`）
+
+- `import json from "std:json"` 提供编译期单遍展开的强类型零拷贝 `json.decode(raw)`、`json.tryDecode(raw)`、`json.encode(value)` 与 `json.encodePretty({ value, indent? })`（`raw` 为 `string` 或 `u8[]`，不写 `<T>` 泛型参数）。
+- **目标类型双向推导**：依赖返回 `Output`、显式标注 `const v: T = json.decode(raw)`、字段/实参期望类型，或 `const [err, v]: [_, T] = try json.decode(raw)`；`json.tryDecode(raw)` 目标必须为 `T?`，格式/类型/字段错误返回 `null`（`OutOfMemory` 仍正常向上传播）。
+- **支持的类型闭包**：标量（`bool`、各整数位宽、`f32`、`f64`、`string`）、可空 `T?` / `name?: T`（缺键或值为 `null` 均解为 `null`）、`T[]`、定长元组 `[A, B]`、对象/结构体（自动跳过未知字段，拒绝重复已知字段和缺失必填字段）、单元枚举（按变体名称字符串编解码）、标签联合（无载荷写 `"Variant"`，带载荷写单键对象 `{"Variant": payload}`）、`Map<string, V>`，以及动态子树逃生口 `JsonValue`；不支持 `Set<T>`、`Vec<T, N>`、`FixedArray`、函数、能力等（前端报带字段路径的错误）。
+- **格式化与边界**：`json.encodePretty({ value, indent? })` 默认缩进 `2`、上限 `16`；编码拒绝非有限浮点（`NonFiniteNumber`），编解码均执行 `MAX_DEPTH = 128` 深度校验（`DepthLimitExceeded`）。静态结构 JSON 优先使用 `json.decode` / `json.encode`，避免先 `json.parse` 再手工拆 `JsonValue`。
+
 ---
 
 ## 三、RX 完整编排语法与细则
@@ -770,7 +777,7 @@ export type * from "./types"
 - 2 元组 `[0]`/`[1]` → 改 `.value`/`.part`；3–6 元组 `[0]`..`[5]` → 改 `.first`..`.sixth`/`.last`。
 - `flag == true` / `flag != false` / `flag ? true : false` → 直接用 `flag` 或 `!flag`。
 - 7 条 `warning[generator]`：`prefer-generator-single-pass`、`prefer-generator-producer`、`prefer-yield-spread`、`generator-unnecessary-collect`、`generator-trivial-passthrough`、`prefer-cursor-step`、`prefer-cursor-machine`。
-- 2 条 `mut` 避坑 `warning[pitfall]`（`zxc lint` 源码提示）：`copy-map-get-then-set`（用 `mut bucket = m.get(k) ?? init` 替代 `copy(m.get(k))` + `m.set`）、`prefer-mut-struct-roundtrip`（用局部 `mut` 投影或 `mut` 辅助函数替代返回重构并覆盖同变量的整结构回传，或单轮假 `loop`）。
+- 3 条避坑 `warning[pitfall]`（`zxc lint` 源码提示）：`copy-map-get-then-set`（用 `mut bucket = m.get(k) ?? init` 替代 `copy(m.get(k))` + `m.set`）、`prefer-mut-struct-roundtrip`（用局部 `mut` 投影或 `mut` 辅助函数替代返回重构并覆盖同变量的整结构回传，或单轮假 `loop`）、`prefer-typed-json-decode`（当 `json.parse` / `json.tryParse` 产出的 `JsonValue` 不逃逸且仅通过 `JsonValue.Object(...)` 配静态字符串字面量 `.key` 拆解时，改用零中间 DOM 的 `json.decode` / `json.tryDecode`）。
 
 ---
 

@@ -323,10 +323,10 @@ grants:
     2. 热查询缓存引入 **数组索引式 `O(1)` 双向链表 LRU（默认 256 MiB 字节上限 + `free` 槽位回收）**，配合 `BT-16` 修复为真 `O(1)` 的内建 `Map.delete`，确保全链路查找/淘汰严格 `O(1)` 且字节配额可控。
 - **绑定验证**：`--group BT-13 --assert-target`（覆盖 `rows/{build_forest,forest_lru}.zx`）。
 
-#### `BT-14`（合流至 [zx_typed_json_stack_concat_umbra_plan.md](zx_typed_json_stack_concat_umbra_plan.md) `JU-2`/`JU-3`）：保持对外 `string` 16B 零拷贝切片 + 不外逃短拼接 `[128]u8` 栈缓冲与 `digits2` 查表 + `Map`/`Set` 内部 16B `UmbraStr` 键槽位
+#### `BT-14`（已由 [zx_typed_json_stack_concat_umbra_plan.md](zx_typed_json_stack_concat_umbra_plan.md) `JU-1..4` 合流落地）：保持对外 `string` 16B 零拷贝切片 + 不外逃短拼接 `[128]u8` 栈缓冲与 `digits2` 查表 + `Map`/`Set` 内部 16B `UmbraStr` 键槽位 + 强类型零拷贝 `std:json`
 
-- **架构演进说明**：经第一性原理对比，全局改为 24B SSO 会使含字符串的结构体膨胀 50%、每次读取字符串指针/长度均多出 tag 分支且 `> 23B`（UUID/SHA/URL/长事件名）仍退化为堆分配；用户已正式定案**保持对外 `string` 16B `{ ptr, len }` 零拷贝切片 ABI 不变**，改由 `JU-1..4` 三项正交机制超越 24B SSO：（1）`std:json` 编译期单遍强类型零拷贝 `json.decode`（参照 Blood `onepass.blood` 小端整字异或前缀直匹 + `switch (len)` 长度跳表分桶，严禁枚举或逐个 `if` 判断）；（2）对所有模板与 `+` 字符串拼接统一做**空字面段裁剪、单段直通、200B `digits2` 查表十进制整数格式化与不外逃 `[128]u8` 栈上小缓冲快路径**；（3）在 `map_runtime` 内部为 `Map<string, V>` / `Set<string>` 字符串键采用等宽 **16B `UmbraStr`**（`len: u32` + `4B 前缀` + `8B 内联尾字节或指针`，`<= 12B` 全内联零指针追逐且 `<State>` 晋升零字符串拷贝，`> 12B` 单条 64 位寄存器比较淘汰 >99% 哈希冲突）。
-- **目标文件**：`packages/genz/src/analysis/{templates,operators,map_runtime,json_codec}/`、`packages/std/src/json/`、`packages/compiler/src/zx/analysis/`。
+- **架构演进与落地状态**：经第一性原理对比，全局改为 24B SSO 会使含字符串的结构体膨胀 50%、每次读取字符串指针/长度均多出 tag 分支且 `> 23B`（UUID/SHA/URL/长事件名）仍退化为堆分配；用户已正式定案**保持对外 `string` 16B `{ ptr, len }` 零拷贝切片 ABI 不变**，由已完成落地的 `JU-1..4` 四项协同闭环超越 24B SSO：（1）`std:json` 编译期单遍强类型零拷贝 `json.decode` / `json.tryDecode` / `json.encode` / `json.encodePretty`（小端整字异或前缀直匹 + `switch (len)` 长度跳表分桶，无转义长短字符串零拷贝切片且未知大载荷零分配跳过）；（2）对所有模板与 `+` 字符串拼接统一做**空字面段裁剪、单段直通、200B `digits2` 查表十进制整数格式化与不外逃 `[128]u8` 栈上小缓冲快路径**；（3）在 `map_runtime` 内部为 `Map<string, V>` / `Set<string>` 字符串键采用等宽 **16B `UmbraStr`**（`len: u32` + `4B 前缀` + `8B 内联尾字节或指针`，`<= 12B` 全内联零指针追逐且 `<State>` 晋升零字符串拷贝，`> 12B` 单条 64 位寄存器比较淘汰 >99% 哈希冲突）；（4）`zxc lint` 启用 `prefer-typed-json-decode` 提示规则，CLI 静态结构 JSON 编解码与官网四语种文档及防漂移测试同步收口。
+- **目标文件**：`packages/genz/src/analysis/{templates,operators,map_runtime,json_codec}/`、`packages/std/src/json/`、`packages/compiler/src/zx/analysis/`、`packages/lint/src/semantic/pitfalls/source/`、`packages/cli/src/`。
 - **绑定验证**：`--group BT-14 --assert-target`（覆盖 `rows/{u64_to_str,str_push,str_join,vec_sort_str,map_str_insert,nested_map_vec_mut}.zx`）。
 
 #### `BT-15`：`CAP_LIMIT`（`1 << 48`）切片容量 Niche 压缩与 Tagged Union 紧凑布局 / 统一 ABI 规划

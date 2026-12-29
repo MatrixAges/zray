@@ -115,6 +115,31 @@ pub const member_fields = .{
     .intrinsics = "intrinsic",
 };
 
+pub fn appendJsonMembers(allocator: std.mem.Allocator, existing: []const Self) std.mem.Allocator.Error![]const Self {
+    var list: std.ArrayList(Self) = .empty;
+
+    try list.appendSlice(allocator, existing);
+
+    for (Intrinsic.json_entries) |json_entry| {
+        const present = for (list.items) |m| {
+            if (std.mem.eql(u8, m.name, json_entry.name)) break true;
+        } else false;
+
+        if (!present) {
+            try list.append(allocator, .{
+                .name = try allocator.dupe(u8, json_entry.name),
+                .id = null,
+                .input_type = null,
+                .output_type = null,
+                .mut_mask = 0,
+                .intrinsic = json_entry.op,
+            });
+        }
+    }
+
+    return list.items;
+}
+
 pub const Intrinsic = struct {
     pub const specifier = "std:utils";
     pub const utility_count: usize = 16;

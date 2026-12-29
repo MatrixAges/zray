@@ -4,6 +4,7 @@ import assertlessTest from "./assertless_test"
 import copyMapGetThenSet from "./copy_map_get_then_set"
 import loopSteps from "./loop_steps"
 import preferMutStructRoundtrip from "./prefer_mut_struct_roundtrip"
+import preferTypedJsonDecode from "./prefer_typed_json_decode"
 import redundantCheckBeforeMatch from "./redundant_check_before_match"
 import silentTryDiscard from "./silent_try_discard"
 import swappableStrParams from "./swappable_str_params"
@@ -29,11 +30,13 @@ export default function (in: Input): Output {
     const hashes = uncheckedHashMul(ctx)
     const map_copies = copyMapGetThenSet(ctx)
     const roundtrips = preferMutStructRoundtrip(ctx)
+    const json_decodes = preferTypedJsonDecode(ctx)
     const blocks = checkBlocks(ctx)
     const first = params.concat(tests).value.concat(loops).value
     const second = first.concat(hashes).value.concat(map_copies).value
+    const third = second.concat(roundtrips).value.concat(json_decodes).value
 
-    return second.concat(roundtrips).value.concat(blocks).value
+    return third.concat(blocks).value
 }
 
 function checkBlocks(ctx: Context): Output {

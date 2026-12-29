@@ -1,11 +1,39 @@
+import json from "std:json"
 import strings from "std:string"
-
-import { quote } from "@manifest/write/json"
 
 import parseBaseline from "./baseline"
 import tokenEnd from "./token_end"
 
 import type { StaticInput, StaticOutput } from "./model"
+
+export type StaticMetrics = {
+    from_slice_zero: u64,
+    duplicates: u64,
+    loop_heap_allocs: u64,
+    bounds_checks: u64
+}
+
+export type StaticDeltas = {
+    from_slice_zero: i64,
+    duplicates: i64,
+    loop_heap_allocs: i64,
+    bounds_checks: i64
+}
+
+export type StaticComparison = {
+    baseline: StaticMetrics,
+    deltas: StaticDeltas,
+    regressed: bool
+}
+
+export type StaticReport = {
+    entry: string,
+    files: u64,
+    total_lines: u64,
+    total_bytes: u64,
+    metrics: StaticMetrics,
+    comparison?: StaticComparison
+}
 
 export type Input = StaticInput
 
@@ -59,49 +87,87 @@ export default function (in: Input): Output {
     const full = "metric\tcurrent\tbaseline\tdelta\n"
     const columns = base.is_null ? "metric\tcurrent\n" : full
 
-    const rows = loop({
-        i: 0,
-        lines: [],
-        deltas: [],
-        worse: false
-    }, {
+    const rows = loop({ i: 0, lines: [], worse: false }, {
         while: s => s.i < names.length,
         next: s => {
             const key = names[s.i]
             const now = totals.counts[s.i]
             const old = previous[s.i]
-            const delta = match { now < old => `-${old - now}`, _ => `${now - old}` }
+            const delta = signedDelta(now, old)
             const extra = match { base.is_null => "", _ => `\t${old}\t${delta}` }
             s.lines = s.lines.push(`${key}\t${now}${extra}\n`).value
-            s.deltas = s.deltas.push(`"${key}":${delta}`).value
             s.worse = s.worse || now > old
             s.i += 1
         }
     })
 
     const regressed = base.is_not_null && rows.worse
-    const deltas = strings.join(",", rows.deltas)
-    const before = metrics(names, previous)
-    const detail = `"baseline":${before},"deltas":{${deltas}},"regressed":${regressed}`
-    const comparison = match { base.is_null => "null", _ => `{${detail}}` }
-    const a = `"entry":${quote(in.entry)},"files":${files},"total_lines":${totals.lines}`
-    const b = `"total_bytes":${totals.size},"metrics":${metrics(names, totals.counts)}`
+
+    const comparison = buildComparison({
+        active: base.is_not_null,
+        current: totals.counts,
+        previous,
+        regressed
+    })
+
+    const report: StaticReport = {
+        entry: in.entry,
+        files,
+        total_lines: totals.lines,
+        total_bytes: totals.size,
+        metrics: toMetrics(totals.counts),
+        comparison
+    }
+
     const body = strings.join("", rows.lines)
     const status = match { base.is_null => "", _ => `regressed: ${regressed}\n` }
 
     return {
         text: `${header}${columns}${body}${status}`,
-        json: `{${a},${b},"comparison":${comparison}}\n`,
+        json: `${json.encode(report)}\n`,
         regressed,
         error: null
     }
 }
 
-function metrics(names: string[], values: u64[]): string {
-    const parts = names.map((key, i) => `"${key}":${values[i]}`).value
-    const body = strings.join(",", parts)
+function toMetrics(values: u64[]): StaticMetrics {
+    return {
+        from_slice_zero: values[0],
+        duplicates: values[1],
+        loop_heap_allocs: values[2],
+        bounds_checks: values[3]
+    }
+}
 
-    return `{${body}}`
+function signedDelta(now: u64, old: u64): i64 {
+    return match {
+        now < old => -(old - now).try_i64.or_zero,
+        _ => (now - old).try_i64.or_zero
+    }
+}
+
+function buildComparison(
+    args: {
+        active: bool,
+        current: u64[],
+        previous: u64[],
+        regressed: bool
+    }
+): StaticComparison? {
+    if (!args.active) {
+        return null
+    }
+
+    return {
+        baseline: toMetrics(args.previous),
+        deltas: {
+            from_slice_zero: signedDelta(args.current[0], args.previous[0]),
+            duplicates: signedDelta(args.current[1], args.previous[1]),
+            loop_heap_allocs: signedDelta(args.current[2], args.previous[2]),
+            bounds_checks: signedDelta(args.current[3], args.previous[3])
+        },
+        regressed: args.regressed
+    }
 }
 
 function scan(text: string): { lines: u64, counts: u64[] } {

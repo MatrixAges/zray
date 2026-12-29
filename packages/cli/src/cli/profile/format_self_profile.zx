@@ -1,8 +1,17 @@
+import json from "std:json"
 import strings from "std:string"
 
-import { quote } from "@manifest/write/json"
+import type { ProfilePhase, SelfProfileInput } from "./model"
 
-import type { SelfProfileInput } from "./model"
+export type SelfProfileReport = {
+    command: string,
+    entry: string,
+    total_ms: u64,
+    rss_kb: u64,
+    cache_hits: u64,
+    cache_misses: u64,
+    phases: ProfilePhase[]
+}
 
 export type Input = SelfProfileInput
 
@@ -10,13 +19,17 @@ export type Output = string
 
 export default function (in: Input): Output {
     if (in.json_mode) {
-        const rows = in.phases.map(p => `{"name":${quote(p.name)},"ms":${p.ms}}`).value
-        const a = `"command":${quote(in.command)},"entry":${quote(in.entry)}`
-        const b = `"total_ms":${in.total_ms},"rss_kb":${in.rss_kb}`
-        const c = `"cache_hits":${in.cache_hits},"cache_misses":${in.cache_misses}`
-        const phases = strings.join(",", rows)
+        const report: SelfProfileReport = {
+            command: in.command,
+            entry: in.entry,
+            total_ms: in.total_ms,
+            rss_kb: in.rss_kb,
+            cache_hits: in.cache_hits,
+            cache_misses: in.cache_misses,
+            phases: in.phases
+        }
 
-        return `{${a},${b},${c},"phases":[${phases}]}\n`
+        return `${json.encode(report)}\n`
     }
 
     const title = `[self-profile] ${in.command} ${in.entry} total=${in.total_ms}ms`

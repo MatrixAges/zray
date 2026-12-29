@@ -209,7 +209,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         has_cap_or_hook = try publishSourceCapabilitiesAndHooks(project, frame, unit);
 
         if (project_api.standard_sources.isJsonEntry(unit.path)) {
-            unit.members = try appendJsonUnitMembers(project.allocator, unit.members);
+            unit.members = try project_api.FunctionImport.appendJsonMembers(project.allocator, unit.members);
         }
 
         unit.function = if (pending.entry) |id| @fromBackingInt(id) else null;
@@ -360,31 +360,6 @@ pub fn remapCursor(allocator: std.mem.Allocator, table: *ir.TypeStorage, functio
         std.mem.replaceScalar(u32, @constCast(functions.symbols.items[i].types), from, to);
         std.mem.replaceScalar(u32, @constCast(functions.expressions.items[i].types), from, to);
     }
-}
-
-fn appendJsonUnitMembers(allocator: std.mem.Allocator, existing: []const Binding) std.mem.Allocator.Error![]const Binding {
-    var list: std.ArrayList(Binding) = .empty;
-
-    try list.appendSlice(allocator, existing);
-
-    for (project_api.FunctionImport.Intrinsic.json_entries) |json_entry| {
-        const present = for (list.items) |m| {
-            if (std.mem.eql(u8, m.name, json_entry.name)) break true;
-        } else false;
-
-        if (!present) {
-            try list.append(allocator, .{
-                .name = try allocator.dupe(u8, json_entry.name),
-                .id = null,
-                .input_type = null,
-                .output_type = null,
-                .mut_mask = 0,
-                .intrinsic = json_entry.op,
-            });
-        }
-    }
-
-    return list.items;
 }
 
 fn publishSourceCapabilitiesAndHooks(project: *Project, frame: *const LoadFrame, unit: *project_api.Unit) zx.Error!bool {

@@ -1225,3 +1225,144 @@ export default function (in: Input, { $store }): Output {
         rmSync(temp_root, { recursive: true, force: true })
     }
 })
+
+test('std:json typed decode/encode documentation contracts', () => {
+    assert.ok(zxcBin, 'usage: doc_examples_drift_test.ts <zxcBin> [repoRoot]')
+    assert.ok(existsSync(zxcBin), `zxc binary not found: ${zxcBin}`)
+
+    const temp_root = mkdtempSync(join(tmpdir(), 'zxc-json-docs-'))
+    try {
+        const positive_zx = `import json from "std:json"
+import { JsonValue } from "std:json"
+
+export enum Role {
+    Admin,
+    Member
+}
+
+export enum Payload {
+    Empty,
+    Note(string)
+}
+
+export type User = {
+    name: string,
+    role: Role,
+    tags: string[],
+    nickname?: string,
+    pair: [u64, string],
+    scores: Map<string, u64>,
+    payload: Payload,
+    extra: JsonValue
+}
+
+export type Input = { raw: string, mode: u8 }
+
+export type Output = { compact: string, pretty: string, ok: bool }
+
+export default function (in: Input): Output {
+    if (in.mode.is_zero) {
+        const user: User = json.decode(in.raw)
+
+        return {
+            compact: json.encode(user),
+            pretty: json.encodePretty({ value: user, indent: 2 }),
+            ok: true
+        }
+    }
+
+    if (in.mode == 1) {
+        const [err, user]: [_, User] = try json.decode(in.raw.bytes)
+
+        if (err.is_not_null) {
+            return { compact: "", pretty: "", ok: false }
+        }
+
+        return {
+            compact: json.encode(user),
+            pretty: json.encodePretty({ value: user }),
+            ok: true
+        }
+    }
+
+    const maybe: User? = json.tryDecode(in.raw)
+
+    if (maybe.is_null) {
+        return { compact: "", pretty: "", ok: false }
+    }
+
+    return {
+        compact: json.encode(maybe),
+        pretty: json.encodePretty({ value: maybe, indent: 4 }),
+        ok: true
+    }
+}
+`
+        writeFileSync(join(temp_root, 'valid_json.zx'), positive_zx, 'utf8')
+
+        const fmt = runZxc(['format', '--check', 'valid_json.zx'], temp_root)
+        assert.equal(fmt.ok, true, `format --check failed:\n${fmt.output}`)
+
+        const chk = runZxc(['check', 'valid_json.zx'], temp_root)
+        assert.equal(chk.ok, true, `check failed:\n${chk.output}`)
+
+        const lnt = runZxc(['lint', '--no-comments', 'valid_json.zx'], temp_root)
+        assert.equal(lnt.ok, true, `lint failed:\n${lnt.output}`)
+
+        const negative_cases: Array<{ rel_path: string; source: string; expected: string }> = [
+            {
+                rel_path: 'neg_missing_type.zx',
+                source: `import json from "std:json"
+
+export type Input = string
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const x = json.decode(in)
+
+    return 0
+}
+`,
+                expected: 'json.decode requires a target type annotation'
+            },
+            {
+                rel_path: 'neg_unsupported_set.zx',
+                source: `import json from "std:json"
+
+export type Input = string
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const x: Set<string> = json.decode(in)
+
+    return x.length
+}
+`,
+                expected: 'Set is not supported'
+            }
+        ]
+
+        for (const item of negative_cases) {
+            writeFileSync(join(temp_root, item.rel_path), item.source, 'utf8')
+            const res = runZxc(['check', item.rel_path], temp_root)
+            assert.equal(res.ok, false, `expected check failure for ${item.rel_path}`)
+            assert.ok(
+                res.output.includes(item.expected),
+                `expected "${item.expected}" for ${item.rel_path}, got:\n${res.output}`
+            )
+        }
+
+        for (const locale of LOCALES) {
+            const ref_path = join(repoRoot, WEBSITE, locale, 'zx_reference.md')
+            assert.ok(existsSync(ref_path), `missing website zx_reference.md for ${locale}`)
+            const content = readFileSync(ref_path, 'utf8')
+            for (const token of ['json.decode(', 'json.tryDecode(', 'json.encode(', 'json.encodePretty(']) {
+                assert.ok(content.includes(token), `missing ${token} in ${locale}/zx_reference.md`)
+            }
+        }
+    } finally {
+        rmSync(temp_root, { recursive: true, force: true })
+    }
+})

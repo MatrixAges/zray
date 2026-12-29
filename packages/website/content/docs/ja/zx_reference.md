@@ -79,3 +79,63 @@ const label = match status {
 ```
 
 条件は記述順に確認し、選ばれた結果だけを評価します。値モードの対象は一度だけ評価し、void 以外のスカラーまたは列挙型に限定します。末尾に唯一の `_` 分岐が必要で、末尾カンマを許可します。結果の型は一致する必要があります。論理積には `&&` を使います。範囲、構造分解、連鎖比較には対応しません。
+
+### 型付き JSON (std:json)
+
+`"std:json"` から `json` をインポートすると、`<T>` の型引数を書かずに静的型付きの JSON デコードとエンコードを行えます。`json.decode(raw)` と `json.tryDecode(raw)` は `string` または `u8[]` を受け取り、明示的な型注釈（`const value: Type = ...`）、関数の戻り値 `Output`、フィールドや引数の期待型、あるいは `const [err, value]: [_, Type] = try json.decode(raw)` の文脈からターゲット型を静的に推論します。`json.tryDecode(raw)` は省略可能なターゲット型 `T?` を要求し、デコード失敗時に `null` を返します。
+
+`json.encode(value)` はコンパクトな JSON 文字列を出力し、`json.encodePretty({ value, indent })` はインデント付きで整形します（`indent` は省略可能な `u8` または `u64` で、既定値は `2`、上限は `16` です）。対応型は、スカラー（`bool`、各整数幅、`f32`、`f64`、`string`）、省略可能型 `T?` / `name?: T`（キー省略および `null` のどちらも `null` にデコード）、リスト `T[]`、固定タプル `[A, B]`、オブジェクトと構造体（未知のフィールドは読み飛ばし、重複した既知フィールドや必須フィールドの欠落は拒否）、ユニット列挙型（バリアント名の文字列としてエンコード/デコード）、タグ付き共用体（ペイロードなしの文字列または単一キーオブジェクト `{"Variant": payload}`）、`Map<string, V>`、および動的サブツリー用のエスケープハッチ `JsonValue` です。
+
+```zx
+import json from "std:json"
+import { JsonValue } from "std:json"
+
+export enum Role {
+    Admin,
+    Member
+}
+
+export enum Payload {
+    Empty,
+    Note(string)
+}
+
+export type User = {
+    name: string,
+    role: Role,
+    tags: string[],
+    nickname?: string,
+    pair: [u64, string],
+    scores: Map<string, u64>,
+    payload: Payload,
+    extra: JsonValue
+}
+
+export type Input = { raw: string, strict: bool }
+
+export type Output = { compact: string, pretty: string, valid: bool }
+
+export default function (in: Input): Output {
+    if (in.strict) {
+        const user: User = json.decode(in.raw)
+
+        return {
+            compact: json.encode(user),
+            pretty: json.encodePretty({ value: user, indent: 2 }),
+            valid: true
+        }
+    }
+
+    const maybe: User? = json.tryDecode(in.raw)
+
+    if (maybe.is_null) {
+        return { compact: "", pretty: "", valid: false }
+    }
+
+    return {
+        compact: json.encode(maybe),
+        pretty: json.encodePretty({ value: maybe }),
+        valid: true
+    }
+}
+```

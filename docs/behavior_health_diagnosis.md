@@ -1,24 +1,24 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-28 15:03`
-- **当前状态**：**健康（含在途提醒：`plan-674` 轨 C 有 6 个新建 `.zx` 超 360 行上限且重复 `@runtime_ast/mut`，已排入 `DX-89`，请在轨 C 结束后集成前收口）**
+- **最新更新时间**：`2026-12-28 19:03`
+- **当前状态**：**健康（含轻量提醒：已新增 `DX-90`；留意 `w677` 冒烟距 `12s` 仅余 `~1.05s`、`packages/cli/src/cli/profile/json_escape.zx` 待随 `JU-4` 或 `DX-90` 清理、构建缓存共 `53.6G`）**
 - **目标会话**：`6c62c18b-576d-42b3-a638-561c9ebc0930`（用户手动开启的 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；维持 `smoke_stage1.py` `12s` 墙钟上限 + 分档位 RSS 历史曲线检查）。
 
-## 1. 本周期核查概况（13:03–15:03）
+## 1. 本周期核查概况（17:03–19:03）
 
-- **主线进展与前序问题清零**：
-    - `w672`（`0563a8db2`）已落地 `DX-88`（`-Dzxc` 预编复用、测试默认 `.safe`）并全过 `BT-22`（`3/3`）、`BT-12`（`9/9`）与 `compress_gzip`（`4/4`，`gzip_enc_bin 0.79x`、`gzip_dec_text 0.92x`）。
-    - `w673`（`8b10db8c3`）已完成 `JU-2`：`BT-14` `7/7` 全过（`u64_to_str 0.61x`、`str_push 0.98x`、`str_join 0.98x`、`vec_sort_str 0.78x`、`map_str_insert 0.64x / 0.47x RSS`），`smoke_stage1` 单分区 `ReleaseSmall` **`10.42s / 257MB / 14.62MB`**（同口径 `254->255->256->256->255->257MB`，`STAGE1_SMOKE=PASS`）。
-    - `plan-674`（`JU-1`）已按 3 轨严格互斥并发启动（均 `Gemini Hydrogen (High)` + `inherit`），轨 B 与轨 A 完成后均已即时清理，轨 C（`81f57374`）仍在活跃编辑；零多余 worktree，零残留进程，四类越界零新增。
-- **触发 `(g)` 深挖与在途风险提醒**：
-    1. **轨 C 新建 `packages/genz/src/analysis/json_codec/` 有 6 个 `.zx` 突破 `360L` 红线**：`leaf/string_scan.zx`（`607L`）、`codec/decode_struct_layer2.zx`（`527L`）、`leaf/enc_buf_write.zx`（`476L`）、`leaf/ws.zx`（`469L`）、`leaf/string_escape.zx`（`442L`）、`leaf/skip_number.zx`（`410L`）。
-    2. **重复实现 `@runtime_ast/mut` + 缺少紧凑 AST 组合原语（已排入 `DX-89`）**：`json_codec/ast/{control,funcs,types}.zx` 绕开既有 `packages/genz/src/analysis/runtime_ast/mut/index.zx`（15 项导出，已被 `mem_runtime`/`map_runtime` 复用）平行重写同名助手，且 `ast/emit/` 缺乏位运算/SWAR/控制流组合助手，把 10 行位掩码逻辑膨胀成 60+ 行调用。
-    3. **在途局部语法/顺序错误**：`json_codec/ast/control.zx:19-22`（`- add` 疑误写）与 `json_codec/codec/decode_struct_layer2.zx:57`（`n_fields` 在 `:76` 声明前被引用）。
-    4. **缓存温和回涨与存量告警**：`packages/test/.zig-cache` 已从 `w672` 收尾时的 `1.9G` 回涨至 **`7.8G`**（各次构建均已传 `-Dzxc`，磁盘仍余 `621Gi`，远低于此前 `47G`，但需留意持续累积）；存量 `packages/std/src/sys/crypto_blake3_core.zig:541` 存在内联 `test` 块触发 `check_repo_rules.py --files` 告警。
+- **前序问题清零与主线进展**：
+    - `0cebd14bf`（`JU-1`）、`f7ae41516`（`JU-3` 编译器优化）与 `a87524c32`（`JU-3` + `BT-14` 基准收口）严格按 `AR-31` 分批落库；此前提醒的 `json_codec/` `>360L` 文件已全部压至 `<=358L`（最长 `leaf/string_escape_unit.zx` `358L`）。
+    - `w676-stage3`（`15.23 MiB`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=0`）已晋升；空闲隔离下 `BT-14` `7/7`、`json_ndjson_64k`（`0.58x` Blood）与 `json_gharchive_events`（`0.84x` Blood）全部达标且校验和一致。
+    - 当前在途 `plan-677`（`JU-4`）3 轨子代理均已清理，正在编译单分区 `ReleaseSmall` `w677-stage1`。
+- **触发 `(g)` 深挖与在途提醒**：
+    1. **`zxc lint` 样式检查首错短路（已排入 `DX-90`）**：`packages/lint/src/syntax/style/walk.zx:13,85` 返回 `Issue?` 并在首错处中止循环（`state.issue.is_null`），导致 `JU-4` 新增 3 个规则文件（`605L`）耗费 **58 次串行重试**（子代理 `1745696c` 耗时 43 分钟、51 次 `style:` 失败，父会话再修 7 次）。
+    2. **`null` 上下文诊断缺修复建议（并入 `DX-90`）**：`packages/compiler/src/zx/analysis/analyzer/expressions/none.zx:27` 报 `"null requires an optional type context"` 触发一次 `w677-stage1` 中断（已修复），待补 `: T?` 或前置守卫提示。
+    3. **引导器耗时与体积逼近红线（`DX-89` 待紧跟推进）**：同档位 `ReleaseSmall` 单分区 `smoke_stage1` 由 `w673` `10.42s / 257MB / 14.62 MiB` 升至 `w676` `10.92–10.95s / 261–266MB / 15.23 MiB`（距 `12.0s` 仅余 `1.05s`）；`json_codec/` 仍保持 `146` 文件 / `16,724L`、`30` 个 `<=15L` 文件且零复用 `@runtime_ast/mut`。
+    4. **死导出与缓存累积**：`packages/cli/src/cli/profile/json_escape.zx` 及其 `index.zx:2` `quote` 再导出在 `JU-4` 改造后已全仓零引用；本地缓存升至 **`53.6G`**（`compiler` `25G`、`test` `13G`、根 `9.0G`、`cli` `6.6G`，磁盘余 `606 GiB`）。
 
-## 2. 给 `6c62c18b` 的整合期提醒
+## 2. 给 `6c62c18b` 的轻量提醒
 
-1. **轨 C 返回后、进入 `JU-1` 验收提交前**：
-    - 拆分上述 6 个超 `360L` 文件至 `<= 360L`，并核查修正 `ast/control.zx:19-22` 与 `decode_struct_layer2.zx:57`；
-    - 优先将 `json_codec/ast/` 重复的 `stmtPos`/`addFn`/`addConst`/`callId`/`objectValues`/`stdPath`/`errorUnion` 等切换复用 `@runtime_ast/mut`（已将完整根因与共享组合原语扩展项写入 `docs/todos_self_hosted.md` `DX-89`，勿再复制新助手；若本次先合入 `JU-1` 也可在 `DX-89` 独立收口，但 `<= 360L` 须在提交前满足）。
-2. **顺带保持卫生**：`packages/test/.zig-cache` 在里程碑完成后可酌情瘦身；`packages/std/src/sys/crypto_blake3_core.zig:541` 存量内联 `test` 块已并入 `DX-89` 附带清理项。
+1. 继续完成当前 `JU-4` 验证与收口；若 `w677-stage1` 冒烟逼近或突破 `12.0s`，先紧跟推进已排期的 `DX-89` 压回 `json_codec/` 膨胀与耗时，切勿调宽阈值或使用 `--allow-perf-regression`。
+2. `JU-4` 提交前可顺手确认并移除零引用的 `packages/cli/src/cli/profile/json_escape.zx` 及 `index.zx:2` 的 `quote` 导出（保留仍在使用的 `package/manifest/write/json/quote.zx`）。
+3. `JU-4` 收口后可按需清理 `packages/{compiler,test}/.zig-cache` 陈旧构建缓存。
+4. `DX-90`（`zxc lint` 多错误收集与 `none.zx` 诊断增强）已直接写入 `docs/todos_self_hosted.md`，后续按序推进即可，无需打断当前 `JU-4`。

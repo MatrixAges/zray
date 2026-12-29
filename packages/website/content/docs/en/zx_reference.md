@@ -79,3 +79,63 @@ const label = match status {
 ```
 
 Conditions are checked in source order and only the selected result is evaluated. In value mode, the target is evaluated once and must be a non-void scalar or enum. A single final `_` branch is required; trailing commas are allowed. Result types must agree. Use `&&` for conjunction. Ranges, destructuring, and chained comparisons are unsupported.
+
+### Typed JSON (std:json)
+
+Import `json` from `"std:json"` for statically typed decoding and encoding without `<T>` type parameters. `json.decode(raw)` and `json.tryDecode(raw)` accept `string` or `u8[]` and infer the target type statically from context: an explicit binding (`const value: Type = ...`), function return `Output`, expected field/argument type, or `const [err, value]: [_, Type] = try json.decode(raw)`. `json.tryDecode(raw)` requires an optional target type `T?` and returns `null` when decoding fails.
+
+`json.encode(value)` produces a compact JSON string, and `json.encodePretty({ value, indent })` formats output with an optional `indent` (`u8` or `u64`, defaulting to `2` and clamped to `16`). Supported types include scalars (`bool`, integer widths, `f32`, `f64`, `string`), optionals (`T?` and `name?: T`, where missing or `null` object fields decode to `null`), lists (`T[]`), fixed tuples (`[A, B]`), objects/structs (unknown fields are skipped; duplicate known fields and missing required fields are rejected), unit enums (encoded and decoded as variant name strings), tagged unions (unit variants as strings and payload variants as single-key objects `{"Variant": payload}`), `Map<string, V>`, and `JsonValue` as an escape hatch for dynamic subtrees.
+
+```zx
+import json from "std:json"
+import { JsonValue } from "std:json"
+
+export enum Role {
+    Admin,
+    Member
+}
+
+export enum Payload {
+    Empty,
+    Note(string)
+}
+
+export type User = {
+    name: string,
+    role: Role,
+    tags: string[],
+    nickname?: string,
+    pair: [u64, string],
+    scores: Map<string, u64>,
+    payload: Payload,
+    extra: JsonValue
+}
+
+export type Input = { raw: string, strict: bool }
+
+export type Output = { compact: string, pretty: string, valid: bool }
+
+export default function (in: Input): Output {
+    if (in.strict) {
+        const user: User = json.decode(in.raw)
+
+        return {
+            compact: json.encode(user),
+            pretty: json.encodePretty({ value: user, indent: 2 }),
+            valid: true
+        }
+    }
+
+    const maybe: User? = json.tryDecode(in.raw)
+
+    if (maybe.is_null) {
+        return { compact: "", pretty: "", valid: false }
+    }
+
+    return {
+        compact: json.encode(maybe),
+        pretty: json.encodePretty({ value: maybe }),
+        valid: true
+    }
+}
+```

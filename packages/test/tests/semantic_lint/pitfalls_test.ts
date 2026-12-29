@@ -602,3 +602,193 @@ function bumpCount(mut st: Stats, delta: u64): void {
 `
     }
 })
+
+pitfall('prefer-typed-json-decode', {
+    'json.parse matched to JsonValue.Object with members.find static key warns': {
+        warns: true,
+        source: `import json from "std:json"
+import { JsonValue } from "std:json"
+
+export type Input = u8[]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const doc = json.parse(in)
+
+    return match doc {
+        JsonValue.Object(members) => members.find(m => m.key == "id").is_not_null,
+        _ => false
+    }
+}
+`
+    },
+    'json.tryParse with null check and loop over extracted fields with static key warns': {
+        warns: true,
+        source: `import json from "std:json"
+import { JsonValue } from "std:json"
+
+export type Input = u8[]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const doc = json.tryParse(in)
+
+    if (doc.is_null) {
+        return ""
+    }
+
+    const fields = match doc {
+        JsonValue.Object(m) => m,
+        _ => []
+    }
+
+    return loop({ i: 0, name: "" }, {
+        while: s => s.i < fields.length,
+        next: s => {
+            const m = fields[s.i]
+
+            s.name = match m.key {
+                "name" => match m.value {
+                    JsonValue.String(v) => v,
+                    _ => s.name
+                },
+                _ => s.name
+            }
+
+            s.i += 1
+        },
+        return: s => s.name
+    })
+}
+`
+    },
+    'try json.parse destructure with switch on m.key inside Object match warns': {
+        warns: true,
+        source: `import json from "std:json"
+import { JsonValue } from "std:json"
+
+export type Input = u8[]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [err, doc] = try json.parse(in)
+
+    if (err.is_not_null) {
+        return false
+    }
+
+    return match doc {
+        JsonValue.Object(members) => loop({ i: 0, ok: false }, {
+            while: s => s.i < members.length,
+            next: s => {
+                const m = members[s.i]
+
+                switch (m.key) {
+                    case "id":
+                        s.ok = true
+                    default:
+                        s.ok = s.ok
+                }
+
+                s.i += 1
+            },
+            return: s => s.ok
+        }),
+        _ => false
+    }
+}
+`
+    },
+    'direct return of json.parse does not warn': {
+        warns: false,
+        source: `import json from "std:json"
+
+import type { JsonValue } from "std:json"
+
+export type Input = u8[]
+
+export type Output = JsonValue
+
+export default function (in: Input): Output {
+    return json.parse(in)
+}
+`
+    },
+    'returning parsed JsonValue binding does not warn': {
+        warns: false,
+        source: `import json from "std:json"
+
+import type { JsonValue } from "std:json"
+
+export type Input = u8[]
+
+export type Output = JsonValue
+
+export default function (in: Input): Output {
+    const doc = json.parse(in)
+
+    return doc
+}
+`
+    },
+    'passing parsed JsonValue to helper does not warn': {
+        warns: false,
+        source: `import json from "std:json"
+
+import type { JsonValue } from "std:json"
+
+export type Input = u8[]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const doc = json.parse(in)
+
+    return json.stringify(transform(doc))
+}
+
+function transform(v: JsonValue): JsonValue {
+    return v
+}
+`
+    },
+    'dynamic field key lookup does not warn': {
+        warns: false,
+        source: `import json from "std:json"
+import { JsonValue } from "std:json"
+
+export type Input = { raw: u8[], field: u8[] }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const doc = json.parse(in.raw)
+
+    return match doc {
+        JsonValue.Object(members) => members.find(m => m.key == in.field).is_not_null,
+        _ => false
+    }
+}
+`
+    },
+    'typed json.decode does not warn': {
+        warns: false,
+        source: `import json from "std:json"
+
+export type Event = { id: u64 }
+
+export type Input = u8[]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const ev: Event = json.decode(in)
+
+    return ev.id
+}
+`
+    }
+})

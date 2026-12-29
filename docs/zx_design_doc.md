@@ -382,6 +382,46 @@ DbEffect<Order?>
 
 `CursorStep<Y, R>` 是标签联合，`Yielded(v)` 携带产出值 `Y`，`Done(r)` 携带终值 `R`（`R` 为 `void` 时写 `Done`）。游标是单所有权的仿射值，每次推进消耗旧游标，只能继续使用返回的新游标。禁止复制、重复消费、存入 State 或 Ref、跨 `<Parallel>` 分支共享。
 
+### 4.8 强类型零拷贝 JSON（`std:json`）
+
+为了在不引入 `<T>` 泛型调用语法的前提下消除静态结构 JSON 的中间 `JsonValue` DOM 分配，`std:json` 提供编译期按上下文目标类型展开的单遍零拷贝编解码契约：
+
+| 接口                      | 入参                        | 返回类型 | 核心语义                                                                                                                            |
+| ------------------------- | --------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `json.decode(raw)`        | `string` 或 `u8[]`          | 目标 `T` | 严格校验 RFC 8259 与 UTF-8，无转义字符串零拷贝切片，跳过未知字段，拒绝重复已知字段与缺失必填字段；失败抛有限错误                    |
+| `json.tryDecode(raw)`     | `string` 或 `u8[]`          | `T?`     | 语法、类型、溢出或字段错误返回 `null`；内部 `OutOfMemory` 仍正常向上传播                                                            |
+| `json.encode(value)`      | 可序列化静态类型 `T`        | `string` | 编译期按 `T` 静态布局直写紧凑 JSON（`-0.0` 归一化为 `"0"`，非有限浮点抛 `NonFiniteNumber`，深度上限 `128` 抛 `DepthLimitExceeded`） |
+| `json.encodePretty(opts)` | `{ value: T, indent?: u8 }` | `string` | 直写缩进 JSON（`indent` 支持 `u8` / `u64` / `u8?` / `u64?`，默认 `2`，上限裁剪为 `16`）                                             |
+
+- **上下文类型推导**：`json.decode` 与 `json.tryDecode` 通过 `const v: T = ...`、返回 `Output`、字段/实参期望类型或 `const [err, v]: [_, T] = try json.decode(raw)` 确定唯一目标类型；缺失目标类型或包含不支持类型（如 `Set<T>`、`Vec<T, N>`、`FixedArray`、函数、能力等）时编译期报带字段路径的诊断。
+- **支持的类型闭包**：标量（`bool`、各整数位宽、`f32`、`f64`、`string`）、可空 `T?` 与可选字段 `name?: T`（缺键或 `null` 均解码为 `null`）、`T[]`、定长元组 `[A, B]`、对象/结构体、单元枚举（按变体名字符串）、标签联合（无载荷 `"Variant"` 或单键对象 `{"Variant": payload}`）、`Map<string, V>` 以及动态逃生口 `JsonValue`。
+- **静态检查引导**：当 `json.parse` / `json.tryParse` 返回的 `JsonValue` 不逃逸且仅通过 `JsonValue.Object(...)` 配静态字符串字面量 `.key` 拆解时，`zxc lint` 产出 `warning[pitfall]`（`prefer-typed-json-decode`）引导迁移到 `json.decode` / `json.tryDecode`。
+
+```zx
+import json from "std:json"
+import { JsonValue } from "std:json"
+
+export type Packet = {
+    id: u64,
+    tags: string[],
+    note?: string,
+    extra: JsonValue
+}
+
+export type Input = string
+
+export type Output = { compact: string, pretty: string }
+
+export default function (in: Input): Output {
+    const packet: Packet = json.decode(in)
+
+    return {
+        compact: json.encode(packet),
+        pretty: json.encodePretty({ value: packet, indent: 2 })
+    }
+}
+```
+
 ---
 
 ## 5. 导入与复用
