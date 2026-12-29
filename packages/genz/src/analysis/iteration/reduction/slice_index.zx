@@ -14,6 +14,7 @@ import type { Alias, PathKey } from "./scope"
 export enum Kind {
     Sum,
     PopCount,
+    FilterCount,
     Elementwise
 }
 
@@ -36,6 +37,8 @@ export type Match = {
     dst_list_type: u32,
     op_expr: u32,
     val_expr: u32,
+    cmp_expr?: u32,
+    cmp_flipped: bool,
     read_a: u32,
     read_b?: u32,
     same_bound_slice: bool
@@ -90,7 +93,17 @@ export default function (in: Input): Output {
         return null
     }
 
-    const same_bound = bound.slice.is_not_null && sameSlice(slice, bound.slice)
+    const bound_slice = bound.slice
+
+    const same_bound = match {
+        bound_slice.is_not_null => sameSlice(
+            slice,
+            bound_slice,
+            { step_param: parameter, cond_param: bound.parameter }
+        ),
+        _ => false
+    }
+
     const row: u64 = index_id
     const proven = same_bound || (row < proven_bounds.length && proven_bounds[row])
 
@@ -103,8 +116,18 @@ export default function (in: Input): Output {
     }
 }
 
-function sameSlice(a: PathKey, b: PathKey): bool {
-    if (!a.valid || a.symbol != b.symbol) {
+function sameSlice(
+    a: PathKey,
+    b: PathKey,
+    params: { step_param: u32, cond_param: u32 }
+): bool {
+    if (!a.valid || !b.valid) {
+        return false
+    }
+
+    const state_pair = a.symbol == params.step_param && b.symbol == params.cond_param
+
+    if (a.symbol != b.symbol && !state_pair) {
         return false
     }
 

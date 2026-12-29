@@ -4,7 +4,6 @@ import type { UnionStoresInput as Input, UnionStoresOutput as Output } from "./m
 
 export default function (in: Input): Output {
     const index: Map<string, u32> = Map.empty()
-    const paths: string[] = []
     const handles: string[] = []
     const types: u32[] = []
     const readable: bool[] = []
@@ -14,7 +13,6 @@ export default function (in: Input): Output {
 
     const table = loop({
         index,
-        paths,
         handles,
         types,
         readable,
@@ -35,13 +33,12 @@ export default function (in: Input): Output {
             const write = from_a ? in.a_writable[row] : in.b_writable[row]
             const found = st.index.get(path)
 
-            const slot: u32 = found ?? integers.narrow(st.paths.length)
+            const slot: u32 = found ?? integers.narrow(st.index.size)
 
             if (found.is_null) {
                 const type_id = from_a ? in.a_types[row] : in.b_types[row]
 
                 st.index = st.index.set(path, slot).value
-                st.paths = st.paths.push(path).value
                 st.handles = st.handles.push(`$__eff_w_${slot}`).value
                 st.types = st.types.push(type_id).value
                 st.readable = st.readable.push(read).value
@@ -60,7 +57,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        paths: table.paths,
+        paths: table.index.keys,
         handles: table.handles,
         types: table.types,
         readable: table.readable,

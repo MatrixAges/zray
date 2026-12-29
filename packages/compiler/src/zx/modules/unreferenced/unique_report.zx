@@ -27,29 +27,26 @@ export default function (in: Input): Output {
 
 function paths(items: string[]): string[] {
     const seen: Set<string> = Set.empty()
-    const rows: string[] = []
 
-    return loop({ i: 0, seen, rows }, {
+    return loop({ i: 0, seen }, {
         while: s => s.i < items.length,
         next: s => {
             const path = items[s.i]
 
             if (!s.seen.has(path)) {
                 s.seen = s.seen.add(path).value
-                s.rows = s.rows.push(path).value
             }
 
             s.i += 1
         },
-        return: s => s.rows
+        return: s => s.seen.values
     })
 }
 
 function references(items: CollectorReference[], sep: string): CollectorReference[] {
-    const seen: Set<string> = Set.empty()
-    const rows: CollectorReference[] = []
+    const seen: Map<string, CollectorReference> = Map.empty()
 
-    return loop({ i: 0, seen, rows }, {
+    return loop({ i: 0, seen }, {
         while: s => s.i < items.length,
         next: s => {
             const item = items[s.i]
@@ -57,29 +54,20 @@ function references(items: CollectorReference[], sep: string): CollectorReferenc
             const complete = item.path.is_not_empty && item.name.is_not_empty
 
             if (complete && !s.seen.has(key)) {
-                s.seen = s.seen.add(key).value
-                s.rows = s.rows.push(item).value
+                s.seen = s.seen.set(key, item).value
             }
 
             s.i += 1
         },
-        return: s => s.rows
+        return: s => s.seen.values
     })
 }
 
 function declarations(items: Located[], sep: string): Located[] {
-    const seen: Set<string> = Set.empty()
+    const seen: Map<string, Located> = Map.empty()
     const used: Set<string> = Set.empty()
-    const rows: Located[] = []
-    const keys: string[] = []
 
-    const result = loop({
-        i: 0,
-        seen,
-        used,
-        rows,
-        keys
-    }, {
+    const result = loop({ i: 0, seen, used }, {
         while: s => s.i < items.length,
         next: s => {
             const item = items[s.i]
@@ -87,9 +75,7 @@ function declarations(items: Located[], sep: string): Located[] {
                 `${item.path}${sep}${item.name}${sep}${item.line}${sep}${item.col}`
 
             if (!s.seen.has(key)) {
-                s.seen = s.seen.add(key).value
-                s.rows = s.rows.push(item).value
-                s.keys = s.keys.push(key).value
+                s.seen = s.seen.set(key, item).value
             }
 
             if (item.self_used) {
@@ -100,8 +86,10 @@ function declarations(items: Located[], sep: string): Located[] {
         }
     })
 
-    return result.rows.map((item, i) => ({
+    const seen_keys = result.seen.keys
+
+    return result.seen.values.map((item, i) => ({
         ...item,
-        self_used: result.used.has(result.keys[i])
+        self_used: result.used.has(seen_keys[i])
     })).value
 }

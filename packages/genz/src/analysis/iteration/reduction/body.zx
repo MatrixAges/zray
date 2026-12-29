@@ -63,7 +63,7 @@ export default function (in: Input): Output {
     const start: u64 = expressions.lhs[result]
     const count: u64 = expressions.rhs[result]
 
-    if (expressions.extra[start].is_not_zero || count < 2) {
+    if (!pureEvaluation(expressions, start, count) || count < 2) {
         return null
     }
 
@@ -167,6 +167,13 @@ function allowed(check: Check, id: u32, spec: { result: u32, matched: Match }): 
 
     const kind = expressions.kinds[id]
 
+    const is_literal = match kind {
+        E.Integer => true,
+        E.NegativeInteger => true,
+        E.Float => true,
+        _ => false
+    }
+
     if (kind == E.Object) {
         if (id == result) {
             return true
@@ -175,7 +182,7 @@ function allowed(check: Check, id: u32, spec: { result: u32, matched: Match }): 
         const lhs: u64 = expressions.lhs[id]
         const count: u64 = expressions.rhs[id]
 
-        if (expressions.extra[lhs].is_not_zero) {
+        if (!pureEvaluation(expressions, lhs, count)) {
             return false
         }
 
@@ -184,20 +191,40 @@ function allowed(check: Check, id: u32, spec: { result: u32, matched: Match }): 
             next: s => {
                 const val = expressions.extra[lhs + 1 + count + s.i]
                 const vk = expressions.kinds[val]
-                const is_leaf = vk == E.Integer || path([expressions, val])
+                const is_leaf = (
+                    - vk == E.Integer
+                    - or vk == E.NegativeInteger
+                    - or vk == E.Float
+                    - or path([expressions, val])
+                )
                 const is_elementwise = (
                     - vk == E.ListUpdate
                     - and matched.kind == Kind.Elementwise
                     - and val == matched.op_expr
                 )
+                const is_filter_cmp = (
+                    - matched.cmp_expr.is_not_null
+                    - and val == matched.cmp_expr
+                )
+                const is_filter_val = (
+                    - vk == E.Unary
+                    - and matched.kind == Kind.FilterCount
+                    - and val == matched.val_expr
+                )
                 const is_bin_op = (
                     - increment(check, val)
                     - or val == matched.op_expr
                     - or val == matched.val_expr
+                    - or is_filter_cmp
                 )
                 const is_binary = vk == E.Binary && is_bin_op
 
-                s.ok = is_leaf || is_elementwise || is_binary
+                s.ok = (
+                    - is_leaf
+                    - or is_elementwise
+                    - or is_binary
+                    - or is_filter_val
+                )
                 s.i += 1
             },
             return: s => s.ok
@@ -205,7 +232,12 @@ function allowed(check: Check, id: u32, spec: { result: u32, matched: Match }): 
     }
 
     if (kind == E.Binary) {
-        return increment(check, id) || id == matched.op_expr || id == matched.val_expr
+        return (
+            - increment(check, id)
+            - or id == matched.op_expr
+            - or id == matched.val_expr
+            - or (matched.cmp_expr.is_not_null && id == matched.cmp_expr)
+        )
     }
 
     if (kind == E.ListUpdate) {
@@ -251,6 +283,25 @@ function allowed(check: Check, id: u32, spec: { result: u32, matched: Match }): 
             return elem == matched.read_a
         }
 
+        if (matched.kind == Kind.FilterCount) {
+            const flag_ok = (
+                - expressions.kinds[peeled] == E.Unary
+                - and unary(expressions.rhs[peeled]) == UnaryOperator.BoolToInt
+            )
+
+            if (!flag_ok || matched.cmp_expr.is_null) {
+                return false
+            }
+
+            const cmp_val = source({
+                expressions,
+                aliases: check.aliases,
+                id: expressions.lhs[peeled]
+            }).value
+
+            return cmp_val == matched.cmp_expr
+        }
+
         if (matched.kind != Kind.Sum) {
             return false
         }
@@ -260,5 +311,26 @@ function allowed(check: Check, id: u32, spec: { result: u32, matched: Match }): 
         return elem == matched.read_a
     }
 
-    return kind == E.Integer || path([expressions, id])
+    return is_literal || path([expressions, id])
+}
+
+function pureEvaluation(expressions: Expressions, start: u64, count: u64): bool {
+    const eval_count: u64 = expressions.extra[start]
+
+    if (eval_count.is_zero) {
+        return true
+    }
+
+    const vals_start = start + 1 + count
+    const vals = expressions.extra.slice(vals_start, vals_start + count)
+    const eval_start = vals_start + count
+
+    return loop({ j: 0, ok: true }, {
+        while: s => s.ok && s.j < eval_count,
+        next: s => {
+            s.ok = vals.includes(expressions.extra[eval_start + s.j])
+            s.j += 1
+        },
+        return: s => s.ok
+    })
 }

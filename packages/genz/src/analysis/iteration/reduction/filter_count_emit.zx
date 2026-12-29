@@ -1,0 +1,349 @@
+import integers from "std:integer"
+import {
+    type_id_u8,
+    type_id_u16,
+    type_id_u32,
+    type_id_i32,
+    type_id_f32
+} from "core/const"
+
+import { sliceChunk } from "@/analysis/mem_runtime/ast"
+import { scalar } from "@/analysis/types/abi"
+import {
+    assignment,
+    binary,
+    binding,
+    branchIf,
+    builtin,
+    identifier,
+    integer,
+    primitive,
+    text,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind as E,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import type { Context } from "@/ast/emit"
+import type { Plan } from "./model"
+
+export type Input = {
+    plan: Plan,
+    index: u32,
+    target: u32,
+    pointer: u32,
+    threshold: u32,
+    guard?: u32
+}
+
+export type Output = { start: u32, len: u32 }
+
+export type ChunkArgs = {
+    pointer: u32,
+    offset: u32,
+    zero: u32,
+    len_expr: u32,
+    elem_vec: u32,
+    lane_prim: u32,
+    cmp_op: Op,
+    thr_name: u8[],
+    one_name: u8[],
+    zero_name: u8[],
+    lanes: u64
+}
+
+export type LoopConfig = {
+    args: ChunkArgs,
+    stride: u32,
+    one: u32,
+    full: u32,
+    add_op: Op,
+    u64_prim: u32,
+    tag: u32
+}
+
+export default function filterCountEmit(mut ctx: Context, spec: Input): Output {
+    const lanes: u64 = match spec.plan.element {
+        type_id_u8 => 16,
+        type_id_u16 => 8,
+        type_id_u32 => 4,
+        type_id_i32 => 4,
+        type_id_f32 => 4,
+        _ => 2
+    }
+
+    const stride = integer(ctx, lanes * 4)
+    const zero = integer(ctx, 0)
+    const one = integer(ctx, 1)
+    const len_expr = integer(ctx, lanes)
+
+    const elem_vec = builtin(
+        ctx,
+        Fn.Vector,
+        [len_expr, primitive(ctx, scalar(spec.plan.element))]
+    )
+
+    const u64_prim = primitive(ctx, P.U64)
+    const tag = ctx.source.statement_base
+
+    const offset = builtin(
+        ctx,
+        Fn.As,
+        [primitive(ctx, P.Usize), builtin(ctx, Fn.IntCast, [spec.index])]
+    )
+
+    const left_rem = emitBin(
+        ctx,
+        Op.SaturatingSubtract,
+        [spec.plan.operands.length, spec.index]
+    )
+
+    const full = emitBin(ctx, Op.GreaterEqual, [left_rem, stride])
+
+    const lane_prim = match lanes {
+        16 => primitive(ctx, P.U8),
+        8 => primitive(ctx, P.U16),
+        _ => u64_prim
+    }
+
+    const cfg: LoopConfig = {
+        args: {
+            pointer: spec.pointer,
+            offset,
+            zero,
+            len_expr,
+            elem_vec,
+            lane_prim,
+            cmp_op: spec.plan.element_op ?? Op.Equal,
+            thr_name: `__zx_vthr_${tag}`.bytes,
+            one_name: `__zx_vone_${tag}`.bytes,
+            zero_name: `__zx_vzero_${tag}`.bytes,
+            lanes
+        },
+        stride,
+        one,
+        full,
+        add_op: spec.plan.checked ? Op.Add : Op.WrapAdd,
+        u64_prim,
+        tag
+    }
+
+    const top = match {
+        lanes <= 4 => emitHoisted(ctx, spec, cfg),
+        _ => emitNarrow(ctx, spec, cfg)
+    }
+
+    if (spec.guard.is_not_null) {
+        branchIf(
+            ctx,
+            spec.guard,
+            top.start,
+            top.len
+        )
+
+        return { start: top.start + top.len, len: 1 }
+    }
+
+    return top
+}
+
+function emitHoisted(mut ctx: Context, spec: Input, cfg: LoopConfig): Output {
+    const { args, stride, one, full, add_op, u64_prim, tag } = cfg
+
+    const acc_vec = builtin(ctx, Fn.Vector, [args.len_expr, u64_prim])
+
+    const va_names = [
+        `__zx_va0_${tag}`.bytes,
+        `__zx_va1_${tag}`.bytes,
+        `__zx_va2_${tag}`.bytes,
+        `__zx_va3_${tag}`.bytes
+    ]
+
+    const body_start =
+        ctx.source.statement_base + integers.narrow(ctx.statements.tags.length)
+
+    loop({ k: 0 }, {
+        while: s => s.k < 4,
+        next: s => {
+            const sel_v = buildSelect(ctx, args, s.k * args.lanes)
+            const dst = identifier(ctx, va_names[s.k])
+
+            assignment(ctx, dst, emitBin(ctx, Op.WrapAdd, [dst, sel_v]))
+            s.k += 1
+        }
+    })
+
+    assignment(ctx, spec.index, emitBin(ctx, Op.Add, [spec.index, stride]))
+
+    if (spec.plan.mark.is_not_null) {
+        assignment(ctx, spec.plan.mark.target, spec.plan.mark.value)
+    }
+
+    const body_end =
+        ctx.source.statement_base + integers.narrow(ctx.statements.tags.length)
+
+    emitConstVecs(ctx, args, { count_vec: acc_vec, threshold: spec.threshold, one })
+
+    loop({ k: 0 }, {
+        while: s => s.k < 4,
+        next: s => {
+            variable(ctx, {
+                name: va_names[s.k],
+                type_expr: acc_vec,
+                value: identifier(ctx, args.zero_name)
+            })
+            s.k += 1
+        }
+    })
+
+    whileLoop(ctx, { condition: full, body_start, body_count: body_end - body_start })
+
+    emitReduceAdd(ctx, spec, {
+        op: Op.WrapAdd,
+        items: [
+            identifier(ctx, va_names[0]),
+            identifier(ctx, va_names[1]),
+            identifier(ctx, va_names[2]),
+            identifier(ctx, va_names[3])
+        ],
+        u64_prim,
+        add_op
+    })
+
+    const end_pos =
+        ctx.source.statement_base + integers.narrow(ctx.statements.tags.length)
+
+    return { start: body_end, len: end_pos - body_end }
+}
+
+function emitNarrow(mut ctx: Context, spec: Input, cfg: LoopConfig): Output {
+    const { args, stride, one, full, add_op, u64_prim } = cfg
+
+    const cnt_vec = builtin(ctx, Fn.Vector, [args.len_expr, args.lane_prim])
+
+    const body_start =
+        ctx.source.statement_base + integers.narrow(ctx.statements.tags.length)
+
+    emitReduceAdd(ctx, spec, {
+        op: Op.Add,
+        items: [
+            buildSelect(ctx, args, 0),
+            buildSelect(ctx, args, args.lanes),
+            buildSelect(ctx, args, args.lanes * 2),
+            buildSelect(ctx, args, args.lanes * 3)
+        ],
+        u64_prim,
+        add_op
+    })
+
+    assignment(ctx, spec.index, emitBin(ctx, Op.Add, [spec.index, stride]))
+
+    if (spec.plan.mark.is_not_null) {
+        assignment(ctx, spec.plan.mark.target, spec.plan.mark.value)
+    }
+
+    const body_end =
+        ctx.source.statement_base + integers.narrow(ctx.statements.tags.length)
+
+    emitConstVecs(ctx, args, { count_vec: cnt_vec, threshold: spec.threshold, one })
+    whileLoop(ctx, { condition: full, body_start, body_count: body_end - body_start })
+
+    const end_pos =
+        ctx.source.statement_base + integers.narrow(ctx.statements.tags.length)
+
+    return { start: body_end, len: end_pos - body_end }
+}
+
+function emitReduceAdd(
+    mut ctx: Context,
+    spec: Input,
+    out: {
+        op: Op,
+        items: u32[],
+        u64_prim: u32,
+        add_op: Op
+    }
+): void {
+    const s01 = emitBin(ctx, out.op, [
+        out.items[0],
+        out.items[1]
+    ])
+
+    const s23 = emitBin(ctx, out.op, [
+        out.items[2],
+        out.items[3]
+    ])
+
+    const sum_vec = emitBin(ctx, out.op, [s01, s23])
+    const red = builtin(ctx, Fn.Reduce, [text(ctx, E.EnumLiteral, "Add"), sum_vec])
+    const as_u64 = builtin(ctx, Fn.As, [out.u64_prim, red])
+
+    assignment(ctx, spec.target, emitBin(ctx, out.add_op, [spec.target, as_u64]))
+}
+
+function emitConstVecs(
+    mut ctx: Context,
+    args: ChunkArgs,
+    vals: { count_vec: u32, threshold: u32, one: u32 }
+): void {
+    const specs = [
+        { name: args.thr_name, type_expr: args.elem_vec, raw: vals.threshold },
+        { name: args.one_name, type_expr: vals.count_vec, raw: vals.one },
+        { name: args.zero_name, type_expr: vals.count_vec, raw: args.zero }
+    ]
+
+    loop({ i: 0 }, {
+        while: s => s.i < specs.length,
+        next: s => {
+            const item = specs[s.i]
+
+            binding(
+                ctx,
+                {
+                    name: item.name,
+                    type_expr: item.type_expr,
+                    value: builtin(ctx, Fn.Splat, [item.raw])
+                }
+            )
+            s.i += 1
+        }
+    })
+}
+
+function buildSelect(mut ctx: Context, args: ChunkArgs, delta: u64): u32 {
+    const chunk_off = match {
+        delta.is_zero => args.offset,
+        _ => emitBin(ctx, Op.Add, [args.offset, integer(ctx, delta)])
+    }
+
+    const chunk = sliceChunk(ctx, {
+        target: args.pointer,
+        offset: chunk_off,
+        zero: args.zero,
+        len: args.len_expr
+    })
+
+    const c_vec = builtin(ctx, Fn.As, [args.elem_vec, chunk])
+    const cmp_v = emitBin(ctx, args.cmp_op, [c_vec, identifier(ctx, args.thr_name)])
+
+    return builtin(ctx, Fn.Select, [
+        args.lane_prim,
+        cmp_v,
+        identifier(ctx, args.one_name),
+        identifier(ctx, args.zero_name)
+    ])
+}
+
+function emitBin(mut ctx: Context, op: Op, pair: [u32, u32]): u32 {
+    return binary(
+        ctx,
+        op,
+        pair[0],
+        pair[1]
+    )
+}

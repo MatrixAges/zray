@@ -10,6 +10,7 @@ import {
 
 import { length_member } from "../../intrinsics/index"
 import astSlices from "./ast_slices"
+import filterCountSlices from "./filter_count_slices"
 import { Kind } from "./operation"
 
 import type { MergedExpressions } from "@/ast/builder"
@@ -24,6 +25,7 @@ export type Input = {
     span: u64,
     kind: Kind,
     element_op?: BinaryOperator,
+    cmp_flipped: bool,
     same_bound_slice: bool
 }
 
@@ -31,6 +33,7 @@ export type Operands = {
     length: u32,
     slice: SlicePath,
     right_slice?: SlicePath,
+    threshold?: SlicePath,
     bindings: u64[]
 }
 
@@ -83,13 +86,20 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (in.same_bound_slice && length_slice.is_not_null) {
+    const fast_bound_slice = (
+        - in.kind != Kind.FilterCount
+        - and in.same_bound_slice
+        - and length_slice.is_not_null
+    )
+
+    if (fast_bound_slice) {
         const empty_fields: u8[][] = []
 
         return {
             length,
             slice: { base: length_slice, fields: empty_fields },
             right_slice: null,
+            threshold: null,
             bindings: test.bindings
         }
     }
@@ -124,6 +134,44 @@ export default function (in: Input): Output {
         _ => null
     }
 
+    if (in.kind == Kind.FilterCount) {
+        if (ast_op.is_null) {
+            return null
+        }
+
+        const fc = filterCountSlices({
+            tree,
+            statements,
+            field_values: in.log.state.fields.value,
+            start: body_start,
+            len: body_len,
+            cmp_op: ast_op,
+            cmp_flipped: in.cmp_flipped
+        })
+
+        if (fc.is_null) {
+            return null
+        }
+
+        const empty_fields: u8[][] = []
+
+        const chosen_slice: SlicePath = match {
+            in.same_bound_slice && length_slice.is_not_null => {
+                base: length_slice,
+                fields: empty_fields
+            },
+            _ => fc.slice
+        }
+
+        return {
+            length,
+            slice: chosen_slice,
+            right_slice: null,
+            threshold: fc.threshold,
+            bindings: test.bindings
+        }
+    }
+
     const slices = astSlices({
         tree,
         statements,
@@ -141,6 +189,7 @@ export default function (in: Input): Output {
         length,
         slice: slices.left,
         right_slice: slices.right,
+        threshold: null,
         bindings: test.bindings
     }
 }
@@ -181,6 +230,8 @@ function isPureAstExpr(tree: MergedExpressions, root: u32): bool {
 
             if (tag == E.Field) {
                 s.pending = s.pending.push(tree.field_target[off]).value
+            } else if (tag == E.Dereference) {
+                s.pending = s.pending.push(tree.dereference[off]).value
             } else if (tag == E.Unary) {
                 s.pending = s.pending.push(tree.unary_operand[off]).value
             } else if (tag == E.Binary) {
@@ -226,6 +277,12 @@ function mapElementOp(op: BinaryOperator): Op? {
         BinaryOperator.WrapAdd => Op.WrapAdd,
         BinaryOperator.WrapSub => Op.WrapSub,
         BinaryOperator.WrapMul => Op.WrapMul,
+        BinaryOperator.Equal => Op.Equal,
+        BinaryOperator.NotEqual => Op.NotEqual,
+        BinaryOperator.Less => Op.Less,
+        BinaryOperator.LessEqual => Op.LessEqual,
+        BinaryOperator.Greater => Op.Greater,
+        BinaryOperator.GreaterEqual => Op.GreaterEqual,
         _ => none
     }
 }

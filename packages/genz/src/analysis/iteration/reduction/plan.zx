@@ -50,7 +50,7 @@ export default function (in: Input): Output {
 
     const op = matched.element_op
     const no_op: Op? = null
-    const element_op = op.is_not_null ? mapElementOp(op) : no_op
+    const element_op = op.is_not_null ? mapElementOp(op, matched.cmp_flipped) : no_op
 
     return {
         state: source.storage.state,
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
     }
 }
 
-function mapElementOp(op: BinaryOperator): Op? {
+function mapElementOp(op: BinaryOperator, cmp_flipped: bool): Op? {
     return match op {
         BinaryOperator.BitAnd => Op.BitAnd,
         BinaryOperator.BitOr => Op.BitOr,
@@ -75,6 +75,12 @@ function mapElementOp(op: BinaryOperator): Op? {
         BinaryOperator.WrapAdd => Op.WrapAdd,
         BinaryOperator.WrapSub => Op.WrapSub,
         BinaryOperator.WrapMul => Op.WrapMul,
+        BinaryOperator.Equal => Op.Equal,
+        BinaryOperator.NotEqual => Op.NotEqual,
+        BinaryOperator.Less => cmp_flipped ? Op.Greater : Op.Less,
+        BinaryOperator.LessEqual => cmp_flipped ? Op.GreaterEqual : Op.LessEqual,
+        BinaryOperator.Greater => cmp_flipped ? Op.Less : Op.Greater,
+        BinaryOperator.GreaterEqual => cmp_flipped ? Op.LessEqual : Op.GreaterEqual,
         _ => null
     }
 }

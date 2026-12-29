@@ -24,9 +24,10 @@ import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import { ptr_member } from "../../intrinsics/index"
 import { Kind } from "./body"
+import filterCountEmit from "./filter_count_emit"
 import vector from "./vector"
 
-import type { Context } from "@/ast/emit"
+import type { Context, Variables } from "@/ast/emit"
 import type { EmitState } from "@lower_state/emit"
 import type { Output } from "../frame/model"
 import type { Build as Input, Plan } from "./model"
@@ -36,7 +37,7 @@ export default function (in: Input): Output {
     const { frame, plan } = in
 
     const ctx = initialize(emitOrigin(frame.emit))
-    const llvm = buildLoop(mut ctx, plan)
+    const loop_res = buildLoop(mut ctx, plan)
     const emitted = publish(frame.emit, ctx)
 
     const body = collectAstSpans({
@@ -44,7 +45,7 @@ export default function (in: Input): Output {
         starts: [],
         counts: [],
         parts: plan.operands.bindings,
-        last: packSpan({ start: emitted.log.stmt_count - 1, len: 1 }),
+        last: packSpan({ start: loop_res.start, len: loop_res.len }),
         at_tail: false,
         declarations: false
     })
@@ -55,7 +56,7 @@ export default function (in: Input): Output {
 
     branchIf(
         mut guards,
-        llvm,
+        loop_res.llvm,
         block.start,
         block.len
     )
@@ -84,7 +85,7 @@ export default function (in: Input): Output {
     })
 }
 
-function buildLoop(mut ctx: Context, plan: Plan): u32 {
+function buildLoop(mut ctx: Context, plan: Plan): { llvm: u32, start: u32, len: u32 } {
     const module = importPath(ctx, "builtin")
     const backend = field(ctx, module, "zig_backend")
     const llvm = tagEq(ctx, backend, "stage2_llvm")
@@ -93,6 +94,22 @@ function buildLoop(mut ctx: Context, plan: Plan): u32 {
     const index = field(ctx, plan.state, plan.index_name)
     const target = field(ctx, plan.state, plan.target_name)
     const pointer = field(ctx, resolveSlice(ctx, plan.operands.slice), ptr_member.bytes)
+    const guard = buildGuard(ctx, plan, target)
+
+    if (plan.kind == Kind.FilterCount && plan.operands.threshold.is_not_null) {
+        const threshold = resolveSlice(ctx, plan.operands.threshold)
+
+        const fc_span = filterCountEmit(ctx, {
+            plan,
+            index,
+            target,
+            pointer,
+            threshold,
+            guard
+        })
+
+        return { llvm: enabled, start: fc_span.start, len: fc_span.len }
+    }
 
     const right_slice = plan.operands.right_slice
 
@@ -109,8 +126,6 @@ function buildLoop(mut ctx: Context, plan: Plan): u32 {
         Kind.Elementwise => field(ctx, target, ptr_member.bytes),
         _ => null
     }
-
-    const guard = buildGuard(ctx, plan, target)
 
     const body_start = ctx.source.statement_base
 
@@ -178,9 +193,11 @@ function buildLoop(mut ctx: Context, plan: Plan): u32 {
             body_start + body_count,
             1
         )
+
+        return { llvm: enabled, start: body_start + body_count + 1, len: 1 }
     }
 
-    return enabled
+    return { llvm: enabled, start: body_start + body_count, len: 1 }
 }
 
 function resolveSlice(mut ctx: Context, path: SlicePath): u32 {
@@ -250,6 +267,24 @@ function buildGuard(mut ctx: Context, plan: Plan, target: u32): u32? {
         )
     }
 
+    if (plan.kind == Kind.FilterCount && plan.checked) {
+        const max_total = integer(ctx, max_u64)
+
+        const headroom = binary(
+            ctx,
+            Op.Subtract,
+            max_total,
+            target
+        )
+
+        return binary(
+            ctx,
+            Op.GreaterEqual,
+            headroom,
+            plan.operands.length
+        )
+    }
+
     if (plan.kind == Kind.Elementwise) {
         const capacity = field(ctx, target, cap_field.bytes)
         const zero = integer(ctx, 0)
@@ -268,6 +303,9 @@ function buildGuard(mut ctx: Context, plan: Plan, target: u32): u32? {
 function publish(emit: EmitState, ctx: Context): EmitState {
     requireAllocation(ctx.valid)
 
+    const has_vars = ctx.variables.variable_name.is_not_empty
+    const variables: Variables? = has_vars ? ctx.variables : null
+
     return emitPublish({
         state: emit,
         publication: {
@@ -278,6 +316,7 @@ function publish(emit: EmitState, ctx: Context): EmitState {
             },
             statement: {
                 source: ctx.statements,
+                variables,
                 ownership: AstPayloadOwnership.Owned
             }
         }

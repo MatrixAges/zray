@@ -1366,3 +1366,165 @@ export default function (in: Input): Output {
         rmSync(temp_root, { recursive: true, force: true })
     }
 })
+
+test('columnar Map/Set .values/.keys views and filter-count fusion examples validate against zxc', () => {
+    assert.ok(zxcBin, 'usage: doc_examples_drift_test.ts <zxcBin> [repoRoot]')
+    assert.ok(existsSync(zxcBin), `zxc binary not found: ${zxcBin}`)
+
+    const temp_root = mkdtempSync(join(tmpdir(), 'zxc-columnar-views-'))
+    try {
+        const gh_online_zx = `export type Event = { user: string, ts: u64 }
+
+export type Input = { events: Event[], now: u64 }
+
+export type Output = {
+    online: u64,
+    total_users: u64,
+    key_count: u64,
+    tag_count: u64
+}
+
+export default function (in: Input): Output {
+    const empty_seen: Map<string, u64> = Map.empty()
+
+    const last_seen = loop({ i: 0, seen: empty_seen }, {
+        while: s => s.i < in.events.length,
+        next: s => {
+            const ev = in.events[s.i]
+
+            s.seen = s.seen.set(ev.user, ev.ts).value
+            s.i += 1
+        },
+        return: s => s.seen
+    })
+
+    const empty_tags: Set<string> = Set.empty()
+    const tags = empty_tags.add("active").value
+    const cutoff = in.now -| 300
+    const online = last_seen.values.filter(at => at >= cutoff).value.length
+
+    return {
+        online,
+        total_users: last_seen.size,
+        key_count: last_seen.keys.length,
+        tag_count: tags.values.length
+    }
+}
+`
+        writeFileSync(join(temp_root, 'gh_online.zx'), gh_online_zx, 'utf8')
+
+        for (const args of [
+            ['format', '--check', 'gh_online.zx'],
+            ['check', 'gh_online.zx'],
+            ['lint', '--no-comments', 'gh_online.zx']
+        ]) {
+            const res = runZxc(args, temp_root)
+            assert.equal(res.ok, true, `${args.join(' ')} failed:\n${res.output}`)
+        }
+
+        const rx_dir = join(temp_root, 'rx_views')
+        mkdirSync(rx_dir, { recursive: true })
+        writeFileSync(
+            join(rx_dir, 'pkg.yaml'),
+            `name: "columnar_views_demo"
+version: "0.1.0"
+private: true
+entry: "view_flow.rx"
+`,
+            'utf8'
+        )
+        const view_flow_rx = `<Module>
+    <Args
+        in={{ scores: Map<string, u64>, tags: Set<string> }}
+        out={{
+            vals: u64[],
+            keys: string[],
+            tag_list: string[],
+            count: u64
+        }}
+    />
+
+    <Return
+        value={{
+            vals: $in.scores.values,
+            keys: $in.scores.keys,
+            tag_list: $in.tags.values,
+            count: $in.scores.size
+        }}
+    />
+</Module>
+`
+        writeFileSync(join(rx_dir, 'view_flow.rx'), view_flow_rx, 'utf8')
+
+        for (const args of [
+            ['format', '--check', 'view_flow.rx'],
+            ['check', 'view_flow.rx', '--project', 'pkg.yaml'],
+            ['lint', '--no-comments', 'view_flow.rx']
+        ]) {
+            const res = runZxc(args, rx_dir)
+            assert.equal(res.ok, true, `${args.join(' ')} failed:\n${res.output}`)
+        }
+
+        const negative_cases: Array<{ rel_path: string; source: string; expected: string }> = [
+            {
+                rel_path: 'neg_mut_view.zx',
+                source: `export type Input = void
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const m: Map<string, u64> = #{ "a": 1 }
+
+    mut vs = m.values
+
+    return vs.length
+}
+`,
+                expected: 'mutable place expression'
+            },
+            {
+                rel_path: 'neg_live_view_e3.zx',
+                source: `export type Input = void
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const m0: Map<string, u64> = Map.empty()
+    const m = m0.set("a", 1).value
+
+    return loop({ i: 0, m }, {
+        while: s => s.i < 1,
+        next: s => {
+            s.i += bump(mut s.m)
+        },
+        return: s => s.i
+    })
+}
+
+function bump(mut m: Map<string, u64>): u64 {
+    const vs = m.values
+
+    mut slot = m.get("a") ?? 0
+
+    slot += vs.length
+
+    return slot
+}
+`,
+                expected: 'borrowed'
+            }
+        ]
+
+        for (const item of negative_cases) {
+            writeFileSync(join(temp_root, item.rel_path), item.source, 'utf8')
+            const res = runZxc(['check', item.rel_path], temp_root)
+            assert.equal(res.ok, false, `expected check failure for ${item.rel_path}`)
+            assert.ok(
+                res.output.includes(item.expected),
+                `expected "${item.expected}" for ${item.rel_path}, got:\n${res.output}`
+            )
+        }
+    } finally {
+        rmSync(temp_root, { recursive: true, force: true })
+    }
+})

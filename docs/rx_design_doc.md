@@ -152,7 +152,7 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 
 - `from` 相对当前 Module 引用 `.state.zx` 定义文件（省略后缀时补 `.state.zx`），导出默认/具名 `createState` slice 与 `createAction`/`createSelector`；
 - 引入后的命名空间默认由 State 定义名决定，可用 `as` 显式重命名；
-- 在 RX 表达式中可通过 `$state.<alias>.<field>`（单 slice）或 `$state.<alias>.<slice>.<field>`（多导出 slice）只读读取当前值；
+- 在 RX 表达式中可通过 `$state.<alias>.<field>`（单 slice）或 `$state.<alias>.<slice>.<field>`（多导出 slice）只读读取当前值；`$state.<alias>` 与 `$ctx.*` 中的 `Map`/`Set` 字段可直接访问零拷贝 `.size`、`.values`、`.keys`（仅 `Map`）、`.is_empty` 与 `.is_not_empty` 视图；
 - 被调用的 `.zx` 通过 `useState`/`setState`/`useSelector`/`useDispatch` 访问状态，编译器自动推断函数级读写集合，若访问了当前 `<Module>` 未声明 `<State>` 授予的 slice，编译期直接拒绝；
 - `<Provider state={...} context={...} capability={...} with={...} args={...}> ... </Provider>` 用于切换多根 State（`configureState`）、覆盖 Context 或对 Effect Module 做静态单态化替换与洋葱包装（同时向后兼容自闭合 `<Provider ... />`）；`<Dispatch action=... payload=... />` 用于在 RX 层直接派发状态动作；`<Transaction>` 用于包裹多个步骤实现单事务原子提交与失败回滚。
 

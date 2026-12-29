@@ -14,11 +14,15 @@ import {
     UnaryOperator
 } from "core/expression_table/kinds"
 
+import source from "../../bounds/source"
 import matchElementwise from "./elementwise"
+import matchFilterCount from "./match_filter_count"
 import readSliceIndex from "./slice_index"
 import { Kind } from "./slice_index"
 import stateMember from "./state_member"
 
+import type { Expressions } from "core/expression_table/model"
+import type { PathKey } from "./scope"
 import type { Check, Match } from "./slice_index"
 
 export { Kind } from "./slice_index"
@@ -64,25 +68,28 @@ function matchBinary(check: Check, id: u32, field: u32): Match? {
         return null
     }
 
-    const peeled = loop({ id: operand }, {
-        while: s =>
-            (
-                - expressions.kinds[s.id] == E.Unary
-                - and unary(expressions.rhs[s.id]) == UnaryOperator.Widen
-            ),
-        next: s => {
-            s.id = expressions.lhs[s.id]
-        },
-        return: s => s.id
-    })
+    const resolved_op = source({ expressions, aliases, id: operand }).value
+    const peeled = peelWiden(expressions, resolved_op)
 
     if (expressions.kinds[peeled] == E.Unary) {
+        const un_op = unary(expressions.rhs[peeled])
+
+        if (un_op == UnaryOperator.BoolToInt) {
+            return matchFilterCount({
+                check,
+                id,
+                peeled,
+                field,
+                op
+            })
+        }
+
         if (op != Op.Add && op != Op.WrapAdd) {
             return null
         }
 
         if (
-            - unary(expressions.rhs[peeled]) != UnaryOperator.IntPopCount
+            - un_op != UnaryOperator.IntPopCount
             - or expressions.types[id] != type_id_u64
         ) {
             return null
@@ -105,7 +112,7 @@ function matchBinary(check: Check, id: u32, field: u32): Match? {
             _ => false
         }
 
-        const pop_ok = unsigned && read.slice.symbol != parameter
+        const pop_ok = unsigned && isInvariantKey(check, read.slice, field)
 
         if (!pop_ok || !read.proven) {
             return null
@@ -121,6 +128,8 @@ function matchBinary(check: Check, id: u32, field: u32): Match? {
             dst_list_type: 0,
             op_expr: id,
             val_expr: id,
+            cmp_expr: null,
+            cmp_flipped: false,
             read_a: read.index_id,
             read_b: null,
             same_bound_slice: read.same_bound
@@ -133,7 +142,11 @@ function matchBinary(check: Check, id: u32, field: u32): Match? {
 
     const read = readSliceIndex({ check, id: peeled })
 
-    if (read.is_null || read.slice.symbol == parameter) {
+    if (read.is_null) {
+        return null
+    }
+
+    if (!isInvariantKey(check, read.slice, field)) {
         return null
     }
 
@@ -163,8 +176,40 @@ function matchBinary(check: Check, id: u32, field: u32): Match? {
         dst_list_type: 0,
         op_expr: id,
         val_expr: id,
+        cmp_expr: null,
+        cmp_flipped: false,
         read_a: read.index_id,
         read_b: null,
         same_bound_slice: read.same_bound
     }
+}
+
+function peelWiden(expressions: Expressions, start: u32): u32 {
+    return loop({ id: start }, {
+        while: s =>
+            (
+                - expressions.kinds[s.id] == E.Unary
+                - and unary(expressions.rhs[s.id]) == UnaryOperator.Widen
+            ),
+        next: s => {
+            s.id = expressions.lhs[s.id]
+        },
+        return: s => s.id
+    })
+}
+
+function isInvariantKey(check: Check, key: PathKey, target_field: u32): bool {
+    if (!key.valid) {
+        return false
+    }
+
+    if (key.symbol != check.parameter) {
+        return true
+    }
+
+    return (
+        - key.field_depth.is_positive
+        - and key.field0 != check.bound.index
+        - and key.field0 != target_field
+    )
 }

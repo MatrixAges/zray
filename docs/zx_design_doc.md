@@ -216,7 +216,7 @@ ZX 共提供 11 个基础标量类型：
 
 `string` 保持 UTF-8 不可变字节序列，`void` 表示无业务输出。`Array<T>` 等价于 `T[]`，对象与元组保持静态布局。除 11 个标量外，语言已内置以下容器、SIMD 与系统原语类型：
 
-- **键值集合**：`Map<K, V>`（字面量 `#{ k: v }`）与 `Set<T>`；
+- **键值集合**：`Map<K, V>`（字面量 `#{ k: v }`、`Map.withCapacity(n)`；只读零拷贝属性 `.size`、`.is_empty`、`.is_not_empty`、`.values: V[]`、`.keys: K[]`）与 `Set<T>`（`.size`、`.is_empty`、`.is_not_empty`、`.values: T[]`）；底层采用单块 64B 对齐列式存储，`.values`/`.keys` 直接零拷贝投影紧凑列（`m.keys[i]` 与 `m.values[i]` 一一对应，`delete` 后为末尾回填序），并在活跃视图存活期间受 `E3` 重叠借用保护，禁止对同一父容器执行 `mut` 重入或消费式改写；
 - **SIMD 向量**：`Vec<T, N>`（如 `const v: Vec<u8, 16> = Vec.splat(0)`，调用省略 `<T, N>` 由目标类型推导；不提供 `Vec.from`；支持 `cond.select(a, b)` 及零参数规约属性 `.reduce_or` / `.reduce_max` / `.reduce_min` / `.reduce_add` / `.reduce_and`）；
 - **数值转换**：内建属性用 `snake_case`。整数和浮点数支持 `.to_f32` / `.to_f64`，以及返回可空整数的 `.try_u8` / `.try_u16` / `.try_u32` / `.try_u64` / `.try_i32` / `.try_i64`。整数截取低位用 `.trunc_u8` / `.trunc_u16` / `.trunc_u32`。
 - **系统与 C-ABI 原语**：`u32.to_f32_bits` / `u64.to_f64_bits`、`.sameStorage`、`std/src/` 限定的 `.unsafe_utf8_string`、`Atomic<T>`、`MemoryOrder`、`AlignedSlice<T, Align>`、`PageRegion`、`spinLoopHint` 以及 `export extern "c"`。
@@ -762,7 +762,7 @@ export default function (in: Input): Output {
 - 不能执行 effect；
 - 不能递归。
 
-`forEach` 不进入最小集合，因为它依赖副作用才能产生价值。`zxc` 可以把连续的 `filter + map + reduce` 融合为一个 Zig 循环，并在满足类型条件时生成 SIMD，但这些属于编译优化，不改变源码语义。
+`forEach` 不进入最小集合，因为它依赖副作用才能产生价值。`zxc` 可以把连续的 `filter + map + reduce` 融合为一个 Zig 循环，并在满足类型条件时生成 SIMD；对任意切片源（含 `T[]`、`m.values`、`m.keys`、`s.values`）上的单消费、不逃逸 `.filter(pred).value.length` / `.is_empty` / `.is_not_empty`，编译器同样会自动融合为零分配无分支计数循环或短路扫描。这些属于编译优化，不改变源码语义。
 
 生成的 Zig 可以在编译器控制的局部实现中使用循环和临时可变计数器；不可变约束作用于 `.zx` 源码和用户可观察语义，而不是限制编译器选择底层机器实现。
 

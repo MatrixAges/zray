@@ -1038,3 +1038,125 @@ test "CM-2: negative diagnostics for Set.keys, mutating borrowed views, and E3 l
         "borrowed",
     );
 }
+
+test "CM-3: SIMD FilterCount multi-width u8/u16/u32/u64/i64/f64 and flipped predicate tail parity" {
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\export type Input = {
+        \\    bytes: u8[],
+        \\    shorts: u16[],
+        \\    words: u32[],
+        \\    quads: u64[],
+        \\    signed: i64[],
+        \\    floats: f64[],
+        \\    b_thr: u8,
+        \\    s_thr: u16,
+        \\    w_thr: u32,
+        \\    q_thr: u64,
+        \\    i_thr: i64,
+        \\    f_thr: f64
+        \\}
+        \\
+        \\export type Output = {
+        \\    c_b: u64,
+        \\    c_s: u64,
+        \\    c_w: u64,
+        \\    c_q: u64,
+        \\    c_q_flip: u64,
+        \\    c_i: u64,
+        \\    c_f: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        c_b: in.bytes.filter(v => v >= in.b_thr).value.length,
+        \\        c_s: in.shorts.filter(v => v == in.s_thr).value.length,
+        \\        c_w: in.words.filter(v => v > in.w_thr).value.length,
+        \\        c_q: in.quads.filter(v => v >= in.q_thr).value.length,
+        \\        c_q_flip: in.quads.filter(v => in.q_thr <= v).value.length,
+        \\        c_i: in.signed.filter(v => v < in.i_thr).value.length,
+        \\        c_f: in.floats.filter(v => v >= in.f_thr).value.length
+        \\    }
+        \\}
+    ;
+
+    const zcode = try compileZx(allocator, src, "cm3_simd_filter_count_widths.zx");
+
+    defer allocator.free(zcode);
+
+    try expectContains(zcode, "@select(");
+    try expectContains(zcode, "@reduce(.Add");
+    try expectNotContains(zcode, "ArrayList");
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "multi-width SIMD FilterCount matches scalar oracle across vector and tail boundaries" {
+        \\    const lengths = [_]usize{ 0, 1, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 259 };
+        \\    var bytes_buf: [259]u8 = undefined;
+        \\    var shorts_buf: [259]u16 = undefined;
+        \\    var words_buf: [259]u32 = undefined;
+        \\    var quads_buf: [259]u64 = undefined;
+        \\    var signed_buf: [259]i64 = undefined;
+        \\    var floats_buf: [259]f64 = undefined;
+        \\
+        \\    for (0..259) |idx| {
+        \\        bytes_buf[idx] = @intCast((idx * 37 + 11) % 251);
+        \\        shorts_buf[idx] = @intCast((idx * 13) % 7);
+        \\        words_buf[idx] = @intCast((idx * 997 + 3) % 5000);
+        \\        quads_buf[idx] = @as(u64, idx) * 17 + 1000;
+        \\        signed_buf[idx] = @as(i64, @intCast(idx)) * 11 - 900;
+        \\        floats_buf[idx] = @as(f64, @floatFromInt(idx)) * 1.5 - 80.0;
+        \\    }
+        \\
+        \\    for (lengths) |n| {
+        \\        const b = bytes_buf[0..n];
+        \\        const s = shorts_buf[0..n];
+        \\        const w = words_buf[0..n];
+        \\        const q = quads_buf[0..n];
+        \\        const sg = signed_buf[0..n];
+        \\        const fl = floats_buf[0..n];
+        \\
+        \\        const out = try gen.executeIn(std.testing.failing_allocator, .{
+        \\            .bytes = b,
+        \\            .shorts = s,
+        \\            .words = w,
+        \\            .quads = q,
+        \\            .signed = sg,
+        \\            .floats = fl,
+        \\            .b_thr = 120,
+        \\            .s_thr = 3,
+        \\            .w_thr = 2500,
+        \\            .q_thr = 2100,
+        \\            .i_thr = -100,
+        \\            .f_thr = 45.0,
+        \\        });
+        \\
+        \\        var eb: u64 = 0;
+        \\        for (b) |v| eb += @intFromBool(v >= 120);
+        \\        var es: u64 = 0;
+        \\        for (s) |v| es += @intFromBool(v == 3);
+        \\        var ew: u64 = 0;
+        \\        for (w) |v| ew += @intFromBool(v > 2500);
+        \\        var eq: u64 = 0;
+        \\        for (q) |v| eq += @intFromBool(v >= 2100);
+        \\        var ei: u64 = 0;
+        \\        for (sg) |v| ei += @intFromBool(v < -100);
+        \\        var ef: u64 = 0;
+        \\        for (fl) |v| ef += @intFromBool(v >= 45.0);
+        \\
+        \\        try std.testing.expectEqual(eb, out.c_b);
+        \\        try std.testing.expectEqual(es, out.c_s);
+        \\        try std.testing.expectEqual(ew, out.c_w);
+        \\        try std.testing.expectEqual(eq, out.c_q);
+        \\        try std.testing.expectEqual(eq, out.c_q_flip);
+        \\        try std.testing.expectEqual(ei, out.c_i);
+        \\        try std.testing.expectEqual(ef, out.c_f);
+        \\    }
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, zcode, runner);
+}

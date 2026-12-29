@@ -78,39 +78,31 @@ export default function (in: Input): Output {
     })
 
     const empty_seen: Set<string> = Set.empty()
-    const empty_queue: string[] = []
 
-    const after_entries = enqueueColumn({
-        column: in.entry_imports,
-        seen: empty_seen,
-        queue: empty_queue
-    })
+    const after_entries = enqueueColumn({ column: in.entry_imports, seen: empty_seen })
 
     const after_support = enqueueColumn({
         column: in.support_imports,
-        seen: after_entries.seen,
-        queue: after_entries.queue
+        seen: after_entries
     })
 
-    const bfs = loop({ cursor: 0, seen: after_support.seen, queue: after_support.queue }, {
-        while: s => s.cursor < s.queue.length,
+    const bfs = loop({ cursor: 0, seen: after_support }, {
+        while: s => s.cursor < s.seen.size,
         next: s => {
-            const file_row = classified.copied_by_name.get(s.queue[s.cursor])
+            const file_row = classified.copied_by_name.get(s.seen.values[s.cursor])
 
             if (file_row.is_not_null) {
                 const imports = (
                     - memory.readTextListColumn(in.files.imports, file_row, false)
                     - coalesce empty_list
                 )
-                const next = enqueueImports({ imports, seen: s.seen, queue: s.queue })
 
-                s.seen = next.seen
-                s.queue = next.queue
+                s.seen = enqueueImports({ imports, seen: s.seen })
             }
 
             s.cursor += 1
         },
-        return: s => s.pick("seen", "queue")
+        return: s => s.seen
     })
 
     const empty_rows: u64[] = []
@@ -121,7 +113,7 @@ export default function (in: Input): Output {
             const id: u64 = readU32({ ...in.units.ids, row: s.row })
             const name = in.function_names[id]
 
-            if (bfs.seen.has(name) || classified.multi_import.has(name)) {
+            if (bfs.has(name) || classified.multi_import.has(name)) {
                 s.rows = s.rows.push(s.row).value
             }
 
@@ -130,5 +122,5 @@ export default function (in: Input): Output {
         return: s => s.rows
     })
 
-    return { root_decl_names: bfs.queue, selected_rows }
+    return { root_decl_names: bfs.values, selected_rows }
 }

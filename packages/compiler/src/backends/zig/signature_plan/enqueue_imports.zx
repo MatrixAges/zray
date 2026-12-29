@@ -1,20 +1,19 @@
-export type Input = { imports: string[], seen: Set<string>, queue: string[] }
+export type Input = { imports: string[], seen: Set<string> }
 
-export type Output = { seen: Set<string>, queue: string[] }
+export type Output = Set<string>
 
 export default function (in: Input): Output {
-    return loop({ idx: 0, seen: in.seen, queue: in.queue }, {
+    return loop({ idx: 0, seen: in.seen }, {
         while: s => s.idx < in.imports.length,
         next: s => {
             const imp = in.imports[s.idx]
 
             if (!s.seen.has(imp)) {
                 s.seen = s.seen.add(imp).value
-                s.queue = s.queue.push(imp).value
             }
 
             s.idx += 1
         },
-        return: s => s.pick("seen", "queue")
+        return: s => s.seen
     })
 }

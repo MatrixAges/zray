@@ -4,14 +4,8 @@ import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const empty_seen: Map<string, u64> = Map.empty()
-    const empty_selected: u64[] = []
 
-    return loop({
-        valid: true,
-        selected: empty_selected,
-        seen: empty_seen,
-        index: 0
-    }, {
+    return loop({ valid: true, seen: empty_seen, index: 0 }, {
         while: current => current.valid && current.index < in.sources.length,
         next: current => {
             const { index } = current
@@ -21,13 +15,12 @@ export default function (in: Input): Output {
 
             if (existing.is_null) {
                 current.seen = current.seen.set(key, index).value
-                current.selected = current.selected.push(index).value
             } else {
                 current.valid = in.sources[existing] == in.sources[index]
             }
 
             current.index += 1
         },
-        return: current => current.pick("valid", "selected")
+        return: current => ({ valid: current.valid, selected: current.seen.values })
     })
 }
