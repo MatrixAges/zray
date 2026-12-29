@@ -1,19 +1,18 @@
 import { stmtPos } from "@/analysis/runtime_ast"
 import {
-    assignment,
     binary,
     branch,
-    comptime as comptimeExpr,
-    field,
+    builtin,
+    expressionStatement,
     identifier,
     integer,
-    result,
-    subscript,
-    variable,
-    whileLoop
+    result
 } from "@/ast/emit"
-import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
-import { addFn, callId, methodCall, wrapper } from "@runtime_ast/mut"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { addFn, callId, methodCall } from "@runtime_ast/mut"
 
 import { probeInit } from "../ast"
 import freeOldBuffers from "./free_old_buffers"
@@ -26,7 +25,6 @@ import type { Symbols } from "../model"
 import type { Env } from "./env"
 
 export default function setValue(mut s: RuntimeState, symbols: Symbols, env: Env): void {
-    clearSliceCaps(s, symbols, env)
     freeOldBuffers(s, symbols, env)
     updateSlotVal(s, symbols, env)
     setSlow(s, symbols, env)
@@ -103,6 +101,7 @@ export default function setValue(mut s: RuntimeState, symbols: Symbols, env: Env
     const fast = setFast(s, symbols, {
         env,
         val_id,
+        h_id,
         tag_id,
         gmask_id,
         g_id,
@@ -120,7 +119,12 @@ export default function setValue(mut s: RuntimeState, symbols: Symbols, env: Env
         match_em
     })
 
+    const quota = integer(s.context, 10000)
+    const set_quota = builtin(s.context, B.SetEvalBranchQuota, [quota])
+
     const body_start = stmtPos(s)
+
+    expressionStatement(s.context, set_quota)
 
     branch(s.context, {
         condition: fast.fast_cond,
@@ -196,71 +200,5 @@ export default function setValue(mut s: RuntimeState, symbols: Symbols, env: Env
         body_count: owned_count,
         inlined: true,
         exported: true
-    })
-}
-
-function clearSliceCaps(mut s: RuntimeState, symbols: Symbols, arg: Env): void {
-    const entries_ty = wrapper(s, K.MutableSlice, symbols.entry)
-    const entries_id = identifier(s.context, "entries")
-    const i_id = identifier(s.context, "i")
-    const entries_len = field(s.context, entries_id, "len")
-
-    const lt_len = binary(
-        s.context,
-        O.Less,
-        i_id,
-        entries_len
-    )
-
-    const entry_at = subscript(s.context, entries_id, i_id)
-    const entry_cap = field(s.context, entry_at, "val_cap")
-
-    const next_i = binary(
-        s.context,
-        O.Add,
-        i_id,
-        symbols.one
-    )
-
-    const c_slice = comptimeExpr(s.context, arg.has_slice_val_id)
-
-    const loop_body_start = stmtPos(s)
-
-    assignment(s.context, entry_cap, symbols.zero)
-    assignment(s.context, i_id, next_i)
-
-    const loop_body_count = stmtPos(s) - loop_body_start
-
-    const yes_start = stmtPos(s)
-
-    variable(s.context, { name: "i", type_expr: symbols.usize_prim, value: symbols.zero })
-
-    whileLoop(
-        s.context,
-        { condition: lt_len, body_start: loop_body_start, body_count: loop_body_count }
-    )
-
-    const yes_count = stmtPos(s) - yes_start
-
-    const body_start = stmtPos(s)
-
-    branch(s.context, {
-        condition: c_slice,
-        yes_start,
-        yes_count,
-        no_start: 0,
-        no_count: 0
-    })
-
-    const body_count = stmtPos(s) - body_start
-
-    addFn(s, {
-        name: "clearSliceCaps",
-        params: [{ name: "entries", value: entries_ty }],
-        return_type: symbols.void_prim,
-        body_start,
-        body_count,
-        inlined: true,
-        exported: false
     })
 }

@@ -14,8 +14,17 @@ import {
     ExpressionsBuiltinName as F,
     ExpressionsKind as K
 } from "@/printer/model"
-import { addConst, methodCall, structType } from "@runtime_ast/mut"
+import { addConst, methodCall } from "@runtime_ast/mut"
 
+import colAccess from "./col_access"
+import colCopy from "./col_copy"
+import colKeysOwned from "./col_keys_owned"
+import colLayout from "./col_layout"
+import colPtrs from "./col_ptrs"
+import colSliceEntry from "./col_slice_entry"
+import colSlots from "./col_slots"
+import colTypes from "./col_types"
+import colViews from "./col_views"
 import storedKeyHelpers from "./stored_key"
 import umbraStr from "./umbra_str"
 
@@ -24,7 +33,6 @@ import type { Symbols } from "../model"
 
 export default function mapEntry(mut s: RuntimeState, symbols: Symbols): u32 {
     const umbra_struct = umbraStr(mut s, symbols)
-
     const str_ty = constSlice(s.context, symbols.u8_prim)
 
     const is_str_ty = binary(
@@ -36,8 +44,7 @@ export default function mapEntry(mut s: RuntimeState, symbols: Symbols): u32 {
 
     const builtin_str = text(s.context, K.String, "builtin")
     const builtin_mod = builtin(s.context, F.Import, [builtin_str])
-    const cpu_fld = field(s.context, builtin_mod, "cpu")
-    const arch_fld = field(s.context, cpu_fld, "arch")
+    const arch_fld = field(s.context, field(s.context, builtin_mod, "cpu"), "arch")
 
     const endian_call = methodCall(
         s.context,
@@ -62,52 +69,11 @@ export default function mapEntry(mut s: RuntimeState, symbols: Symbols): u32 {
         is_little
     )
 
-    const is_str_key_id = identifier(s.context, "is_str_key")
     const umbra_id = identifier(s.context, "UmbraStr")
 
     const stored_key_val = conditional(
         s.context,
-        { condition: is_str_key_id, yes: umbra_id, no: symbols.k }
-    )
-
-    const ti_v = builtin(s.context, F.TypeInfo, [symbols.v])
-    const ptr_lit = text(s.context, K.EnumLiteral, "pointer")
-
-    const is_ptr = binary(
-        s.context,
-        B.Equal,
-        ti_v,
-        ptr_lit
-    )
-
-    const ti_ptr = field(s.context, ti_v, "pointer")
-    const ptr_sz = field(s.context, ti_ptr, "size")
-    const slice_lit = text(s.context, K.EnumLiteral, "slice")
-
-    const is_slice = binary(
-        s.context,
-        B.Equal,
-        ptr_sz,
-        slice_lit
-    )
-
-    const is_slice_ptr = binary(
-        s.context,
-        B.LogicalAnd,
-        is_ptr,
-        is_slice
-    )
-
-    const has_slice_id = identifier(s.context, "has_slice_val")
-
-    const val_cap_ty = conditional(
-        s.context,
-        { condition: has_slice_id, yes: symbols.usize_prim, no: symbols.void_prim }
-    )
-
-    const val_cap_def = conditional(
-        s.context,
-        { condition: has_slice_id, yes: symbols.zero, no: symbols.unit_val }
+        { condition: symbols.is_str_key_id, yes: umbra_id, no: symbols.k }
     )
 
     const decls_start =
@@ -116,38 +82,43 @@ export default function mapEntry(mut s: RuntimeState, symbols: Symbols): u32 {
     addConst(s, { name: "UmbraStr", value: umbra_struct, exported: false })
 
     addConst(s, {
+        name: "is_zray_map",
+        type_expr: symbols.bool_prim,
+        value: symbols.yes,
+        exported: true
+    })
+
+    addConst(s, {
         name: "is_str_key",
         type_expr: symbols.bool_prim,
         value: is_str_key_val,
-        exported: false
+        exported: true
     })
 
     addConst(s, {
         name: "StoredKey",
         type_expr: symbols.type_prim,
         value: stored_key_val,
-        exported: false
+        exported: true
     })
-
-    storedKeyHelpers(mut s, symbols, is_str_key_id)
 
     addConst(s, {
-        name: "has_slice_val",
-        type_expr: symbols.bool_prim,
-        value: is_slice_ptr,
-        exported: false
+        name: "ValType",
+        type_expr: symbols.type_prim,
+        value: symbols.v,
+        exported: true
     })
 
-    const entry_struct = structType(
-        s,
-        [
-            { name: "key", value: symbols.stored_key },
-            { name: "val", value: symbols.v },
-            { name: "val_cap", value: val_cap_ty, default_value: val_cap_def }
-        ]
-    )
-
-    addConst(s, { name: "Entry", value: entry_struct, exported: true })
+    storedKeyHelpers(mut s, symbols, symbols.is_str_key_id)
+    colTypes(mut s, symbols)
+    colLayout(mut s, symbols)
+    colPtrs(mut s, symbols)
+    colCopy(mut s, symbols)
+    colAccess(mut s, symbols)
+    colSlots(mut s, symbols)
+    colSliceEntry(mut s, symbols)
+    colViews(mut s, symbols)
+    colKeysOwned(mut s, symbols)
 
     return decls_start
 }

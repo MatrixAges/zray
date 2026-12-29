@@ -15,7 +15,8 @@ export type Output = {
 }
 
 export type Input = {
-    self_entries: u32,
+    self_keys: u32,
+    self_vals: u32,
     self_len: u32,
     self_ctrl: u32,
     self_slots: u32,
@@ -38,23 +39,24 @@ export default function promoteEpochGuards(
 
     const len_zero_count = stmtPos(s) - len_zero_start
 
-    const entries_ptr = builtin(
+    const keys_ptr = builtin(
         s.context,
         ExpressionsBuiltinName.IntFromPtr,
-        [spec.self_entries]
+        [spec.self_keys]
     )
 
     const ac_call = call(
         s.context,
         spec.ac_fn,
-        [spec.src_arena, entries_ptr],
+        [spec.src_arena, keys_ptr],
         false
     )
 
     const not_in_arena = unary(s.context, ExpressionsUnaryOperator.Not, ac_call)
 
     const self_fields = appendFields(s, [
-        { name: "entries", value: spec.self_entries },
+        { name: "keys", value: spec.self_keys },
+        { name: "vals", value: spec.self_vals },
         { name: "len", value: spec.self_len },
         { name: "cap", value: symbols.zero },
         { name: "ctrl", value: spec.self_ctrl },

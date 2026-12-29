@@ -2,20 +2,15 @@ import {
     assignment,
     binary,
     binding,
-    builtin,
     call,
     dereference,
     errdefer,
     expressionStatement,
     field,
     optionalUnwrap,
-    slice,
     tryValue
 } from "@/ast/emit"
-import {
-    ExpressionsBinaryOperator as O,
-    ExpressionsBuiltinName as B
-} from "@/printer/model"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
 import { callId, idents, methodCall } from "@runtime_ast/mut"
 
 import { allocBuckets } from "../ast"
@@ -36,14 +31,14 @@ export default function getOrPutGrow(
     const ids = idents(s.context, [
         "new_cap",
         "new_bcount",
-        "new_entries",
+        "new_cols",
         "new_ctrl",
         "new_slots"
     ])
 
     const cap = ids[0]
     const bcount = ids[1]
-    const entries = ids[2]
+    const cols = ids[2]
     const ctrl = ids[3]
     const slots = ids[4]
 
@@ -60,21 +55,19 @@ export default function getOrPutGrow(
     binding(s.context, { name: "new_bcount", value: buckets })
     binding(s.context, { name: "new_cap", type_expr: symbols.u32_prim, value: max_load })
 
-    const alloc = call(
-        s.context,
-        env.alloc_fn,
-        [symbols.entry, cap],
-        false
-    )
-
+    const alloc = callId(s.context, "allocCols", [symbols.allocator, cap])
     const checked = tryValue(s.context, alloc)
 
-    binding(s.context, { name: "new_entries", value: checked })
+    binding(s.context, { name: "new_cols", value: checked })
+
+    const new_keys = field(s.context, cols, "keys")
+    const new_vals = field(s.context, cols, "vals")
+    const raw_slice = callId(s.context, "colRawSlice", [new_keys, cap])
 
     const free = call(
         s.context,
         env.free_fn,
-        [entries],
+        [raw_slice],
         false
     )
 
@@ -88,17 +81,19 @@ export default function getOrPutGrow(
         ctrl_name: "new_ctrl"
     })
 
-    const dest = slice(
-        s.context,
-        { target: entries, start: symbols.zero, end: env.self_len }
-    )
+    const self_keys = field(s.context, symbols.self_id, "keys")
+    const self_vals = field(s.context, symbols.self_id, "vals")
 
-    const source = slice(
-        s.context,
-        { target: env.self_entries, start: symbols.zero, end: env.self_len }
-    )
-
-    const memcpy = builtin(s.context, B.Memcpy, [dest, source])
+    const copy_cols = callId(s.context, "copyColsFrom", [
+        new_keys,
+        new_vals,
+        cap,
+        self_keys,
+        self_vals,
+        env.self_cap,
+        env.self_len,
+        symbols.yes
+    ])
 
     const mask = binary(
         s.context,
@@ -108,10 +103,11 @@ export default function getOrPutGrow(
     )
 
     const target = dereference(s.context, symbols.self_id)
-    const ptr = field(s.context, entries, "ptr")
 
     const rehash = callId(s.context, "rehashBuckets", [
-        dest,
+        new_keys,
+        cap,
+        env.self_len,
         ctrl,
         slots,
         mask
@@ -131,7 +127,8 @@ export default function getOrPutGrow(
     )
 
     const grown = mapObject(s, {
-        entries_ptr: ptr,
+        keys_ptr: new_keys,
+        vals_ptr: new_vals,
         len: env.self_len,
         cap,
         ctrl_ptr: ctrl,
@@ -149,7 +146,7 @@ export default function getOrPutGrow(
 
     const bucket = optionalUnwrap(s.context, find)
 
-    expressionStatement(s.context, memcpy)
+    expressionStatement(s.context, copy_cols)
     expressionStatement(s.context, rehash)
     expressionStatement(s.context, free_old)
     assignment(s.context, target, grown)

@@ -12,7 +12,7 @@ import {
     whileLoop
 } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
-import { addFn, callId, idents, wrapper } from "@runtime_ast/mut"
+import { addFn, callId, idents, methodCall, wrapper } from "@runtime_ast/mut"
 
 import { coldHint, probeBit, probeInit, probeNext } from "../ast"
 
@@ -50,7 +50,6 @@ export default function getSlow(mut s: RuntimeState, symbols: Symbols): void {
     const self_mask = field(s.context, symbols.self_id, "bucket_mask")
     const self_ctrl = field(s.context, symbols.self_id, "ctrl")
     const self_slots = field(s.context, symbols.self_id, "slots")
-    const self_entries = field(s.context, symbols.self_id, "entries")
 
     const gmask_expr = binary(
         s.context,
@@ -71,8 +70,13 @@ export default function getSlow(mut s: RuntimeState, symbols: Symbols): void {
     const match_em = callId(s.context, "matchByte", [self_ctrl, g_id, n128])
     const pbit = probeBit(s.context, symbols, { g: g_id, ms: ms_id })
     const slot_at = subscript(s.context, self_slots, b_id)
-    const entry_at = subscript(s.context, self_entries, slot_id)
-    const entry_key = field(s.context, entry_at, "key")
+
+    const entry_key = methodCall(
+        s.context,
+        symbols.self_id,
+        "keyAt",
+        [slot_id]
+    )
 
     const ms_nz = binary(
         s.context,

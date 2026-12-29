@@ -18,11 +18,14 @@ import type { Context } from "@/ast/emit"
 import type { Symbols } from "./model"
 
 export type Output = {
+    dst_id: u32,
     src: u32,
     writable: u32,
     idx_id: u32,
     n_id: u32,
-    entries_id: u32,
+    cols_id: u32,
+    cols_keys: u32,
+    cols_vals: u32,
     buckets_id: u32,
     bucket_raw_id: u32,
     ctrl_id: u32,
@@ -33,9 +36,8 @@ export type Output = {
     empty_obj: u32,
     n_expr: u32,
     buckets_expr: u32,
-    dst_entry: u32,
     aligned_alloc_fn: u32,
-    try_entries: u32
+    try_cols: u32
 }
 
 export default function copyMapSetup(mut ctx: Context, syms: Symbols): Output {
@@ -46,12 +48,14 @@ export default function copyMapSetup(mut ctx: Context, syms: Symbols): Output {
     const writable = identifier(ctx, writable_name.bytes)
     const idx = identifier(ctx, idx_name.bytes)
     const n_id = identifier(ctx, "n")
-    const entries_id = identifier(ctx, "new_entries")
+    const cols_id = identifier(ctx, "new_cols")
     const buckets_id = identifier(ctx, "buckets")
     const bucket_raw_id = identifier(ctx, "new_bucket_raw")
     const ctrl_id = identifier(ctx, "new_ctrl")
     const slots_id = identifier(ctx, "new_slots")
 
+    const cols_keys = field(ctx, cols_id, "keys")
+    const cols_vals = field(ctx, cols_id, "vals")
     const src_len = field(ctx, src, "len")
     const src_mask = field(ctx, src, "bucket_mask")
 
@@ -74,25 +78,27 @@ export default function copyMapSetup(mut ctx: Context, syms: Symbols): Output {
         syms.one
     )
 
-    const dst_entry = field(ctx, dst, "Entry")
-    const alloc_fn = field(ctx, alloc_id, "alloc")
+    const alloc_cols_fn = field(ctx, dst, "allocCols")
     const aligned_alloc_fn = field(ctx, alloc_id, "alignedAlloc")
 
-    const call_entries = call(
+    const call_cols = call(
         ctx,
-        alloc_fn,
-        [dst_entry, n_id],
+        alloc_cols_fn,
+        [alloc_id, src_len],
         false
     )
 
-    const try_entries = tryValue(ctx, call_entries)
+    const try_cols = tryValue(ctx, call_cols)
 
     return {
+        dst_id: dst,
         src,
         writable,
         idx_id: idx,
         n_id,
-        entries_id,
+        cols_id,
+        cols_keys,
+        cols_vals,
         buckets_id,
         bucket_raw_id,
         ctrl_id,
@@ -103,8 +109,7 @@ export default function copyMapSetup(mut ctx: Context, syms: Symbols): Output {
         empty_obj,
         n_expr,
         buckets_expr,
-        dst_entry,
         aligned_alloc_fn,
-        try_entries
+        try_cols
     }
 }

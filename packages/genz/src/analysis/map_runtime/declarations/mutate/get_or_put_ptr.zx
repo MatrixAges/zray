@@ -1,5 +1,5 @@
 import { stmtPos } from "@/analysis/runtime_ast"
-import { address, binary, branch, field, pointer, result, tryValue } from "@/ast/emit"
+import { binary, branch, field, pointer, result, tryValue } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
 import { addFn, errorUnion, methodCall, wrapper } from "@runtime_ast/mut"
 
@@ -19,9 +19,13 @@ export default function getOrPutPtr(
 ): void {
     const self_ptr = pointer(s.context, symbols.this_type)
     const value_ptr = pointer(s.context, symbols.v)
-    const entry_ptr = pointer(s.context, symbols.entry)
     const optional = wrapper(s, K.OptionalType, value_ptr)
-    const entry_result = errorUnion(s, { payload: entry_ptr, inferred: true })
+
+    const entry_result = errorUnion(
+        s,
+        { payload: symbols.slice_entry_ty, inferred: true }
+    )
+
     const value_result = errorUnion(s, { payload: value_ptr, inferred: true })
     const e = getOrPutExprs(s, symbols, env)
 
@@ -72,11 +76,10 @@ export default function getOrPutPtr(
 
     const checked = tryValue(s.context, entry)
     const val = field(s.context, checked, "val")
-    const ptr = address(s.context, val)
 
     const body_start = stmtPos(s)
 
-    result(s.context, ptr)
+    result(s.context, val)
 
     const body_count = stmtPos(s) - body_start
 
@@ -107,9 +110,6 @@ function getPtr(
         symbols.zero
     )
 
-    const val = field(s.context, e.entry_at, "val")
-    const ptr = address(s.context, val)
-
     const find = methodCall(
         s.context,
         symbols.self_id,
@@ -123,7 +123,7 @@ function getPtr(
 
     const hit_start = stmtPos(s)
 
-    result(s.context, ptr)
+    result(s.context, e.val_ptr_call)
 
     const body_start = stmtPos(s)
 

@@ -6,10 +6,10 @@ import {
     builtin,
     call,
     errdefer,
+    expressionStatement,
     field,
     identifier,
     integer,
-    object,
     result,
     subscript,
     tryValue,
@@ -19,7 +19,7 @@ import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
-import { appendFields, asType, callId } from "@runtime_ast/mut"
+import { asType, callId } from "@runtime_ast/mut"
 
 import { allocBuckets, memsetEmpty } from "../ast"
 import mapObject from "./map_object"
@@ -39,7 +39,9 @@ export default function setSlowInit(
 ): Output {
     const { env } = spec
 
-    const new_entries_id = identifier(s.context, "new_entries")
+    const new_cols_id = identifier(s.context, "new_cols")
+    const new_cols_keys = field(s.context, new_cols_id, "keys")
+    const new_cols_vals = field(s.context, new_cols_id, "vals")
     const new_slots_id = identifier(s.context, "new_slots")
     const new_ctrl_id = identifier(s.context, "new_ctrl")
     const h_id = identifier(s.context, "h")
@@ -49,40 +51,16 @@ export default function setSlowInit(
     const n15 = integer(s.context, 15)
     const n16 = integer(s.context, 16)
 
-    const alloc_e = call(
-        s.context,
-        env.alloc_fn,
-        [symbols.entry, n12],
-        false
-    )
+    const alloc_cols = callId(s.context, "allocCols", [symbols.allocator, n12])
+    const try_cols = tryValue(s.context, alloc_cols)
+    const raw_slc = callId(s.context, "colRawSlice", [new_cols_keys, n12])
 
-    const try_e = tryValue(s.context, alloc_e)
-
-    const free_e = call(
+    const free_cols = call(
         s.context,
         env.free_fn,
-        [new_entries_id],
+        [raw_slc],
         false
     )
-
-    const entry_fields = appendFields(
-        s,
-        [
-            { name: "key", value: env.sk_id },
-            { name: "val", value: spec.val_id },
-            { name: "val_cap", value: env.entry_val_cap }
-        ]
-    )
-
-    const entry_obj = object(
-        s.context,
-        { type_expr: null, first: entry_fields.start, count: entry_fields.count }
-    )
-
-    const new_entries_ptr = field(s.context, new_entries_id, "ptr")
-    const e0_sub = subscript(s.context, new_entries_id, symbols.zero)
-    const ctrl_sub = subscript(s.context, new_ctrl_id, idx_id)
-    const slots_sub = subscript(s.context, new_slots_id, idx_id)
 
     const hash_call = callId(s.context, "hashKey", [env.key_id])
     const h2_call = callId(s.context, "h2", [h_id])
@@ -96,8 +74,46 @@ export default function setSlowInit(
         n15
     )
 
+    const set_key_call = callId(
+        s.context,
+        "setKeyAt",
+        [new_cols_keys, symbols.zero, env.sk_id]
+    )
+
+    const set_val_call = callId(
+        s.context,
+        "setValAt",
+        [new_cols_vals, symbols.zero, spec.val_id]
+    )
+
+    const set_hash_call = callId(
+        s.context,
+        "setHashAt",
+        [
+            new_cols_keys,
+            n12,
+            symbols.zero,
+            h_id
+        ]
+    )
+
+    const set_cap_call = callId(
+        s.context,
+        "setValCapAt",
+        [
+            new_cols_keys,
+            n12,
+            symbols.zero,
+            env.val_cap_id
+        ]
+    )
+
+    const ctrl_sub = subscript(s.context, new_ctrl_id, idx_id)
+    const slots_sub = subscript(s.context, new_slots_id, idx_id)
+
     const ret_obj = mapObject(s, {
-        entries_ptr: new_entries_ptr,
+        keys_ptr: new_cols_keys,
+        vals_ptr: new_cols_vals,
         len: symbols.one,
         cap: n12,
         ctrl_ptr: new_ctrl_id,
@@ -110,10 +126,8 @@ export default function setSlowInit(
 
     const start = stmtPos(s)
 
-    binding(s.context, { name: "new_entries", value: try_e })
-
-    errdefer(s.context, free_e)
-    assignment(s.context, e0_sub, entry_obj)
+    binding(s.context, { name: "new_cols", value: try_cols })
+    errdefer(s.context, free_cols)
 
     allocBuckets(s, symbols, {
         alloc_target: symbols.allocator,
@@ -125,6 +139,10 @@ export default function setSlowInit(
 
     memsetEmpty(s.context, symbols, { ctrl: new_ctrl_id, bcount: n16 })
     binding(s.context, { name: "h", value: hash_call })
+    expressionStatement(s.context, set_key_call)
+    expressionStatement(s.context, set_val_call)
+    expressionStatement(s.context, set_hash_call)
+    expressionStatement(s.context, set_cap_call)
     binding(s.context, { name: "idx", type_expr: symbols.u32_prim, value: idx_expr })
     assignment(s.context, ctrl_sub, h2_call)
     assignment(s.context, slots_sub, symbols.zero)

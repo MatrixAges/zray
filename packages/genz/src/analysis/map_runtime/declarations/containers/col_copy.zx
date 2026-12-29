@@ -1,0 +1,324 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    builtin,
+    comptime as comptimeExpr,
+    expressionStatement,
+    identifier,
+    result,
+    slice,
+    subscript
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import {
+    addFn,
+    asType,
+    bindConst,
+    bindVar,
+    callId,
+    ifElseStmt,
+    ifStmt,
+    whileStmt
+} from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function colCopy(mut s: RuntimeState, symbols: Symbols): void {
+    const dk = identifier(s.context, "dst_keys")
+    const dv = identifier(s.context, "dst_vals")
+    const dc = identifier(s.context, "dst_cap")
+    const sk = identifier(s.context, "src_keys")
+    const sv = identifier(s.context, "src_vals")
+    const sc = identifier(s.context, "src_cap")
+    const count = identifier(s.context, "count")
+
+    const ret_s = stmtPos(s)
+
+    result(s.context, null)
+
+    const ret_c = stmtPos(s) - ret_s
+
+    const cp_k_s = emitCopySpan(mut s, symbols, { dst: dk, src: sk, count })
+    const cp_v_s = emitCopySpan(mut s, symbols, { dst: dv, src: sv, count })
+
+    const h_blk_s = emitHashCopy(mut s, symbols, {
+        dk,
+        dc,
+        sk,
+        sc,
+        count
+    })
+
+    const c_blk_s = emitCapCopy(mut s, symbols, {
+        dk,
+        dc,
+        sk,
+        sc,
+        count
+    })
+
+    const body_s = stmtPos(s)
+
+    bindConst(
+        s.context,
+        {
+            name: "count",
+            type_expr: symbols.usize_prim,
+            value: identifier(s.context, "n")
+        }
+    )
+
+    const zero_len = binary(
+        s.context,
+        O.Equal,
+        count,
+        symbols.zero
+    )
+
+    ifStmt(s.context, { condition: zero_len, yes_start: ret_s, yes_count: ret_c })
+
+    ifStmt(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, symbols.has_key_payload_id),
+            yes_start: cp_k_s.start,
+            yes_count: cp_k_s.count
+        }
+    )
+
+    ifStmt(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, symbols.has_val_payload_id),
+            yes_start: cp_v_s.start,
+            yes_count: cp_v_s.count
+        }
+    )
+
+    ifStmt(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, symbols.need_cached_hash_id),
+            yes_start: h_blk_s.start,
+            yes_count: h_blk_s.count
+        }
+    )
+
+    ifStmt(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, symbols.has_slice_val_id),
+            yes_start: c_blk_s.start,
+            yes_count: c_blk_s.count
+        }
+    )
+
+    const body_c = stmtPos(s) - body_s
+
+    addFn(s, {
+        name: "copyColsFrom",
+        params: [
+            { name: "dst_keys", value: symbols.keys_ptr_ty },
+            { name: "dst_vals", value: symbols.vals_ptr_ty },
+            { name: "dst_cap", value: symbols.u32_prim },
+            { name: "src_keys", value: symbols.keys_ptr_ty },
+            { name: "src_vals", value: symbols.vals_ptr_ty },
+            { name: "src_cap", value: symbols.u32_prim },
+            { name: "n", value: symbols.u32_prim },
+            {
+                name: "transfer_caps",
+                value: symbols.bool_prim,
+                comptime_parameter: true
+            }
+        ],
+        return_type: symbols.void_prim,
+        body_start: body_s,
+        body_count: body_c,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitCopySpan(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: { dst: u32, src: u32, count: u32 }
+): { start: u32, count: u32 } {
+    const start = stmtPos(s)
+
+    const dst_s = slice(
+        s.context,
+        { target: spec.dst, start: symbols.zero, end: spec.count }
+    )
+
+    const src_s = slice(
+        s.context,
+        { target: spec.src, start: symbols.zero, end: spec.count }
+    )
+
+    expressionStatement(s.context, builtin(s.context, B.Memcpy, [dst_s, src_s]))
+
+    return { start, count: stmtPos(s) - start }
+}
+
+function emitHashCopy(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: {
+        dk: u32,
+        dc: u32,
+        sk: u32,
+        sc: u32,
+        count: u32
+    }
+): { start: u32, count: u32 } {
+    const dst_h = identifier(s.context, "dst_h")
+    const hi = identifier(s.context, "hi")
+
+    const h_cp = emitCopySpan(
+        mut s,
+        symbols,
+        {
+            dst: dst_h,
+            src: callId(s.context, "hashesPtr", [spec.sk, spec.sc]),
+            count: spec.count
+        }
+    )
+
+    const lp_s = stmtPos(s)
+
+    const kh = callId(
+        s.context,
+        "hashStoredKey",
+        [callId(s.context, "keyPtrAt", [spec.dk, hi])]
+    )
+
+    const h32 = asType(s.context, symbols.u32_prim, builtin(s.context, B.Truncate, [kh]))
+
+    assignment(s.context, subscript(s.context, dst_h, hi), h32)
+
+    assignment(s.context, hi, binary(
+        s.context,
+        O.Add,
+        hi,
+        symbols.one
+    ))
+
+    const lp_c = stmtPos(s) - lp_s
+
+    const else_s = stmtPos(s)
+
+    bindVar(s.context, { name: "hi", type_expr: symbols.usize_prim, value: symbols.zero })
+
+    const cond = binary(
+        s.context,
+        O.Less,
+        hi,
+        spec.count
+    )
+
+    whileStmt(s.context, { condition: cond, body_start: lp_s, body_count: lp_c })
+
+    const else_c = stmtPos(s) - else_s
+
+    const start = stmtPos(s)
+
+    bindConst(
+        s.context,
+        { name: "dst_h", value: callId(s.context, "hashesPtr", [spec.dk, spec.dc]) }
+    )
+
+    const has_src = binary(
+        s.context,
+        O.NotEqual,
+        spec.sc,
+        symbols.zero
+    )
+
+    ifElseStmt(s.context, {
+        condition: has_src,
+        yes_start: h_cp.start,
+        yes_count: h_cp.count,
+        no_start: else_s,
+        no_count: else_c
+    })
+
+    return { start, count: stmtPos(s) - start }
+}
+
+function emitCapCopy(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: {
+        dk: u32,
+        dc: u32,
+        sk: u32,
+        sc: u32,
+        count: u32
+    }
+): { start: u32, count: u32 } {
+    const dst_c = identifier(s.context, "dst_c")
+    const zero_s = stmtPos(s)
+
+    const dst_s = slice(
+        s.context,
+        { target: dst_c, start: symbols.zero, end: spec.count }
+    )
+
+    expressionStatement(s.context, builtin(s.context, B.Memset, [dst_s, symbols.zero]))
+
+    const zero_c = stmtPos(s) - zero_s
+
+    const cp = emitCopySpan(
+        mut s,
+        symbols,
+        {
+            dst: dst_c,
+            src: callId(s.context, "valCapsPtr", [spec.sk, spec.sc]),
+            count: spec.count
+        }
+    )
+
+    const tr_s = stmtPos(s)
+
+    const has_src = binary(
+        s.context,
+        O.NotEqual,
+        spec.sc,
+        symbols.zero
+    )
+
+    ifElseStmt(s.context, {
+        condition: has_src,
+        yes_start: cp.start,
+        yes_count: cp.count,
+        no_start: zero_s,
+        no_count: zero_c
+    })
+
+    const tr_c = stmtPos(s) - tr_s
+
+    const start = stmtPos(s)
+
+    bindConst(
+        s.context,
+        { name: "dst_c", value: callId(s.context, "valCapsPtr", [spec.dk, spec.dc]) }
+    )
+
+    const ct_tr = comptimeExpr(s.context, identifier(s.context, "transfer_caps"))
+
+    ifElseStmt(s.context, {
+        condition: ct_tr,
+        yes_start: tr_s,
+        yes_count: tr_c,
+        no_start: zero_s,
+        no_count: zero_c
+    })
+
+    return { start, count: stmtPos(s) - start }
+}

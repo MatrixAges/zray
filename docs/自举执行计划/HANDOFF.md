@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-683.md](waves/wave-683.md)：收口 `[x] DX-63`（链式 `T? ?? T? -> T?`）、`[x] DX-91`（`if`/`else if` 条件列表省略内层双括号并同步全仓 300+ 文件清零多行 `if ((`）与 `[x] DX-92`（`.rx` 属性复用 `lexical.tokens` 取代粗糙字节扫描），修复 `test/build/frontend.zig` `.strip` 对齐，`w683-stage2==w683-stage3` 与全套测试全过。
+- [wave-684.md](waves/wave-684.md)：收口 `[x] CM-1`（`Map`/`Set` 单块 64B 对齐列式存储重构、按需 `hashes: u32` 免重算、全链路 `growth`/`store`/`json_codec`/`mut` 同步及 `UmbraStr.fromSlice` 4..12B 免 `@memcpy` 重叠字加载），空闲实测 7/7 `Map` 基准全超 Blood（`0.41x–0.90x`），`STAGE1_SMOKE=PASS` 与全套测试全过。
 
 ## Next Queue
 
-1. **高优先级列式容器与在线扫描主线 `CM-1..4`（[zx_columnar_map_views_plan.md](../../zx_columnar_map_views_plan.md)，协同收口 `BT-30`）**：`CM-1`（`map_runtime` 单块 64B 对齐列式存储重构与 `growth`/`store/epoch`/`json_codec` 同步）→ `CM-2`（`.values`/`.keys` 零拷贝投影 + `.filter(pred).value.length` 无分支计数融合）→ `CM-3`（三阶段晋升 `stage0` + `BT-30` 隔离基准验收）→ `CM-4`（工具链双容器清理与仓内文档同步，不含官网）。
-2. **`DX-86(2)` / `DX-93` / `DX-84` 余项 → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*`**。
+1. **高优先级列式容器与在线扫描主线 `CM-2..4`（[zx_columnar_map_views_plan.md](../../zx_columnar_map_views_plan.md)，协同收口 `BT-30`）**：`CM-2`（ZX/RX `.values`/`.keys` 零拷贝投影 + `UmbraStr` 三档安全降级 + `.filter(pred).value.{length,is_empty,is_not_empty}` 无分支计数/短路融合）→ `CM-3`（三阶段晋升 `stage0` + `BT-30` `gh_archive_online_scan` 隔离基准验收）→ `CM-4`（工具链双容器清理与仓内文档同步，不含官网）。
+2. **外部资源 `owned ref` 零新语法局部自动回收与 RX 容器式 `<Provider ref>` 短命资源 `SR-1..4`（[zx_scoped_ref_lifecycle_plan.md](../../zx_scoped_ref_lifecycle_plan.md)）→ `DX-86(2)` / `DX-93` / `DX-84` 余项 → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*`**。

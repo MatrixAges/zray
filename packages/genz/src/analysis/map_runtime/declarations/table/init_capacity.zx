@@ -43,7 +43,9 @@ export default function initCapacity(mut s: RuntimeState, symbols: Symbols): voi
     const clamped = identifier(s.context, "clamped")
     const bcount = identifier(s.context, "bcount")
     const cap = identifier(s.context, "cap")
-    const entries = identifier(s.context, "entries")
+    const cols = identifier(s.context, "cols")
+    const cols_keys = field(s.context, cols, "keys")
+    const cols_vals = field(s.context, cols, "vals")
     const ctrl = identifier(s.context, "ctrl")
     const slots = identifier(s.context, "slots")
 
@@ -87,23 +89,20 @@ export default function initCapacity(mut s: RuntimeState, symbols: Symbols): voi
     binding(s.context, { name: "bcount", type_expr: symbols.u32_prim, value: buckets })
     binding(s.context, { name: "cap", type_expr: symbols.u32_prim, value: max_load })
 
-    const alloc = methodCall(
-        s.context,
-        symbols.allocator,
-        "alloc",
-        [symbols.entry, cap]
-    )
+    const alloc = callId(s.context, "allocCols", [symbols.allocator, cap])
 
     const allocated = tryValue(s.context, alloc)
+
+    const raw_slc = callId(s.context, "colRawSlice", [cols_keys, cap])
 
     const free = methodCall(
         s.context,
         symbols.allocator,
         "free",
-        [entries]
+        [raw_slc]
     )
 
-    binding(s.context, { name: "entries", value: allocated })
+    binding(s.context, { name: "cols", value: allocated })
     errdefer(s.context, free)
 
     allocBuckets(s, symbols, {
@@ -116,8 +115,6 @@ export default function initCapacity(mut s: RuntimeState, symbols: Symbols): voi
 
     memsetEmpty(s.context, symbols, { ctrl, bcount })
 
-    const entries_ptr = field(s.context, entries, "ptr")
-
     const bucket_mask = binary(
         s.context,
         O.Subtract,
@@ -126,7 +123,8 @@ export default function initCapacity(mut s: RuntimeState, symbols: Symbols): voi
     )
 
     const map = mapObject(s, {
-        entries_ptr,
+        keys_ptr: cols_keys,
+        vals_ptr: cols_vals,
         len: symbols.zero,
         cap,
         ctrl_ptr: ctrl,

@@ -20,10 +20,11 @@ export default function deleteCow(
     symbols: Symbols,
     env: Env
 ): Output {
-    const new_entries_id = identifier(s.context, "new_entries")
+    const new_cols_id = identifier(s.context, "new_cols")
     const new_ctrl_id = identifier(s.context, "new_ctrl")
     const new_slots_id = identifier(s.context, "new_slots")
-    const new_entries_ptr = field(s.context, new_entries_id, "ptr")
+    const new_cols_keys = field(s.context, new_cols_id, "keys")
+    const new_cols_vals = field(s.context, new_cols_id, "vals")
 
     const excl_yes_start = stmtPos(s)
 
@@ -32,7 +33,8 @@ export default function deleteCow(
     const excl_yes_count = stmtPos(s) - excl_yes_start
 
     const cow_res_obj = mapObject(s, {
-        entries_ptr: new_entries_ptr,
+        keys_ptr: new_cols_keys,
+        vals_ptr: new_cols_vals,
         len: env.self_len,
         cap: env.self_len,
         ctrl_ptr: new_ctrl_id,
@@ -45,16 +47,22 @@ export default function deleteCow(
 
     cowClone(s, symbols, {
         names: {
-            entries: "new_entries",
+            cols: "new_cols",
             raw: "new_raw",
             ctrl: "new_ctrl",
             slots: "new_slots"
         },
-        ids: { entries: new_entries_id, ctrl: new_ctrl_id, slots: new_slots_id },
+        ids: {
+            cols_keys: new_cols_keys,
+            cols_vals: new_cols_vals,
+            ctrl: new_ctrl_id,
+            slots: new_slots_id
+        },
         bucket_count: env.bcount_id,
-        alloc_fn: env.alloc_fn,
         self_fields: {
-            entries: env.self_entries,
+            keys: env.self_keys,
+            vals: env.self_vals,
+            cap: env.self_cap,
             ctrl: env.self_ctrl,
             slots: env.self_slots,
             len: env.self_len

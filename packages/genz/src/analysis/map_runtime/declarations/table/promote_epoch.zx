@@ -1,3 +1,4 @@
+import { field } from "@/ast/emit"
 import { addFn, errorUnion, fieldsOf, idents, stdPath } from "@runtime_ast/mut"
 
 import promoteEpochBody from "./promote_epoch_body"
@@ -21,7 +22,7 @@ export default function promoteEpoch(mut s: RuntimeState, symbols: Symbols): voi
         "promoteFn",
         "arenaContainsFn",
         "bcount",
-        "new_entries",
+        "new_cols",
         "new_ctrl",
         "new_slots",
         "i",
@@ -29,7 +30,8 @@ export default function promoteEpoch(mut s: RuntimeState, symbols: Symbols): voi
     ])
 
     const field_names = [
-        "entries",
+        "keys",
+        "vals",
         "len",
         "ctrl",
         "slots",
@@ -38,14 +40,17 @@ export default function promoteEpoch(mut s: RuntimeState, symbols: Symbols): voi
     ]
 
     const self_flds = fieldsOf(s.context, symbols.self_id, field_names)
+    const new_cols_keys = field(s.context, ids[9], "keys")
+    const new_cols_vals = field(s.context, ids[9], "vals")
 
     const lp = promoteEpochLoop(s, symbols, {
-        self_entries: self_flds[0],
-        self_len: self_flds[1],
-        self_ctrl: self_flds[2],
-        self_slots: self_flds[3],
-        self_mask: self_flds[4],
-        self_growth: self_flds[5],
+        self_keys: self_flds[0],
+        self_vals: self_flds[1],
+        self_len: self_flds[2],
+        self_ctrl: self_flds[3],
+        self_slots: self_flds[4],
+        self_mask: self_flds[5],
+        self_growth: self_flds[6],
         dst: ids[0],
         src_arena: ids[1],
         map: ids[2],
@@ -54,18 +59,20 @@ export default function promoteEpoch(mut s: RuntimeState, symbols: Symbols): voi
         claim: ids[5],
         promote_fn: ids[6],
         ac_fn: ids[7],
-        new_entries: ids[9],
+        new_cols_keys,
+        new_cols_vals,
         i: ids[12]
     })
 
     const st = promoteEpochStats(s, symbols, {
-        self_len: self_flds[1],
-        self_mask: self_flds[4],
-        self_growth: self_flds[5],
+        self_len: self_flds[2],
+        self_mask: self_flds[5],
+        self_growth: self_flds[6],
         bcount: ids[8],
         stats: ids[4],
         entries_bytes: ids[13],
-        new_entries: ids[9],
+        new_cols_keys,
+        new_cols_vals,
         new_ctrl: ids[10],
         new_slots: ids[11]
     })
@@ -73,13 +80,15 @@ export default function promoteEpoch(mut s: RuntimeState, symbols: Symbols): voi
     const body = promoteEpochBody(s, symbols, {
         dst: ids[0],
         bcount: ids[8],
+        new_cols_vals,
         new_ctrl: ids[10],
         new_slots: ids[11],
         i: ids[12],
-        self_len: self_flds[1],
-        self_ctrl: self_flds[2],
-        self_slots: self_flds[3],
-        self_mask: self_flds[4],
+        self_vals: self_flds[1],
+        self_len: self_flds[2],
+        self_ctrl: self_flds[3],
+        self_slots: self_flds[4],
+        self_mask: self_flds[5],
         not_in_arena: lp.not_in_arena,
         len_zero_start: lp.len_zero_start,
         len_zero_count: lp.len_zero_count,

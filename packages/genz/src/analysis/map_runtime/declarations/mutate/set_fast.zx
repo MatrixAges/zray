@@ -23,6 +23,7 @@ export type FastPlan = { fast_cond: u32, start: u32, count: u32 }
 export type Input = {
     env: Env,
     val_id: u32,
+    h_id: u32,
     tag_id: u32,
     gmask_id: u32,
     g_id: u32,
@@ -50,6 +51,7 @@ export default function setFast(
     const e = setFastExprs(s, symbols, {
         env,
         val_id: spec.val_id,
+        h_id: spec.h_id,
         g_id: spec.g_id,
         ms_id: spec.ms_id,
         em_id: spec.em_id,
@@ -61,7 +63,6 @@ export default function setFast(
     const eql_hit_start = stmtPos(s)
 
     binding(s.context, { name: "prev", type_expr: env.opt_v, value: e.entry_val })
-    variable(s.context, { name: "res", value: symbols.self_id })
     expressionStatement(s.context, e.update_call)
     result(s.context, e.hit_ret)
 
@@ -87,7 +88,10 @@ export default function setFast(
     const em_yes_start = stmtPos(s)
 
     binding(s.context, { name: "b", value: e.b_em })
-    assignment(s.context, e.self_e_dst, e.new_entry)
+    expressionStatement(s.context, e.set_key_call)
+    expressionStatement(s.context, e.set_val_call)
+    expressionStatement(s.context, e.set_hash_call)
+    expressionStatement(s.context, e.set_cap_call)
     assignment(s.context, e.self_c_dst, spec.tag_id)
     assignment(s.context, e.self_s_dst, env.self_len)
     variable(s.context, { name: "res", value: symbols.self_id })

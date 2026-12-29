@@ -16,7 +16,17 @@ export default function prepare(mut s: RuntimeState): Symbols {
     const k = identifier(s.context, "K")
     const v = identifier(s.context, "V")
     const stored_key = identifier(s.context, "StoredKey")
-    const entry = identifier(s.context, "Entry")
+    const keys_ptr_ty = identifier(s.context, "KeysPtr")
+    const vals_ptr_ty = identifier(s.context, "ValsPtr")
+    const val_cap_ptr_ty = identifier(s.context, "ValCapPtr")
+    const col_pair_ty = identifier(s.context, "ColPair")
+    const slice_entry_ty = identifier(s.context, "SliceEntry")
+    const has_key_payload_id = identifier(s.context, "has_key_payload")
+    const has_val_payload_id = identifier(s.context, "has_val_payload")
+    const has_slice_val_id = identifier(s.context, "has_slice_val")
+    const need_cached_hash_id = identifier(s.context, "need_cached_hash")
+    const is_str_key_id = identifier(s.context, "is_str_key")
+    const is_plain_scalar_val_id = identifier(s.context, "is_plain_scalar_val")
 
     const u8_prim = primitive(s.context, P.U8)
     const u32_prim = primitive(s.context, P.U32)
@@ -44,7 +54,17 @@ export default function prepare(mut s: RuntimeState): Symbols {
         k,
         v,
         stored_key,
-        entry,
+        keys_ptr_ty,
+        vals_ptr_ty,
+        val_cap_ptr_ty,
+        col_pair_ty,
+        slice_entry_ty,
+        has_key_payload_id,
+        has_val_payload_id,
+        has_slice_val_id,
+        need_cached_hash_id,
+        is_str_key_id,
+        is_plain_scalar_val_id,
         u8_prim,
         u32_prim,
         u64_prim,

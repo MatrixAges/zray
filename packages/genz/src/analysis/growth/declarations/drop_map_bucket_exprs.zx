@@ -3,6 +3,7 @@ import {
     binary,
     builtin,
     call,
+    field,
     identifier,
     integer,
     slice
@@ -16,7 +17,8 @@ import type { Context } from "@/ast/emit"
 import type { Symbols } from "./model"
 
 export type Input = {
-    val_entries: u32,
+    t_id: u32,
+    val_keys: u32,
     val_cap: u32,
     val_mask: u32,
     val_slots: u32,
@@ -25,7 +27,7 @@ export type Input = {
 }
 
 export type Output = {
-    free_entries: u32,
+    free_cols: u32,
     mask_nz: u32,
     bcount_expr: u32,
     raw_ptr: u32,
@@ -40,15 +42,19 @@ export default function dropMapBucketExprs(
     const bcount_id = identifier(ctx, "bcount")
     const raw_id = identifier(ctx, "raw")
 
-    const entries_slc = slice(
+    const col_raw_fn = field(ctx, spec.t_id, "colRawSlice")
+
+    const col_raw_slc = call(
         ctx,
-        { target: spec.val_entries, start: syms.zero, end: spec.val_cap }
+        col_raw_fn,
+        [spec.val_keys, spec.val_cap],
+        false
     )
 
-    const free_entries = call(
+    const free_cols = call(
         ctx,
         spec.free_fn,
-        [entries_slc],
+        [col_raw_slc],
         false
     )
 
@@ -97,7 +103,7 @@ export default function dropMapBucketExprs(
     )
 
     return {
-        free_entries,
+        free_cols,
         mask_nz,
         bcount_expr,
         raw_ptr,

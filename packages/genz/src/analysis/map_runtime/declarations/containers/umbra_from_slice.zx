@@ -7,10 +7,10 @@ import {
     builtin,
     constSlice,
     dereference,
-    expressionStatement,
     field,
     identifier,
     integer,
+    primitive,
     result,
     slice,
     subscript,
@@ -19,7 +19,8 @@ import {
 } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
-    ExpressionsBuiltinName as B
+    ExpressionsBuiltinName as B,
+    ExpressionsPrimitive as P
 } from "@/printer/model"
 import { addFn, asType, objectValues } from "@runtime_ast/mut"
 
@@ -34,18 +35,18 @@ export default function buildFromSlice(
     spec: Input
 ): void {
     const str_ty = constSlice(s.context, symbols.u8_prim)
+    const u6_ty = primitive(s.context, P.U6)
 
     const s_id = identifier(s.context, "s")
     const n_id = identifier(s.context, "n")
-    const tail_id = identifier(s.context, "tail")
     const buf_id = identifier(s.context, "buf")
-    const rem_id = identifier(s.context, "rem")
     const s_len = field(s.context, s_id, "len")
     const s_ptr = field(s.context, s_id, "ptr")
 
     const four = integer(s.context, 4)
     const five = integer(s.context, 5)
     const six = integer(s.context, 6)
+    const eight = integer(s.context, 8)
     const twelve = integer(s.context, 12)
     const n32 = integer(s.context, 32)
 
@@ -61,6 +62,13 @@ export default function buildFromSlice(
         O.Greater,
         n_id,
         twelve
+    )
+
+    const n_ge8 = binary(
+        s.context,
+        O.GreaterEqual,
+        n_id,
+        eight
     )
 
     const n_ge4 = binary(
@@ -97,12 +105,8 @@ export default function buildFromSlice(
         n32
     )
 
-    const n_u32 = asType(
-        s.context,
-        symbols.u32_prim,
-        builtin(s.context, B.IntCast, [n_id])
-    )
-
+    const n_cast = builtin(s.context, B.IntCast, [n_id])
+    const n_u32 = asType(s.context, symbols.u32_prim, n_cast)
     const n_u64 = asType(s.context, symbols.u64_prim, n_u32)
 
     const w0_p4 = binary(
@@ -115,39 +119,95 @@ export default function buildFromSlice(
     const ptr_int = builtin(s.context, B.IntFromPtr, [s_ptr])
     const w1_ptr = asType(s.context, symbols.u64_prim, ptr_int)
 
-    const rem_expr = binary(
+    const off8 = binary(
+        s.context,
+        O.Subtract,
+        n_id,
+        eight
+    )
+
+    const ptr8 = binary(
+        s.context,
+        O.Add,
+        s_ptr,
+        off8
+    )
+
+    const slc8 = slice(s.context, { target: ptr8, start: symbols.zero, end: eight })
+    const dr8 = dereference(s.context, slc8)
+    const bc8 = builtin(s.context, B.BitCast, [dr8])
+    const last8 = asType(s.context, symbols.u64_prim, bc8)
+
+    const rem8 = binary(
+        s.context,
+        O.Subtract,
+        twelve,
+        n_id
+    )
+
+    const bits8 = binary(
+        s.context,
+        O.ShiftLeft,
+        rem8,
+        symbols.three
+    )
+
+    const sh8_cast = builtin(s.context, B.IntCast, [bits8])
+    const sh8 = asType(s.context, u6_ty, sh8_cast)
+
+    const tail8 = binary(
+        s.context,
+        O.ShiftRight,
+        last8,
+        sh8
+    )
+
+    const off4 = binary(
         s.context,
         O.Subtract,
         n_id,
         four
     )
 
-    const rem_nz = binary(
+    const ptr4 = binary(
         s.context,
-        O.NotEqual,
-        rem_id,
-        symbols.zero
+        O.Add,
+        s_ptr,
+        off4
     )
 
-    const tail_dst = slice(
+    const slc4 = slice(s.context, { target: ptr4, start: symbols.zero, end: four })
+    const dr4 = dereference(s.context, slc4)
+    const bc4 = builtin(s.context, B.BitCast, [dr4])
+    const last4_u32 = asType(s.context, symbols.u32_prim, bc4)
+    const last4 = asType(s.context, symbols.u64_prim, last4_u32)
+
+    const rem4 = binary(
         s.context,
-        { target: tail_id, start: symbols.zero, end: rem_id }
+        O.Subtract,
+        eight,
+        n_id
     )
 
-    const tail_src = slice(s.context, { target: s_id, start: four, end: n_id })
-    const tail_copy = builtin(s.context, B.Memcpy, [tail_dst, tail_src])
-
-    const tail_u64 = asType(
+    const bits4 = binary(
         s.context,
-        symbols.u64_prim,
-        builtin(s.context, B.BitCast, [tail_id])
+        O.ShiftLeft,
+        rem4,
+        symbols.three
     )
 
-    const buf_u64 = asType(
+    const sh4_cast = builtin(s.context, B.IntCast, [bits4])
+    const sh4 = asType(s.context, u6_ty, sh4_cast)
+
+    const tail4 = binary(
         s.context,
-        symbols.u64_prim,
-        builtin(s.context, B.BitCast, [buf_id])
+        O.ShiftRight,
+        last4,
+        sh4
     )
+
+    const bc_buf = builtin(s.context, B.BitCast, [buf_id])
+    const buf_u64 = asType(s.context, symbols.u64_prim, bc_buf)
 
     const w0_le3 = binary(
         s.context,
@@ -158,7 +218,8 @@ export default function buildFromSlice(
 
     const ret_empty = wordsObject(s, symbols.zero, symbols.zero)
     const ret_long = wordsObject(s, w0_p4, w1_ptr)
-    const ret_mid = wordsObject(s, w0_p4, tail_u64)
+    const ret_ge8 = wordsObject(s, w0_p4, tail8)
+    const ret_ge4 = wordsObject(s, w0_p4, tail4)
     const ret_short = wordsObject(s, w0_le3, symbols.zero)
 
     const empty_start = stmtPos(s)
@@ -173,28 +234,17 @@ export default function buildFromSlice(
 
     const long_count = stmtPos(s) - long_start
 
-    const cp_start = stmtPos(s)
+    const ge8_start = stmtPos(s)
 
-    expressionStatement(s.context, tail_copy)
+    result(s.context, ret_ge8)
 
-    const cp_count = stmtPos(s) - cp_start
+    const ge8_count = stmtPos(s) - ge8_start
 
-    const mid_start = stmtPos(s)
+    const ge4_start = stmtPos(s)
 
-    variable(s.context, { name: "tail", type_expr: spec.bytes8_ty, value: spec.zero8 })
-    binding(s.context, { name: "rem", value: rem_expr })
+    result(s.context, ret_ge4)
 
-    branch(s.context, {
-        condition: rem_nz,
-        yes_start: cp_start,
-        yes_count: cp_count,
-        no_start: 0,
-        no_count: 0
-    })
-
-    result(s.context, ret_mid)
-
-    const mid_count = stmtPos(s) - mid_start
+    const ge4_count = stmtPos(s) - ge4_start
 
     const set5_start = stmtPos(s)
 
@@ -237,9 +287,17 @@ export default function buildFromSlice(
     })
 
     branch(s.context, {
+        condition: n_ge8,
+        yes_start: ge8_start,
+        yes_count: ge8_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
         condition: n_ge4,
-        yes_start: mid_start,
-        yes_count: mid_count,
+        yes_start: ge4_start,
+        yes_count: ge4_count,
         no_start: 0,
         no_count: 0
     })

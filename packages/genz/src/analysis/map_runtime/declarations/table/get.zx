@@ -1,5 +1,5 @@
 import { stmtPos } from "@/analysis/runtime_ast"
-import { branch, field, identifier, result, subscript } from "@/ast/emit"
+import { branch, identifier, result } from "@/ast/emit"
 import { ExpressionsKind } from "@/printer/model"
 import { addFn, methodCall, wrapper } from "@runtime_ast/mut"
 
@@ -12,10 +12,12 @@ export default function get(mut s: RuntimeState, symbols: Symbols): void {
     const key_id = identifier(s.context, "key")
     const slot_id = identifier(s.context, "slot")
 
-    const self_entries = field(s.context, symbols.self_id, "entries")
-
-    const entry_at = subscript(s.context, self_entries, slot_id)
-    const entry_val = field(s.context, entry_at, "val")
+    const entry_val = methodCall(
+        s.context,
+        symbols.self_id,
+        "valAt",
+        [slot_id]
+    )
 
     const find_call = methodCall(
         s.context,

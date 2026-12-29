@@ -4,7 +4,8 @@ import { appendFields } from "@runtime_ast/mut"
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
 
 export type Input = {
-    entries_ptr: u32,
+    keys_ptr: u32,
+    vals_ptr: u32,
     len: u32,
     cap: u32,
     ctrl_ptr: u32,
@@ -15,7 +16,8 @@ export type Input = {
 
 export default function mapObject(mut s: RuntimeState, spec: Input): u32 {
     const appended = appendFields(s, [
-        { name: "entries", value: spec.entries_ptr },
+        { name: "keys", value: spec.keys_ptr },
+        { name: "vals", value: spec.vals_ptr },
         { name: "len", value: spec.len },
         { name: "cap", value: spec.cap },
         { name: "ctrl", value: spec.ctrl_ptr },

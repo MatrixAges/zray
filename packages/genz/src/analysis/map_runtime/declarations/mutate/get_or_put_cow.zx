@@ -17,10 +17,12 @@ export default function getOrPutCow(
     symbols: Symbols,
     env: Env
 ): Output {
-    const ids = idents(s.context, ["cow_entries", "cow_ctrl", "cow_slots"])
-    const entries = ids[0]
+    const ids = idents(s.context, ["cow_cols", "cow_ctrl", "cow_slots"])
+    const cols = ids[0]
     const ctrl = ids[1]
     const slots = ids[2]
+    const cols_keys = field(s.context, cols, "keys")
+    const cols_vals = field(s.context, cols, "vals")
 
     const shared = binary(
         s.context,
@@ -50,7 +52,6 @@ export default function getOrPutCow(
         symbols.one
     )
 
-    const ptr = field(s.context, entries, "ptr")
     const target = dereference(s.context, symbols.self_id)
 
     const start = stmtPos(s)
@@ -59,16 +60,22 @@ export default function getOrPutCow(
 
     cowClone(s, symbols, {
         names: {
-            entries: "cow_entries",
+            cols: "cow_cols",
             raw: "cow_raw",
             ctrl: "cow_ctrl",
             slots: "cow_slots"
         },
-        ids: { entries, ctrl, slots },
+        ids: {
+            cols_keys,
+            cols_vals,
+            ctrl,
+            slots
+        },
         bucket_count: env.bcount_id,
-        alloc_fn: env.alloc_fn,
         self_fields: {
-            entries: env.self_entries,
+            keys: env.self_keys,
+            vals: env.self_vals,
+            cap: env.self_cap,
             ctrl: env.self_ctrl,
             slots: env.self_slots,
             len: env.self_len
@@ -76,7 +83,8 @@ export default function getOrPutCow(
     })
 
     const owned = mapObject(s, {
-        entries_ptr: ptr,
+        keys_ptr: cols_keys,
+        vals_ptr: cols_vals,
         len: env.self_len,
         cap: env.self_len,
         ctrl_ptr: ctrl,

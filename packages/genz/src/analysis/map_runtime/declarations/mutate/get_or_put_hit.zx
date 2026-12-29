@@ -1,6 +1,6 @@
 import { stmtPos } from "@/analysis/runtime_ast"
-import { address, field, identifier, result, subscript } from "@/ast/emit"
-import { callId } from "@runtime_ast/mut"
+import { identifier, result, subscript } from "@/ast/emit"
+import { callId, methodCall } from "@runtime_ast/mut"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
 import type { Env } from "./env"
@@ -11,16 +11,29 @@ export type Input = { env: Env, b_id: u32 }
 export default function getOrPutHit(mut s: RuntimeState, spec: Input): Hit {
     const { env } = spec
 
+    const self_id = identifier(s.context, "self")
     const slot = identifier(s.context, "slot_idx")
     const index = subscript(s.context, env.self_slots, spec.b_id)
-    const entry = subscript(s.context, env.self_entries, slot)
-    const key = field(s.context, entry, "key")
-    const ptr = address(s.context, entry)
+
+    const key = methodCall(
+        s.context,
+        self_id,
+        "keyAt",
+        [slot]
+    )
+
+    const slice_ent = methodCall(
+        s.context,
+        self_id,
+        "sliceEntryAt",
+        [slot]
+    )
+
     const eql = callId(s.context, "eqlStoredKey", [key, env.sk_id])
 
     const hit_start = stmtPos(s)
 
-    result(s.context, ptr)
+    result(s.context, slice_ent)
 
     return {
         eql_call: eql,

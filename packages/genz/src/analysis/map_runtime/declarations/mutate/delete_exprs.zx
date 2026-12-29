@@ -82,8 +82,13 @@ export default function deleteExprs(
     })
 
     const del_slot_expr = subscript(ctx, env.self_slots, ids.found_id)
-    const del_entry = subscript(ctx, env.self_entries, ids.del_slot_id)
-    const prev_expr = field(ctx, del_entry, "val")
+
+    const prev_expr = methodCall(
+        ctx,
+        symbols.self_id,
+        "valAt",
+        [ids.del_slot_id]
+    )
 
     const len_is_one = binary(
         ctx,

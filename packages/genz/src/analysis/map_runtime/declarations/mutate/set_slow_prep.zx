@@ -1,6 +1,6 @@
-import { binary, identifier, integer, object } from "@/ast/emit"
+import { binary, identifier, integer } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-import { appendFields, callId } from "@runtime_ast/mut"
+import { callId } from "@runtime_ast/mut"
 
 import { probeInit } from "../ast"
 
@@ -10,6 +10,7 @@ import type { Env } from "./env"
 
 export type SlowPrep = {
     val_id: u32,
+    h_id: u32,
     tag_id: u32,
     gmask_id: u32,
     g_id: u32,
@@ -20,7 +21,6 @@ export type SlowPrep = {
     target_bcount_id: u32,
     need_rehash_id: u32,
     tomb_sent: u32,
-    entry_obj: u32,
     mask_zero: u32,
     gmask_expr: u32,
     new_len_expr: u32,
@@ -49,20 +49,6 @@ export default function setSlowPrep(
     const need_rehash_id = identifier(s.context, "need_rehash")
     const n15 = integer(s.context, 15)
     const tomb_sent = integer(s.context, 4294967295)
-
-    const entry_fields = appendFields(
-        s,
-        [
-            { name: "key", value: env.sk_id },
-            { name: "val", value: val_id },
-            { name: "val_cap", value: env.entry_val_cap }
-        ]
-    )
-
-    const entry_obj = object(
-        s.context,
-        { type_expr: null, first: entry_fields.start, count: entry_fields.count }
-    )
 
     const mask_zero = binary(
         s.context,
@@ -134,6 +120,7 @@ export default function setSlowPrep(
 
     return {
         val_id,
+        h_id,
         tag_id,
         gmask_id,
         g_id,
@@ -144,7 +131,6 @@ export default function setSlowPrep(
         target_bcount_id,
         need_rehash_id,
         tomb_sent,
-        entry_obj,
         mask_zero,
         gmask_expr,
         new_len_expr,

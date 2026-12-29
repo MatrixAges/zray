@@ -1,20 +1,17 @@
 import { stmtPos } from "@/analysis/runtime_ast"
 import {
-    address,
     assignment,
     binary,
     binding,
     branch,
     breakLoop,
-    constSlice,
-    field,
     integer,
     subscript,
     variable,
     whileLoop
 } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
-import { addFn, callId, idents, wrapper } from "@runtime_ast/mut"
+import { addFn, asType, callId, idents, wrapper } from "@runtime_ast/mut"
 
 import { ctzU32, memsetEmpty, probeInit, probeNext, truncU32 } from "../ast"
 
@@ -22,12 +19,13 @@ import type { State as RuntimeState } from "@/analysis/runtime_ast"
 import type { Symbols } from "../model"
 
 export default function rehash(mut s: RuntimeState, symbols: Symbols): void {
-    const entries_ty = constSlice(s.context, symbols.entry)
     const ctrl_ty = wrapper(s, K.ManyPointer, symbols.u8_prim)
     const slots_ty = wrapper(s, K.ManyPointer, symbols.u32_prim)
 
     const ids = idents(s.context, [
-        "entries",
+        "keys",
+        "col_cap",
+        "count",
         "ctrl",
         "slots",
         "bucket_mask",
@@ -41,18 +39,20 @@ export default function rehash(mut s: RuntimeState, symbols: Symbols): void {
         "b"
     ])
 
-    const entries_id = ids[0]
-    const ctrl_id = ids[1]
-    const slots_id = ids[2]
-    const mask_id = ids[3]
-    const gmask_id = ids[4]
-    const i_id = ids[5]
-    const h_id = ids[6]
-    const tag_id = ids[7]
-    const g_id = ids[8]
-    const step_id = ids[9]
-    const em_id = ids[10]
-    const b_id = ids[11]
+    const keys_id = ids[0]
+    const col_cap_id = ids[1]
+    const count_id = ids[2]
+    const ctrl_id = ids[3]
+    const slots_id = ids[4]
+    const mask_id = ids[5]
+    const gmask_id = ids[6]
+    const i_id = ids[7]
+    const h_id = ids[8]
+    const tag_id = ids[9]
+    const g_id = ids[10]
+    const step_id = ids[11]
+    const em_id = ids[12]
+    const b_id = ids[13]
 
     const n15 = integer(s.context, 15)
     const n128 = integer(s.context, 128)
@@ -71,15 +71,13 @@ export default function rehash(mut s: RuntimeState, symbols: Symbols): void {
         n15
     )
 
-    const entry_at = subscript(s.context, entries_id, i_id)
-    const entry_key = field(s.context, entry_at, "key")
-    const entries_len = field(s.context, entries_id, "len")
+    const count_usize = asType(s.context, symbols.usize_prim, count_id)
 
     const i_cond = binary(
         s.context,
         O.Less,
         i_id,
-        entries_len
+        count_usize
     )
 
     const i_next = binary(
@@ -89,8 +87,7 @@ export default function rehash(mut s: RuntimeState, symbols: Symbols): void {
         symbols.one
     )
 
-    const entry_key_addr = address(s.context, entry_key)
-    const hash_call = callId(s.context, "hashStoredKey", [entry_key_addr])
+    const hash_call = callId(s.context, "slotHash", [keys_id, col_cap_id, i_id])
     const h2_call = callId(s.context, "h2", [h_id])
     const init_g = probeInit(s.context, symbols, { h: h_id, mask: gmask_id })
     const match_em = callId(s.context, "matchByte", [ctrl_id, g_id, n128])
@@ -180,7 +177,9 @@ export default function rehash(mut s: RuntimeState, symbols: Symbols): void {
     addFn(s, {
         name: "rehashBuckets",
         params: [
-            { name: "entries", value: entries_ty },
+            { name: "keys", value: symbols.keys_ptr_ty },
+            { name: "col_cap", value: symbols.u32_prim },
+            { name: "count", value: symbols.u32_prim },
             { name: "ctrl", value: ctrl_ty },
             { name: "slots", value: slots_ty },
             { name: "bucket_mask", value: symbols.u32_prim }

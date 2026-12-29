@@ -1,14 +1,10 @@
 import { stmtPos } from "@/analysis/runtime_ast"
 import {
-    address,
     binary,
     expressionStatement,
-    field,
     identifier,
     result,
-    subscript,
-    tuple,
-    variable
+    tuple
 } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 import { callId } from "@runtime_ast/mut"
@@ -36,24 +32,23 @@ export default function setHitInplace(
 
     const slot_idx_id = identifier(s.context, "slot_idx")
     const prev_id = identifier(s.context, "prev")
-    const res_entries = field(s.context, env.res_id, "entries")
-    const res_entry = subscript(s.context, res_entries, slot_idx_id)
-    const res_entry_addr = address(s.context, res_entry)
 
     const update_call = callId(s.context, "updateSlotVal", [
         symbols.allocator,
-        res_entry_addr,
+        env.self_keys,
+        env.self_vals,
+        env.self_cap,
+        slot_idx_id,
         spec.val_id,
         env.val_cap_id,
         env.excl_id,
         env.drop_prev_id
     ])
 
-    const inplace_ret = tuple(s.context, [env.res_id, prev_id])
+    const inplace_ret = tuple(s.context, [symbols.self_id, prev_id])
 
     const start = stmtPos(s)
 
-    variable(s.context, { name: "res", value: symbols.self_id })
     expressionStatement(s.context, update_call)
     result(s.context, inplace_ret)
 

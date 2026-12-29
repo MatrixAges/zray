@@ -1,0 +1,188 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    builtin,
+    comptime as comptimeExpr,
+    expressionStatement,
+    identifier,
+    result,
+    slice,
+    subscript
+} from "@/ast/emit"
+import { ExpressionsBuiltinName as B } from "@/printer/model"
+import { addFn, asType, callId, ifStmt } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function colSlots(mut s: RuntimeState, symbols: Symbols): void {
+    emitHashAccess(mut s, symbols)
+    emitCapAccess(mut s, symbols)
+}
+
+function emitHashAccess(mut s: RuntimeState, symbols: Symbols): void {
+    const k_id = identifier(s.context, "k_ptr")
+    const c_id = identifier(s.context, "c")
+    const idx_id = identifier(s.context, "idx")
+    const hp = callId(s.context, "hashesPtr", [k_id, c_id])
+    const ct_hash = comptimeExpr(s.context, symbols.need_cached_hash_id)
+
+    const h_trunc = asType(
+        s.context,
+        symbols.u32_prim,
+        builtin(s.context, B.Truncate, [identifier(s.context, "h")])
+    )
+
+    const set_y = stmtPos(s)
+
+    assignment(s.context, subscript(s.context, hp, idx_id), h_trunc)
+
+    const set_yc = stmtPos(s) - set_y
+    const set_s = stmtPos(s)
+
+    ifStmt(s.context, { condition: ct_hash, yes_start: set_y, yes_count: set_yc })
+
+    const set_c = stmtPos(s) - set_s
+
+    addFn(s, {
+        name: "setHashAt",
+        params: [
+            { name: "k_ptr", value: symbols.keys_ptr_ty },
+            { name: "c", value: symbols.u32_prim },
+            { name: "idx", value: symbols.usize_prim },
+            { name: "h", value: symbols.u64_prim }
+        ],
+        return_type: symbols.void_prim,
+        body_start: set_s,
+        body_count: set_c,
+        inlined: true,
+        exported: true
+    })
+
+    const get_y = stmtPos(s)
+
+    result(
+        s.context,
+        asType(s.context, symbols.u64_prim, subscript(s.context, hp, idx_id))
+    )
+
+    const get_yc = stmtPos(s) - get_y
+    const get_s = stmtPos(s)
+
+    ifStmt(s.context, { condition: ct_hash, yes_start: get_y, yes_count: get_yc })
+
+    result(
+        s.context,
+        callId(
+            s.context,
+            "hashStoredKey",
+            [callId(s.context, "keyPtrAt", [k_id, idx_id])]
+        )
+    )
+
+    const get_c = stmtPos(s) - get_s
+
+    addFn(s, {
+        name: "slotHash",
+        params: [
+            { name: "k_ptr", value: symbols.keys_ptr_ty },
+            { name: "c", value: symbols.u32_prim },
+            { name: "idx", value: symbols.usize_prim }
+        ],
+        return_type: symbols.u64_prim,
+        body_start: get_s,
+        body_count: get_c,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitCapAccess(mut s: RuntimeState, symbols: Symbols): void {
+    const k_id = identifier(s.context, "k_ptr")
+    const c_id = identifier(s.context, "c")
+    const idx_id = identifier(s.context, "idx")
+    const cp = callId(s.context, "valCapsPtr", [k_id, c_id])
+    const ct_cap = comptimeExpr(s.context, symbols.has_slice_val_id)
+
+    const get_y = stmtPos(s)
+
+    result(s.context, subscript(s.context, cp, idx_id))
+
+    const get_yc = stmtPos(s) - get_y
+    const get_s = stmtPos(s)
+
+    ifStmt(s.context, { condition: ct_cap, yes_start: get_y, yes_count: get_yc })
+    result(s.context, symbols.zero)
+
+    const get_c = stmtPos(s) - get_s
+
+    addFn(s, {
+        name: "valCapAt",
+        params: [
+            { name: "k_ptr", value: symbols.keys_ptr_ty },
+            { name: "c", value: symbols.u32_prim },
+            { name: "idx", value: symbols.usize_prim }
+        ],
+        return_type: symbols.usize_prim,
+        body_start: get_s,
+        body_count: get_c,
+        inlined: true,
+        exported: true
+    })
+
+    const set_y = stmtPos(s)
+
+    assignment(s.context, subscript(s.context, cp, idx_id), identifier(s.context, "vc"))
+
+    const set_yc = stmtPos(s) - set_y
+    const set_s = stmtPos(s)
+
+    ifStmt(s.context, { condition: ct_cap, yes_start: set_y, yes_count: set_yc })
+
+    const set_c = stmtPos(s) - set_s
+
+    addFn(s, {
+        name: "setValCapAt",
+        params: [
+            { name: "k_ptr", value: symbols.keys_ptr_ty },
+            { name: "c", value: symbols.u32_prim },
+            { name: "idx", value: symbols.usize_prim },
+            { name: "vc", value: symbols.usize_prim }
+        ],
+        return_type: symbols.void_prim,
+        body_start: set_s,
+        body_count: set_c,
+        inlined: true,
+        exported: true
+    })
+
+    const z_slc = slice(
+        s.context,
+        { target: cp, start: symbols.zero, end: identifier(s.context, "n") }
+    )
+
+    const z_y = stmtPos(s)
+
+    expressionStatement(s.context, builtin(s.context, B.Memset, [z_slc, symbols.zero]))
+
+    const z_yc = stmtPos(s) - z_y
+    const z_s = stmtPos(s)
+
+    ifStmt(s.context, { condition: ct_cap, yes_start: z_y, yes_count: z_yc })
+
+    const z_c = stmtPos(s) - z_s
+
+    addFn(s, {
+        name: "zeroValCaps",
+        params: [
+            { name: "k_ptr", value: symbols.keys_ptr_ty },
+            { name: "c", value: symbols.u32_prim },
+            { name: "n", value: symbols.usize_prim }
+        ],
+        return_type: symbols.void_prim,
+        body_start: z_s,
+        body_count: z_c,
+        inlined: true,
+        exported: true
+    })
+}

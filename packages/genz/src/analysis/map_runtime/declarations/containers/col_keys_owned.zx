@@ -1,0 +1,258 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    address,
+    assignment,
+    binary,
+    builtin,
+    comptime as comptimeExpr,
+    constSlice,
+    emptyObject,
+    expressionStatement,
+    field,
+    identifier,
+    integer,
+    result,
+    slice,
+    subscript,
+    tryValue,
+    undefined as undefCompat,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import {
+    addFn,
+    asType,
+    bindConst,
+    bindVar,
+    errorUnion,
+    ifElseStmt,
+    ifStmt,
+    methodCall,
+    stdPath,
+    whileStmt,
+    wrapper
+} from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function colKeysOwned(mut s: RuntimeState, symbols: Symbols): void {
+    const alloc_ty = stdPath(s.context, ["mem", "Allocator"])
+
+    const ret_ty = errorUnion(
+        s,
+        {
+            payload: constSlice(s.context, symbols.k),
+            errors: ["OutOfMemory"],
+            inferred: false
+        }
+    )
+
+    const str_ty = constSlice(s.context, symbols.u8_prim)
+    const self_len = field(s.context, symbols.self_id, "len")
+    const self_keys = field(s.context, symbols.self_id, "keys")
+    const out_id = identifier(s.context, "out")
+    const i_id = identifier(s.context, "i")
+    const slc_id = identifier(s.context, "slc")
+    const dup_id = identifier(s.context, "dup")
+
+    const empty_s = stmtPos(s)
+
+    result(s.context, address(s.context, emptyObject(s.context)))
+
+    const empty_c = stmtPos(s) - empty_s
+
+    const zero_k_s = stmtPos(s)
+
+    const k_many = wrapper(s, K.ManyPointer, symbols.k)
+    const undef_kv = undefCompat(s.context)
+    const undef_k = asType(s.context, k_many, undef_kv)
+
+    result(
+        s.context,
+        slice(s.context, { target: undef_k, start: symbols.zero, end: self_len })
+    )
+
+    const zero_k_c = stmtPos(s) - zero_k_s
+
+    const non_str_s = stmtPos(s)
+
+    ifStmt(
+        s.context,
+        {
+            condition:
+                comptimeExpr(
+                    s.context,
+                    unary(s.context, U.Not, symbols.has_key_payload_id)
+                ),
+            yes_start: zero_k_s,
+            yes_count: zero_k_c
+        }
+    )
+
+    bindConst(s.context, {
+        name: "out",
+        value: tryValue(s.context, methodCall(
+            s.context,
+            symbols.allocator,
+            "alloc",
+            [symbols.k, self_len]
+        ))
+    })
+
+    expressionStatement(
+        s.context,
+        builtin(
+            s.context,
+            B.Memcpy,
+            [
+                out_id,
+                slice(
+                    s.context,
+                    { target: self_keys, start: symbols.zero, end: self_len }
+                )
+            ]
+        )
+    )
+
+    result(s.context, out_id)
+
+    const non_str_c = stmtPos(s) - non_str_s
+
+    const dup_y = stmtPos(s)
+    const slc_len = field(s.context, slc_id, "len")
+
+    bindConst(s.context, {
+        name: "dup",
+        value: tryValue(s.context, methodCall(
+            s.context,
+            symbols.allocator,
+            "alloc",
+            [symbols.u8_prim, slc_len]
+        ))
+    })
+
+    expressionStatement(s.context, builtin(s.context, B.Memcpy, [dup_id, slc_id]))
+    assignment(s.context, subscript(s.context, out_id, i_id), dup_id)
+
+    const dup_yc = stmtPos(s) - dup_y
+
+    const dup_n = stmtPos(s)
+
+    assignment(s.context, subscript(s.context, out_id, i_id), slc_id)
+
+    const dup_nc = stmtPos(s) - dup_n
+
+    const lp_b = stmtPos(s)
+
+    const slc_expr = methodCall(
+        s.context,
+        address(s.context, subscript(s.context, self_keys, i_id)),
+        "asSlice",
+        []
+    )
+
+    bindConst(s.context, { name: "slc", value: slc_expr })
+
+    const is_inline = binary(
+        s.context,
+        O.LogicalAnd,
+        binary(
+            s.context,
+            O.Greater,
+            slc_len,
+            symbols.zero
+        ),
+        binary(
+            s.context,
+            O.LessEqual,
+            slc_len,
+            integer(s.context, 12)
+        )
+    )
+
+    ifElseStmt(s.context, {
+        condition: is_inline,
+        yes_start: dup_y,
+        yes_count: dup_yc,
+        no_start: dup_n,
+        no_count: dup_nc
+    })
+
+    assignment(s.context, i_id, binary(
+        s.context,
+        O.Add,
+        i_id,
+        symbols.one
+    ))
+
+    const lp_bc = stmtPos(s) - lp_b
+
+    const body_s = stmtPos(s)
+
+    ifStmt(s.context, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            self_len,
+            symbols.zero
+        ),
+        yes_start: empty_s,
+        yes_count: empty_c
+    })
+
+    ifStmt(
+        s.context,
+        {
+            condition:
+                comptimeExpr(s.context, unary(s.context, U.Not, symbols.is_str_key_id)),
+            yes_start: non_str_s,
+            yes_count: non_str_c
+        }
+    )
+
+    bindConst(s.context, {
+        name: "out",
+        value: tryValue(s.context, methodCall(
+            s.context,
+            symbols.allocator,
+            "alloc",
+            [str_ty, self_len]
+        ))
+    })
+
+    bindVar(s.context, { name: "i", type_expr: symbols.usize_prim, value: symbols.zero })
+
+    whileStmt(s.context, {
+        condition: binary(
+            s.context,
+            O.Less,
+            i_id,
+            self_len
+        ),
+        body_start: lp_b,
+        body_count: lp_bc
+    })
+
+    result(s.context, out_id)
+
+    const body_c = stmtPos(s) - body_s
+
+    addFn(s, {
+        name: "keysOwnedSlice",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: alloc_ty }
+        ],
+        return_type: ret_ty,
+        body_start: body_s,
+        body_count: body_c,
+        inlined: true,
+        exported: true
+    })
+}

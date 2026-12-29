@@ -26,8 +26,8 @@ export default function copyMap(mut s: GrowthState, syms: Symbols): void {
 
     binding(s, {
         synthetic: constant_temp,
-        name: "new_entries",
-        value: e.try_entries,
+        name: "new_cols",
+        value: e.try_cols,
         mutable: false
     })
 
@@ -40,10 +40,13 @@ export default function copyMap(mut s: GrowthState, syms: Symbols): void {
 
     const loop_scope = open(s)
 
-    assignment(s, e.dest_slot, e.copied_entry)
+    evaluate(s, e.set_key_call, false)
+    evaluate(s, e.set_val_call, false)
     assignment(s, e.idx_id, e.next_idx)
 
     whileLoop(s, loop_scope, e.lt_n)
+
+    evaluate(s, e.init_cols_call, false)
 
     binding(s, {
         synthetic: constant_temp,

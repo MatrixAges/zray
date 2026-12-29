@@ -39,16 +39,16 @@ export default function copyValueAggPreds(mut ctx: Context): Output {
     const p = structPreds(ctx)
 
     const union_lit = text(ctx, K.EnumLiteral, "union")
-    const entry_txt = text(ctx, K.String, "Entry")
+    const map_txt = text(ctx, K.String, "is_zray_map")
     const mask_txt = text(ctx, K.String, "bucket_mask")
 
-    const has_entry = builtin(ctx, F.HasDecl, [p.dst, entry_txt])
+    const has_map_decl = builtin(ctx, F.HasDecl, [p.dst, map_txt])
     const has_mask = builtin(ctx, F.HasField, [p.dst, mask_txt])
 
     const map_and = binary(
         ctx,
         B.LogicalAnd,
-        has_entry,
+        has_map_decl,
         has_mask
     )
 

@@ -4,13 +4,18 @@ import {
     binary,
     binding,
     branch,
+    comptime as comptimeExpr,
     expressionStatement,
     result,
+    unary,
     variable,
     whileLoop
 } from "@/ast/emit"
-import { ExpressionsBinaryOperator } from "@/printer/model"
-import { asType } from "@runtime_ast/mut"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import { asType, ifStmt } from "@runtime_ast/mut"
 
 import { allocBuckets } from "../ast"
 import promoteEpochAlloc from "./promote_epoch_alloc"
@@ -23,9 +28,11 @@ export type Output = { start: u32, count: u32 }
 export type Input = {
     dst: u32,
     bcount: u32,
+    new_cols_vals: u32,
     new_ctrl: u32,
     new_slots: u32,
     i: u32,
+    self_vals: u32,
     self_len: u32,
     self_ctrl: u32,
     self_slots: u32,
@@ -52,14 +59,14 @@ export default function promoteEpochBody(
 
     const bcount_val = binary(
         s.context,
-        ExpressionsBinaryOperator.Add,
+        O.Add,
         mask_usize,
         symbols.one
     )
 
     const len_zero = binary(
         s.context,
-        ExpressionsBinaryOperator.Equal,
+        O.Equal,
         spec.self_len,
         symbols.zero
     )
@@ -67,19 +74,67 @@ export default function promoteEpochBody(
     const al = promoteEpochAlloc(s.context, symbols, {
         dst: spec.dst,
         bcount: spec.bcount,
+        self_vals: spec.self_vals,
         self_len: spec.self_len,
         self_ctrl: spec.self_ctrl,
         self_slots: spec.self_slots,
+        new_cols_vals: spec.new_cols_vals,
         new_ctrl: spec.new_ctrl,
         new_slots: spec.new_slots
     })
 
     const i_lt_len = binary(
         s.context,
-        ExpressionsBinaryOperator.Less,
+        O.Less,
         spec.i,
         spec.self_len
     )
+
+    const plain_val_copy = comptimeExpr(
+        s.context,
+        binary(
+            s.context,
+            O.LogicalAnd,
+            symbols.has_val_payload_id,
+            symbols.is_plain_scalar_val_id
+        )
+    )
+
+    const not_plain_val = unary(s.context, U.Not, symbols.is_plain_scalar_val_id)
+
+    const need_val_prom = binary(
+        s.context,
+        O.LogicalAnd,
+        symbols.has_val_payload_id,
+        not_plain_val
+    )
+
+    const need_loop = comptimeExpr(
+        s.context,
+        binary(
+            s.context,
+            O.LogicalOr,
+            symbols.has_key_payload_id,
+            need_val_prom
+        )
+    )
+
+    const cp_vals_start = stmtPos(s)
+
+    expressionStatement(s.context, al.cp_vals)
+
+    const cp_vals_count = stmtPos(s) - cp_vals_start
+
+    const loop_start = stmtPos(s)
+
+    variable(s.context, { name: "i", type_expr: symbols.u32_prim, value: symbols.zero })
+
+    whileLoop(
+        s.context,
+        { condition: i_lt_len, body_start: spec.prom_start, body_count: spec.prom_count }
+    )
+
+    const loop_count = stmtPos(s) - loop_start
 
     const body_start = stmtPos(s)
 
@@ -99,12 +154,16 @@ export default function promoteEpochBody(
         no_count: 0
     })
 
-    binding(s.context, { name: "new_entries", value: al.alloc_entries })
-    variable(s.context, { name: "i", type_expr: symbols.u32_prim, value: symbols.zero })
+    binding(s.context, { name: "new_cols", value: al.alloc_cols })
 
-    whileLoop(
+    ifStmt(
         s.context,
-        { condition: i_lt_len, body_start: spec.prom_start, body_count: spec.prom_count }
+        { condition: plain_val_copy, yes_start: cp_vals_start, yes_count: cp_vals_count }
+    )
+
+    ifStmt(
+        s.context,
+        { condition: need_loop, yes_start: loop_start, yes_count: loop_count }
     )
 
     binding(

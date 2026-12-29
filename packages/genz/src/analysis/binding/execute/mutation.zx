@@ -2,6 +2,7 @@ import integers from "std:integer"
 
 import {
     binding,
+    dereference,
     expressionStatement,
     field,
     identifier,
@@ -108,14 +109,16 @@ function bindSlice(spec: {
 }): State {
     const entry = identifier({ state: spec.state, name: spec.entry })
     const val = field({ state: entry.state, target: entry.id, name: "val" })
-    const cap = field({ state: val.state, target: entry.id, name: "val_cap" })
+    const val_deref = dereference({ state: val.state, value: val.id })
+    const cap = field({ state: val_deref.state, target: entry.id, name: "val_cap" })
+    const cap_deref = dereference({ state: cap.state, value: cap.id })
 
     const slice = method({
-        state: cap.state,
+        state: cap_deref.state,
         target: spec.type_id,
         path: ["fromSlice"],
         call_kind: call_list_from_slice,
-        arguments: [val.id, cap.id]
+        arguments: [val_deref.id, cap_deref.id]
     })
 
     return variable({

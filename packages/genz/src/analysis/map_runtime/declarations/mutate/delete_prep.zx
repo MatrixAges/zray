@@ -18,9 +18,10 @@ export type DeleteIds = {
     prev_id: u32,
     last_slot_id: u32,
     mb_id: u32,
-    moved_id: u32,
     empty_obj: u32,
-    res_entries: u32,
+    res_keys: u32,
+    res_vals: u32,
+    res_cap: u32,
     res_ctrl: u32,
     res_slots: u32,
     res_mask: u32,
@@ -39,9 +40,10 @@ export default function deletePrep(
     const prev_id = identifier(ctx, "prev")
     const last_slot_id = identifier(ctx, "last_slot")
     const mb_id = identifier(ctx, "mb")
-    const moved_id = identifier(ctx, "moved")
     const empty_obj = emptyObject(ctx)
-    const res_entries = field(ctx, env.res_id, "entries")
+    const res_keys = field(ctx, env.res_id, "keys")
+    const res_vals = field(ctx, env.res_id, "vals")
+    const res_cap = field(ctx, env.res_id, "cap")
     const res_ctrl = field(ctx, env.res_id, "ctrl")
     const res_slots = field(ctx, env.res_id, "slots")
     const res_mask = field(ctx, env.res_id, "bucket_mask")
@@ -70,9 +72,10 @@ export default function deletePrep(
         prev_id,
         last_slot_id,
         mb_id,
-        moved_id,
         empty_obj,
-        res_entries,
+        res_keys,
+        res_vals,
+        res_cap,
         res_ctrl,
         res_slots,
         res_mask,

@@ -1,0 +1,275 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    address,
+    assignment,
+    binary,
+    builtin,
+    comptime as comptimeExpr,
+    constSlice,
+    emptyObject,
+    expressionStatement,
+    field,
+    identifier,
+    result,
+    slice,
+    subscript,
+    text,
+    tryValue,
+    undefined as undefCompat,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import {
+    addFn,
+    asType,
+    bindConst,
+    bindVar,
+    errorUnion,
+    ifStmt,
+    methodCall,
+    stdPath,
+    whileStmt,
+    wrapper
+} from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function colViews(mut s: RuntimeState, symbols: Symbols): void {
+    emitValuesSlice(mut s, symbols)
+    emitKeysDirectSlice(mut s, symbols)
+    emitKeysBorrowedSlice(mut s, symbols)
+}
+
+function emitValuesSlice(mut s: RuntimeState, symbols: Symbols): void {
+    const self_len = field(s.context, symbols.self_id, "len")
+    const self_vals = field(s.context, symbols.self_id, "vals")
+    const yes_s = stmtPos(s)
+
+    result(
+        s.context,
+        slice(s.context, { target: self_vals, start: symbols.zero, end: self_len })
+    )
+
+    const yes_c = stmtPos(s) - yes_s
+    const body_s = stmtPos(s)
+
+    ifStmt(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, symbols.has_val_payload_id),
+            yes_start: yes_s,
+            yes_count: yes_c
+        }
+    )
+
+    const v_many = wrapper(s, K.ManyPointer, symbols.v)
+    const undef_v = undefCompat(s.context)
+    const undef_vals = asType(s.context, v_many, undef_v)
+    const v_slice_ty = constSlice(s.context, symbols.v)
+
+    result(
+        s.context,
+        slice(s.context, { target: undef_vals, start: symbols.zero, end: self_len })
+    )
+
+    const body_c = stmtPos(s) - body_s
+
+    addFn(s, {
+        name: "valuesSlice",
+        params: [{ name: "self", value: symbols.this_type }],
+        return_type: v_slice_ty,
+        body_start: body_s,
+        body_count: body_c,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitKeysDirectSlice(mut s: RuntimeState, symbols: Symbols): void {
+    const self_len = field(s.context, symbols.self_id, "len")
+    const self_keys = field(s.context, symbols.self_id, "keys")
+    const inner_y = stmtPos(s)
+
+    result(
+        s.context,
+        slice(s.context, { target: self_keys, start: symbols.zero, end: self_len })
+    )
+
+    const inner_yc = stmtPos(s) - inner_y
+
+    const outer_y = stmtPos(s)
+
+    ifStmt(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, symbols.has_key_payload_id),
+            yes_start: inner_y,
+            yes_count: inner_yc
+        }
+    )
+
+    const k_many = wrapper(s, K.ManyPointer, symbols.k)
+    const undef_kv = undefCompat(s.context)
+    const undef_k = asType(s.context, k_many, undef_kv)
+    const k_slice_ty = constSlice(s.context, symbols.k)
+
+    result(
+        s.context,
+        slice(s.context, { target: undef_k, start: symbols.zero, end: self_len })
+    )
+
+    const outer_yc = stmtPos(s) - outer_y
+
+    const body_s = stmtPos(s)
+
+    ifStmt(
+        s.context,
+        {
+            condition:
+                comptimeExpr(s.context, unary(s.context, U.Not, symbols.is_str_key_id)),
+            yes_start: outer_y,
+            yes_count: outer_yc
+        }
+    )
+
+    const err_msg = text(s.context, K.String, "keysDirectSlice invalid for UmbraStr keys")
+
+    expressionStatement(s.context, builtin(s.context, B.CompileError, [err_msg]))
+
+    const body_c = stmtPos(s) - body_s
+
+    addFn(s, {
+        name: "keysDirectSlice",
+        params: [{ name: "self", value: symbols.this_type }],
+        return_type: k_slice_ty,
+        body_start: body_s,
+        body_count: body_c,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitKeysBorrowedSlice(mut s: RuntimeState, symbols: Symbols): void {
+    const alloc_ty = stdPath(s.context, ["mem", "Allocator"])
+
+    const ret_ty = errorUnion(
+        s,
+        {
+            payload: constSlice(s.context, symbols.k),
+            errors: ["OutOfMemory"],
+            inferred: false
+        }
+    )
+
+    const str_ty = constSlice(s.context, symbols.u8_prim)
+    const self_len = field(s.context, symbols.self_id, "len")
+    const self_keys = field(s.context, symbols.self_id, "keys")
+    const out_id = identifier(s.context, "out")
+    const i_id = identifier(s.context, "i")
+
+    const direct_s = stmtPos(s)
+
+    result(s.context, methodCall(
+        s.context,
+        symbols.self_id,
+        "keysDirectSlice",
+        []
+    ))
+
+    const direct_c = stmtPos(s) - direct_s
+
+    const empty_s = stmtPos(s)
+
+    result(s.context, address(s.context, emptyObject(s.context)))
+
+    const empty_c = stmtPos(s) - empty_s
+
+    const lp_b = stmtPos(s)
+
+    const slc_expr = methodCall(
+        s.context,
+        address(s.context, subscript(s.context, self_keys, i_id)),
+        "asSlice",
+        []
+    )
+
+    assignment(s.context, subscript(s.context, out_id, i_id), slc_expr)
+
+    assignment(s.context, i_id, binary(
+        s.context,
+        O.Add,
+        i_id,
+        symbols.one
+    ))
+
+    const lp_bc = stmtPos(s) - lp_b
+
+    const body_s = stmtPos(s)
+
+    ifStmt(
+        s.context,
+        {
+            condition:
+                comptimeExpr(s.context, unary(s.context, U.Not, symbols.is_str_key_id)),
+            yes_start: direct_s,
+            yes_count: direct_c
+        }
+    )
+
+    ifStmt(s.context, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            self_len,
+            symbols.zero
+        ),
+        yes_start: empty_s,
+        yes_count: empty_c
+    })
+
+    bindConst(s.context, {
+        name: "out",
+        value: tryValue(s.context, methodCall(
+            s.context,
+            symbols.allocator,
+            "alloc",
+            [str_ty, self_len]
+        ))
+    })
+
+    bindVar(s.context, { name: "i", type_expr: symbols.usize_prim, value: symbols.zero })
+
+    whileStmt(s.context, {
+        condition: binary(
+            s.context,
+            O.Less,
+            i_id,
+            self_len
+        ),
+        body_start: lp_b,
+        body_count: lp_bc
+    })
+
+    result(s.context, out_id)
+
+    const body_c = stmtPos(s) - body_s
+
+    addFn(s, {
+        name: "keysBorrowedSlice",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: alloc_ty }
+        ],
+        return_type: ret_ty,
+        body_start: body_s,
+        body_count: body_c,
+        inlined: true,
+        exported: true
+    })
+}

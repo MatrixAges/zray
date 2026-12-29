@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import { conditional } from "@/ast/emit"
 import { ExpressionsKind } from "@/printer/model"
 import { containerType, wrapper } from "@runtime_ast/mut"
 
@@ -13,10 +14,22 @@ export default function mapFinish(
     symbols: Symbols,
     map_decls_start: u32
 ): u32 {
-    const entries_ptr_type = wrapper(s, ExpressionsKind.ManyPointer, symbols.entry)
+    const emp_sk = emptyPtr(s, symbols.stored_key)
+    const emp_u8 = emptyPtr(s, symbols.u8_prim)
+    const emp_v = emptyPtr(s, symbols.v)
+
+    const keys_default = conditional(
+        s.context,
+        { condition: symbols.has_key_payload_id, yes: emp_sk, no: emp_u8 }
+    )
+
+    const vals_default = conditional(
+        s.context,
+        { condition: symbols.has_val_payload_id, yes: emp_v, no: symbols.unit_val }
+    )
+
     const ctrl_ptr_type = wrapper(s, ExpressionsKind.ManyPointer, symbols.u8_prim)
     const slots_ptr_type = wrapper(s, ExpressionsKind.ManyPointer, symbols.u32_prim)
-    const entries_default = emptyPtr(s, symbols.entry)
     const ctrl_default = emptyPtr(s, symbols.u8_prim)
     const slots_default = emptyPtr(s, symbols.u32_prim)
 
@@ -28,7 +41,8 @@ export default function mapFinish(
 
     return containerType(s, {
         fields: [
-            { name: "entries", value: entries_ptr_type, default_value: entries_default },
+            { name: "keys", value: symbols.keys_ptr_ty, default_value: keys_default },
+            { name: "vals", value: symbols.vals_ptr_ty, default_value: vals_default },
             { name: "len", value: symbols.u32_prim, default_value: symbols.zero },
             { name: "cap", value: symbols.u32_prim, default_value: symbols.zero },
             { name: "ctrl", value: ctrl_ptr_type, default_value: ctrl_default },

@@ -1,0 +1,192 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    address,
+    assignment,
+    binary,
+    builtin,
+    comptime as comptimeExpr,
+    conditional,
+    expressionStatement,
+    field,
+    identifier,
+    pointer,
+    result,
+    subscript,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import {
+    addFn,
+    asType,
+    bindConst,
+    bindVar,
+    callId,
+    ifStmt,
+    objectValues,
+    whileStmt
+} from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function colSliceEntry(mut s: RuntimeState, symbols: Symbols): void {
+    emitInitCopiedCols(mut s, symbols)
+    emitSliceEntryAt(mut s, symbols)
+}
+
+function emitInitCopiedCols(mut s: RuntimeState, symbols: Symbols): void {
+    const k_id = identifier(s.context, "k_ptr")
+    const c_id = identifier(s.context, "c")
+    const n_id = identifier(s.context, "n")
+    const hi = identifier(s.context, "hi")
+    const hp = identifier(s.context, "hp")
+
+    const ret_s = stmtPos(s)
+
+    result(s.context, null)
+
+    const ret_c = stmtPos(s) - ret_s
+
+    const lp_b = stmtPos(s)
+
+    const kh = callId(
+        s.context,
+        "hashStoredKey",
+        [callId(s.context, "keyPtrAt", [k_id, hi])]
+    )
+
+    assignment(
+        s.context,
+        subscript(s.context, hp, hi),
+        asType(s.context, symbols.u32_prim, builtin(s.context, B.Truncate, [kh]))
+    )
+
+    assignment(s.context, hi, binary(
+        s.context,
+        O.Add,
+        hi,
+        symbols.one
+    ))
+
+    const lp_bc = stmtPos(s) - lp_b
+
+    const h_y = stmtPos(s)
+
+    bindConst(
+        s.context,
+        { name: "hp", value: callId(s.context, "hashesPtr", [k_id, c_id]) }
+    )
+
+    bindVar(s.context, { name: "hi", type_expr: symbols.usize_prim, value: symbols.zero })
+
+    whileStmt(s.context, {
+        condition: binary(
+            s.context,
+            O.Less,
+            hi,
+            n_id
+        ),
+        body_start: lp_b,
+        body_count: lp_bc
+    })
+
+    const h_yc = stmtPos(s) - h_y
+
+    const init_s = stmtPos(s)
+
+    ifStmt(
+        s.context,
+        {
+            condition: unary(s.context, U.Not, identifier(s.context, "writable")),
+            yes_start: ret_s,
+            yes_count: ret_c
+        }
+    )
+
+    expressionStatement(s.context, callId(s.context, "zeroValCaps", [k_id, c_id, n_id]))
+
+    ifStmt(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, symbols.need_cached_hash_id),
+            yes_start: h_y,
+            yes_count: h_yc
+        }
+    )
+
+    const init_c = stmtPos(s) - init_s
+
+    addFn(s, {
+        name: "initCopiedCols",
+        params: [
+            { name: "k_ptr", value: symbols.keys_ptr_ty },
+            { name: "c", value: symbols.u32_prim },
+            { name: "n", value: symbols.usize_prim },
+            { name: "writable", value: symbols.bool_prim }
+        ],
+        return_type: symbols.void_prim,
+        body_start: init_s,
+        body_count: init_c,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitSliceEntryAt(mut s: RuntimeState, symbols: Symbols): void {
+    const idx_id = identifier(s.context, "idx")
+
+    const val_ptr = callId(
+        s.context,
+        "valPtrAt",
+        [field(s.context, symbols.self_id, "vals"), idx_id]
+    )
+
+    const caps = callId(
+        s.context,
+        "valCapsPtr",
+        [
+            field(s.context, symbols.self_id, "keys"),
+            field(s.context, symbols.self_id, "cap")
+        ]
+    )
+
+    const cap_ptr = address(s.context, subscript(s.context, caps, idx_id))
+
+    const vc_val = conditional(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, symbols.has_slice_val_id),
+            yes: cap_ptr,
+            no: symbols.unit_val
+        }
+    )
+
+    const entry_obj = objectValues(
+        s,
+        { names: ["val".bytes, "val_cap".bytes], values: [val_ptr, vc_val] }
+    )
+
+    const self_ptr = pointer(s.context, symbols.this_type)
+    const se_s = stmtPos(s)
+
+    result(s.context, entry_obj)
+
+    const se_c = stmtPos(s) - se_s
+
+    addFn(s, {
+        name: "sliceEntryAt",
+        params: [
+            { name: "self", value: self_ptr },
+            { name: "idx", value: symbols.usize_prim }
+        ],
+        return_type: symbols.slice_entry_ty,
+        body_start: se_s,
+        body_count: se_c,
+        inlined: true,
+        exported: true
+    })
+}

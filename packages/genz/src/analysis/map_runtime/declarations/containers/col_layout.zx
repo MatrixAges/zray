@@ -1,0 +1,251 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    builtin,
+    comptime as comptimeExpr,
+    conditional,
+    identifier,
+    integer,
+    result,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+import {
+    addFn,
+    asType,
+    bindConst,
+    callId,
+    ifStmt
+} from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function colLayout(mut s: RuntimeState, symbols: Symbols): void {
+    const c_id = identifier(s.context, "c")
+    const c_us = asType(s.context, symbols.usize_prim, c_id)
+    const sk_sz = builtin(s.context, B.SizeOf, [symbols.stored_key])
+    const v_sz = builtin(s.context, B.SizeOf, [symbols.v])
+    const us_sz = builtin(s.context, B.SizeOf, [symbols.usize_prim])
+    const four = integer(s.context, 4)
+    const align64 = integer(s.context, 64)
+
+    emitAlignedOff(mut s, symbols, {
+        name: "valsOff",
+        base_name: "k_bytes",
+        base_expr: binary(
+            s.context,
+            O.Multiply,
+            c_us,
+            sk_sz
+        ),
+        cond_id: symbols.has_val_payload_id,
+        align_expr: align64
+    })
+
+    const v_end = binary(
+        s.context,
+        O.Add,
+        callId(s.context, "valsOff", [c_id]),
+        binary(
+            s.context,
+            O.Multiply,
+            c_us,
+            v_sz
+        )
+    )
+
+    emitAlignedOff(mut s, symbols, {
+        name: "hashesOff",
+        base_name: "v_end",
+        base_expr: v_end,
+        cond_id: symbols.need_cached_hash_id,
+        align_expr: four
+    })
+
+    const h_bytes = conditional(s.context, {
+        condition: comptimeExpr(s.context, symbols.need_cached_hash_id),
+        yes: binary(
+            s.context,
+            O.Multiply,
+            c_us,
+            four
+        ),
+        no: asType(s.context, symbols.usize_prim, symbols.zero)
+    })
+
+    const h_end = binary(
+        s.context,
+        O.Add,
+        callId(s.context, "hashesOff", [c_id]),
+        identifier(s.context, "h_bytes")
+    )
+
+    emitAlignedOff(mut s, symbols, {
+        name: "capsOff",
+        base_name: "h_end",
+        base_expr: h_end,
+        cond_id: symbols.has_slice_val_id,
+        align_expr: us_sz,
+        pre_name: "h_bytes",
+        pre_expr: h_bytes
+    })
+
+    emitColBytes(mut s, symbols, {
+        c_id,
+        c_us,
+        us_sz,
+        align64
+    })
+}
+
+function emitColBytes(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: {
+        c_id: u32,
+        c_us: u32,
+        us_sz: u32,
+        align64: u32
+    }
+): void {
+    const c_bytes = conditional(s.context, {
+        condition: comptimeExpr(s.context, symbols.has_slice_val_id),
+        yes: binary(
+            s.context,
+            O.Multiply,
+            spec.c_us,
+            spec.us_sz
+        ),
+        no: asType(s.context, symbols.usize_prim, symbols.zero)
+    })
+
+    const total_expr = binary(
+        s.context,
+        O.Add,
+        callId(s.context, "capsOff", [spec.c_id]),
+        identifier(s.context, "c_bytes")
+    )
+
+    const yes_b = stmtPos(s)
+
+    result(s.context, spec.align64)
+
+    const yes_bc = stmtPos(s) - yes_b
+    const b_start = stmtPos(s)
+
+    bindConst(s.context, { name: "c_bytes", value: c_bytes })
+    bindConst(s.context, { name: "total", value: total_expr })
+
+    const guard = binary(
+        s.context,
+        O.LogicalAnd,
+        binary(
+            s.context,
+            O.Greater,
+            spec.c_id,
+            symbols.zero
+        ),
+        binary(
+            s.context,
+            O.Equal,
+            identifier(s.context, "total"),
+            symbols.zero
+        )
+    )
+
+    ifStmt(s.context, { condition: guard, yes_start: yes_b, yes_count: yes_bc })
+    result(s.context, identifier(s.context, "total"))
+
+    const b_count = stmtPos(s) - b_start
+
+    addFn(s, {
+        name: "colBytes",
+        params: [{ name: "c", value: symbols.u32_prim }],
+        return_type: symbols.usize_prim,
+        body_start: b_start,
+        body_count: b_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitAlignedOff(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: {
+        name: string,
+        base_name: string,
+        base_expr: u32,
+        cond_id: u32,
+        align_expr: u32,
+        pre_name?: string,
+        pre_expr?: u32
+    }
+): void {
+    const base_id = identifier(s.context, spec.base_name.bytes)
+
+    const mask_raw = binary(
+        s.context,
+        O.Subtract,
+        spec.align_expr,
+        symbols.one
+    )
+
+    const mask = asType(s.context, symbols.usize_prim, mask_raw)
+    const inv_mask = unary(s.context, U.BitNot, mask)
+
+    const sum = binary(
+        s.context,
+        O.Add,
+        base_id,
+        mask
+    )
+
+    const aligned = binary(
+        s.context,
+        O.BitAnd,
+        sum,
+        inv_mask
+    )
+
+    const yes_s = stmtPos(s)
+
+    result(s.context, aligned)
+
+    const yes_c = stmtPos(s) - yes_s
+    const body_s = stmtPos(s)
+
+    if (spec.pre_name.is_not_null && spec.pre_expr.is_not_null) {
+        bindConst(s.context, { name: spec.pre_name, value: spec.pre_expr })
+    }
+
+    bindConst(s.context, { name: spec.base_name, value: spec.base_expr })
+
+    ifStmt(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, spec.cond_id),
+            yes_start: yes_s,
+            yes_count: yes_c
+        }
+    )
+
+    result(s.context, base_id)
+
+    const body_c = stmtPos(s) - body_s
+
+    addFn(s, {
+        name: spec.name,
+        params: [{ name: "c", value: symbols.u32_prim }],
+        return_type: symbols.usize_prim,
+        body_start: body_s,
+        body_count: body_c,
+        inlined: true,
+        exported: true
+    })
+}

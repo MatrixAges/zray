@@ -1,5 +1,4 @@
 import {
-    address,
     binary,
     boolean,
     builtin,
@@ -8,8 +7,6 @@ import {
     conditional,
     field,
     identifier,
-    standard,
-    subscript,
     text,
     unary
 } from "@/ast/context"
@@ -30,7 +27,6 @@ export type Input = {
     val_id: u32,
     seal_fn: u32,
     idx_id: u32,
-    s_ent: u32,
     lits: u32[]
 }
 
@@ -47,33 +43,8 @@ export type Output = {
 export default function (in: Input): Output {
     const { t_id, val_id, seal_fn, idx_id, lits } = in
 
-    const ent_ft = builtin({
-        state: in.context,
-        name: Builtin.FieldType,
-        arguments: [t_id, in.s_ent]
-    })
-
-    const ent_t = standard({
-        state: ent_ft.state,
-        path: ["meta", "Elem"],
-        arguments: [ent_ft.id],
-        fallible: false
-    })
-
-    const s_key = text({ state: ent_t.state, kind: K.String, value: "key" })
-    const s_val = text({ state: s_key.state, kind: K.String, value: "val" })
-
-    const k_t = builtin({
-        state: s_val.state,
-        name: Builtin.FieldType,
-        arguments: [ent_t.id, s_key.id]
-    })
-
-    const v_t = builtin({
-        state: k_t.state,
-        name: Builtin.FieldType,
-        arguments: [ent_t.id, s_val.id]
-    })
+    const k_t = field({ state: in.context, target: t_id, name: "StoredKey" })
+    const v_t = field({ state: k_t.state, target: t_id, name: "ValType" })
 
     const k_ti = builtin({
         state: v_t.state,
@@ -139,19 +110,24 @@ export default function (in: Input): Output {
 
     const ct_kv_comp = comptime({ state: kv_or.state, value: kv_or.id })
 
-    const v_entries = field({ state: ct_kv_comp.state, target: val_id, name: "entries" })
+    const v_keys = field({ state: ct_kv_comp.state, target: val_id, name: "keys" })
+    const v_vals = field({ state: v_keys.state, target: val_id, name: "vals" })
+    const key_ptr_fn = field({ state: v_vals.state, target: t_id, name: "keyPtrAt" })
+    const val_ptr_fn = field({ state: key_ptr_fn.state, target: t_id, name: "valPtrAt" })
 
-    const ent_at = subscript({
-        state: v_entries.state,
-        target: v_entries.id,
-        index: idx_id
+    const ent_k_addr = call({
+        state: val_ptr_fn.state,
+        callee: key_ptr_fn.id,
+        arguments: [v_keys.id, idx_id],
+        fallible: false
     })
 
-    const ent_k = field({ state: ent_at.state, target: ent_at.id, name: "key" })
-    const ent_v = field({ state: ent_k.state, target: ent_at.id, name: "val" })
-
-    const ent_k_addr = address({ state: ent_v.state, value: ent_k.id })
-    const ent_v_addr = address({ state: ent_k_addr.state, value: ent_v.id })
+    const ent_v_addr = call({
+        state: ent_k_addr.state,
+        callee: val_ptr_fn.id,
+        arguments: [v_vals.id, idx_id],
+        fallible: false
+    })
 
     const seal_k = call({
         state: ent_v_addr.state,

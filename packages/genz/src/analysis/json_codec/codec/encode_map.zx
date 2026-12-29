@@ -1,8 +1,10 @@
 import {
+    address,
     assignment,
     binary,
     builtin,
     conditional,
+    dereference,
     field,
     identifier,
     integer,
@@ -42,9 +44,9 @@ export default function emitEncodeMap(
     const ty_expr = s.source.abi_types[idx]
     const i_id = identifier(s.rt.context, "j_i".bytes)
     const ind_id = identifier(s.rt.context, "j_indent".bytes)
-    const entry_id = identifier(s.rt.context, "j_entry".bytes)
-    const entry_key = field(s.rt.context, entry_id, "key".bytes)
-    const entry_val = field(s.rt.context, entry_id, "val".bytes)
+    const key_ptr_id = identifier(s.rt.context, "j_key".bytes)
+    const item_id = identifier(s.rt.context, "j_item".bytes)
+    const key_deref = dereference(s.rt.context, key_ptr_id)
 
     const map_len =
         asType(
@@ -64,13 +66,13 @@ export default function emitEncodeMap(
         condition: binary(
             s.rt.context,
             O.Equal,
-            builtin(s.rt.context, B.TypeOf, [entry_key]),
+            builtin(s.rt.context, B.TypeOf, [key_deref]),
             syms.u8_const_slice
         ),
-        yes: entry_key,
+        yes: key_deref,
         no: methodCall(
             s.rt.context,
-            entry_key,
+            key_ptr_id,
             "asSlice",
             []
         )
@@ -105,13 +107,28 @@ export default function emitEncodeMap(
     bindConst(
         s.rt.context,
         {
-            name: "j_entry",
-            value:
+            name: "j_key",
+            value: address(
+                s.rt.context,
                 subscript(
                     s.rt.context,
-                    field(s.rt.context, syms.val_id, "entries".bytes),
+                    field(s.rt.context, syms.val_id, "keys".bytes),
                     i_id
                 )
+            )
+        }
+    )
+
+    bindConst(
+        s.rt.context,
+        {
+            name: "j_item",
+            value: methodCall(
+                s.rt.context,
+                syms.val_id,
+                "valAt",
+                [i_id]
+            )
         }
     )
 
@@ -125,7 +142,7 @@ export default function emitEncodeMap(
 
     emitEncodeStmt(mut s, syms, {
         type_id: val_id_ty,
-        val_expr: entry_val,
+        val_expr: item_id,
         buf_ptr: syms.buf_id,
         depth_expr: depth_next,
         pretty: spec.pretty,

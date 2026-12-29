@@ -3,12 +3,9 @@ import {
     assignment,
     binary,
     builtin,
-    call,
     expressionStatement,
     field,
     identifier,
-    slice,
-    subscript,
     tryValue,
     tuple
 } from "@/ast/emit"
@@ -30,12 +27,14 @@ export type AllocPlan = {
     cap_lt: u32,
     cap_grow_start: u32,
     cap_grow_count: u32,
-    try_e: u32,
+    try_cols: u32,
     len_pos: u32,
     cp_e_start: u32,
     cp_e_count: u32,
-    new_e_at: u32,
-    entry_obj: u32,
+    set_key_call: u32,
+    set_val_call: u32,
+    set_hash_call: u32,
+    set_cap_call: u32,
     target_bcount_id: u32,
     init_gl: u32,
     do_rehash: u32,
@@ -48,13 +47,14 @@ export type AllocPlan = {
 
 export type Input = {
     env: Env,
+    val_id: u32,
+    h_id: u32,
     tag_id: u32,
     new_len_id: u32,
     target_bcount_id: u32,
     need_rehash_id: u32,
     first_tomb_id: u32,
-    empty_bucket_id: u32,
-    entry_obj: u32
+    empty_bucket_id: u32
 }
 
 export default function setSlowAlloc(
@@ -65,7 +65,9 @@ export default function setSlowAlloc(
     const { env } = spec
 
     const new_cap_id = identifier(s.context, "new_cap")
-    const new_entries_id = identifier(s.context, "new_entries")
+    const new_cols_id = identifier(s.context, "new_cols")
+    const new_cols_keys = field(s.context, new_cols_id, "keys")
+    const new_cols_vals = field(s.context, new_cols_id, "vals")
     const new_slots_id = identifier(s.context, "new_slots")
     const new_ctrl_id = identifier(s.context, "new_ctrl")
     const next_gl_id = identifier(s.context, "next_growth_left")
@@ -88,14 +90,9 @@ export default function setSlowAlloc(
 
     const grown_cap = builtin(s.context, B.Max, [cap_x2, spec.new_len_id])
 
-    const call_e = call(
-        s.context,
-        env.alloc_fn,
-        [symbols.entry, new_cap_id],
-        false
-    )
+    const alloc_cols = callId(s.context, "allocCols", [symbols.allocator, new_cap_id])
 
-    const try_e = tryValue(s.context, call_e)
+    const try_cols = tryValue(s.context, alloc_cols)
 
     const len_pos = binary(
         s.context,
@@ -104,18 +101,50 @@ export default function setSlowAlloc(
         symbols.zero
     )
 
-    const dst_e_slc = slice(
+    const copy_cols = callId(s.context, "copyColsFrom", [
+        new_cols_keys,
+        new_cols_vals,
+        new_cap_id,
+        env.self_keys,
+        env.self_vals,
+        env.self_cap,
+        env.self_len,
+        env.excl_id
+    ])
+
+    const set_key_call = callId(
         s.context,
-        { target: new_entries_id, start: symbols.zero, end: env.self_len }
+        "setKeyAt",
+        [new_cols_keys, env.self_len, env.sk_id]
     )
 
-    const src_e_slc = slice(
+    const set_val_call = callId(
         s.context,
-        { target: env.self_entries, start: symbols.zero, end: env.self_len }
+        "setValAt",
+        [new_cols_vals, env.self_len, spec.val_id]
     )
 
-    const copy_entries = builtin(s.context, B.Memcpy, [dst_e_slc, src_e_slc])
-    const new_e_at = subscript(s.context, new_entries_id, env.self_len)
+    const set_hash_call = callId(
+        s.context,
+        "setHashAt",
+        [
+            new_cols_keys,
+            new_cap_id,
+            env.self_len,
+            spec.h_id
+        ]
+    )
+
+    const set_cap_call = callId(
+        s.context,
+        "setValCapAt",
+        [
+            new_cols_keys,
+            new_cap_id,
+            env.self_len,
+            env.val_cap_id
+        ]
+    )
 
     const new_mask = binary(
         s.context,
@@ -131,10 +160,9 @@ export default function setSlowAlloc(
         spec.new_len_id
     )
 
-    const new_entries_ptr = field(s.context, new_entries_id, "ptr")
-
     const ret_obj = mapObject(s, {
-        entries_ptr: new_entries_ptr,
+        keys_ptr: new_cols_keys,
+        vals_ptr: new_cols_vals,
         len: spec.new_len_id,
         cap: new_cap_id,
         ctrl_ptr: new_ctrl_id,
@@ -153,7 +181,7 @@ export default function setSlowAlloc(
 
     const cp_e_start = stmtPos(s)
 
-    expressionStatement(s.context, copy_entries)
+    expressionStatement(s.context, copy_cols)
 
     const cp_e_count = stmtPos(s) - cp_e_start
 
@@ -165,7 +193,8 @@ export default function setSlowAlloc(
         need_rehash_id: spec.need_rehash_id,
         first_tomb_id: spec.first_tomb_id,
         empty_bucket_id: spec.empty_bucket_id,
-        new_entries_id,
+        new_cols_keys,
+        new_cap_id,
         new_ctrl_id,
         new_slots_id,
         next_gl_id,
@@ -177,12 +206,14 @@ export default function setSlowAlloc(
         cap_lt,
         cap_grow_start,
         cap_grow_count,
-        try_e,
+        try_cols,
         len_pos,
         cp_e_start,
         cp_e_count,
-        new_e_at,
-        entry_obj: spec.entry_obj,
+        set_key_call,
+        set_val_call,
+        set_hash_call,
+        set_cap_call,
         target_bcount_id: spec.target_bcount_id,
         init_gl,
         do_rehash: fill.do_rehash,

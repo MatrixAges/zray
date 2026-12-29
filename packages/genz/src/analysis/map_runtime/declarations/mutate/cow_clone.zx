@@ -18,16 +18,22 @@ import type { Symbols } from "../model"
 
 export type Input = {
     names: {
-        entries: string,
+        cols: string,
         raw: string,
         ctrl: string,
         slots: string
     },
-    ids: { entries: u32, ctrl: u32, slots: u32 },
+    ids: {
+        cols_keys: u32,
+        cols_vals: u32,
+        ctrl: u32,
+        slots: u32
+    },
     bucket_count: u32,
-    alloc_fn: u32,
     self_fields: {
-        entries: u32,
+        keys: u32,
+        vals: u32,
+        cap: u32,
         ctrl: u32,
         slots: u32,
         len: u32
@@ -39,26 +45,31 @@ export default function cowClone(
     symbols: Symbols,
     spec: Input
 ): void {
-    const alloc_entries = call(
+    const alloc_cols = callId(
         s.context,
-        spec.alloc_fn,
-        [symbols.entry, spec.self_fields.len],
-        false
+        "allocCols",
+        [symbols.allocator, spec.self_fields.len]
     )
 
-    const try_entries = tryValue(s.context, alloc_entries)
+    const try_cols = tryValue(s.context, alloc_cols)
     const free_fn = field(s.context, symbols.allocator, "free")
 
-    const free_entries = call(
+    const raw_slc = callId(
+        s.context,
+        "colRawSlice",
+        [spec.ids.cols_keys, spec.self_fields.len]
+    )
+
+    const free_cols = call(
         s.context,
         free_fn,
-        [spec.ids.entries],
+        [raw_slc],
         false
     )
 
-    binding(s.context, { name: spec.names.entries.bytes, value: try_entries })
+    binding(s.context, { name: spec.names.cols.bytes, value: try_cols })
 
-    errdefer(s.context, free_entries)
+    errdefer(s.context, free_cols)
 
     allocBuckets(s, symbols, {
         alloc_target: symbols.allocator,
@@ -68,18 +79,16 @@ export default function cowClone(
         ctrl_name: spec.names.ctrl
     })
 
-    const clear_call = callId(s.context, "clearSliceCaps", [spec.ids.entries])
-
-    const entries_src = slice(
-        s.context,
-        {
-            target: spec.self_fields.entries,
-            start: symbols.zero,
-            end: spec.self_fields.len
-        }
-    )
-
-    const copy_entries = builtin(s.context, B.Memcpy, [spec.ids.entries, entries_src])
+    const copy_cols = callId(s.context, "copyColsFrom", [
+        spec.ids.cols_keys,
+        spec.ids.cols_vals,
+        spec.self_fields.len,
+        spec.self_fields.keys,
+        spec.self_fields.vals,
+        spec.self_fields.cap,
+        spec.self_fields.len,
+        symbols.no
+    ])
 
     const ctrl_dst = slice(
         s.context,
@@ -105,8 +114,7 @@ export default function cowClone(
 
     const copy_slots = builtin(s.context, B.Memcpy, [slots_dst, slots_src])
 
-    expressionStatement(s.context, copy_entries)
+    expressionStatement(s.context, copy_cols)
     expressionStatement(s.context, copy_ctrl)
     expressionStatement(s.context, copy_slots)
-    expressionStatement(s.context, clear_call)
 }

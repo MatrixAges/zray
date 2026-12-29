@@ -1,23 +1,22 @@
 import { stmtPos } from "@/analysis/runtime_ast"
 import {
-    assignment,
     binary,
+    binding,
     branch,
     builtin,
     call,
     comptime as comptimeExpr,
-    dereference,
     expressionStatement,
     field,
     identifier,
-    pointer,
-    slice
+    slice,
+    subscript
 } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
-import { addFn } from "@runtime_ast/mut"
+import { addFn, callId } from "@runtime_ast/mut"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
 import type { Symbols } from "../model"
@@ -28,26 +27,35 @@ export default function updateSlotVal(
     symbols: Symbols,
     env: Env
 ): void {
-    const entry_ptr_ty = pointer(s.context, symbols.entry)
-    const entry_id = identifier(s.context, "entry")
+    const keys_ptr_id = identifier(s.context, "keys_ptr")
+    const vals_ptr_id = identifier(s.context, "vals_ptr")
+    const col_cap_id = identifier(s.context, "col_cap")
+    const slot_idx_id = identifier(s.context, "slot_idx")
     const val_id = identifier(s.context, "val")
-    const entry_deref = dereference(s.context, entry_id)
-    const entry_val = field(s.context, entry_deref, "val")
-    const entry_cap = field(s.context, entry_deref, "val_cap")
-    const entry_val_ptr = field(s.context, entry_val, "ptr")
+    const old_cap_id = identifier(s.context, "old_cap")
+    const old_val_ptr_id = identifier(s.context, "old_val_ptr")
+
+    const old_cap_call = callId(
+        s.context,
+        "valCapAt",
+        [keys_ptr_id, col_cap_id, slot_idx_id]
+    )
+
+    const old_val_at = subscript(s.context, vals_ptr_id, slot_idx_id)
+    const old_val_ptr_expr = field(s.context, old_val_at, "ptr")
     const new_val_ptr = field(s.context, val_id, "ptr")
 
     const cap_nz = binary(
         s.context,
         O.NotEqual,
-        entry_cap,
+        old_cap_id,
         symbols.zero
     )
 
     const ptr_ne = binary(
         s.context,
         O.NotEqual,
-        entry_val_ptr,
+        old_val_ptr_id,
         new_val_ptr
     )
 
@@ -58,11 +66,11 @@ export default function updateSlotVal(
         ptr_ne
     )
 
-    const mut_ptr = builtin(s.context, B.ConstCast, [entry_val_ptr])
+    const mut_ptr = builtin(s.context, B.ConstCast, [old_val_ptr_id])
 
     const free_slc = slice(
         s.context,
-        { target: mut_ptr, start: symbols.zero, end: entry_cap }
+        { target: mut_ptr, start: symbols.zero, end: old_cap_id }
     )
 
     const free_call = call(
@@ -87,7 +95,19 @@ export default function updateSlotVal(
     )
 
     const c_drop = comptimeExpr(s.context, drop_and)
-    const c_slice = comptimeExpr(s.context, env.has_slice_val_id)
+
+    const set_val_call = callId(s.context, "setValAt", [vals_ptr_id, slot_idx_id, val_id])
+
+    const set_cap_call = callId(
+        s.context,
+        "setValCapAt",
+        [
+            keys_ptr_id,
+            col_cap_id,
+            slot_idx_id,
+            env.val_cap_id
+        ]
+    )
 
     const free_yes_start = stmtPos(s)
 
@@ -96,6 +116,9 @@ export default function updateSlotVal(
     const free_yes_count = stmtPos(s) - free_yes_start
 
     const drop_yes_start = stmtPos(s)
+
+    binding(s.context, { name: "old_cap", value: old_cap_call })
+    binding(s.context, { name: "old_val_ptr", value: old_val_ptr_expr })
 
     branch(s.context, {
         condition: should_free,
@@ -107,12 +130,6 @@ export default function updateSlotVal(
 
     const drop_yes_count = stmtPos(s) - drop_yes_start
 
-    const cap_yes_start = stmtPos(s)
-
-    assignment(s.context, entry_cap, env.val_cap_id)
-
-    const cap_yes_count = stmtPos(s) - cap_yes_start
-
     const body_start = stmtPos(s)
 
     branch(s.context, {
@@ -123,15 +140,8 @@ export default function updateSlotVal(
         no_count: 0
     })
 
-    assignment(s.context, entry_val, val_id)
-
-    branch(s.context, {
-        condition: c_slice,
-        yes_start: cap_yes_start,
-        yes_count: cap_yes_count,
-        no_start: 0,
-        no_count: 0
-    })
+    expressionStatement(s.context, set_val_call)
+    expressionStatement(s.context, set_cap_call)
 
     const body_count = stmtPos(s) - body_start
 
@@ -139,7 +149,10 @@ export default function updateSlotVal(
         name: "updateSlotVal",
         params: [
             { name: "allocator", value: env.alloc_type },
-            { name: "entry", value: entry_ptr_ty },
+            { name: "keys_ptr", value: symbols.keys_ptr_ty },
+            { name: "vals_ptr", value: symbols.vals_ptr_ty },
+            { name: "col_cap", value: symbols.u32_prim },
+            { name: "slot_idx", value: symbols.u32_prim },
             { name: "val", value: symbols.v },
             { name: "val_cap", value: symbols.usize_prim },
             { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true },

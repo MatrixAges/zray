@@ -370,3 +370,4 @@ zray 编译目标就是 Zig，不设“操作系统内核、硬件驱动、底�
 待办事项中 T? ?? T? 链式空合并推导、同步非逃逸内层 loop 直写/借用外层 loop 状态与外层 mut 参数、以及 if/else if/while 条件列表省略内层重复括号均已确认，纳入正常执行队列
 内置子代理执行者模型从 Gemini Hydrogen (High) 改为 Gemini Helium (High)
 由于 Helium 是小模型，主 agent 必须亲自完成思考与方案拆解并把任务细节交代清楚，不要让 subagent 去思考（subagent 专门负责执行），执行范围过大的任务拆分为多部分逐步指导进行，并可根据上下文任务情况适当复用 subagent 会话
+补齐外部资源 owned ref 零新语法局部确定性自动回收（无需新增 using 关键字，直接基于 .d.zx 中 declare ref 的 dispose 与编译器单次所有权及逃逸分析在普通 const 作用域出口、循环迭代及报错早退路径自动逆序释放，支持 return 所有权移交与显式提前 dispose 防二次关闭）与 RX 容器式 <Provider ref="...">...</Provider> 跨步骤共享短命资源（进块初始化或接管、子树 useRef 零透传读取、出 </Provider> 自动逆序销毁），写成独立执行方案 docs/zx_scoped_ref_lifecycle_plan.md 并按阶段（SR-1..4）安排进待办事项清单

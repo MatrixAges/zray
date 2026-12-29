@@ -1,5 +1,14 @@
 import { stmtPos } from "@/analysis/runtime_ast"
-import { address, expressionStatement, identifier, result, variable } from "@/ast/emit"
+import {
+    address,
+    builtin,
+    expressionStatement,
+    identifier,
+    integer,
+    result,
+    variable
+} from "@/ast/emit"
+import { ExpressionsBuiltinName as B } from "@/printer/model"
 import { addFn, callId, methodCall, stdPath } from "@runtime_ast/mut"
 
 import { branchCase } from "../ast"
@@ -36,8 +45,12 @@ export default function key(mut s: RuntimeState, symbols: Symbols): void {
     const c_str = keyStr(s, symbols, key_id)
     const c_enum = keyEnum(s, symbols, key_id)
 
+    const quota = integer(s.context, 10000)
+    const set_quota = builtin(s.context, B.SetEvalBranchQuota, [quota])
+
     const fb_start = stmtPos(s)
 
+    expressionStatement(s.context, set_quota)
     variable(s.context, { name: "hasher", value: init_call })
     expressionStatement(s.context, call_into)
     result(s.context, final_call)

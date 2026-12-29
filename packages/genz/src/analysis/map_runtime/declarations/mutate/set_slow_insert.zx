@@ -7,7 +7,6 @@ import {
     field,
     integer,
     result,
-    slice,
     subscript,
     tuple,
     unary,
@@ -27,13 +26,14 @@ export type Output = { can_excl: u32, start: u32, count: u32 }
 
 export type Input = {
     env: Env,
+    val_id: u32,
+    h_id: u32,
     tag_id: u32,
     new_len_id: u32,
     target_bcount_id: u32,
     need_rehash_id: u32,
     first_tomb_id: u32,
-    empty_bucket_id: u32,
-    entry_obj: u32
+    empty_bucket_id: u32
 }
 
 export default function setSlowInsert(
@@ -96,7 +96,40 @@ export default function setSlowInsert(
         bcount_cur
     )
 
-    const self_e_at = subscript(s.context, env.self_entries, env.self_len)
+    const set_key_call = callId(
+        s.context,
+        "setKeyAt",
+        [env.self_keys, env.self_len, env.sk_id]
+    )
+
+    const set_val_call = callId(
+        s.context,
+        "setValAt",
+        [env.self_vals, env.self_len, spec.val_id]
+    )
+
+    const set_hash_call = callId(
+        s.context,
+        "setHashAt",
+        [
+            env.self_keys,
+            env.self_cap,
+            env.self_len,
+            spec.h_id
+        ]
+    )
+
+    const set_cap_call = callId(
+        s.context,
+        "setValCapAt",
+        [
+            env.self_keys,
+            env.self_cap,
+            env.self_len,
+            env.val_cap_id
+        ]
+    )
+
     const c_tomb = subscript(s.context, env.self_ctrl, spec.first_tomb_id)
     const s_tomb = subscript(s.context, env.self_slots, spec.first_tomb_id)
     const c_emp = subscript(s.context, env.self_ctrl, spec.empty_bucket_id)
@@ -114,13 +147,10 @@ export default function setSlowInsert(
 
     const res_ret = tuple(s.context, [env.res_id, symbols.null_val])
 
-    const rehash_slc = slice(
-        s.context,
-        { target: env.self_entries, start: symbols.zero, end: spec.new_len_id }
-    )
-
     const rehash_call = callId(s.context, "rehashBuckets", [
-        rehash_slc,
+        env.self_keys,
+        env.self_cap,
+        spec.new_len_id,
         env.self_ctrl,
         env.self_slots,
         env.self_mask
@@ -152,7 +182,10 @@ export default function setSlowInsert(
 
     const fast_ins_start = stmtPos(s)
 
-    assignment(s.context, self_e_at, spec.entry_obj)
+    expressionStatement(s.context, set_key_call)
+    expressionStatement(s.context, set_val_call)
+    expressionStatement(s.context, set_hash_call)
+    expressionStatement(s.context, set_cap_call)
     variable(s.context, { name: "res", value: symbols.self_id })
     assignment(s.context, res_len, spec.new_len_id)
 
@@ -170,7 +203,10 @@ export default function setSlowInsert(
 
     const tomb_rh_start = stmtPos(s)
 
-    assignment(s.context, self_e_at, spec.entry_obj)
+    expressionStatement(s.context, set_key_call)
+    expressionStatement(s.context, set_val_call)
+    expressionStatement(s.context, set_hash_call)
+    expressionStatement(s.context, set_cap_call)
     expressionStatement(s.context, rehash_call)
     variable(s.context, { name: "res", value: symbols.self_id })
     assignment(s.context, res_len, spec.new_len_id)

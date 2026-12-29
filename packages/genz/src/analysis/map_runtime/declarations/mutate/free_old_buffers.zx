@@ -17,7 +17,7 @@ import {
     ExpressionsBuiltinName as B,
     ExpressionsKind as K
 } from "@/printer/model"
-import { addFn, asType, wrapper } from "@runtime_ast/mut"
+import { addFn, asType, callId, wrapper } from "@runtime_ast/mut"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
 import type { Symbols } from "../model"
@@ -46,15 +46,12 @@ export default function freeOldBuffers(
         symbols.zero
     )
 
-    const old_entries_slc = slice(
-        s.context,
-        { target: env.self_entries, start: symbols.zero, end: env.self_cap }
-    )
+    const old_cols_slc = callId(s.context, "colRawSlice", [env.self_keys, env.self_cap])
 
-    const free_entries = call(
+    const free_cols = call(
         s.context,
         env.free_fn,
-        [old_entries_slc],
+        [old_cols_slc],
         false
     )
 
@@ -106,7 +103,7 @@ export default function freeOldBuffers(
 
     const cap_yes_start = stmtPos(s)
 
-    expressionStatement(s.context, free_entries)
+    expressionStatement(s.context, free_cols)
 
     branch(s.context, {
         condition: mask_nz,

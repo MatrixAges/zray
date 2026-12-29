@@ -1,0 +1,208 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    address,
+    assignment,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    pointer,
+    result,
+    subscript,
+    undefined as undefinedVal
+} from "@/ast/emit"
+import { addFn, asType, ifStmt } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function colAccess(mut s: RuntimeState, symbols: Symbols): void {
+    emitReadAt(mut s, symbols, {
+        name: "keyAt",
+        field_name: "keys",
+        cond_id: symbols.has_key_payload_id,
+        ret_ty: symbols.stored_key
+    })
+
+    emitPtrAt(mut s, symbols, {
+        name: "keyPtrAt",
+        param_name: "k_ptr",
+        param_ty: symbols.keys_ptr_ty,
+        cond_id: symbols.has_key_payload_id,
+        elem_ty: symbols.stored_key
+    })
+
+    emitSetAt(mut s, symbols, {
+        name: "setKeyAt",
+        param_name: "k_ptr",
+        param_ty: symbols.keys_ptr_ty,
+        val_name: "sk",
+        val_ty: symbols.stored_key,
+        cond_id: symbols.has_key_payload_id
+    })
+
+    emitReadAt(mut s, symbols, {
+        name: "valAt",
+        field_name: "vals",
+        cond_id: symbols.has_val_payload_id,
+        ret_ty: symbols.v
+    })
+
+    emitPtrAt(mut s, symbols, {
+        name: "valPtrAt",
+        param_name: "v_ptr",
+        param_ty: symbols.vals_ptr_ty,
+        cond_id: symbols.has_val_payload_id,
+        elem_ty: symbols.v
+    })
+
+    emitSetAt(mut s, symbols, {
+        name: "setValAt",
+        param_name: "v_ptr",
+        param_ty: symbols.vals_ptr_ty,
+        val_name: "val",
+        val_ty: symbols.v,
+        cond_id: symbols.has_val_payload_id
+    })
+}
+
+function emitReadAt(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: {
+        name: string,
+        field_name: string,
+        cond_id: u32,
+        ret_ty: u32
+    }
+): void {
+    const idx_id = identifier(s.context, "idx")
+    const fld = field(s.context, symbols.self_id, spec.field_name.bytes)
+    const yes_s = stmtPos(s)
+
+    result(s.context, subscript(s.context, fld, idx_id))
+
+    const yes_c = stmtPos(s) - yes_s
+    const body_s = stmtPos(s)
+
+    ifStmt(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, spec.cond_id),
+            yes_start: yes_s,
+            yes_count: yes_c
+        }
+    )
+
+    result(s.context, asType(s.context, spec.ret_ty, undefinedVal(s.context)))
+
+    const body_c = stmtPos(s) - body_s
+
+    addFn(s, {
+        name: spec.name,
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "idx", value: symbols.usize_prim }
+        ],
+        return_type: spec.ret_ty,
+        body_start: body_s,
+        body_count: body_c,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitPtrAt(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: {
+        name: string,
+        param_name: string,
+        param_ty: u32,
+        cond_id: u32,
+        elem_ty: u32
+    }
+): void {
+    const ptr_id = identifier(s.context, spec.param_name.bytes)
+    const idx_id = identifier(s.context, "idx")
+    const ret_ty = pointer(s.context, spec.elem_ty)
+    const yes_s = stmtPos(s)
+
+    result(s.context, address(s.context, subscript(s.context, ptr_id, idx_id)))
+
+    const yes_c = stmtPos(s) - yes_s
+    const body_s = stmtPos(s)
+
+    ifStmt(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, spec.cond_id),
+            yes_start: yes_s,
+            yes_count: yes_c
+        }
+    )
+
+    result(s.context, asType(s.context, ret_ty, undefinedVal(s.context)))
+
+    const body_c = stmtPos(s) - body_s
+
+    addFn(s, {
+        name: spec.name,
+        params: [
+            { name: spec.param_name, value: spec.param_ty },
+            { name: "idx", value: symbols.usize_prim }
+        ],
+        return_type: ret_ty,
+        body_start: body_s,
+        body_count: body_c,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitSetAt(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: {
+        name: string,
+        param_name: string,
+        param_ty: u32,
+        val_name: string,
+        val_ty: u32,
+        cond_id: u32
+    }
+): void {
+    const ptr_id = identifier(s.context, spec.param_name.bytes)
+    const idx_id = identifier(s.context, "idx")
+    const val_id = identifier(s.context, spec.val_name.bytes)
+    const yes_s = stmtPos(s)
+
+    assignment(s.context, subscript(s.context, ptr_id, idx_id), val_id)
+
+    const yes_c = stmtPos(s) - yes_s
+    const body_s = stmtPos(s)
+
+    ifStmt(
+        s.context,
+        {
+            condition: comptimeExpr(s.context, spec.cond_id),
+            yes_start: yes_s,
+            yes_count: yes_c
+        }
+    )
+
+    const body_c = stmtPos(s) - body_s
+
+    addFn(s, {
+        name: spec.name,
+        params: [
+            { name: spec.param_name, value: spec.param_ty },
+            { name: "idx", value: symbols.usize_prim },
+            { name: spec.val_name, value: spec.val_ty }
+        ],
+        return_type: symbols.void_prim,
+        body_start: body_s,
+        body_count: body_c,
+        inlined: true,
+        exported: true
+    })
+}

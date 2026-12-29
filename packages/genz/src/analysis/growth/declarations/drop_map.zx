@@ -17,27 +17,19 @@ export default function dropMap(mut s: GrowthState, syms: Symbols, spec: Input):
     const e = exprs(s.context, syms, spec)
 
     const yes_scope = open(s)
-
-    binding(s, {
-        synthetic: constant_temp,
-        name: "EntryType",
-        value: e.entry_expr,
-        mutable: false
-    })
-
     const cap_scope = open(s)
 
     binding(s, {
         synthetic: constant_temp,
-        name: "has_val_cap",
-        value: e.has_vc_expr,
+        name: "key_nonplain",
+        value: e.key_nonplain_expr,
         mutable: false
     })
 
     binding(s, {
         synthetic: constant_temp,
-        name: "has_owned_val",
-        value: e.has_ov_expr,
+        name: "val_nonplain",
+        value: e.val_nonplain_expr,
         mutable: false
     })
 
@@ -51,20 +43,25 @@ export default function dropMap(mut s: GrowthState, syms: Symbols, spec: Input):
     })
 
     const lp_scope = open(s)
+    const dk_scope = open(s)
+
+    evaluate(s, e.drop_key, false)
+    branch(s, dk_scope, { condition: e.c_key_nonplain })
+
+    const dv_scope = open(s)
+
+    evaluate(s, e.drop_val, false)
+    branch(s, dv_scope, { condition: e.c_val_nonplain })
+
+    const ov_scope = open(s)
 
     binding(s, {
         synthetic: constant_temp,
-        name: "entry",
-        value: e.entry_at,
+        name: "vc",
+        value: e.vc_call,
         mutable: false
     })
 
-    const de_scope = open(s)
-
-    evaluate(s, e.drop_entry, false)
-    branch(s, de_scope, { condition: e.c_entry_nonplain })
-
-    const ov_scope = open(s)
     const ev_scope = open(s)
 
     evaluate(s, e.free_val, false)
@@ -77,7 +74,7 @@ export default function dropMap(mut s: GrowthState, syms: Symbols, spec: Input):
 
     branch(s, loop_outer, { condition: e.c_need_loop })
 
-    evaluate(s, e.free_entries, false)
+    evaluate(s, e.free_cols, false)
 
     const mask_scope = open(s)
 

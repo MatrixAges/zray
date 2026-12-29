@@ -1,12 +1,11 @@
 import { stmtPos } from "@/analysis/runtime_ast"
 import {
-    address,
     assignment,
     binary,
     binding,
     branch,
     breakLoop,
-    field,
+    expressionStatement,
     identifier,
     integer,
     subscript,
@@ -14,7 +13,7 @@ import {
     whileLoop
 } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-import { callId } from "@runtime_ast/mut"
+import { callId, methodCall } from "@runtime_ast/mut"
 
 import { probeBit, probeInit, probeNext } from "../ast"
 
@@ -39,9 +38,6 @@ export default function deleteSwapRemove(
     const mms_id = identifier(s.context, "mms")
     const found_moved_id = identifier(s.context, "found_moved")
     const n15 = integer(s.context, 15)
-    const moved_entry = subscript(s.context, ids.res_entries, ids.last_slot_id)
-    const dst_entry = subscript(s.context, ids.res_entries, ids.del_slot_id)
-    const moved_key = field(s.context, ids.moved_id, "key")
 
     const gmask_expr = binary(
         s.context,
@@ -50,8 +46,66 @@ export default function deleteSwapRemove(
         n15
     )
 
-    const moved_key_addr = address(s.context, moved_key)
-    const moved_hash = callId(s.context, "hashStoredKey", [moved_key_addr])
+    const moved_hash = callId(
+        s.context,
+        "slotHash",
+        [ids.res_keys, ids.res_cap, ids.last_slot_id]
+    )
+
+    const moved_key = methodCall(
+        s.context,
+        env.res_id,
+        "keyAt",
+        [ids.last_slot_id]
+    )
+
+    const moved_val = methodCall(
+        s.context,
+        env.res_id,
+        "valAt",
+        [ids.last_slot_id]
+    )
+
+    const moved_cap = callId(
+        s.context,
+        "valCapAt",
+        [ids.res_keys, ids.res_cap, ids.last_slot_id]
+    )
+
+    const set_key = callId(
+        s.context,
+        "setKeyAt",
+        [ids.res_keys, ids.del_slot_id, moved_key]
+    )
+
+    const set_val = callId(
+        s.context,
+        "setValAt",
+        [ids.res_vals, ids.del_slot_id, moved_val]
+    )
+
+    const set_hash = callId(
+        s.context,
+        "setHashAt",
+        [
+            ids.res_keys,
+            ids.res_cap,
+            ids.del_slot_id,
+            mh_id
+        ]
+    )
+
+    const set_cap = callId(
+        s.context,
+        "setValCapAt",
+        [
+            ids.res_keys,
+            ids.res_cap,
+            ids.del_slot_id,
+            moved_cap
+        ]
+    )
+
     const mtag_call = callId(s.context, "h2", [mh_id])
     const init_mg = probeInit(s.context, symbols, { h: mh_id, mask: gmask_id })
     const match_mtag = callId(s.context, "matchByte", [ids.res_ctrl, mg_id, mtag_id])
@@ -132,9 +186,11 @@ export default function deleteSwapRemove(
 
     const swap_start = stmtPos(s)
 
-    binding(s.context, { name: "moved", value: moved_entry })
-    assignment(s.context, dst_entry, ids.moved_id)
     binding(s.context, { name: "mh", value: moved_hash })
+    expressionStatement(s.context, set_key)
+    expressionStatement(s.context, set_val)
+    expressionStatement(s.context, set_hash)
+    expressionStatement(s.context, set_cap)
     binding(s.context, { name: "mtag", value: mtag_call })
     binding(s.context, { name: "gmask", type_expr: symbols.u32_prim, value: gmask_expr })
     variable(s.context, { name: "mg", type_expr: symbols.u32_prim, value: init_mg })

@@ -1,6 +1,6 @@
 import { binary, builtin, field, object } from "@/ast/emit"
 import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "@/printer/model"
-import { appendFields, asType } from "@runtime_ast/mut"
+import { appendFields, callId } from "@runtime_ast/mut"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
 import type { Symbols } from "../model"
@@ -19,7 +19,8 @@ export type Input = {
     bcount: u32,
     stats: u32,
     entries_bytes: u32,
-    new_entries: u32,
+    new_cols_keys: u32,
+    new_cols_vals: u32,
     new_ctrl: u32,
     new_slots: u32
 }
@@ -29,15 +30,7 @@ export default function promoteEpochStats(
     symbols: Symbols,
     spec: Input
 ): Output {
-    const sz_entry = builtin(s.context, ExpressionsBuiltinName.SizeOf, [symbols.entry])
-    const len_usize = asType(s.context, symbols.usize_prim, spec.self_len)
-
-    const entries_bytes_expr = binary(
-        s.context,
-        ExpressionsBinaryOperator.Multiply,
-        sz_entry,
-        len_usize
-    )
+    const entries_bytes_expr = callId(s.context, "colBytes", [spec.self_len])
 
     const sz_u32 = builtin(s.context, ExpressionsBuiltinName.SizeOf, [symbols.u32_prim])
 
@@ -71,10 +64,9 @@ export default function promoteEpochStats(
         added_bytes
     )
 
-    const new_entries_ptr = field(s.context, spec.new_entries, "ptr")
-
     const hash_fields = appendFields(s, [
-        { name: "entries", value: new_entries_ptr },
+        { name: "keys", value: spec.new_cols_keys },
+        { name: "vals", value: spec.new_cols_vals },
         { name: "len", value: spec.self_len },
         { name: "cap", value: symbols.zero },
         { name: "ctrl", value: spec.new_ctrl },

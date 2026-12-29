@@ -1,17 +1,25 @@
-import { builtin, call, field, slice, tryValue } from "@/ast/emit"
+import { builtin, slice, tryValue } from "@/ast/emit"
 import { ExpressionsBuiltinName } from "@/printer/model"
+import { callId } from "@runtime_ast/mut"
 
 import type { Context } from "@/ast/emit"
 import type { Symbols } from "../model"
 
-export type Output = { alloc_entries: u32, cp_ctrl: u32, cp_slots: u32 }
+export type Output = {
+    alloc_cols: u32,
+    cp_vals: u32,
+    cp_ctrl: u32,
+    cp_slots: u32
+}
 
 export type Input = {
     dst: u32,
     bcount: u32,
+    self_vals: u32,
     self_len: u32,
     self_ctrl: u32,
     self_slots: u32,
+    new_cols_vals: u32,
     new_ctrl: u32,
     new_slots: u32
 }
@@ -21,16 +29,16 @@ export default function promoteEpochAlloc(
     symbols: Symbols,
     spec: Input
 ): Output {
-    const dst_alloc = field(ctx, spec.dst, "alloc")
+    const call_cols = callId(ctx, "allocCols", [spec.dst, spec.self_len])
+    const alloc_cols = tryValue(ctx, call_cols)
 
-    const call_entries = call(
+    const cp_vals = copyBuckets(
         ctx,
-        dst_alloc,
-        [symbols.entry, spec.self_len],
-        false
+        symbols.zero,
+        spec.self_len,
+        spec.new_cols_vals,
+        spec.self_vals
     )
-
-    const alloc_entries = tryValue(ctx, call_entries)
 
     const cp_ctrl = copyBuckets(
         ctx,
@@ -48,7 +56,12 @@ export default function promoteEpochAlloc(
         spec.self_slots
     )
 
-    return { alloc_entries, cp_ctrl, cp_slots }
+    return {
+        alloc_cols,
+        cp_vals,
+        cp_ctrl,
+        cp_slots
+    }
 }
 
 function copyBuckets(

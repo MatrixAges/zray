@@ -1,11 +1,11 @@
 import { stmtPos } from "@/analysis/runtime_ast"
 import {
-    assignment,
     binding,
     branch,
     call,
     errdefer,
     expressionStatement,
+    field,
     identifier,
     result,
     variable,
@@ -42,32 +42,38 @@ export default function setSlow(mut s: RuntimeState, symbols: Symbols, env: Env)
 
     const ins_blk = setSlowInsert(s, symbols, {
         env,
+        val_id: prep.val_id,
+        h_id: prep.h_id,
         tag_id: prep.tag_id,
         new_len_id: prep.new_len_id,
         target_bcount_id: prep.target_bcount_id,
         need_rehash_id: prep.need_rehash_id,
         first_tomb_id: prep.first_tomb_id,
-        empty_bucket_id: prep.empty_bucket_id,
-        entry_obj: prep.entry_obj
+        empty_bucket_id: prep.empty_bucket_id
     })
 
     const alloc_plan = setSlowAlloc(s, symbols, {
         env,
+        val_id: prep.val_id,
+        h_id: prep.h_id,
         tag_id: prep.tag_id,
         new_len_id: prep.new_len_id,
         target_bcount_id: prep.target_bcount_id,
         need_rehash_id: prep.need_rehash_id,
         first_tomb_id: prep.first_tomb_id,
-        empty_bucket_id: prep.empty_bucket_id,
-        entry_obj: prep.entry_obj
+        empty_bucket_id: prep.empty_bucket_id
     })
 
-    const new_entries_id = identifier(s.context, "new_entries")
+    const new_cols_id = identifier(s.context, "new_cols")
+    const new_cols_keys = field(s.context, new_cols_id, "keys")
+    const new_cap_id = identifier(s.context, "new_cap")
 
-    const free_new_entries = call(
+    const new_cols_raw = callId(s.context, "colRawSlice", [new_cols_keys, new_cap_id])
+
+    const free_new_cols = call(
         s.context,
         env.free_fn,
-        [new_entries_id],
+        [new_cols_raw],
         false
     )
 
@@ -166,9 +172,9 @@ export default function setSlow(mut s: RuntimeState, symbols: Symbols, env: Env)
         no_count: 0
     })
 
-    binding(s.context, { name: "new_entries", value: alloc_plan.try_e })
+    binding(s.context, { name: "new_cols", value: alloc_plan.try_cols })
 
-    errdefer(s.context, free_new_entries)
+    errdefer(s.context, free_new_cols)
 
     branch(s.context, {
         condition: alloc_plan.len_pos,
@@ -178,7 +184,10 @@ export default function setSlow(mut s: RuntimeState, symbols: Symbols, env: Env)
         no_count: 0
     })
 
-    assignment(s.context, alloc_plan.new_e_at, alloc_plan.entry_obj)
+    expressionStatement(s.context, alloc_plan.set_key_call)
+    expressionStatement(s.context, alloc_plan.set_val_call)
+    expressionStatement(s.context, alloc_plan.set_hash_call)
+    expressionStatement(s.context, alloc_plan.set_cap_call)
 
     allocBuckets(s, symbols, {
         alloc_target: symbols.allocator,

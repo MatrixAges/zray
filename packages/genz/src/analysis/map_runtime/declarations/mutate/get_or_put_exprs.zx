@@ -1,6 +1,6 @@
-import { address, binary, conditional, integer, subscript } from "@/ast/emit"
+import { binary, field, integer, subscript } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-import { callId, idents, objectValues } from "@runtime_ast/mut"
+import { callId, idents, methodCall } from "@runtime_ast/mut"
 
 import { probeInit } from "../ast"
 
@@ -23,9 +23,12 @@ export type Exprs = {
     has_buckets: u32,
     owned: u32,
     has_room: u32,
-    entry: u32,
-    entry_at: u32,
-    entry_ptr: u32,
+    set_key_stmt: u32,
+    set_val_stmt: u32,
+    set_hash_stmt: u32,
+    zero_cap_stmt: u32,
+    slice_entry_call: u32,
+    val_ptr_call: u32,
     ctrl_at: u32,
     slot_at: u32,
     next_len: u32,
@@ -54,16 +57,6 @@ export default function getOrPutExprs(
     const g = ids[4]
     const slot = ids[5]
     const eb = ids[6]
-
-    const val_cap = conditional(
-        s.context,
-        { condition: env.has_slice_val_id, yes: symbols.zero, no: symbols.unit_val }
-    )
-
-    const entry = objectValues(
-        s,
-        { names: ["key", "val", "val_cap"], values: [env.sk_id, default_val, val_cap] }
-    )
 
     const hash_call = callId(s.context, "hashKey", [env.key_id])
 
@@ -115,8 +108,43 @@ export default function getOrPutExprs(
         can_grow
     )
 
-    const entry_at = subscript(s.context, env.self_entries, slot)
-    const entry_ptr = address(s.context, entry_at)
+    const self_keys = field(s.context, symbols.self_id, "keys")
+    const self_vals = field(s.context, symbols.self_id, "vals")
+
+    const set_key_stmt = callId(s.context, "setKeyAt", [self_keys, slot, env.sk_id])
+
+    const set_val_stmt = callId(s.context, "setValAt", [self_vals, slot, default_val])
+
+    const set_hash_stmt = callId(
+        s.context,
+        "setHashAt",
+        [
+            self_keys,
+            env.self_cap,
+            slot,
+            h
+        ]
+    )
+
+    const zero_cap_stmt = callId(
+        s.context,
+        "setValCapAt",
+        [
+            self_keys,
+            env.self_cap,
+            slot,
+            symbols.zero
+        ]
+    )
+
+    const slice_entry_call = methodCall(
+        s.context,
+        symbols.self_id,
+        "sliceEntryAt",
+        [slot]
+    )
+
+    const val_ptr_call = callId(s.context, "valPtrAt", [self_vals, slot])
     const ctrl_at = subscript(s.context, env.self_ctrl, eb)
     const slot_at = subscript(s.context, env.self_slots, eb)
 
@@ -149,9 +177,12 @@ export default function getOrPutExprs(
         has_buckets,
         owned,
         has_room,
-        entry,
-        entry_at,
-        entry_ptr,
+        set_key_stmt,
+        set_val_stmt,
+        set_hash_stmt,
+        zero_cap_stmt,
+        slice_entry_call,
+        val_ptr_call,
         ctrl_at,
         slot_at,
         next_len,

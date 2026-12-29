@@ -35,7 +35,8 @@ export type Input = {
     need_rehash_id: u32,
     first_tomb_id: u32,
     empty_bucket_id: u32,
-    new_entries_id: u32,
+    new_cols_keys: u32,
+    new_cap_id: u32,
     new_ctrl_id: u32,
     new_slots_id: u32,
     next_gl_id: u32,
@@ -65,13 +66,10 @@ export default function setSlowAllocFill(
         gl_zero
     )
 
-    const rehash_slc = slice(
-        s.context,
-        { target: spec.new_entries_id, start: symbols.zero, end: spec.new_len_id }
-    )
-
     const rehash_call = callId(s.context, "rehashBuckets", [
-        rehash_slc,
+        spec.new_cols_keys,
+        spec.new_cap_id,
+        spec.new_len_id,
         spec.new_ctrl_id,
         spec.new_slots_id,
         spec.new_mask

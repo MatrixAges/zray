@@ -34,16 +34,13 @@ export type Output = {
     ctrl_expr: u32,
     copy_slots: u32,
     copy_ctrl: u32,
-    copied_entry: u32,
     res_obj: u32
 }
 
 export default function copyMapFinish(
     mut s: GrowthState,
     syms: Symbols,
-    setup: Setup,
-    try_key: u32,
-    try_val: u32
+    setup: Setup
 ): Output {
     const src_ctrl = field(s.context, setup.src, "ctrl")
     const src_slots = field(s.context, setup.src, "slots")
@@ -126,23 +123,15 @@ export default function copyMapFinish(
 
     const copy_ctrl = builtin(s.context, F.Memcpy, [dst_ctrl, src_ctrl_slc])
 
-    const entries_ptr = field(s.context, setup.entries_id, "ptr")
-
     const cap_expr = conditional(
         s.context,
         { condition: setup.writable, yes: setup.src_len, no: syms.zero }
     )
 
-    const first = s.source.bases.field_base + integers.narrow(s.fields.name.length)
-
-    appendField(s, { name: "key", value: try_key })
-    appendField(s, { name: "val", value: try_val })
-
-    const copied_entry = object(s.context, { first, count: 2 })
-
     const res_start = s.source.bases.field_base + integers.narrow(s.fields.name.length)
 
-    appendField(s, { name: "entries", value: entries_ptr })
+    appendField(s, { name: "keys", value: setup.cols_keys })
+    appendField(s, { name: "vals", value: setup.cols_vals })
     appendField(s, { name: "len", value: setup.src_len })
     appendField(s, { name: "cap", value: cap_expr })
     appendField(s, { name: "ctrl", value: setup.ctrl_id })
@@ -150,7 +139,7 @@ export default function copyMapFinish(
     appendField(s, { name: "bucket_mask", value: setup.src_mask })
     appendField(s, { name: "growth_left", value: src_growth_left })
 
-    const res_obj = object(s.context, { first: res_start, count: 7 })
+    const res_obj = object(s.context, { first: res_start, count: 8 })
 
     return {
         try_bucket_raw,
@@ -160,7 +149,6 @@ export default function copyMapFinish(
         ctrl_expr,
         copy_slots,
         copy_ctrl,
-        copied_entry,
         res_obj
     }
 }

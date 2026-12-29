@@ -1,4 +1,4 @@
-import { assignment, binding, result } from "@/ast/emit"
+import { assignment, binding, expressionStatement, result } from "@/ast/emit"
 
 import type { Context } from "@/ast/emit"
 import type { Exprs } from "./get_or_put_exprs"
@@ -11,10 +11,13 @@ export default function getOrPutInsert(mut ctx: Context, spec: Input): void {
 
     binding(ctx, { name: "slot", value: env.self_len })
     binding(ctx, { name: "eb", value: spec.bucket })
-    assignment(ctx, e.entry_at, e.entry)
+    expressionStatement(ctx, e.set_key_stmt)
+    expressionStatement(ctx, e.set_val_stmt)
+    expressionStatement(ctx, e.set_hash_stmt)
+    expressionStatement(ctx, e.zero_cap_stmt)
     assignment(ctx, e.ctrl_at, e.tag)
     assignment(ctx, e.slot_at, e.slot)
     assignment(ctx, env.self_len, e.next_len)
     assignment(ctx, env.self_growth_left, spec.growth)
-    result(ctx, e.entry_ptr)
+    result(ctx, e.slice_entry_call)
 }

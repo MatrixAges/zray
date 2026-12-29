@@ -88,19 +88,19 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    const s_entries = text({ state: call_psf.state, kind: K.String, value: "entries" })
-    const s_ctrl = text({ state: s_entries.state, kind: K.String, value: "ctrl" })
+    const s_is_map = text({ state: call_psf.state, kind: K.String, value: "is_zray_map" })
+    const s_ctrl = text({ state: s_is_map.state, kind: K.String, value: "ctrl" })
     const s_slots = text({ state: s_ctrl.state, kind: K.String, value: "slots" })
     const s_bmask = text({ state: s_slots.state, kind: K.String, value: "bucket_mask" })
 
-    const has_entries = builtin({
+    const has_is_map = builtin({
         state: s_bmask.state,
-        name: Builtin.HasField,
-        arguments: [base.t_id, s_entries.id]
+        name: Builtin.HasDecl,
+        arguments: [base.t_id, s_is_map.id]
     })
 
     const has_ctrl = builtin({
-        state: has_entries.state,
+        state: has_is_map.state,
         name: Builtin.HasField,
         arguments: [base.t_id, s_ctrl.id]
     })
@@ -120,7 +120,7 @@ export default function (in: Input): Output {
     const has_ec = binary({
         state: has_bmask.state,
         operator: Op.LogicalAnd,
-        left: has_entries.id,
+        left: has_is_map.id,
         right: has_ctrl.id
     })
 
