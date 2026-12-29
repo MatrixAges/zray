@@ -89,6 +89,21 @@ pub const Result = union(enum) {
     }
 };
 
+pub const MultiResult = union(enum) {
+    source: []u8,
+    diagnostics: []Diagnostic,
+    pub fn deinit(self: MultiResult, allocator: std.mem.Allocator) void {
+        switch (self) {
+            .source => |source| allocator.free(source),
+            .diagnostics => |issues| {
+                for (issues) |issue| issue.deinit();
+
+                allocator.free(issues);
+            },
+        }
+    }
+};
+
 pub fn compile(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!Result {
     return compileWithContext(allocator, source, file_name, .{});
 }
@@ -123,6 +138,70 @@ pub fn checkAndFormatSource(allocator: std.mem.Allocator, source: []const u8, fi
 
 pub fn lintAndFormatSource(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!Result {
     return checkAndFormatSourceImpl(allocator, source, file_name, true);
+}
+
+pub fn lintAndFormatAll(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!MultiResult {
+    if (std.mem.endsWith(u8, file_name, ".d.zx")) {
+        return switch (try frontend.formatNative(allocator, source)) {
+            .diagnostic => |issue| block: {
+                errdefer issue.deinit();
+
+                const res = try allocator.alloc(Diagnostic, 1);
+                res[0] = issue;
+
+                break :block .{ .diagnostics = res };
+            },
+            .source => |formatted| block: {
+                if (formatted.first_change) |span| {
+                    allocator.free(formatted.text);
+
+                    const res = try allocator.alloc(Diagnostic, 1);
+
+                    res[0] = .{
+                        .code = .style,
+                        .span = span,
+                        .message = "enum declarations must use one member per line; run zxc format",
+                    };
+
+                    break :block .{ .diagnostics = res };
+                }
+
+                break :block .{ .source = formatted.text };
+            },
+        };
+    }
+
+    var parsed = try frontend.parseModule(allocator, source, file_name);
+
+    defer parsed.deinit();
+
+    if (parsed.diagnostic()) |issue| {
+        const res = try allocator.alloc(Diagnostic, 1);
+
+        errdefer allocator.free(res);
+
+        res[0] = try issue.clone(allocator);
+
+        return .{ .diagnostics = res };
+    }
+
+    if (std.mem.eql(u8, std.fs.path.basename(file_name), "index.zx")) {
+        if (parsed.checkBarrel()) |issue| {
+            const res = try allocator.alloc(Diagnostic, 1);
+
+            errdefer allocator.free(res);
+
+            res[0] = try issue.clone(allocator);
+
+            return .{ .diagnostics = res };
+        }
+    }
+
+    const issues = try parsed.checkAll(allocator);
+
+    if (issues.len != 0) return .{ .diagnostics = issues };
+
+    return .{ .source = try parsed.format(allocator) };
 }
 
 fn checkAndFormatSourceImpl(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8, check_spacing: bool) zx.HostError!Result {

@@ -16,7 +16,7 @@ import { Kind } from "./model"
 import pipeline from "./pipeline"
 
 import type { Body } from "../model"
-import type { State, Visit } from "./model"
+import type { Issue, State, Visit } from "./model"
 
 export type Input = {
     body: Body,
@@ -110,7 +110,23 @@ export default function (in: Input): Output {
         })
 
         if (message.is_not_null) {
-            return { work, issue: { span, naming: false, message } }
+            const expr_issue: Issue = { span, naming: false, message }
+
+            if (expr_bullet || cond_bullet) {
+                const sub = children({
+                    body,
+                    source,
+                    visit: { ...visit, kind: Kind.Expression, item: false },
+                    work
+                })
+
+                return prependIssue(expr_issue, sub)
+            }
+
+            return {
+                work: work.push({ ...visit, kind: Kind.Expression, item: true }).value,
+                issue: expr_issue
+            }
         }
 
         return { work: work.push({ ...visit, kind: Kind.Expression, item: true }).value }
@@ -136,7 +152,23 @@ export default function (in: Input): Output {
         })
 
         if (message.is_not_null) {
-            return { work, issue: { span, naming: false, message } }
+            const item_issue: Issue = { span, naming: false, message }
+
+            if (expr_bullet || cond_bullet) {
+                const sub = children({
+                    body,
+                    source,
+                    visit: { ...visit, kind: Kind.Expression, item: false },
+                    work
+                })
+
+                return prependIssue(item_issue, sub)
+            }
+
+            return {
+                work: work.push({ ...visit, kind: Kind.Expression, item: true }).value,
+                issue: item_issue
+            }
         }
 
         return { work: work.push({ ...visit, kind: Kind.Expression, item: true }).value }
@@ -175,7 +207,14 @@ export default function (in: Input): Output {
             const inner = nodes[node.first]
 
             if (inner.kind == ExprKind.Unary && !nodes[inner.first].condition_list) {
-                return { work, issue: { span, naming: false, message: single_item_list } }
+                return {
+                    work: work.push({
+                        ...visit,
+                        kind: Kind.Expression,
+                        row: inner.first
+                    }).value,
+                    issue: { span, naming: false, message: single_item_list }
+                }
             }
         }
 
@@ -188,29 +227,35 @@ export default function (in: Input): Output {
         }
     }
 
-    const issue = inspect({
+    const found_issue = inspect({
         body,
         source,
         row: visit.row,
         nested: visit.nested
     })
 
-    if (issue.is_not_null) {
-        return { work, issue }
-    }
-
     if (node.kind == ExprKind.Pipeline) {
-        const issue = pipeline({ body, source, root: visit.row })
+        const pipe_issue = pipeline({ body, source, root: visit.row })
 
-        return { work: work.push({ ...visit, kind: Kind.Pipeline }).value, issue }
+        return combineTwo(
+            work.push({ ...visit, kind: Kind.Pipeline }).value,
+            found_issue,
+            pipe_issue
+        )
     }
 
-    return children({
+    const child_res = children({
         body,
         source,
         visit,
         work
     })
+
+    if (found_issue.is_null) {
+        return child_res
+    }
+
+    return prependIssue(found_issue, child_res)
 }
 
 function atBullet(source: u8[], start: u64): bool {
@@ -271,4 +316,38 @@ function containsBulletList(body: Body, source: u8[], root: u64): bool {
         },
         return: state => state.found
     })
+}
+
+function prependIssue(head: Issue, state: State): State {
+    if (state.issue.is_not_null) {
+        const pair: Issue[] = [head, state.issue]
+
+        if (state.issues.is_not_null) {
+            return { work: state.work, issues: pair.concat(state.issues).value }
+        }
+
+        return { work: state.work, issues: pair }
+    }
+
+    if (state.issues.is_not_null) {
+        const base: Issue[] = [head]
+
+        return { work: state.work, issues: base.concat(state.issues).value }
+    }
+
+    return { work: state.work, issue: head }
+}
+
+function combineTwo(work: Visit[], first: Issue?, second: Issue?): State {
+    if (first.is_not_null) {
+        if (second.is_not_null) {
+            const pair: Issue[] = [first, second]
+
+            return { work, issues: pair }
+        }
+
+        return { work, issue: first }
+    }
+
+    return { work, issue: second }
 }

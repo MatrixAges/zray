@@ -21,3 +21,193 @@ for (const argv of [
         }
     })
 }
+
+test('semantic lint / multi-issue single-file style and naming violations', () => {
+    const fixture = createFixture({
+        'main.zx': `export const BadConst: u64 = 1
+
+export type Input = u64
+
+export type Output = u64
+
+function beforeHelper(badParam: u64): u64 {
+    return badParam
+}
+
+export default function (in: Input): Output {
+    if (in == 1 && in == 2 && in == 3) {
+        const bad_branch = in + 1
+
+        if (bad_branch == 2) {
+            return bad_branch
+        }
+    }
+
+    const too_many = in == 1 && in == 2 && in == 3 && in == 4
+    const badLocal = in == 1 ? (in == 2 ? 1 : 2) : 3
+    const mapped = [in].map(badLambda => badLambda + 1).value
+
+    if (too_many && badLocal == 1) {
+        return mapped[0]
+    }
+
+    return BadAfter(badLocal)
+}
+
+function BadAfter(badArg: u64): u64 {
+    return badArg
+}
+`
+    })
+
+    try {
+        const result = fixture.run(['lint', 'main.zx'])
+        assert.notEqual(result.status, 0, result.stderr)
+
+        for (const pattern of [
+            /main\.zx:1:\d+: .*value names must use snake_case/,
+            /main\.zx:7:\d+: .*private functions must be placed after export default function/,
+            /main\.zx:7:\d+: .*value names must use snake_case/,
+            /main\.zx:12:\d+: .*if conditions with more than two terms must use a separate condition binding/,
+            /main\.zx:20:\d+: .*boolean expressions with more than three terms must use a condition list/,
+            /main\.zx:21:\d+: .*value names must use snake_case/,
+            /main\.zx:21:\d+: .*ternary expressions must be simple and single-line/,
+            /main\.zx:22:\d+: .*value names must use snake_case/,
+            /main\.zx:31:\d+: .*function names must use camelCase/,
+            /main\.zx:31:\d+: .*value names must use snake_case/
+        ]) {
+            assert.match(result.stderr, pattern)
+        }
+
+        const locations = [...result.stderr.matchAll(/^main\.zx:(\d+):(\d+): /gm)].map(entry => ({
+            line: Number(entry[1]),
+            column: Number(entry[2])
+        }))
+        assert.ok(locations.length >= 10, result.stderr)
+
+        for (let index = 1; index < locations.length; index += 1) {
+            const previous = locations[index - 1]
+            const current = locations[index]
+            assert.ok(
+                previous.line < current.line || (previous.line === current.line && previous.column <= current.column),
+                `diagnostics out of order:\n${result.stderr}`
+            )
+        }
+    } finally {
+        fixture.cleanup()
+    }
+})
+
+test('semantic lint / multi-issue nested branch, lambda parameters, and bullet list termination', () => {
+    const fixture = createFixture({
+        'main.zx': `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    if (in == 1 && in == 2 && in == 3) {
+        const badThen = in + 1
+
+        if (badThen == 2) {
+            return badThen
+        }
+    } else {
+        const badElse = in + 2
+
+        if (badElse == 3) {
+            return badElse
+        }
+    }
+
+    const mapped = [in].map((badFirst, badSecond) => badFirst + badSecond).value
+
+    const nested_bullet = (
+        - in == 1
+        - and (
+            - in == 2
+            - or in == 3
+        )
+    )
+
+    const badTrailing = mapped[0]
+
+    if (nested_bullet) {
+        return badTrailing
+    }
+
+    return badTrailing + 1
+}
+`
+    })
+
+    try {
+        const result = fixture.run(['lint', 'main.zx'])
+        assert.notEqual(result.status, 0, result.stderr)
+
+        for (const pattern of [
+            /main\.zx:6:\d+: .*if conditions with more than two terms must use a separate condition binding/,
+            /main\.zx:7:\d+: .*value names must use snake_case/,
+            /main\.zx:13:\d+: .*value names must use snake_case/,
+            /main\.zx:2[45]:\d+: .*condition lists cannot be nested/,
+            /main\.zx:30:\d+: .*value names must use snake_case/
+        ]) {
+            assert.match(result.stderr, pattern)
+        }
+
+        const lambda_diagnostics = result.stderr.match(/^main\.zx:20:\d+: .*value names must use snake_case$/gm) ?? []
+        assert.equal(lambda_diagnostics.length, 2, result.stderr)
+    } finally {
+        fixture.cleanup()
+    }
+})
+
+test('semantic lint / multi-issue semantic mode reporting', () => {
+    const fixture = createFixture({
+        'pkg.yaml': 'name: multi_lint\nversion: 1.0.0\nentry: main.rx\n',
+        'main.rx': `<Module>
+    <Args in={u64} out={u64} />
+
+    <Call fn="./helper" in={$in} />
+
+    <Return value={$ctx.helper} />
+</Module>
+`,
+        'helper.zx': `export const BadConst: u64 = 1
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    if (in == 1 && in == 2 && in == 3) {
+        return in + BadConst
+    }
+
+    const badLocal = in + 1
+
+    return BadHelper(badLocal)
+}
+
+function BadHelper(badArg: u64): u64 {
+    return badArg
+}
+`
+    })
+
+    try {
+        const result = fixture.run(['lint', 'pkg.yaml', '--semantic'])
+        assert.notEqual(result.status, 0, result.stderr)
+
+        for (const pattern of [
+            /helper\.zx:1:\d+: .*value names must use snake_case/,
+            /helper\.zx:8:\d+: .*if conditions with more than two terms must use a separate condition binding/,
+            /helper\.zx:12:\d+: .*value names must use snake_case/,
+            /helper\.zx:17:\d+: .*function names must use camelCase/,
+            /helper\.zx:17:\d+: .*value names must use snake_case/
+        ]) {
+            assert.match(result.stderr, pattern)
+        }
+    } finally {
+        fixture.cleanup()
+    }
+})

@@ -28,27 +28,39 @@ export default function (in: Input): Output {
     const first_edge = node.head
 
     if (kind == ExprKind.Lambda) {
-        const empty: Issue? = null
+        const empty: Issue[] = []
 
-        const inspected = loop({ row: 0, issue: empty }, {
-            while: names => names.row < count && names.issue.is_null,
+        const issues = loop({ row: 0, issues: empty }, {
+            while: names => names.row < count,
             next: names => {
                 const edge: u64 = tree.extra_data[first_edge + names.row]
 
-                names.issue = binding({
+                const issue = binding({
                     source: in.source,
                     span: tree.parameters[edge].name,
                     kind: NameKind.Value
                 })
+
+                if (issue.is_not_null) {
+                    names.issues = names.issues.push(issue).value
+                }
+
                 names.row += 1
             },
-            return: names => names.issue
+            return: names => names.issues
         })
 
-        return {
-            work: in.work.push({ ...child_visit, row: node.first, nested: false }).value,
-            issue: inspected
+        const next_work = in.work.push({
+            ...child_visit,
+            row: node.first,
+            nested: false
+        }).value
+
+        if (issues.is_not_empty) {
+            return { work: next_work, issues }
         }
+
+        return { work: next_work }
     }
 
     if (kind == ExprKind.StateBlock) {

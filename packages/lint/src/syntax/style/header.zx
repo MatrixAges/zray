@@ -14,12 +14,14 @@ import type { Header, Issue } from "./model"
 
 export type Input = { source: u8[], header: Header }
 
-export type Output = Issue?
+export type Output = Issue[]
 
 export default function (in: Input): Output {
     const { header, source } = in
 
-    const empty: Issue? = null
+    const init_issues: Issue[] = []
+
+    mut issues = init_issues
 
     if (header.function_name.is_not_null) {
         const issue = binding({
@@ -29,38 +31,31 @@ export default function (in: Input): Output {
         })
 
         if (issue.is_not_null) {
-            return issue
+            issues = issues.push(issue).value
         }
     }
 
-    const default_param_issue = parameterListIssue(
-        source,
-        header.default_parameters,
-        true
-    )
-
-    if (default_param_issue.is_not_null) {
-        return default_param_issue
-    }
+    issues =
+        issues.concat(parameterListIssues(source, header.default_parameters, true)).value
 
     if (header.context_name.is_not_null) {
         const context_issue = parameterIssue(source, header.context_name, false)
 
         if (context_issue.is_not_null) {
-            return context_issue
+            issues = issues.push(context_issue).value
         }
     }
 
     if (header.context_pattern.is_not_null) {
-        const pattern_issue = contextPatternIssue(source, header, header.context_pattern)
-
-        if (pattern_issue.is_not_null) {
-            return pattern_issue
-        }
+        issues = issues.concat(
+            contextPatternIssues(source, header, header.context_pattern)
+        ).value
     }
 
-    const names = loop({ row: 0, issue: empty }, {
-        while: state => state.issue.is_null && state.row < header.imports.length,
+    const import_seed: Issue[] = []
+
+    const import_issues = loop({ row: 0, issues: import_seed }, {
+        while: state => state.row < header.imports.length,
         next: state => {
             const item = header.imports[state.row]
 
@@ -70,105 +65,125 @@ export default function (in: Input): Output {
                 _ => NameKind.TypeDecl
             }
 
-            state.issue = loop({ row: item.first, issue: state.issue }, {
-                while: names =>
-                    names.issue.is_null && names.row < item.first + item.count,
+            state.issues = loop({ row: item.first, issues: state.issues }, {
+                while: names => names.row < item.first + item.count,
                 next: names => {
-                    names.issue = binding({
+                    const issue = binding({
                         source,
                         span: header.import_names[names.row],
                         kind
                     })
+
+                    if (issue.is_not_null) {
+                        names.issues = names.issues.push(issue).value
+                    }
+
                     names.row += 1
                 },
-                return: names => names.issue
+                return: names => names.issues
             })
             state.row += 1
         },
-        return: state => state.issue
+        return: state => state.issues
     })
 
-    if (names.is_not_null) {
-        return names
-    }
+    issues = issues.concat(import_issues).value
 
-    const decl_idx = header.declarations.findIndex(
-        decl => binding({
-            source,
-            span: decl.name,
-            kind: decl.hook ? NameKind.Callable : NameKind.TypeDecl
-        }).is_not_null
-    )
+    const decl_seed: Issue[] = []
 
-    if (decl_idx.is_not_null) {
-        const decl = header.declarations[decl_idx]
+    const decl_issues = loop({ row: 0, issues: decl_seed }, {
+        while: state => state.row < header.declarations.length,
+        next: state => {
+            const decl = header.declarations[state.row]
 
-        return binding({
-            source,
-            span: decl.name,
-            kind: decl.hook ? NameKind.Callable : NameKind.TypeDecl
-        })
-    }
+            const issue = binding({
+                source,
+                span: decl.name,
+                kind: decl.hook ? NameKind.Callable : NameKind.TypeDecl
+            })
 
-    const const_idx = header.constants.findIndex(
-        item => binding({ source, span: item.name, kind: NameKind.Value }).is_not_null
-    )
+            if (issue.is_not_null) {
+                state.issues = state.issues.push(issue).value
+            }
 
-    if (const_idx.is_not_null) {
-        return binding({
-            source,
-            span: header.constants[const_idx].name,
-            kind: NameKind.Value
-        })
-    }
+            state.row += 1
+        },
+        return: state => state.issues
+    })
 
-    const fn_idx = header.private_functions.findIndex(
-        fn_item => privateFunctionIssue(source, header, fn_item).is_not_null
-    )
+    issues = issues.concat(decl_issues).value
 
-    if (fn_idx.is_null) {
-        return null
-    }
+    const const_seed: Issue[] = []
 
-    return privateFunctionIssue(source, header, header.private_functions[fn_idx])
+    const const_issues = loop({ row: 0, issues: const_seed }, {
+        while: state => state.row < header.constants.length,
+        next: state => {
+            const issue = binding({
+                source,
+                span: header.constants[state.row].name,
+                kind: NameKind.Value
+            })
+
+            if (issue.is_not_null) {
+                state.issues = state.issues.push(issue).value
+            }
+
+            state.row += 1
+        },
+        return: state => state.issues
+    })
+
+    issues = issues.concat(const_issues).value
+
+    const fn_seed: Issue[] = []
+
+    const fn_issues = loop({ row: 0, issues: fn_seed }, {
+        while: state => state.row < header.private_functions.length,
+        next: state => {
+            state.issues = state.issues.concat(
+                privateFunctionIssues(source, header, header.private_functions[state.row])
+            ).value
+            state.row += 1
+        },
+        return: state => state.issues
+    })
+
+    return issues.concat(fn_issues).value
 }
 
-function privateFunctionIssue(
+function privateFunctionIssues(
     source: u8[],
     header: Header,
     fn_item: PrivateFunction
-): Issue? {
+): Issue[] {
     const must_follow = (
         - fn_item.before_default
         - and !fn_item.c_extern
         - and header.body.is_not_null
     )
 
-    if (must_follow) {
-        return {
+    const placement: Issue[] = match {
+        must_follow => [{
             span: fn_item.span,
             naming: false,
             message:
                 "private functions must be placed after export default function; run zxc format"
-        }
+        }],
+        _ => []
     }
 
-    if (!fn_item.c_extern) {
-        const reserved = reservedFunctionIssue(source, fn_item.name)
+    const reserved: Issue? = match {
+        !fn_item.c_extern => reservedFunctionIssue(source, fn_item.name),
+        _ => null
+    }
 
-        if (reserved.is_not_null) {
-            return reserved
-        }
-
-        const name_issue = binding({
+    const name_issue: Issue? = match {
+        !fn_item.c_extern && reserved.is_null => binding({
             source,
             span: fn_item.name,
             kind: NameKind.Callable
-        })
-
-        if (name_issue.is_not_null) {
-            return name_issue
-        }
+        }),
+        _ => reserved
     }
 
     const params = header.private_parameters.slice(
@@ -176,23 +191,34 @@ function privateFunctionIssue(
         fn_item.first_parameter + fn_item.parameter_count
     )
 
-    return parameterListIssue(source, params, false)
+    const param_issues = parameterListIssues(source, params, false)
+
+    if (name_issue.is_not_null) {
+        return placement.push(name_issue).value.concat(param_issues).value
+    }
+
+    return placement.concat(param_issues).value
 }
 
-function parameterListIssue(
+function parameterListIssues(
     source: u8[],
     params: PrivateParameter[],
     allow_in: bool
-): Issue? {
-    const empty: Issue? = null
+): Issue[] {
+    const empty: Issue[] = []
 
-    return loop({ row: 0, issue: empty }, {
-        while: state => state.issue.is_null && state.row < params.length,
+    return loop({ row: 0, issues: empty }, {
+        while: state => state.row < params.length,
         next: state => {
-            state.issue = parameterIssue(source, params[state.row].name, allow_in)
+            const issue = parameterIssue(source, params[state.row].name, allow_in)
+
+            if (issue.is_not_null) {
+                state.issues = state.issues.push(issue).value
+            }
+
             state.row += 1
         },
-        return: state => state.issue
+        return: state => state.issues
     })
 }
 
@@ -206,14 +232,14 @@ function parameterIssue(source: u8[], span: Span, allow_in: bool): Issue? {
     return binding({ source, span, kind: NameKind.Value })
 }
 
-function contextPatternIssue(source: u8[], header: Header, root: u64): Issue? {
-    const empty: Issue? = null
+function contextPatternIssues(source: u8[], header: Header, root: u64): Issue[] {
+    const empty: Issue[] = []
     const work: u64[] = [root]
     const names = header.blocks.names
     const edges = header.blocks.extra_data
 
-    return loop({ work, issue: empty }, {
-        while: state => state.issue.is_null && state.work.is_not_empty,
+    return loop({ work, issues: empty }, {
+        while: state => state.work.is_not_empty,
         next: state => {
             const [rest, row] = state.work.pop()
 
@@ -229,7 +255,11 @@ function contextPatternIssue(source: u8[], header: Header, root: u64): Issue? {
                         source[start] == ascii_underscore
 
                     if (!discarded) {
-                        state.issue = parameterIssue(source, node.span, false)
+                        const issue = parameterIssue(source, node.span, false)
+
+                        if (issue.is_not_null) {
+                            state.issues = state.issues.push(issue).value
+                        }
                     }
                 } else if (node.kind != PatternKind.Hole && node.count.is_not_zero) {
                     state.work = loop({ remaining: node.count, work: state.work }, {
@@ -246,7 +276,7 @@ function contextPatternIssue(source: u8[], header: Header, root: u64): Issue? {
                 }
             }
         },
-        return: state => state.issue
+        return: state => state.issues
     })
 }
 

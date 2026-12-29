@@ -183,6 +183,55 @@ pub const Result = union(enum) {
     pub fn checkStyle(self: *const Self, allocator: std.mem.Allocator) zx.HostError!?zx.Diagnostic {
         return self.checkFiltered(allocator, true);
     }
+    pub fn checkAll(self: *const Self, allocator: std.mem.Allocator) zx.HostError![]zx.Diagnostic {
+        if (self.diagnostic()) |issue| {
+            const res = try allocator.alloc(zx.Diagnostic, 1);
+
+            errdefer allocator.free(res);
+
+            res[0] = try issue.clone(allocator);
+
+            return res;
+        }
+
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        const doc = try self.document(arena.allocator(), true);
+
+        if (doc.findings) |items| {
+            if (items.len != 0) {
+                const res = try allocator.alloc(zx.Diagnostic, items.len);
+                var cloned: usize = 0;
+
+                errdefer {
+                    for (res[0..cloned]) |diag| diag.deinit();
+
+                    allocator.free(res);
+                }
+
+                for (items, 0..) |item, i| {
+                    res[i] = try parser.Diagnostics.borrow(item).clone(allocator);
+                    cloned += 1;
+                }
+
+                return res;
+            }
+        }
+
+        if (doc.finding) |finding| {
+            const res = try allocator.alloc(zx.Diagnostic, 1);
+
+            errdefer allocator.free(res);
+
+            res[0] = try parser.Diagnostics.borrow(finding).clone(allocator);
+
+            return res;
+        }
+
+        return &.{};
+    }
     fn checkFiltered(self: *const Self, allocator: std.mem.Allocator, ignore_spacing: bool) zx.HostError!?zx.Diagnostic {
         if (self.diagnostic()) |issue| return issue;
 

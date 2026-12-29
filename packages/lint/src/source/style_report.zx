@@ -1,0 +1,39 @@
+import type { Issue } from "../syntax/style/model"
+import type { Output as SourceOutput, StyleIssue } from "./model"
+
+export type Input = Issue[]
+
+export type Output = SourceOutput
+
+export default function (in: Input): Output {
+    const empty_bytes: u8[] = []
+
+    if (in.is_empty) {
+        return {
+            has_edits: false,
+            first_start: 0,
+            first_end: 0,
+            formatted: empty_bytes
+        }
+    }
+
+    const first = in[0]
+
+    const issues: StyleIssue[] = in.map(item => ({
+        start: item.span.start,
+        end: item.span.end,
+        naming: item.naming,
+        message: item.message
+    })).value
+
+    return {
+        has_edits: false,
+        first_start: first.span.start,
+        first_end: first.span.end,
+        formatted: empty_bytes,
+        message: first.message,
+        style: !first.naming,
+        naming: first.naming,
+        issues
+    }
+}

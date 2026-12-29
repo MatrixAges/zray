@@ -205,11 +205,28 @@ pub const Syntax = struct {
                     return;
                 }
 
-                switch (try compiler.lintAndFormatSource(allocator, input.source, input.input_path)) {
-                    .diagnostic => |issue| {
-                        defer issue.deinit();
+                input.extra_issues = null;
 
-                        input.issue = try sourceIssue(allocator, input.source, issue);
+                switch (try compiler.lintAndFormatAll(allocator, input.source, input.input_path)) {
+                    .diagnostics => |issues| {
+                        defer {
+                            for (issues) |issue| issue.deinit();
+
+                            allocator.free(issues);
+                        }
+
+                        input.issue = try sourceIssue(allocator, input.source, issues[0]);
+
+                        if (issues.len > 1) {
+                            const ExtraSlice = @typeInfo(@FieldType(@TypeOf(input.*), "extra_issues")).optional.child;
+                            const extras = try allocator.alloc(std.meta.Elem(ExtraSlice), issues.len - 1);
+
+                            for (issues[1..], extras) |issue, *slot| {
+                                slot.* = try sourceIssue(allocator, input.source, issue);
+                            }
+
+                            input.extra_issues = extras;
+                        }
                     },
                     .source => |formatted| self.formatted_zx = formatted,
                 }

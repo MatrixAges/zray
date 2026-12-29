@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Source" />
-    <Type from="../syntax/input" as="Request" />
+    <Type from="../syntax" as="Request" />
 
     <Args in={Request.Input} out={Source.Output} />
 
@@ -31,25 +31,16 @@
 
         <Call fn="../syntax/style/walk" />
 
-        <If on={$ctx.walk.is_not_null}>
-            <Call
-                fn="report"
-                in={{
-                    first_start: $ctx.walk.span.start,
-                    first_end: $ctx.walk.span.end,
-                    message: $ctx.walk.message,
-                    style: !$ctx.walk.naming,
-                    naming: $ctx.walk.naming
-                }}
-            />
+        <If on={$ctx.walk.is_not_empty}>
+            <Call fn="style_report" in={$ctx.walk} />
 
-            <Return value={$ctx.report} />
+            <Return value={$ctx.style_report} />
         </If>
     </If>
 
     <If on={$ctx.parsed_view.header.is_not_null}>
         <Call
-            fn="../syntax/spacing_header"
+            fn="../syntax.spacing_header"
             in={[$in.source, $ctx.parsed_view.header]}
         />
 
@@ -58,15 +49,15 @@
             in={$ctx.spacing_header.pick("source", "comments", "imports")}
         />
 
-        <Call fn="../spacing/header" in={$ctx.spacing_header} />
+        <Call fn="../spacing.header" in={$ctx.spacing_header} />
 
         <Call
-            fn="../syntax/boundaries"
+            fn="../syntax.boundaries"
             in={[$ctx.parsed_view.tree, $ctx.parsed_view.header.private_functions]}
         />
 
         <Call
-            fn="../spacing/body"
+            fn="../spacing.body"
             in={[$in.source, $ctx.spacing_header.comments, $ctx.boundaries]}
         />
 

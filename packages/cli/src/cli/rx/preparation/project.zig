@@ -215,6 +215,59 @@ fn inferPreparedProject(self: *State) !bool {
 
     const issue = value.diagnostic;
 
+    if (std.mem.eql(u8, issue.code, "naming") or std.mem.eql(u8, issue.code, "style")) {
+        var matched_src: ?[]const u8 = null;
+
+        for (self.traversal.sources.items) |item| {
+            if (std.mem.eql(u8, item.path, issue.path)) {
+                matched_src = item.source;
+
+                break;
+            }
+
+            const resolved = try std.fs.path.resolve(self.allocator, &.{ project.root_dir, item.path });
+
+            defer self.allocator.free(resolved);
+
+            if (std.mem.eql(u8, resolved, issue.path)) {
+                matched_src = item.source;
+
+                break;
+            }
+        }
+
+        if (matched_src) |src| {
+            const cache_path = try std.fs.path.resolve(self.allocator, &.{ project.root_dir, issue.path });
+
+            defer self.allocator.free(cache_path);
+
+            const parsed = try options.parse_cache.getModule(src, cache_path);
+            const issues = try parsed.checkAll(self.allocator);
+
+            defer {
+                for (issues) |diag| diag.deinit();
+
+                self.allocator.free(issues);
+            }
+
+            if (issues.len > 1) {
+                for (issues) |diag| {
+                    const loc = zx.source.locate(src, diag.span.start);
+
+                    try options.writer.writeAll(try rx_exports.cli_diagnostic(self.allocator, &.{
+                        .path = issue.path,
+                        .code = @tagName(diag.code),
+                        .message = diag.message,
+                        .position = .{ .line = loc.line, .column = loc.column },
+                        .source = null,
+                    }));
+                }
+
+                return false;
+            }
+        }
+    }
+
     try options.writer.writeAll(try rx_exports.cli_diagnostic(self.allocator, &.{
         .path = issue.path, .code = issue.code, .message = issue.message,
         .position = .{ .line = issue.location.line, .column = issue.location.column }, .source = null,

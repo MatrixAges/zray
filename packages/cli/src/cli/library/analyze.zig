@@ -272,6 +272,28 @@ fn append(self: *State, row: u64, value: Module) !abi.Inference {
     const issue = module.analysis.value.diagnostic;
     const source = module.sources[issue.source_index orelse 0];
 
+    if ((issue.code == .naming or issue.code == .style) and source.template_origins.len == 0) {
+        const abs_path = try std.fs.path.resolve(allocator, &.{ self.options.loaded.project.root_dir, source.path });
+        const parsed = try self.cache.getModule(source.source, abs_path);
+        const issues = try parsed.checkAll(allocator);
+
+        defer {
+            for (issues) |diag| diag.deinit();
+
+            allocator.free(issues);
+        }
+
+        if (issues.len > 1) {
+            for (issues) |diag| {
+                const loc = zx.source.locate(source.source, diag.span.start);
+
+                try self.options.writer.print("{s}:{d}:{d}: {s}: {s}\n", .{ source.path, loc.line, loc.column, @tagName(diag.code), diag.message });
+            }
+
+            return .{ .valid = false, .issue = null };
+        }
+    }
+
     return compilation_exports.library_inference_issue(allocator, &.{ .path = source.path, .source = source.source, .original = source.original, .offset = issue.span.start, .code = @tagName(issue.code), .message = issue.message });
 }
 

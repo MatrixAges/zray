@@ -1,7 +1,7 @@
+import json from "std:json"
 import strings from "std:string"
 
 import { TestTier } from "../compilation/cache/test_verdict"
-import { quote } from "../profile"
 
 import type {
     ReportInput,
@@ -9,6 +9,44 @@ import type {
     SkippedEntry,
     TestEntryResult
 } from "./model"
+
+export type TestSummaryJson = {
+    total: u64,
+    selected: u64,
+    skipped: u64,
+    passed: u64,
+    cached: u64,
+    failed: u64
+}
+
+export type TestEntryJson = {
+    entry: string,
+    tier: string,
+    cacheable: bool,
+    cache_key: string,
+    transitive_ir_digest: string,
+    provider_bindings_digest: string,
+    capabilities: string[],
+    has_os: bool,
+    has_state: bool,
+    has_ffi: bool,
+    status: string,
+    exit_code: i32,
+    duration_ms: u64,
+    diagnostic: string
+}
+
+export type TestReportJson = {
+    ok: bool,
+    root: string,
+    compiler_digest: string,
+    target: string,
+    optimize: string,
+    classify_only: bool,
+    selected: TestEntryJson[],
+    skipped: SkippedEntry[],
+    summary: TestSummaryJson
+}
 
 export type Input = ReportInput
 
@@ -19,29 +57,19 @@ export default function (in: Input): Output {
     const ok = counts.failed.is_zero
 
     if (in.json_mode) {
-        const head_a = `"ok":${boolText(ok)},"root":${quote(in.root)}`
-
-        const head_b =
-            `"compiler_digest":${quote(in.compiler_digest)},"target":${quote(in.target)}`
-
-        const head_c =
-            `"optimize":${quote(in.optimize)},"classify_only":${boolText(in.classify_only)}`
-
-        const sel_rows = in.selected.map(row => formatEntryJson(row)).value
-
-        const skip_rows = in.skipped.map(
-            row => `{"entry":${quote(row.entry)},"reason":${quote(row.reason)}}`
-        ).value
-
-        const sel_arr = strings.join(",", sel_rows)
-        const skip_arr = strings.join(",", skip_rows)
-        const sum_json = formatSummaryJson(counts)
-
-        return {
+        const report: TestReportJson = {
             ok,
-            text:
-                `{${head_a},${head_b},${head_c},"selected":[${sel_arr}],"skipped":[${skip_arr}],"summary":${sum_json}}\n`
+            root: in.root,
+            compiler_digest: in.compiler_digest,
+            target: in.target,
+            optimize: in.optimize,
+            classify_only: in.classify_only,
+            selected: in.selected.map(row => toEntryJson(row)).value,
+            skipped: in.skipped,
+            summary: counts
         }
+
+        return { ok, text: `${json.encode(report)}\n` }
     }
 
     const lines = in.selected.map(row => formatEntryText(row)).value
@@ -57,14 +85,10 @@ export default function (in: Input): Output {
     return { ok, text: `${body}${summary_line}` }
 }
 
-function summarize(selected: TestEntryResult[], skipped: SkippedEntry[]): {
-    total: u64,
-    selected: u64,
-    skipped: u64,
-    passed: u64,
-    cached: u64,
-    failed: u64
-} {
+function summarize(
+    selected: TestEntryResult[],
+    skipped: SkippedEntry[]
+): TestSummaryJson {
     return loop({
         i: 0,
         passed: 0,
@@ -96,40 +120,23 @@ function summarize(selected: TestEntryResult[], skipped: SkippedEntry[]): {
     })
 }
 
-function formatEntryJson(row: TestEntryResult): string {
-    const a = `"entry":${quote(row.entry)},"tier":${quote(tierName(row.tier))}`
-
-    const b =
-        `"cacheable":${boolText(row.cacheable)},"cache_key":${quote(row.cache_key)}`
-
-    const c =
-        `"transitive_ir_digest":${quote(row.transitive_ir_digest)},"provider_bindings_digest":${quote(row.provider_bindings_digest)}`
-
-    const caps = strings.join(",", row.capabilities.map(x => quote(x)).value)
-
-    const d =
-        `"capabilities":[${caps}],"has_os":${boolText(row.has_os)},"has_state":${boolText(row.has_state)},"has_ffi":${boolText(row.has_ffi)}`
-
-    const e =
-        `"status":${quote(row.status)},"exit_code":${row.exit_code},"duration_ms":${row.duration_ms},"diagnostic":${quote(row.diagnostic)}`
-
-    return `{${a},${b},${c},${d},${e}}`
-}
-
-function formatSummaryJson(
-    sum: {
-        total: u64,
-        selected: u64,
-        skipped: u64,
-        passed: u64,
-        cached: u64,
-        failed: u64
+function toEntryJson(row: TestEntryResult): TestEntryJson {
+    return {
+        entry: row.entry,
+        tier: tierName(row.tier),
+        cacheable: row.cacheable,
+        cache_key: row.cache_key,
+        transitive_ir_digest: row.transitive_ir_digest,
+        provider_bindings_digest: row.provider_bindings_digest,
+        capabilities: row.capabilities,
+        has_os: row.has_os,
+        has_state: row.has_state,
+        has_ffi: row.has_ffi,
+        status: row.status,
+        exit_code: row.exit_code,
+        duration_ms: row.duration_ms,
+        diagnostic: row.diagnostic
     }
-): string {
-    const a = `"total":${sum.total},"selected":${sum.selected},"skipped":${sum.skipped}`
-    const b = `"passed":${sum.passed},"cached":${sum.cached},"failed":${sum.failed}`
-
-    return `{${a},${b}}`
 }
 
 function formatEntryText(row: TestEntryResult): string {
@@ -151,8 +158,4 @@ function tierName(tier: TestTier): string {
         TestTier.HostEffectful => "HostEffectful",
         TestTier.Uncacheable => "Uncacheable"
     }
-}
-
-function boolText(flag: bool): string {
-    return flag ? "true" : "false"
 }

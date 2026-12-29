@@ -32,7 +32,7 @@ test "task handles cannot be placed in an object" {
 }
 
 test "null branch cannot infer an optional task type" {
-    try f.rejected(std.testing.allocator, .{ .body = prefix ++ "const value = in == 0 ? work : null\nreturn in" }, .{ .code = .type_mismatch, .message = "null requires an optional type context" });
+    try f.rejected(std.testing.allocator, .{ .body = prefix ++ "const value = in == 0 ? work : null\nreturn in" }, .{ .code = .type_mismatch, .message = "null requires an optional type context; add a ': T?' type annotation or guard before returning a non-optional value" });
 }
 
 test "async cannot return another task" {

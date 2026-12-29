@@ -10,21 +10,15 @@ import type { Header, Issue, Visit } from "./model"
 
 export type Input = { source: u8[], body?: Body, header?: Header }
 
-export type Output = Issue?
+export type Output = Issue[]
 
 export default function (in: Input): Output {
     const { source, body, header } = in
 
-    if (header.is_not_null) {
-        const issue = headerNames({ source, header })
-
-        if (issue.is_not_null) {
-            return issue
-        }
-    }
+    const header_issues = collectHeaderIssues(source, header)
 
     if (body.is_null) {
-        return null
+        return sortAndDedup(header_issues)
     }
 
     const initial: Visit[] = []
@@ -79,15 +73,12 @@ export default function (in: Input): Output {
         })
     }
 
-    const issue: Issue? = null
-
-    return loop({ work: visits, issue }, {
-        while: state => state.issue.is_null && state.work.is_not_empty,
+    const collected = loop({ work: visits, collected: header_issues }, {
+        while: state => state.work.is_not_empty,
         next: state => {
-            const popped = state.work.pop()
-            const visit = popped[1]
+            const [rest, visit] = state.work.pop()
 
-            state.work = popped[0]
+            state.work = rest
 
             if (visit.is_not_null) {
                 const block = visit.kind == Kind.Block || visit.kind == Kind.Pattern
@@ -115,9 +106,86 @@ export default function (in: Input): Output {
                 }
 
                 state.work = result.work
-                state.issue = result.issue
+
+                if (result.issue.is_not_null) {
+                    state.collected = state.collected.push(result.issue).value
+                }
+
+                if (result.issues.is_not_null) {
+                    state.collected = state.collected.concat(result.issues).value
+                }
             }
         },
-        return: state => state.issue
+        return: state => state.collected
     })
+
+    return sortAndDedup(collected)
+}
+
+function collectHeaderIssues(source: u8[], header: Header?): Issue[] {
+    if (header.is_not_null) {
+        return headerNames({ source, header })
+    }
+
+    return []
+}
+
+function sortAndDedup(items: Issue[]): Issue[] {
+    if (items.is_empty) {
+        return []
+    }
+
+    const used: bool[] = Array.filled(items.length, false)
+    const out: Issue[] = []
+
+    return loop({ count: 0, used, out }, {
+        while: s => s.count < items.length,
+        next: s => {
+            const none: u64? = null
+
+            const best = loop({ j: 0, best: none }, {
+                while: inner => inner.j < items.length,
+                next: inner => {
+                    if (!s.used[inner.j]) {
+                        if (inner.best.is_null) {
+                            inner.best = inner.j
+                        } else if (isBefore(items[inner.j], items[inner.best])) {
+                            inner.best = inner.j
+                        }
+                    }
+
+                    inner.j += 1
+                },
+                return: inner => inner.best
+            })
+
+            if (best.is_not_null) {
+                s.used[best] = true
+
+                const chosen = items[best]
+                const dup = s.out.some(prev => sameIssue(prev, chosen))
+
+                if (!dup) {
+                    s.out = s.out.push(chosen).value
+                }
+            }
+
+            s.count += 1
+        },
+        return: s => s.out
+    })
+}
+
+function isBefore(a: Issue, b: Issue): bool {
+    if (a.span.start != b.span.start) {
+        return a.span.start < b.span.start
+    }
+
+    return a.span.end < b.span.end
+}
+
+function sameIssue(a: Issue, b: Issue): bool {
+    return a.span.start == b.span.start &&
+        a.span.end == b.span.end &&
+        a.message == b.message
 }

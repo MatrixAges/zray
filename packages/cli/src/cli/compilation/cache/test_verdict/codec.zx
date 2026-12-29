@@ -1,20 +1,29 @@
 import encoding from "std:encoding"
-import strings from "std:string"
-
-import { quote } from "@/profile"
-import {
-    boolValue,
-    Kind,
-    member,
-    skip,
-    space,
-    stringValue,
-    uint
-} from "@manifest/json"
+import json from "std:json"
 
 import { CodecInput, schema_version, TestTier } from "./model"
 
 import type { CodecOutput, DecodeInput, VerdictRecord } from "./model"
+
+export type EncodeWire = {
+    version: u32,
+    tier: string,
+    cache_key: string,
+    passed: bool,
+    exit_code: i32,
+    duration_ms: u64,
+    transitive_ir_digest: string,
+    provider_bindings_digest: string
+}
+
+export type DecodeWire = {
+    version: u32,
+    tier: string,
+    cache_key: string,
+    passed: bool,
+    exit_code: i32,
+    duration_ms: u64
+}
 
 export type Input = CodecInput
 
@@ -28,19 +37,19 @@ export default function (in: Input): Output {
 }
 
 function encodeRecord(record: VerdictRecord): CodecOutput {
-    const parts = [
-        `{"version":${record.version}`,
-        `,"tier":${quote(tierName(record.tier))}`,
-        `,"cache_key":${quote(record.cache_key)}`,
-        `,"passed":${record.passed ? "true" : "false"}`,
-        `,"exit_code":${record.exit_code}`,
-        `,"duration_ms":${record.duration_ms}`,
-        `,"transitive_ir_digest":${quote(record.transitive_ir_digest)}`,
-        `,"provider_bindings_digest":${quote(record.provider_bindings_digest)}}`
-    ]
+    const wire: EncodeWire = {
+        version: record.version,
+        tier: tierName(record.tier),
+        cache_key: record.cache_key,
+        passed: record.passed,
+        exit_code: record.exit_code,
+        duration_ms: record.duration_ms,
+        transitive_ir_digest: record.transitive_ir_digest,
+        provider_bindings_digest: record.provider_bindings_digest
+    }
 
     return {
-        json: strings.concatAll(parts),
+        json: json.encode(wire),
         hit: false,
         exit_code: 0,
         duration_ms: 0
@@ -73,120 +82,29 @@ function decodeRecord(req: DecodeInput): CodecOutput {
         return miss
     }
 
-    const source = text.trimmed
-    const open = source.length >= 2 && source[0] == '{' && source.bytes.last == '}'
+    const parsed: DecodeWire? = json.tryDecode(text.trimmed)
 
-    if (!open) {
+    if (parsed.is_null) {
         return miss
     }
 
-    const max_u64: u64 = 18446744073709551615
-    const none_u64: u64? = null
-    const none_bool: bool? = null
-
-    const parsed = loop({
-        offset: 1,
-        first: true,
-        done: false,
-        ok: true,
-        version: none_u64,
-        tier: "",
-        cache_key: "",
-        passed: none_bool,
-        exit_code: none_u64,
-        duration_ms: none_u64
-    }, {
-        while: s => s.ok && !s.done,
-        next: s => {
-            const item = member({
-                source,
-                offset: s.offset,
-                first: s.first,
-                closing: Kind.CloseObject
-            })
-
-            s.first = false
-
-            if (item.error_name.is_not_null) {
-                s.ok = false
-            } else if (item.done) {
-                s.done = true
-                s.offset = item.offset
-            } else if (item.name.is_null) {
-                s.ok = false
-            } else {
-                const start = space({ source, offset: item.offset })
-                const name = item.name
-
-                if (name == "version") {
-                    const num = uint({ source, offset: start, maximum: max_u64 })
-
-                    s.ok = num.error_name.is_null && num.value.is_not_null
-                    s.version = num.value
-                    s.offset = num.after
-                } else if (name == "tier") {
-                    const txt = stringValue({ source, offset: start })
-
-                    s.ok = txt.error_name.is_null && txt.value.is_not_null
-                    s.tier = txt.value.or_empty
-                    s.offset = txt.after
-                } else if (name == "cache_key") {
-                    const txt = stringValue({ source, offset: start })
-
-                    s.ok = txt.error_name.is_null && txt.value.is_not_null
-                    s.cache_key = txt.value.or_empty
-                    s.offset = txt.after
-                } else if (name == "passed") {
-                    const flag = boolValue({ source, offset: start })
-
-                    s.ok = flag.error_name.is_null && flag.value.is_not_null
-                    s.passed = flag.value
-                    s.offset = flag.after
-                } else if (name == "exit_code") {
-                    const num = uint({ source, offset: start, maximum: max_u64 })
-
-                    s.ok = num.error_name.is_null && num.value.is_not_null
-                    s.exit_code = num.value
-                    s.offset = num.after
-                } else if (name == "duration_ms") {
-                    const num = uint({ source, offset: start, maximum: max_u64 })
-
-                    s.ok = num.error_name.is_null && num.value.is_not_null
-                    s.duration_ms = num.value
-                    s.offset = num.after
-                } else {
-                    const skipped = skip({ source, offset: start })
-
-                    s.ok = skipped.error_name.is_null
-                    s.offset = skipped.after
-                }
-            }
-        }
-    })
-
-    if (!parsed.ok || parsed.offset != source.length) {
-        return miss
-    }
-
-    const version = parsed.version
-    const passed = parsed.passed
-    const exit_code = parsed.exit_code
-    const duration_ms = parsed.duration_ms
     const tier = parseTier(parsed.tier)
 
-    const version_ok = version.is_not_null && version == schema_version
-    const tier_ok = tier.is_not_null && tier == req.expected_tier
+    if (tier.is_null) {
+        return miss
+    }
+
+    const version_ok = parsed.version == schema_version
+    const tier_ok = tier == req.expected_tier
     const key_ok = parsed.cache_key == req.expected_key
-    const passed_ok = passed.is_not_null && passed
-    const exit_ok = exit_code.is_not_null && exit_code.is_zero
+    const exit_ok = parsed.exit_code.is_zero
 
     const valid = (
         - version_ok
         - and tier_ok
         - and key_ok
-        - and passed_ok
+        - and parsed.passed
         - and exit_ok
-        - and duration_ms.is_not_null
     )
 
     if (!valid) {
@@ -197,7 +115,7 @@ function decodeRecord(req: DecodeInput): CodecOutput {
         json: "",
         hit: true,
         exit_code: 0,
-        duration_ms
+        duration_ms: parsed.duration_ms
     }
 }
 

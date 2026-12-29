@@ -3,10 +3,11 @@ import { StatementKind } from "@/syntax/model"
 import { check as policy, Mode } from "../../condition"
 import { NameKind } from "../../naming"
 import binding from "./binding"
+import children from "./children"
 import { Kind } from "./model"
 
 import type { Body } from "../model"
-import type { State, Visit } from "./model"
+import type { Issue, State, Visit } from "./model"
 
 export type Input = {
     body: Body,
@@ -57,14 +58,7 @@ export default function (in: Input): Output {
             nested: false
         })
 
-        if (message.is_not_null) {
-            return {
-                work: in.work,
-                issue: { span: condition.span, naming: false, message }
-            }
-        }
-
-        const work = match {
+        const with_else = match {
             node.third.is_zero => in.work,
             _ => in.work.push({
                 ...expression,
@@ -73,12 +67,28 @@ export default function (in: Input): Output {
             }).value
         }
 
+        const blocks_work = with_else.push({
+            ...expression,
+            kind: Kind.Block,
+            row: node.second
+        }).value
+
+        if (message.is_null) {
+            return { work: blocks_work.push(expression).value }
+        }
+
+        const branch_issue: Issue = { span: condition.span, naming: false, message }
+
+        const child_res = children({
+            body: in.body,
+            source: in.source,
+            visit: expression,
+            work: blocks_work
+        })
+
         return {
-            work: work.push({
-                ...expression,
-                kind: Kind.Block,
-                row: node.second
-            }).value.push(expression).value
+            work: child_res.work,
+            issues: collectBranchIssues(branch_issue, child_res)
         }
     }
 
@@ -172,4 +182,24 @@ export default function (in: Input): Output {
     }
 
     return { work: work.push(expression).value }
+}
+
+function collectBranchIssues(first: Issue, child: State): Issue[] {
+    if (child.issue.is_not_null) {
+        const one: Issue[] = [first, child.issue]
+
+        if (child.issues.is_not_null) {
+            return one.concat(child.issues).value
+        }
+
+        return one
+    }
+
+    const base: Issue[] = [first]
+
+    if (child.issues.is_not_null) {
+        return base.concat(child.issues).value
+    }
+
+    return base
 }

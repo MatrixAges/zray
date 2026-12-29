@@ -1,12 +1,29 @@
+import strings from "std:string"
+
 import type { SourceIssue } from "../data"
 
-export type Input = { path: string, issue: SourceIssue }
+export type Input = { path: string, issue: SourceIssue, extra_issues?: SourceIssue[] }
 
 export type Output = string
 
 export default function (in: Input): Output {
-    const { path, issue } = in
-    const { line, column, code, message } = issue
+    const first = formatOne(in.path, in.issue)
+
+    if (in.extra_issues.is_null) {
+        return first
+    }
+
+    if (in.extra_issues.is_empty) {
+        return first
+    }
+
+    const parts = in.extra_issues.map(row => formatOne(in.path, row)).value
+
+    return strings.concatAll([first].concat(parts).value)
+}
+
+function formatOne(path: string, row: SourceIssue): string {
+    const { line, column, code, message } = row
 
     return `${path}:${line}:${column}: ${code}: ${message}\n`
 }
