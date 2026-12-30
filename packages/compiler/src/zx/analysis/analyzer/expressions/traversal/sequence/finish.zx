@@ -5,8 +5,11 @@ import row from "core/type_table/row"
 
 import { construct } from "^analyzer/types"
 
+import { hasTypeParam } from "../../generics"
 import { Phase } from "../model"
 
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 import type { Work } from "../model"
 
 export type Input = Work
@@ -18,8 +21,22 @@ export default function (in: Input): Output {
     const span = in.source.tree.nodes[frame.node].span
     const fixed = frame.fixed
 
+    const values = in.frames.sequence_values.slice(
+        frame.value_start,
+        in.frames.sequence_values.length
+    )
+
+    const fixed_has_tp = match {
+        fixed.is_null => false,
+        _ => hasTypeParam({
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
+            id: fixed
+        })
+    }
+
     const type_id = match {
-        fixed.is_not_null => { state: in.state, id: fixed },
+        fixed.is_not_null && !fixed_has_tp => { state: in.state, id: fixed },
+        fixed_has_tp => constructConcreteTuple(in, values, span),
         _ => construct({
             state: in.state,
             candidate: {
@@ -57,10 +74,7 @@ export default function (in: Input): Output {
         table: type_id.state.local.expressions,
         metadata: { type_id: type_id.id, span_start: span.start, span_end: span.end },
         kind: sequence_kind,
-        values: in.frames.sequence_values.slice(
-            frame.value_start,
-            in.frames.sequence_values.length
-        )
+        values
     })
 
     const remaining = loop(in.frames.sequence_values, {
@@ -76,4 +90,37 @@ export default function (in: Input): Output {
         frames.sequences: in.frames.sequences.pop().value,
         frames.sequence_values: remaining
     }
+}
+
+function constructConcreteTuple(
+    work: Work,
+    values: u32[],
+    span: Span
+): { state: Prepared, id: u32 } {
+    const empty: u32[] = []
+
+    const children = loop({ pos: 0, out: empty }, {
+        while: st => st.pos < values.length,
+        next: st => {
+            const expr_id = values[st.pos]
+
+            st.out = st.out.push(work.state.local.expressions.types[expr_id]).value
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+
+    return construct({
+        state: work.state,
+        candidate: {
+            kind: Kind.Tuple,
+            first: 0,
+            second: 0,
+            label: "",
+            children,
+            fields: { names: [], types: [] },
+            names: []
+        },
+        span
+    })
 }

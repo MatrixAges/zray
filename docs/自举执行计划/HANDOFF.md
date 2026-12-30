@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-692.md](waves/wave-692.md)：完成 `LG-1`（`Kind.TypeParam`/`Kind.TypeTemplate`、泛型类型与函数头解析、载荷泛型 `enum`、具名多参/零参默认导出、纯 ZX/混合 RX Barrel `Seq`/`Cursor` 再导出及 `zxc lint`/`format` 检查），`compiler test`、`test-lg1`（4/4）、`test-generators`（29/29）、`test-state`（149/149）、`test-zx-import-order`（141/141 CLI + lib + rt）、`test-semantic-lint`/`test-shortcut-lint`/`test-rx-inference` 与 `AUDIT=PASS`/`REPO_RULES=PASS` 全绿。
+- [wave-693.md](waves/wave-693.md)：完成 `LG-2` 与 `DX-104`（刚性模板预检、双向合一 `unify`、`.zxcir` 泛型模板保留、按 `(template_id, subst[])` 全局去重单态化与后序拓扑裁剪、实例化 `TaggedUnion` 去重、RX `<Call>` 泛型接入与所有权刷新，并修复 `checkFiltered` 诊断 UAF），`compiler test`（50s）、`test-lg1`/`test-lg2`（6/6）/`test-generators`/`test-zx-import-order`/`test-semantic-lint`/`test-shortcut-lint`/`test-state`（149/149）/`test-rx-inference`/`test-library-codec`（1m43s）、`format:zray:check` 与 `AUDIT=PASS`/`REPO_RULES=PASS` 全绿。
 
 ## Next Queue
 
-1. **`LG-2..4`（[zx_lightweight_generics_plan.md](../../zx_lightweight_generics_plan.md)，不含官网）**：`LG-1` 已完成；下一步规划 `plan-693.md` 实施 `LG-2`（刚性模板预检、`.zxcir` 跨包模板序列化、双向类型合一 `unify` 与全局去重单态化），随后 `LG-3` 晋升新 `stage0`、`LG-4` 文档同步收口 `AR-14`。
+1. **`LG-3..4`（[zx_lightweight_generics_plan.md](../../zx_lightweight_generics_plan.md)，不含官网）**：`LG-1` 与 `LG-2` 已完成；下一步规划 `plan-694.md` 实施 `LG-3`（单分区 `ReleaseSmall` 三阶段不动点、3× 空载 `smoke_stage1.py <= 12.0s` 与新 `stage0` 晋升），随后 `LG-4` 文档同步收口 `AR-14`。
 2. **`KIT-1..7` / `GS-1..4` / `DX-97..101` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

@@ -1,0 +1,16 @@
+<Module>
+    <Type from="model" as="Mono" />
+
+    <Args in={Mono.WorkState} out={Mono.WorkState} />
+
+    <Loop
+        on={(
+            - $in.diagnostic.message.is_empty
+            - and (!$in.seeded || $in.cursor < $in.worklist.length)
+        )}
+    >
+        <Call fn="step" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.step} />
+</Module>

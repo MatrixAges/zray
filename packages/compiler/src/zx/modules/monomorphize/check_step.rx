@@ -1,0 +1,26 @@
+<Module>
+    <Type from="model" as="Mono" />
+
+    <Args in={Mono.CheckState} out={Mono.CheckState} />
+
+    <Call fn="check_prepare" in={$in} />
+
+    <If on={$ctx.check_prepare.program.is_null}>
+        <Return value={$ctx.check_prepare.state} />
+
+        <Else>
+            <Call module="../../ownership/check" in={$ctx.check_prepare.program} />
+
+            <Call
+                fn="check_apply"
+                in={{
+                    state: $ctx.check_prepare.state,
+                    fn_id: $ctx.check_prepare.fn_id,
+                    outcome: $ctx.check
+                }}
+            />
+
+            <Return value={$ctx.check_apply} />
+        </Else>
+    </If>
+</Module>

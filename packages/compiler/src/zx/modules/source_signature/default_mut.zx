@@ -4,6 +4,10 @@ import { scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
 import { checkCapability } from "../../analysis/analyzer"
+import {
+    checkUnusedParams,
+    validateParams
+} from "../../analysis/analyzer/expressions/generics"
 import { mut_limit_message } from "../../analysis/analyzer/module/privates"
 import { update } from "../../analysis/semantic/constructing"
 import { initial, run } from "../../analysis/semantic/resolving"
@@ -47,8 +51,40 @@ export default function (in: Input): Output {
 
     const zero_mask: u32 = 0
 
+    const empty_names: string[] = []
+
+    const validated_params = match {
+        syntax.default_type_param_count.is_not_zero => validateParams({
+            types: in.types,
+            bytes: in.types.context.source.indexed.bytes,
+            spans: syntax.type_params,
+            first: syntax.default_type_param_first,
+            count: syntax.default_type_param_count,
+            fallback_span: span
+        }),
+        _ => { names: empty_names, diagnostic: empty_diag }
+    }
+
+    if (validated_params.diagnostic.message.is_not_empty) {
+        return {
+            types: clearTypeParams(in.types),
+            span,
+            input_type: 0,
+            output_type: 0,
+            mut_mask: 0,
+            diagnostic: validated_params.diagnostic
+        }
+    }
+
+    const param_names = validated_params.names
+
+    const scoped_types: Types = match {
+        param_names.is_not_empty => { ...in.types, context.type_params: param_names },
+        _ => in.types
+    }
+
     const resolved_params = loop({
-        types: in.types,
+        types: scoped_types,
         index: 0,
         ids: empty_types,
         mut_mask: zero_mask,
@@ -92,7 +128,7 @@ export default function (in: Input): Output {
 
     if (resolved_params.diagnostic.message.is_not_empty) {
         return {
-            types: resolved_params.types,
+            types: clearTypeParams(resolved_params.types),
             span,
             input_type: 0,
             output_type: 0,
@@ -115,7 +151,7 @@ export default function (in: Input): Output {
 
     if (input_res.diagnostic.message.is_not_empty) {
         return {
-            types: input_res.types,
+            types: clearTypeParams(input_res.types),
             span,
             input_type: 0,
             output_type: 0,
@@ -128,7 +164,7 @@ export default function (in: Input): Output {
 
     if (output_res.diagnostic.message.is_not_empty) {
         return {
-            types: output_res.types,
+            types: clearTypeParams(output_res.types),
             span,
             input_type: input_res.id,
             output_type: 0,
@@ -137,8 +173,29 @@ export default function (in: Input): Output {
         }
     }
 
+    const unused_diag = checkUnusedParams({
+        tables: { base: output_res.types.context.base, delta: output_res.types.delta },
+        ids: [input_res.id, output_res.id],
+        param_names,
+        spans: syntax.type_params,
+        first: syntax.default_type_param_first
+    })
+
+    const clean_types = clearTypeParams(output_res.types)
+
+    if (unused_diag.message.is_not_empty) {
+        return {
+            types: clean_types,
+            span,
+            input_type: input_res.id,
+            output_type: output_res.id,
+            mut_mask,
+            diagnostic: unused_diag
+        }
+    }
+
     const cap_diag = checkCapability({
-        types: output_res.types,
+        types: clean_types,
         input_type: input_res.id,
         output_type: output_res.id,
         span,
@@ -146,13 +203,17 @@ export default function (in: Input): Output {
     })
 
     return {
-        types: output_res.types,
+        types: clean_types,
         span,
         input_type: input_res.id,
         output_type: output_res.id,
         mut_mask,
         diagnostic: cap_diag
     }
+}
+
+function clearTypeParams(types: Types): Types {
+    return { ...types, context.type_params: [] }
 }
 
 function resolveOutput(

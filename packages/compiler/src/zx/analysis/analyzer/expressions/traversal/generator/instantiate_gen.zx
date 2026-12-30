@@ -1,0 +1,302 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import coerce from "../../coerce"
+import { checkSubst, countParams, substitute, unify } from "../../generics"
+import mismatchDetail from "../../mismatch_detail"
+import { TerminalKind } from "./state/model"
+
+import type { Tables } from "core/type_table/model"
+import type { Diagnostic } from "^analysis/semantic/resolving"
+import type { Prepared } from "^analyzer/model"
+import type { Work } from "../model"
+import type { GeneratorFrame, GeneratorInfo, GeneratorParam } from "./state/model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const pos = in.frames.generators.length - 1
+    const frame = in.frames.generators[pos]
+
+    const tables: Tables = {
+        base: in.state.types.context.base,
+        delta: in.state.types.delta
+    }
+
+    const sig_ids = collectSigIds(frame.gen.params, frame.elem_type)
+    const gp = countParams({ tables, ids: sig_ids })
+
+    if (gp.count.is_zero) {
+        return in
+    }
+
+    const none_u32: u32? = null
+    const init_subst: u32?[] = Array.filled(gp.count, none_u32)
+
+    const unified_args = unifyArgs(
+        in,
+        frame,
+        tables,
+        init_subst
+    )
+
+    if (unified_args.diagnostic.message.is_not_empty) {
+        return { ...in, state.diagnostic: unified_args.diagnostic }
+    }
+
+    const with_expected = unifyCollectExpected(tables, frame, unified_args.subst)
+
+    if (with_expected.diagnostic.message.is_not_empty) {
+        return { ...in, state.diagnostic: with_expected.diagnostic }
+    }
+
+    const checked = checkSubst({
+        tables,
+        subst: with_expected.subst,
+        param_names: gp.names,
+        callee_name: frame.gen.name,
+        span: frame.span
+    })
+
+    if (checked.diagnostic.message.is_not_empty) {
+        return { ...in, state.diagnostic: checked.diagnostic }
+    }
+
+    const sub_params = substAndCoerceParams(
+        in.state,
+        frame,
+        checked.concrete,
+        gp.names
+    )
+
+    if (sub_params.state.diagnostic.message.is_not_empty) {
+        return { ...in, state: sub_params.state }
+    }
+
+    const sub_elem = substitute({
+        types: sub_params.state.types,
+        root: frame.elem_type,
+        subst: checked.concrete,
+        param_names: gp.names,
+        span: frame.span
+    })
+
+    if (sub_elem.diagnostic.message.is_not_empty) {
+        return {
+            ...in,
+            state: {
+                ...sub_params.state,
+                types: sub_elem.types,
+                diagnostic: sub_elem.diagnostic
+            }
+        }
+    }
+
+    const aliases = buildAliases(gp.names, checked.concrete)
+
+    const next_gen: GeneratorInfo = {
+        ...frame.gen,
+        params: sub_params.params,
+        element_type: sub_elem.id
+    }
+
+    const next_active = match frame.active_gens.is_empty {
+        true => [next_gen],
+        _ => frame.active_gens.with(0, next_gen)
+    }
+
+    const next_frame: GeneratorFrame = {
+        ...frame,
+        gen: next_gen,
+        args: sub_params.args,
+        elem_type: sub_elem.id,
+        active_gens: next_active,
+        generic_alias_names: aliases.names,
+        generic_alias_ids: aliases.ids
+    }
+
+    return {
+        ...in,
+        state: { ...sub_params.state, types: sub_elem.types },
+        frames.generators: in.frames.generators.with(pos, next_frame)
+    }
+}
+
+function collectSigIds(params: GeneratorParam[], elem_type: u32): u32[] {
+    const empty_u32: u32[] = []
+
+    return loop({ pos: 0, out: empty_u32 }, {
+        while: st => st.pos < params.length,
+        next: st => {
+            st.out = st.out.push(params[st.pos].type_id).value
+            st.pos += 1
+        },
+        return: st => st.out.push(elem_type).value
+    })
+}
+
+function unifyArgs(
+    work: Work,
+    frame: GeneratorFrame,
+    tables: Tables,
+    init_subst: u32?[]
+): { subst: u32?[], diagnostic: Diagnostic } {
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    return loop({ pos: 0, subst: init_subst, diagnostic: empty_diag }, {
+        while: st => st.diagnostic.message.is_empty && st.pos < frame.args.length,
+        next: st => {
+            const actual = work.state.local.expressions.types[frame.args[st.pos]]
+            const res = unify({
+                tables,
+                pattern: frame.gen.params[st.pos].type_id,
+                actual,
+                subst: copy(st.subst),
+                strict_mut: false,
+                unwrap_expected_optional: false
+            })
+
+            if (!res.ok) {
+                const span = frame.gen.params[st.pos].span
+
+                st.diagnostic = {
+                    code: "type_mismatch",
+                    message: mismatchDetail({
+                        tables,
+                        nominal_base: work.state.types.nominal_base,
+                        nominal_delta: work.state.types.nominal_delta,
+                        expected: res.expected,
+                        actual: res.actual
+                    }),
+                    start: span.start,
+                    end: span.end
+                }
+            } else {
+                st.subst = res.subst
+            }
+
+            st.pos += 1
+        },
+        return: st => ({ subst: st.subst, diagnostic: st.diagnostic })
+    })
+}
+
+function unifyCollectExpected(
+    tables: Tables,
+    frame: GeneratorFrame,
+    subst: u32?[]
+): { subst: u32?[], diagnostic: Diagnostic } {
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const exp = frame.outer_expected
+
+    if (frame.terminal.kind != TerminalKind.Collect || exp.is_null) {
+        return { subst, diagnostic: empty_diag }
+    }
+
+    const r = row({ tables, id: exp })
+
+    if (r.kind != Kind.List) {
+        return { subst, diagnostic: empty_diag }
+    }
+
+    const res = unify({
+        tables,
+        pattern: frame.elem_type,
+        actual: r.first,
+        subst: copy(subst),
+        strict_mut: false,
+        unwrap_expected_optional: false
+    })
+
+    if (res.ok) {
+        return { subst: res.subst, diagnostic: empty_diag }
+    }
+
+    return { subst, diagnostic: empty_diag }
+}
+
+function substAndCoerceParams(
+    init_state: Prepared,
+    frame: GeneratorFrame,
+    concrete: u32[],
+    param_names: string[]
+): { state: Prepared, params: GeneratorParam[], args: u32[] } {
+    const empty_params: GeneratorParam[] = []
+    const empty_args: u32[] = []
+
+    return loop({
+        pos: 0,
+        state: init_state,
+        params: empty_params,
+        args: empty_args
+    }, {
+        while: st =>
+            (
+                - st.state.diagnostic.message.is_empty
+                - and st.pos < frame.gen.params.length
+            ),
+        next: st => {
+            const p = frame.gen.params[st.pos]
+            const sub = substitute({
+                types: st.state.types,
+                root: p.type_id,
+                subst: concrete,
+                param_names,
+                span: frame.span
+            })
+
+            if (sub.diagnostic.message.is_not_empty) {
+                st.state = { ...st.state, types: sub.types, diagnostic: sub.diagnostic }
+            } else {
+                const base_state: Prepared = { ...st.state, types: sub.types }
+                const coerced = coerce({
+                    state: base_state,
+                    value: frame.args[st.pos],
+                    expected: sub.id,
+                    span: frame.span
+                })
+
+                st.state = coerced.state
+                st.params = st.params.push({ ...p, type_id: sub.id }).value
+                st.args = st.args.push(coerced.value).value
+            }
+
+            st.pos += 1
+        },
+        return: st => ({ state: st.state, params: st.params, args: st.args })
+    })
+}
+
+function buildAliases(
+    param_names: string[],
+    concrete: u32[]
+): { names: string[], ids: u32[] } {
+    const empty_names: string[] = []
+    const empty_ids: u32[] = []
+
+    return loop({ pos: 0, names: empty_names, ids: empty_ids }, {
+        while: st => st.pos < concrete.length,
+        next: st => {
+            if (st.pos < param_names.length && param_names[st.pos].is_not_empty) {
+                st.names = st.names.push(param_names[st.pos]).value
+                st.ids = st.ids.push(concrete[st.pos]).value
+            }
+
+            st.pos += 1
+        },
+        return: st => ({ names: st.names, ids: st.ids })
+    })
+}

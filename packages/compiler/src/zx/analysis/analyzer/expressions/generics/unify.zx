@@ -1,0 +1,357 @@
+import bytes from "std:bytes"
+import { scalar_string, scalar_u8, scalar_void } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+import widens from "core/type_table/widens"
+
+import hasTypeParam from "./has_type_param"
+
+import type { Table, Tables, TypeRow } from "core/type_table/model"
+
+export type Pair = { pattern: u32, actual: u32, top_level: bool }
+
+export type UnifyInput = {
+    tables: Tables,
+    pattern: u32,
+    actual: u32,
+    subst: u32?[],
+    strict_mut: bool,
+    unwrap_expected_optional: bool
+}
+
+export type UnifyOutput = {
+    ok: bool,
+    subst: u32?[],
+    expected: u32,
+    actual: u32
+}
+
+export type Input = UnifyInput
+
+export type Output = UnifyOutput
+
+export default function (in: Input): Output {
+    const empty_seen: u32[] = []
+    const root: Pair = { pattern: in.pattern, actual: in.actual, top_level: true }
+
+    return loop({
+        stack: [root],
+        seen_p: empty_seen,
+        seen_a: copy(empty_seen),
+        subst: in.subst,
+        ok: true,
+        err_expected: in.pattern,
+        err_actual: in.actual
+    }, {
+        while: st => st.ok && st.stack.is_not_empty,
+        next: st => {
+            const [next_stack, item] = st.stack.pop()
+            st.stack = next_stack
+
+            if (item.is_not_null) {
+                const same = item.pattern == item.actual
+                const has_tp = hasTypeParam({ tables: in.tables, id: item.pattern })
+                const skip = same && !has_tp
+
+                if (!skip) {
+                    const p_row = row({ tables: in.tables, id: item.pattern })
+                    const a_row = row({ tables: in.tables, id: item.actual })
+
+                    if (p_row.kind == Kind.TypeParam) {
+                        const ord: u64 = p_row.first
+
+                        if (ord >= st.subst.length || item.actual == scalar_void) {
+                            st.ok = false
+                            st.err_expected = item.pattern
+                            st.err_actual = item.actual
+                        } else {
+                            const prev = st.subst[ord]
+
+                            if (prev.is_null) {
+                                const bound: u32? = item.actual
+
+                                st.subst = st.subst.with(ord, bound)
+                            } else if (item.actual != prev) {
+                                const keep_prev = (
+                                    - !in.strict_mut
+                                    - and canWidenOrBytes(in.tables, item.actual, prev)
+                                )
+                                const take_actual = (
+                                    - !in.strict_mut
+                                    - and canWidenOrBytes(in.tables, prev, item.actual)
+                                )
+
+                                if (take_actual && !keep_prev) {
+                                    const bound: u32? = item.actual
+
+                                    st.subst = st.subst.with(ord, bound)
+                                } else if (!keep_prev) {
+                                    st.ok = false
+                                    st.err_expected = prev
+                                    st.err_actual = item.actual
+                                }
+                            }
+                        }
+                    } else if (
+                        match {
+                            p_row.kind != Kind.Optional => false,
+                            a_row.kind == Kind.Optional => false,
+                            _ => !in.strict_mut
+                        }
+                    ) {
+                        st.stack = st.stack.push({
+                            pattern: p_row.first,
+                            actual: item.actual,
+                            top_level: false
+                        }).value
+                    } else if (
+                        canUnwrapExpected(
+                            in.unwrap_expected_optional,
+                            item.top_level,
+                            p_row.kind,
+                            a_row.kind
+                        )
+                    ) {
+                        st.stack = st.stack.push({
+                            pattern: item.pattern,
+                            actual: a_row.first,
+                            top_level: false
+                        }).value
+                    } else if (p_row.kind != a_row.kind) {
+                        const compat = (
+                            - !in.strict_mut
+                            - and canWidenOrBytes(in.tables, item.actual, item.pattern)
+                        )
+
+                        if (!compat) {
+                            st.ok = false
+                            st.err_expected = item.pattern
+                            st.err_actual = item.actual
+                        }
+                    } else if (!hasSeen(
+                        st.seen_p,
+                        st.seen_a,
+                        item.pattern,
+                        item.actual
+                    )) {
+                        st.seen_p = st.seen_p.push(item.pattern).value
+                        st.seen_a = st.seen_a.push(item.actual).value
+                        const stepped = unifyCompound({
+                            tables: in.tables,
+                            stack: st.stack,
+                            p_row,
+                            a_row,
+                            pattern: item.pattern,
+                            actual: item.actual,
+                            strict_mut: in.strict_mut
+                        })
+
+                        st.stack = stepped.stack
+
+                        if (!stepped.ok) {
+                            st.ok = false
+                            st.err_expected = item.pattern
+                            st.err_actual = item.actual
+                        }
+                    }
+                }
+            }
+        },
+        return: st => ({
+            ok: st.ok,
+            subst: st.subst,
+            expected: st.err_expected,
+            actual: st.err_actual
+        })
+    })
+}
+
+function canWidenOrBytes(tables: Tables, from: u32, to: u32): bool {
+    if (widens({ from, to })) {
+        return true
+    }
+
+    return from == scalar_string && isByteList(tables, to)
+}
+
+function isByteList(tables: Tables, id: u32): bool {
+    const r = row({ tables, id })
+
+    return r.kind == Kind.List && r.first == scalar_u8
+}
+
+function hasSeen(
+    seen_p: u32[],
+    seen_a: u32[],
+    p: u32,
+    a: u32
+): bool {
+    return loop({ pos: 0, found: false }, {
+        while: st => !st.found && st.pos < seen_p.length,
+        next: st => {
+            st.found = seen_p[st.pos] == p && seen_a[st.pos] == a
+            st.pos += 1
+        },
+        return: st => st.found
+    })
+}
+
+function unifyCompound(req: {
+    tables: Tables,
+    stack: Pair[],
+    p_row: TypeRow,
+    a_row: TypeRow,
+    pattern: u32,
+    actual: u32,
+    strict_mut: bool
+}): { ok: bool, stack: Pair[] } {
+    const { tables, stack, p_row, a_row, pattern, actual, strict_mut } = req
+
+    const unary = match p_row.kind {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        _ => p_row.kind == Kind.Atomic
+    }
+
+    if (unary) {
+        return {
+            ok: true,
+            stack: stack.push({
+                pattern: p_row.first,
+                actual: a_row.first,
+                top_level: false
+            }).value
+        }
+    }
+
+    const sized = match p_row.kind {
+        Kind.Vector => true,
+        Kind.AlignedSlice => true,
+        _ => p_row.kind == Kind.FixedArray
+    }
+
+    if (sized) {
+        if (p_row.second != a_row.second) {
+            return { ok: false, stack }
+        }
+
+        return {
+            ok: true,
+            stack: stack.push({
+                pattern: p_row.first,
+                actual: a_row.first,
+                top_level: false
+            }).value
+        }
+    }
+
+    if (p_row.kind == Kind.Map || p_row.kind == Kind.Task) {
+        return {
+            ok: true,
+            stack: stack
+                .push({
+                    pattern: p_row.second,
+                    actual: a_row.second,
+                    top_level: false
+                })
+                .value
+                .push({
+                    pattern: p_row.first,
+                    actual: a_row.first,
+                    top_level: false
+                })
+                .value
+        }
+    }
+
+    const is_tuple = p_row.kind == Kind.Tuple
+    const is_obj = p_row.kind == Kind.Object
+    const is_union = p_row.kind == Kind.TaggedUnion
+    const is_seq = is_tuple || is_obj || is_union
+
+    if (!is_seq) {
+        const ok = !strict_mut && widens({ from: actual, to: pattern })
+
+        return { ok, stack }
+    }
+
+    if (p_row.second != a_row.second) {
+        return { ok: false, stack }
+    }
+
+    if (is_union && taggedBase(p_row.label) != taggedBase(a_row.label)) {
+        return { ok: false, stack }
+    }
+
+    const p_tbl: Table = p_row.delta ? tables.delta : tables.base
+    const a_tbl: Table = a_row.delta ? tables.delta : tables.base
+    const p_start: u64 = p_row.first
+    const a_start: u64 = a_row.first
+    const count: u64 = p_row.second
+
+    return loop({ out: stack, pos: 0, ok: true }, {
+        while: st => st.ok && st.pos < count,
+        next: st => {
+            if (is_tuple) {
+                st.out = st.out.push({
+                    pattern: p_tbl.children[p_start + st.pos],
+                    actual: a_tbl.children[a_start + st.pos],
+                    top_level: false
+                }).value
+            } else if (
+                p_tbl.field_names[p_start + st.pos] !=
+                    a_tbl.field_names[a_start + st.pos]
+            ) {
+                st.ok = false
+            } else {
+                const pf = p_tbl.field_types[p_start + st.pos]
+                const af = a_tbl.field_types[a_start + st.pos]
+
+                if (is_union) {
+                    if (pf.is_zero != af.is_zero) {
+                        st.ok = false
+                    } else if (pf.is_not_zero) {
+                        st.out = st.out.push({
+                            pattern: pf,
+                            actual: af,
+                            top_level: false
+                        }).value
+                    }
+                } else {
+                    st.out = st.out.push({
+                        pattern: pf,
+                        actual: af,
+                        top_level: false
+                    }).value
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => ({ ok: st.ok, stack: st.out })
+    })
+}
+
+function canUnwrapExpected(
+    unwrap: bool,
+    top_level: bool,
+    p_kind: Kind,
+    a_kind: Kind
+): bool {
+    if (!unwrap || !top_level) {
+        return false
+    }
+
+    return p_kind != Kind.Optional && a_kind == Kind.Optional
+}
+
+function taggedBase(label: string): string {
+    const idx = bytes.indexOfScalar(label.bytes, 0, '<')
+
+    if (idx.is_null) {
+        return label
+    }
+
+    return label.slice(0, idx)
+}

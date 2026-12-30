@@ -1,0 +1,125 @@
+import bytes from "std:bytes"
+import { Kind } from "core/type_table/model"
+
+import { typeLabel } from "^analysis/semantic/resolving"
+
+import type { Tables } from "core/type_table/model"
+
+export type Input = {
+    tables: Tables,
+    kind: Kind,
+    label: string,
+    param_names: string[],
+    subst: u32[]
+}
+
+export type Output = { base: string, args: string, has_angles: bool }
+
+export default function (in: Input): Output {
+    if (in.kind != Kind.TaggedUnion) {
+        return { base: in.label, args: "", has_angles: false }
+    }
+
+    if (in.label.is_empty) {
+        return { base: in.label, args: "", has_angles: false }
+    }
+
+    const lt = bytes.indexOfScalar(in.label.bytes, 0, '<')
+
+    if (lt.is_null) {
+        return { base: in.label, args: "", has_angles: false }
+    }
+
+    const gt = in.label.length - 1
+
+    if (gt <= lt || in.label[gt] != '>') {
+        return { base: in.label, args: "", has_angles: false }
+    }
+
+    const base = in.label.slice(0, lt)
+    const inner = in.label.slice(lt + 1, gt)
+
+    return {
+        base,
+        args: substLabelTokens(
+            in.tables,
+            inner,
+            in.param_names,
+            in.subst
+        ),
+        has_angles: true
+    }
+}
+
+function substLabelTokens(
+    tables: Tables,
+    text: string,
+    param_names: string[],
+    subst: u32[]
+): string {
+    return loop({ pos: 0, out: "" }, {
+        while: st => st.pos < text.length,
+        next: st => {
+            const ch = text[st.pos]
+
+            if (isIdentStart(ch)) {
+                const end = scanIdentEnd(text, st.pos + 1)
+                const tok = text.slice(st.pos, end)
+                const is_field = nextNonSpaceIsColon(text, end)
+                const ord: u64? = is_field ? null : param_names.indexOf(tok)
+
+                if (ord.is_not_null && ord < subst.length) {
+                    const label = typeLabel({
+                        tables,
+                        id: subst[ord]
+                    })
+
+                    st.out = `${st.out}${label}`
+                } else {
+                    st.out = `${st.out}${tok}`
+                }
+
+                st.pos = end
+            } else {
+                st.out = `${st.out}${text.slice(st.pos, st.pos + 1)}`
+                st.pos += 1
+            }
+        },
+        return: st => st.out
+    })
+}
+
+function isIdentStart(ch: u8): bool {
+    const upper = ch >= 'A' && ch <= 'Z'
+    const lower = ch >= 'a' && ch <= 'z'
+
+    return upper || lower || ch == '_'
+}
+
+function scanIdentEnd(text: string, start: u64): u64 {
+    return loop({ pos: start }, {
+        while: st => st.pos < text.length && isIdentCont(text[st.pos]),
+        next: st => {
+            st.pos += 1
+        },
+        return: st => st.pos
+    })
+}
+
+function isIdentCont(ch: u8): bool {
+    const digit = ch >= '0' && ch <= '9'
+
+    return isIdentStart(ch) || digit
+}
+
+function nextNonSpaceIsColon(text: string, start: u64): bool {
+    const idx = loop({ pos: start }, {
+        while: st => st.pos < text.length && text[st.pos] == ' ',
+        next: st => {
+            st.pos += 1
+        },
+        return: st => st.pos
+    })
+
+    return idx < text.length && text[idx] == ':'
+}

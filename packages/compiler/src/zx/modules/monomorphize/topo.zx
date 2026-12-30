@@ -1,0 +1,173 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Complete } from "core/function_table/complete"
+
+export type Input = { functions: Complete, is_generic: bool[] }
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const src = in.functions
+    const total = src.files.length
+    const empty_u32: u32[] = []
+    const empty_bool: bool[] = []
+    const done = Array.filled(total, false)
+    const pushed = Array.filled(total, false)
+
+    return loop({
+        root: 0,
+        done,
+        pushed,
+        order: empty_u32,
+        stack_ids: empty_u32,
+        stack_entered: empty_bool
+    }, {
+        while: st => st.root < total || st.stack_ids.is_not_empty,
+        next: st => {
+            if (st.stack_ids.is_empty) {
+                const r = st.root
+                const skip = isSkipped(r, in.is_generic)
+
+                st.root += 1
+
+                if (!skip && !st.done[r]) {
+                    const rid: u32 = integers.narrow(r)
+
+                    st.stack_ids = st.stack_ids.push(rid).value
+                    st.stack_entered = st.stack_entered.push(false).value
+                }
+            } else {
+                const [rest_ids, top_id] = st.stack_ids.pop()
+                const [rest_ent, entered] = st.stack_entered.pop()
+
+                st.stack_ids = rest_ids
+                st.stack_entered = rest_ent
+
+                if (top_id.is_not_null && entered.is_not_null) {
+                    const u: u64 = top_id
+
+                    if (entered) {
+                        if (!st.done[u]) {
+                            st.done[u] = true
+                            st.order = st.order.push(top_id).value
+                        }
+                    } else if (!st.done[u] && !st.pushed[u]) {
+                        st.pushed[u] = true
+                        st.stack_ids = st.stack_ids.push(top_id).value
+                        st.stack_entered = st.stack_entered.push(true).value
+
+                        const deps = collectDeps(
+                            src,
+                            u,
+                            total,
+                            in.is_generic
+                        )
+                        const pushed_deps = pushDeps(
+                            deps,
+                            st.done,
+                            st.pushed,
+                            st.stack_ids,
+                            st.stack_entered
+                        )
+
+                        st.stack_ids = pushed_deps.ids
+                        st.stack_entered = pushed_deps.entered
+                    }
+                }
+            }
+        },
+        return: st => st.order
+    })
+}
+
+function isSkipped(idx: u64, is_generic: bool[]): bool {
+    return idx < is_generic.length && is_generic[idx]
+}
+
+function collectDeps(
+    src: Complete,
+    u: u64,
+    total: u64,
+    is_generic: bool[]
+): u32[] {
+    const empty_u32: u32[] = []
+
+    const from_body = collectExprDeps(
+        src.expressions[u],
+        u,
+        total,
+        is_generic,
+        empty_u32
+    )
+
+    const c_exprs = src.contracts[u].expressions
+
+    return loop({ pos: 0, out: from_body }, {
+        while: st => st.pos < c_exprs.length,
+        next: st => {
+            st.out = collectExprDeps(
+                c_exprs[st.pos],
+                u,
+                total,
+                is_generic,
+                st.out
+            )
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}
+
+function collectExprDeps(
+    exprs: Expressions,
+    u: u64,
+    total: u64,
+    is_generic: bool[],
+    init_out: u32[]
+): u32[] {
+    return loop({ pos: 0, out: init_out }, {
+        while: st => st.pos < exprs.kinds.length,
+        next: st => {
+            if (exprs.kinds[st.pos] == ExpressionKind.Call) {
+                const first: u64 = exprs.lhs[st.pos]
+                const callee = exprs.extra[first]
+                const v: u64 = callee
+                const in_range = v < total && v != u
+                const keep = in_range && !isSkipped(v, is_generic)
+
+                if (keep && !st.out.includes(callee)) {
+                    st.out = st.out.push(callee).value
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}
+
+function pushDeps(
+    deps: u32[],
+    done: bool[],
+    pushed: bool[],
+    ids: u32[],
+    entered: bool[]
+): { ids: u32[], entered: bool[] } {
+    return loop({ pos: 0, ids, entered }, {
+        while: st => st.pos < deps.length,
+        next: st => {
+            const dep = deps[st.pos]
+            const v: u64 = dep
+
+            if (!done[v] && !pushed[v]) {
+                st.ids = st.ids.push(dep).value
+                st.entered = st.entered.push(false).value
+            }
+
+            st.pos += 1
+        },
+        return: st => ({ ids: st.ids, entered: st.entered })
+    })
+}

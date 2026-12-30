@@ -1,0 +1,11 @@
+<Module>
+    <Type from="model" as="Mono" />
+
+    <Args in={Mono.CheckState} out={Mono.CheckState} />
+
+    <Loop on={$in.diagnostic.message.is_empty && $in.pos.is_positive}>
+        <Call module="check_step" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.check_step} />
+</Module>

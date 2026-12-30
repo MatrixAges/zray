@@ -248,7 +248,10 @@ fn inferLibraryRx(self: *State, row: u64, name: []const u8, path: []const u8) an
 
 fn inferLibraryZx(self: *State, row: u64, name: []const u8) anyerror!abi.Inference {
     const entry = self.active.?.entry;
-    const inferred = try compiler.analyzeProjectWithCache(self.memory(), self.detected, self.active.?, self.cache);
+    var opts = self.active.?;
+    opts.preserve_generic_templates = true;
+
+    const inferred = try compiler.analyzeProjectWithCache(self.memory(), self.detected, opts, self.cache);
 
     if (self.options.unreferenced_sink) |sink| {
         if (inferred.value == .ir) try sink.recordZxProject(inferred, self.detected, entry);

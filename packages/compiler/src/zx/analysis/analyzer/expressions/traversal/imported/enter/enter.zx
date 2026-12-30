@@ -14,6 +14,7 @@ import {
     mutMask,
     read as readBinding
 } from "^analyzer/imports"
+import { countParams, unify } from "^expressions/generics"
 import items from "^expressions/items"
 
 import { flushPending } from "../../scopes"
@@ -22,6 +23,7 @@ import { native_arity_message, tuple_arity_message, input_arity_message } from "
 import invalid from "../invalid"
 import next from "../next"
 
+import type { Table } from "core/type_table/model"
 import type { Diagnostic } from "^analysis/semantic/resolving"
 import type { Work, Imported } from "../../model"
 
@@ -228,9 +230,43 @@ export default function (in: Input): Output {
         import_index: in.index
     })
 
+    const tables = { base: work.state.types.context.base, delta: work.state.types.delta }
+
+    const sig_ids: u32[] = match {
+        imported.output_type.is_not_null => [input, imported.output_type],
+        _ => [input]
+    }
+
+    const gp = countParams({ tables, ids: sig_ids })
+    const none_u32: u32? = null
+
+    const generic_subst: u32?[]? = match {
+        gp.count.is_zero => null,
+        _ => seedGenericSubst({
+            tables,
+            count: gp.count,
+            output_type: imported.output_type,
+            expected: work.expected,
+            none_u32
+        })
+    }
+
+    const generic_param_names: string[]? = match {
+        gp.count.is_zero => null,
+        _ => gp.names
+    }
+
+    const generic_expected: u32? = match {
+        gp.count.is_zero => null,
+        _ => work.expected
+    }
+
     const frame: Imported = {
         node: work.node,
         direct_fn: null,
+        generic_subst,
+        generic_param_names,
+        generic_expected,
         import_index: in.index,
         tuple,
         mut_mask: callee_mut_mask,
@@ -267,4 +303,33 @@ function allStorePathsBound(needed: string[], available: string[]): bool {
         },
         return: cur => cur.ok
     })
+}
+
+function seedGenericSubst(req: {
+    tables: { base: Table, delta: Table },
+    count: u64,
+    output_type?: u32,
+    expected?: u32,
+    none_u32: u32?
+}): u32?[] {
+    const init_subst: u32?[] = Array.filled(req.count, req.none_u32)
+
+    if (req.expected.is_null || req.output_type.is_null) {
+        return init_subst
+    }
+
+    const pre = unify({
+        tables: req.tables,
+        pattern: req.output_type,
+        actual: req.expected,
+        subst: copy(init_subst),
+        strict_mut: false,
+        unwrap_expected_optional: true
+    })
+
+    if (pre.ok) {
+        return pre.subst
+    }
+
+    return init_subst
 }

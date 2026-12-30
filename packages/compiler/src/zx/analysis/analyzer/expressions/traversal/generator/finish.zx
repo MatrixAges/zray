@@ -13,9 +13,23 @@ export default function (in: Input): Output {
     const frame = in.frames.generators[pos]
     const span = frame.span
     const c_mod = frame.consumer_module
+    const saved_len = frame.saved_alias_len
+
+    const restored_types = match {
+        saved_len.is_not_null => {
+            ...in.state.types,
+            context.aliases.names:
+                in.state.types.context.aliases.names.slice(0, saved_len),
+            context.aliases.ids:
+                in.state.types.context.aliases.ids.slice(0, saved_len),
+            cache: { names: [], ids: [] }
+        },
+        _ => in.state.types
+    }
 
     const restored = {
         ...in.state,
+        types: restored_types,
         local.scope_floor: frame.consumer_floor,
         local.lambda_depth: frame.consumer_depth,
         local.captures.current: frame.consumer_captures

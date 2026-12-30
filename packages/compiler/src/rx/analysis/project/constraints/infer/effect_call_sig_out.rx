@@ -14,6 +14,22 @@
         out={Ops.EffectState}
     />
 
+    <If on={$in.flow.call_generic_output.is_not_null}>
+        <Call
+            module="effect_call_bind"
+            in={{
+                collect: $in.collect,
+                flow: { ...$in.flow, call_generic_output: null },
+                mod: $in.mod,
+                parallel: $in.commit_call.parallel,
+                output_node: $in.flow.call_generic_output,
+                commit_bindings: $in.commit_call.bindings
+            }}
+        />
+
+        <Return value={$ctx.effect_call_bind} />
+    </If>
+
     <Call
         module="@/rx/analysis/inference/graph/known"
         in={{

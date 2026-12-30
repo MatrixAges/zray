@@ -634,25 +634,153 @@ pub const Call = struct {
 
         return true;
     }
+    fn tableHasTypeParam(types: ir.TypeTable) bool {
+        return std.mem.indexOfScalar(u8, types.kinds, @intFromEnum(ir.TypeTable.Rows.Kind.type_param)) != null;
+    }
+    fn typeHasTypeParam(temp: std.mem.Allocator, types: ir.TypeTable, root_id: u32) std.mem.Allocator.Error!bool {
+        if (!tableHasTypeParam(types)) return false;
+
+        var stack: std.ArrayList(u32) = .empty;
+        var seen: std.ArrayList(u32) = .empty;
+
+        defer stack.deinit(temp);
+        defer seen.deinit(temp);
+
+        try stack.append(temp, root_id);
+
+        while (stack.pop()) |cur| {
+            if (cur >= types.kinds.len) continue;
+            if (std.mem.indexOfScalar(u32, seen.items, cur) != null) continue;
+            try seen.append(temp, cur);
+
+            const kind: ir.TypeTable.Rows.Kind = @fromBackingInt(types.kinds[cur]);
+            const first = types.first[cur];
+            const second = types.second[cur];
+
+            switch (kind) {
+                .type_param => return true,
+                .optional, .list, .set, .vector, .atomic, .aligned_slice, .fixed_array => try stack.append(temp, first),
+                .map, .task => try stack.appendSlice(temp, &.{ first, second }),
+                .tuple => for (0..second) |k| {
+                    if (first + k < types.children.len) try stack.append(temp, types.children[first + k]);
+                },
+                .object, .tagged_union => for (0..second) |k| {
+                    if (first + k < types.field_types.len) {
+                        const cid = types.field_types[first + k];
+
+                        if (kind != .tagged_union or cid != 0) try stack.append(temp, cid);
+                    }
+                },
+                else => {},
+            }
+        }
+
+        return false;
+    }
+
+    fn expectedOutputType(compiler: *const Compiler) std.mem.Allocator.Error!?u32 {
+        if (compiler.next_binding >= compiler.results.types.len) return null;
+
+        const raw = @backingInt(compiler.results.types[compiler.next_binding]);
+
+        if (raw == @backingInt(frontend.types.scalarId(.void))) return null;
+        if (try typeHasTypeParam(compiler.scratch, compiler.types, raw)) return null;
+
+        return raw;
+    }
+    fn resolveGenericCall(self: *Work, compiler: *Compiler, arg_type: u32, loc: rx.ast.Location) Compiler.Error!struct { input_type: ir.TypeId, output_type: ir.TypeId } {
+        const expected_out = try expectedOutputType(compiler);
+        var storage = try compiler.takeTypeStorage();
+
+        defer {
+            compiler.type_storage = storage;
+            compiler.types = storage.view();
+        }
+
+        const resolved = try frontend.project.monomorphize.resolveCallSignature(
+            compiler.typeAllocator(),
+            compiler.scratch,
+            &storage,
+            @backingInt(self.invocation.callee.input_type),
+            @backingInt(self.invocation.callee.output_type),
+            arg_type,
+            expected_out,
+        );
+
+        return switch (resolved) {
+            .diagnostic => |diag| compiler.failAt(loc, diag.code, diag.message),
+            .concrete => |conc| .{
+                .input_type = @fromBackingInt(conc.input_type),
+                .output_type = @fromBackingInt(conc.output_type),
+            },
+        };
+    }
 
     pub fn argument(self: *Work, compiler: *Compiler) Compiler.Error!void {
         const attribute = self.input.?;
+        const input_generic = try typeHasTypeParam(compiler.scratch, compiler.types, @backingInt(self.invocation.callee.input_type));
+        const output_generic = try typeHasTypeParam(compiler.scratch, compiler.types, @backingInt(self.invocation.callee.output_type));
 
-        if (try self.wrapArgument(compiler, attribute)) return;
+        if (!input_generic and !output_generic) {
+            if (try self.wrapArgument(compiler, attribute)) return;
 
-        const expected = self.invocation.callee.input_type;
+            const expected = self.invocation.callee.input_type;
 
-        self.invocation.argument = if (@import("project/prepare.zig").CallInputs.input(compiler.inputs.arguments, self.row)) |parsed|
-            try compiler.valueParsed(parsed, attribute.*, expected, compiler.retain_metadata)
+            self.invocation.argument = if (@import("project/prepare.zig").CallInputs.input(compiler.inputs.arguments, self.row)) |parsed|
+                try compiler.valueParsed(parsed, attribute.*, expected, compiler.retain_metadata)
+
+            else
+                try compiler.value(attribute.*, expected, compiler.retain_metadata);
+
+            return;
+        }
+
+        const parsed_opt = @import("project/prepare.zig").CallInputs.input(compiler.inputs.arguments, self.row);
+
+        const initial_expected: ?ir.TypeId = if (input_generic) blk: {
+            const in_row = compiler.types.get(self.invocation.callee.input_type);
+
+            break :blk if (in_row == .tuple) self.invocation.callee.input_type else null;
+        } else self.invocation.callee.input_type;
+
+        var compiled_arg = if (parsed_opt) |parsed|
+            try compiler.valueParsed(parsed, attribute.*, initial_expected, compiler.retain_metadata)
 
         else
-            try compiler.value(attribute.*, expected, compiler.retain_metadata);
+            try compiler.value(attribute.*, initial_expected, compiler.retain_metadata);
+
+        const arg_type = @backingInt(compiled_arg.output_type);
+        const loc = compiler.inputs.calls.items(.node)[self.row].location;
+        const resolved = try self.resolveGenericCall(compiler, arg_type, loc);
+        self.invocation.callee.input_type = resolved.input_type;
+        self.invocation.callee.output_type = resolved.output_type;
+        self.invocation.callee.types = compiler.types;
+
+        if (arg_type != @backingInt(resolved.input_type)) {
+            compiled_arg = if (parsed_opt) |parsed|
+                try compiler.valueParsed(parsed, attribute.*, resolved.input_type, compiler.retain_metadata)
+
+            else
+                try compiler.value(attribute.*, resolved.input_type, compiler.retain_metadata);
+        }
+
+        self.invocation.argument = compiled_arg;
     }
 
     pub fn unit(self: *Work, compiler: *Compiler) Compiler.Error!void {
-        if (try self.wrapArgument(compiler, null)) return;
-
+        const input_generic = try typeHasTypeParam(compiler.scratch, compiler.types, @backingInt(self.invocation.callee.input_type));
+        const output_generic = try typeHasTypeParam(compiler.scratch, compiler.types, @backingInt(self.invocation.callee.output_type));
         const node_loc = compiler.inputs.calls.items(.node)[self.row].location;
+
+        if (input_generic or output_generic) {
+            const void_id = @backingInt(frontend.types.scalarId(.void));
+            const resolved = try self.resolveGenericCall(compiler, void_id, node_loc);
+            self.invocation.callee.input_type = resolved.input_type;
+            self.invocation.callee.output_type = resolved.output_type;
+            self.invocation.callee.types = compiler.types;
+        }
+
+        if (try self.wrapArgument(compiler, null)) return;
 
         self.invocation.argument = try @import("call.zig").unit(compiler.metadataAllocator(), compiler.owner, compiler.types, node_loc);
     }

@@ -9,6 +9,7 @@ import sequence from "@expr_append/sequence"
 import { read as readBinding } from "^analyzer/imports"
 
 import { Phase } from "../model"
+import finalizeGeneric from "./finalize_generic"
 import invalid from "./invalid"
 
 import type { Work } from "../model"
@@ -34,6 +35,63 @@ export default function (in: Input): Output {
 
     if (condition) {
         return invalid({ work: in, node: frame.node })
+    }
+
+    const raw_subst = frame.generic_subst
+
+    if (raw_subst.is_not_null) {
+        const finalized = finalizeGeneric({
+            work: in,
+            frame,
+            subst: raw_subst,
+            input,
+            output,
+            span
+        })
+
+        if (finalized.state.diagnostic.message.is_not_empty) {
+            return { ...in, state: finalized.state }
+        }
+
+        const metadata = {
+            type_id: finalized.concrete_input,
+            span_start: span.start,
+            span_end: span.end
+        }
+
+        const argument = match {
+            frame.tuple => sequence({
+                table: finalized.state.local.expressions,
+                metadata,
+                kind: SequenceKind.Tuple,
+                values: finalized.values
+            }),
+            finalized.values.is_empty => empty({
+                table: finalized.state.local.expressions,
+                metadata,
+                optional: false
+            }),
+            _ => {
+                table: finalized.state.local.expressions,
+                id: finalized.values[0]
+            }
+        }
+
+        const result = call({
+            table: argument.table,
+            metadata: { ...metadata, type_id: finalized.concrete_output },
+            function_id,
+            argument: argument.id,
+            stores: resolveCallStoreSlots(in, function_id)
+        })
+
+        return {
+            ...in,
+            state: { ...finalized.state, local.expressions: result.table },
+            value: result.id,
+            phase: Phase.Complete,
+            frames.imported: in.frames.imported.pop().value
+        }
     }
 
     const metadata = { type_id: input, span_start: span.start, span_end: span.end }

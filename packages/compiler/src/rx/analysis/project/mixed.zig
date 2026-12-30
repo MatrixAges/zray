@@ -233,7 +233,7 @@ const Transaction = struct {
         if (profiling) zx.profile.mark("03e3_syntax_released");
 
         const publication = state.openEntry(self.output);
-        const id = if (publication.loaded != null) state.finished.function(state.owner) else null;
+        var id = if (publication.loaded != null) state.finished.function(state.owner) else null;
         var observation_functions: memory.ListColumn = undefined;
         var observations_input: Observations = undefined;
 
@@ -277,7 +277,207 @@ const Transaction = struct {
             self.output.calls, self.output.result = .{ observed.calls, observed.result };
         }
 
-        if (self.exports.len != 0) self.output.exports = try collectExports(state, self.exports, self.derived.export_roots);
+        var exports_mut: []frontend.project.compiled.Export = &.{};
+
+        if (self.exports.len != 0) {
+            exports_mut = try collectExports(state, self.exports, self.derived.export_roots);
+            self.output.exports = exports_mut;
+        }
+
+        const had_type_params = std.mem.indexOfScalar(u8, state.types.items.kinds.items, @backingInt(std.meta.Tag(zx.ir.Type).type_param)) != null;
+
+        if (had_type_params) {
+            const RootSlot = union(enum) {
+                entry_id,
+                export_fn: usize,
+                export_member: struct { export_idx: usize, member_idx: usize },
+                initializer: usize,
+                listener_dispatch: usize,
+                listener_defer: usize,
+            };
+
+            var extra_roots: std.ArrayList(u32) = .empty;
+            var root_slots: std.ArrayList(RootSlot) = .empty;
+
+            if (id) |function| {
+                try extra_roots.append(temp, @backingInt(function));
+                try root_slots.append(temp, .entry_id);
+            }
+
+            for (exports_mut, 0..) |item, eidx| {
+                if (item.function) |function| {
+                    try extra_roots.append(temp, @backingInt(function));
+                    try root_slots.append(temp, .{ .export_fn = eidx });
+                }
+
+                for (item.members, 0..) |member, midx| if (member.id) |function| {
+                    try extra_roots.append(temp, @backingInt(function));
+                    try root_slots.append(temp, .{ .export_member = .{ .export_idx = eidx, .member_idx = midx } });
+                };
+            }
+
+            for (state.initializers.items, 0..) |init, iidx| {
+                try extra_roots.append(temp, @backingInt(init.function));
+                try root_slots.append(temp, .{ .initializer = iidx });
+            }
+
+            for (state.listener_keys.items, 0..) |key, lidx| {
+                const dispatcher = state.listener_dispatchers.get(key).?;
+
+                try extra_roots.append(temp, @backingInt(dispatcher.dispatch_fn_id));
+                try root_slots.append(temp, .{ .listener_dispatch = lidx });
+                try extra_roots.append(temp, @backingInt(dispatcher.defer_fn_id));
+                try root_slots.append(temp, .{ .listener_defer = lidx });
+            }
+
+            var rx_call_indices: std.ArrayList(usize) = .empty;
+            var rx_call_fns: std.ArrayList(u32) = .empty;
+            var rx_call_inputs: std.ArrayList(u32) = .empty;
+            var rx_call_outputs: std.ArrayList(u32) = .empty;
+
+            if (self.entry) |observed| {
+                for (observed.calls, 0..) |call, call_idx| {
+                    const fn_id = call.function_id orelse continue;
+
+                    try rx_call_indices.append(temp, call_idx);
+                    try rx_call_fns.append(temp, @backingInt(fn_id));
+                    try rx_call_inputs.append(temp, @backingInt(call.callee.input_type));
+                    try rx_call_outputs.append(temp, @backingInt(call.callee.output_type));
+                }
+            }
+
+            const prev_types = state.types.items.count();
+
+            if (try frontend.project.monomorphize.runMixed(
+                state.allocator,
+                state.scratch.child_allocator,
+                &state.types.items,
+                &state.functions,
+                &self.output.program,
+                &self.output.entry_function,
+                extra_roots.items,
+                rx_call_fns.items,
+                rx_call_inputs.items,
+                rx_call_outputs.items,
+            )) |diag| {
+                state.issue = .{
+                    .path = state.graph.modules.items(.path)[state.graph.entry],
+                    .location = .{ .offset = 0, .line = 1, .column = 1 },
+                    .code = @tagName(diag.code),
+                    .message = diag.message,
+                };
+
+                return error.InvalidSourceGraph;
+            }
+
+            if (state.types.items.count() > prev_types) state.noteTypesAppended();
+
+            const all_types = state.types.items.view();
+            const all_functions = state.functions.view();
+            self.output.program.types = all_types;
+            self.output.types = all_types;
+            self.output.program.functions = all_functions;
+
+            if (self.entry) |observed| {
+                const natives = state.native_modules.view().prefix(observed.natives);
+
+                for (rx_call_indices.items, rx_call_fns.items) |call_idx, new_fn_id| {
+                    const call = &observed.calls[call_idx];
+
+                    if (new_fn_id != @backingInt(call.function_id.?)) {
+                        call.function_id = @fromBackingInt(new_fn_id);
+                        call.callee = try State.programView(state.allocator, state.functions.at(new_fn_id), @fromBackingInt(new_fn_id), all_functions, all_types, natives);
+                        call.callee_suffix = null;
+                    }
+                }
+
+                for (observed.calls) |*call| {
+                    call.callee.types = all_types;
+                    call.argument.types = all_types;
+                    call.callee.functions = all_functions;
+                }
+
+                if (observed.result) |*result| result.types = all_types;
+
+                self.output.calls, self.output.result = .{ observed.calls, observed.result };
+            }
+
+            const cloned_members = try temp.alloc(?[]frontend.project.FunctionImport, exports_mut.len);
+
+            @memset(cloned_members, null);
+
+            for (root_slots.items, extra_roots.items) |slot, new_id| switch (slot) {
+                .entry_id => id = @fromBackingInt(new_id),
+                .export_fn => |eidx| exports_mut[eidx].function = @fromBackingInt(new_id),
+                .export_member => |em| {
+                    const orig_id = @backingInt(exports_mut[em.export_idx].members[em.member_idx].id.?);
+
+                    if (new_id != orig_id) {
+                        const mutable = cloned_members[em.export_idx] orelse blk: {
+                            const duped = try state.allocator.dupe(frontend.project.FunctionImport, exports_mut[em.export_idx].members);
+                            cloned_members[em.export_idx] = duped;
+                            exports_mut[em.export_idx].members = duped;
+
+                            break :blk duped;
+                        };
+
+                        mutable[em.member_idx].id = @fromBackingInt(new_id);
+                    }
+                },
+                .initializer => |iidx| state.initializers.items[iidx].function = @fromBackingInt(new_id),
+                .listener_dispatch => |lidx| {
+                    const key = state.listener_keys.items[lidx];
+                    var dispatcher = state.listener_dispatchers.get(key).?;
+
+                    if (@backingInt(dispatcher.dispatch_fn_id) != new_id) {
+                        dispatcher.dispatch_fn_id = @fromBackingInt(new_id);
+
+                        try state.listener_dispatchers.put(state.backing, key, dispatcher);
+                    }
+                },
+                .listener_defer => |lidx| {
+                    const key = state.listener_keys.items[lidx];
+                    var dispatcher = state.listener_dispatchers.get(key).?;
+
+                    if (@backingInt(dispatcher.defer_fn_id) != new_id) {
+                        dispatcher.defer_fn_id = @fromBackingInt(new_id);
+
+                        try state.listener_dispatchers.put(state.backing, key, dispatcher);
+                    }
+                },
+            };
+
+            if (self.exports.len != 0) self.output.exports = exports_mut;
+
+            if (state.graph.sources.at(state.owner) == .rx) {
+                var own_reporter: zx.Reporter = .{};
+
+                const refreshed_own = frontend.analyzeOwnershipWithSuffix(state.allocator, self.output.program, .{}, &own_reporter) catch |err| {
+                    if (err == error.OutOfMemory) return error.OutOfMemory;
+
+                    const diag = own_reporter.diagnostic.?;
+
+                    state.issue = .{
+                        .path = state.graph.modules.items(.path)[state.graph.entry],
+                        .location = .{ .offset = 0, .line = 1, .column = 1 },
+                        .code = @tagName(diag.code),
+                        .message = diag.message,
+                    };
+
+                    return error.InvalidSourceGraph;
+                };
+
+                self.output.program.output_ownership = refreshed_own;
+
+                if (id) |entry_id| {
+                    const eidx: usize = @intCast(@backingInt(entry_id));
+
+                    if (eidx < state.functions.ownership.items.len) {
+                        state.functions.ownership.items[eidx] = @fromBackingInt(@intCast(@backingInt(refreshed_own)));
+                    }
+                }
+            }
+        }
 
         var roots: std.ArrayList(u32) = .empty;
 
@@ -380,7 +580,7 @@ const Transaction = struct {
     }
 };
 
-fn collectExports(state: *State, requested: []const Export, roots: []const usize) State.Error![]const frontend.project.compiled.Export {
+fn collectExports(state: *State, requested: []const Export, roots: []const usize) State.Error![]frontend.project.compiled.Export {
     if (requested.len == 0) return &.{};
     if (!state.scratch.reset(.{ .retain_with_limit = 256 << 10 })) return error.OutOfMemory;
 

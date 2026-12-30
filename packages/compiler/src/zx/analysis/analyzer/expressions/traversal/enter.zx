@@ -98,10 +98,24 @@ function enterWork(input: Work): Output {
         _ => current.frames.binaries[current.frames.binaries.length - 1].optional_peer
     }
 
+    const is_imp_action = (
+        - actions.is_not_empty
+        - and actions[actions.length - 1] == Action.Imported
+    )
+
+    const imp_frames = current.frames.imported
+
+    const is_generic_imported = (
+        - is_imp_action
+        - and imp_frames.is_not_empty
+        - and imp_frames[imp_frames.length - 1].generic_subst.is_not_null
+    )
+
     const frames = match {
         expected.is_null => current.frames,
         node.kind == ExprKind.Capture => current.frames,
         shift && expected != scalar_u8 => current.frames,
+        is_generic_imported => current.frames,
         _ => {
             ...current.frames,
             actions: current.frames.actions.push(Action.Coerce).value,

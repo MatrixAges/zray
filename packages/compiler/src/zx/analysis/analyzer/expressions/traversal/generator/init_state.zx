@@ -34,7 +34,7 @@ export default function (in: Input): Output {
 
     const consumer_mod: u32? = need_swap ? (cur_mod ?? max_u32) : null
 
-    const w0 = match {
+    const base_w0 = match {
         (
             - target_mod.is_not_null
             - and (cur_mod.is_null || cur_mod != target_mod)
@@ -42,12 +42,37 @@ export default function (in: Input): Output {
         _ => in
     }
 
-    const frame = match need_swap {
+    const alias_names = base_frame.generic_alias_names
+    const has_aliases = alias_names.is_not_null && alias_names.is_not_empty
+
+    const saved_alias_len: u64? = match has_aliases {
+        true => base_w0.state.types.context.aliases.names.length,
+        _ => null
+    }
+
+    const w0: Work = match has_aliases {
         true => {
-            ...w0.frames.generators[pos],
-            consumer_module: consumer_mod
+            ...base_w0,
+            state.types.context.aliases.names:
+                copy(base_w0.state.types.context.aliases.names)
+                .concat(alias_names.or_empty).value,
+            state.types.context.aliases.ids:
+                copy(base_w0.state.types.context.aliases.ids)
+                .concat(base_frame.generic_alias_ids.or_empty).value,
+            state.types.cache: { names: [], ids: [] }
         },
-        _ => w0.frames.generators[pos]
+        _ => base_w0
+    }
+
+    const cur_consumer = w0.frames.generators[pos].consumer_module
+
+    const frame = {
+        ...w0.frames.generators[pos],
+        consumer_module: match need_swap {
+            true => consumer_mod,
+            _ => cur_consumer
+        },
+        saved_alias_len
     }
 
     const acc = initAcc({

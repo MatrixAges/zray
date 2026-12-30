@@ -1,0 +1,105 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import type { Table, Tables } from "core/type_table/model"
+
+export type Input = { tables: Tables, id: u32 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const total = in.tables.base.kinds.length + in.tables.delta.kinds.length
+    const visited: bool[] = Array.filled(total, false)
+    const stack: u32[] = [in.id]
+
+    return loop({ visited, stack, found: false }, {
+        while: st => !st.found && st.stack.is_not_empty,
+        next: st => {
+            const [next_stack, cur_id] = st.stack.pop()
+            st.stack = next_stack
+
+            if (cur_id.is_not_null) {
+                const idx: u64 = cur_id
+
+                if (idx < total && !st.visited[idx]) {
+                    st.visited[idx] = true
+                    const cur = row({ tables: in.tables, id: cur_id })
+
+                    if (cur.kind == Kind.TypeParam) {
+                        st.found = true
+                    } else if (cur.kind != Kind.TypeTemplate) {
+                        const tbl: Table = cur.delta ? in.tables.delta : in.tables.base
+
+                        st.stack = pushChildren(
+                            st.stack,
+                            tbl,
+                            cur.kind,
+                            cur.first,
+                            cur.second
+                        )
+                    }
+                }
+            }
+        },
+        return: st => st.found
+    })
+}
+
+function pushChildren(
+    stack: u32[],
+    tbl: Table,
+    kind: Kind,
+    first: u32,
+    second: u32
+): u32[] {
+    const unary = match kind {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        Kind.Vector => true,
+        Kind.Atomic => true,
+        Kind.AlignedSlice => true,
+        Kind.FixedArray => true,
+        _ => false
+    }
+
+    if (unary) {
+        return stack.push(first).value
+    }
+
+    if (kind == Kind.Map || kind == Kind.Task) {
+        return stack.push(first).value.push(second).value
+    }
+
+    const seq = match kind {
+        Kind.Tuple => true,
+        Kind.Object => true,
+        Kind.TaggedUnion => true,
+        _ => false
+    }
+
+    if (!seq) {
+        return stack
+    }
+
+    const start: u64 = first
+    const count: u64 = second
+
+    return loop({ out: stack, pos: 0 }, {
+        while: st => st.pos < count,
+        next: st => {
+            const cid = match kind {
+                Kind.Tuple => tbl.children[start + st.pos],
+                _ => tbl.field_types[start + st.pos]
+            }
+            const skip = kind == Kind.TaggedUnion && cid.is_zero
+
+            if (!skip) {
+                st.out = st.out.push(cid).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}

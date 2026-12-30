@@ -1,0 +1,81 @@
+import decodeUnary from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+import { cursor_state_prefix } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { containsOwnedRef } from "@zx_ownership/ir"
+
+import emptyDiagnostic from "./empty_diagnostic"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Tables } from "core/type_table/model"
+import type { Diagnostic } from "@zx_analysis/semantic/resolving"
+
+export type Input = { tables: Tables, expressions: Expressions }
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const { tables, expressions } = in
+
+    return loop({ pos: 0, diagnostic: emptyDiagnostic({}) }, {
+        while: st => st.diagnostic.message.is_empty && st.pos < expressions.kinds.length,
+        next: st => {
+            const is_unary = expressions.kinds[st.pos] == ExpressionKind.Unary
+
+            if (is_unary && decodeUnary(expressions.rhs[st.pos]) == UnaryOperator.Copy) {
+                const operand: u64 = expressions.lhs[st.pos]
+
+                if (operand < expressions.types.length) {
+                    const op_type = expressions.types[operand]
+                    const msg = checkCopyType(tables, op_type)
+
+                    if (msg.is_not_empty) {
+                        st.diagnostic = {
+                            code: "ownership",
+                            message: msg,
+                            start: expressions.spans[st.pos * 2],
+                            end: expressions.spans[st.pos * 2 + 1]
+                        }
+                    }
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.diagnostic
+    })
+}
+
+function checkCopyType(tables: Tables, op_type: u32): string {
+    const target = row({ tables, id: op_type })
+
+    if (target.kind == Kind.PageRegion) {
+        return "PageRegion handles are affine and cannot be copied"
+    }
+
+    if (target.kind == Kind.Atomic) {
+        return "Atomic values are affine and cannot be copied"
+    }
+
+    if (target.kind == Kind.Task) {
+        return "Task handles are affine and cannot be copied"
+    }
+
+    if (target.kind == Kind.TaggedUnion && isCursorState(target.label)) {
+        return "Cursor values are affine and cannot be copied"
+    }
+
+    if (containsOwnedRef({ types: tables, id: op_type })) {
+        return "owned ref handles are affine and cannot be copied"
+    }
+
+    return ""
+}
+
+function isCursorState(label: string): bool {
+    const prefix_len = cursor_state_prefix.length
+
+    return label.length >= prefix_len && label.slice(0, prefix_len) == cursor_state_prefix
+}

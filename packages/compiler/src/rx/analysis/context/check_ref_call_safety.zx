@@ -10,6 +10,7 @@ import {
     kind_set,
     kind_tagged_union,
     kind_tuple,
+    kind_type_template,
     kind_vector
 } from "core/type_table/const"
 
@@ -258,6 +259,7 @@ function childrenOfType(types: TypeTable, tid: u32): u32[] {
         kind_atomic => true,
         kind_aligned_slice => true,
         kind_fixed_array => true,
+        kind_type_template => true,
         _ => false
     }
 
@@ -272,11 +274,11 @@ function childrenOfType(types: TypeTable, tid: u32): u32[] {
         ]
     }
 
-    if (kind == kind_tuple || kind == kind_tagged_union) {
+    if (kind == kind_tuple) {
         return copy(types.children.slice(first, first + second))
     }
 
-    if (kind == kind_object) {
+    if (kind == kind_object || kind == kind_tagged_union) {
         return copy(types.field_types.slice(first, first + second))
     }
 

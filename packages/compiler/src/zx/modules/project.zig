@@ -5,6 +5,7 @@ const Validate = @import("../ir/validate.zig");
 pub const ParseCache = @import("parse_cache.zig");
 pub const SemanticCache = @import("semantic_cache.zig");
 pub const capability_firewall = @import("capability_firewall.zig");
+pub const monomorphize = @import("monomorphize.zig");
 pub const test_tier = @import("test_tier.zig");
 pub const artifact = @import("artifact.zig");
 pub const FunctionImport = @import("function_import.zig");
@@ -86,6 +87,7 @@ pub const Options = struct {
     compiled_libraries: []const compiled.Library = &.{},
     entry: []const u8,
     root_dir: []const u8 = ".",
+    preserve_generic_templates: bool = false,
     scratch_allocator: ?std.mem.Allocator = null,
     app_state_resolver: ?*const fn (ctx: *anyopaque, project: *Project, path: []const u8) zx.Error!?Imported = null,
     app_state_ctx: ?*anyopaque = null,

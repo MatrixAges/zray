@@ -1,0 +1,184 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import instantiateCall from "./instantiate_call"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Span } from "@frontend/lexer"
+import type { WorkItem, WorkState } from "./model"
+
+export type Input = WorkState
+
+export type Output = WorkState
+
+export default function (in: Input): Output {
+    if (!in.seeded) {
+        return seedInitial(in)
+    }
+
+    if (in.cursor >= in.worklist.length) {
+        return in
+    }
+
+    const item: WorkItem = in.worklist[in.cursor]
+    const advanced: WorkState = { ...in, cursor: in.cursor + 1 }
+    const fid: u64 = item.fn_id
+    const exprs = advanced.functions.expressions[fid]
+    const scanned = scanExpressions(advanced, exprs, item.depth)
+
+    if (scanned.state.diagnostic.message.is_not_empty || !scanned.touched) {
+        return scanned.state
+    }
+
+    const next_exprs = scanned.state.functions.expressions.with(fid, scanned.exprs)
+
+    return { ...scanned.state, functions.expressions: next_exprs }
+}
+
+function seedInitial(init_state: WorkState): WorkState {
+    const rx_done = loop({ pos: 0, state: init_state }, {
+        while: st =>
+            (
+                - st.state.diagnostic.message.is_empty
+                - and st.pos < st.state.rx_call_fns.length
+            ),
+        next: st => {
+            const callee = st.state.rx_call_fns[st.pos]
+            const cid: u64 = callee
+
+            if (cid < st.state.is_generic.length && st.state.is_generic[cid]) {
+                const span: Span = { start: 0, end: 0 }
+                const res = instantiateCall({
+                    state: st.state,
+                    callee,
+                    actual_input: st.state.rx_call_inputs[st.pos],
+                    actual_output: st.state.rx_call_outputs[st.pos],
+                    depth: 0,
+                    span
+                })
+
+                st.state = res.state
+
+                if (st.state.diagnostic.message.is_empty) {
+                    const next_rx = st.state.rx_call_fns.with(st.pos, res.target)
+
+                    st.state = { ...st.state, rx_call_fns: next_rx }
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.state
+    })
+
+    if (rx_done.diagnostic.message.is_not_empty) {
+        return rx_done
+    }
+
+    const root_exprs = rx_done.root_expressions
+
+    const after_root = match {
+        root_exprs.is_not_null => scanRoot(rx_done, root_exprs),
+        _ => rx_done
+    }
+
+    if (after_root.diagnostic.message.is_not_empty) {
+        return after_root
+    }
+
+    const init_len = after_root.is_generic.length
+
+    const queued = loop({ pos: 0, worklist: after_root.worklist }, {
+        while: st => st.pos < init_len,
+        next: st => {
+            if (!after_root.is_generic[st.pos]) {
+                st.worklist = st.worklist.push({
+                    fn_id: integers.narrow(st.pos),
+                    depth: 0
+                }).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.worklist
+    })
+
+    return { ...after_root, worklist: queued, seeded: true }
+}
+
+function scanRoot(state: WorkState, root_exprs: Expressions): WorkState {
+    const empty_exprs: Expressions? = null
+
+    const scanned = scanExpressions(
+        { ...state, root_expressions: empty_exprs },
+        root_exprs,
+        0
+    )
+
+    if (scanned.state.diagnostic.message.is_not_empty) {
+        return scanned.state
+    }
+
+    const updated: Expressions? = scanned.touched ? scanned.exprs : root_exprs
+
+    return { ...scanned.state, root_expressions: updated }
+}
+
+function scanExpressions(
+    init_state: WorkState,
+    exprs: Expressions,
+    depth: u64
+): { state: WorkState, exprs: Expressions, touched: bool } {
+    return loop({
+        pos: 0,
+        state: init_state,
+        extra: exprs.extra,
+        touched: false
+    }, {
+        while: st =>
+            (
+                - st.state.diagnostic.message.is_empty
+                - and st.pos < exprs.kinds.length
+            ),
+        next: st => {
+            if (exprs.kinds[st.pos] == ExpressionKind.Call) {
+                const first: u64 = exprs.lhs[st.pos]
+                const callee = st.extra[first]
+                const cid: u64 = callee
+
+                if (cid < st.state.is_generic.length && st.state.is_generic[cid]) {
+                    const arg_id: u64 = st.extra[first + 1]
+                    const span: Span = {
+                        start: exprs.spans[st.pos * 2],
+                        end: exprs.spans[st.pos * 2 + 1]
+                    }
+                    const res = instantiateCall({
+                        state: st.state,
+                        callee,
+                        actual_input: exprs.types[arg_id],
+                        actual_output: exprs.types[st.pos],
+                        depth,
+                        span
+                    })
+
+                    st.state = res.state
+
+                    if (st.state.diagnostic.message.is_empty) {
+                        st.extra = copy(st.extra).with(first, res.target)
+                        st.touched = true
+                    }
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => ({
+            state: st.state,
+            exprs: match {
+                st.touched => { ...exprs, extra: st.extra },
+                _ => exprs
+            },
+            touched: st.touched
+        })
+    })
+}

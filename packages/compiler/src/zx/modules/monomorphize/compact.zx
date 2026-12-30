@@ -1,0 +1,264 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import emptyDiagnostic from "./empty_diagnostic"
+import topo from "./topo"
+
+import type { Contracts } from "core/contract_table/model"
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Errors, Names, Table as ExternalTable } from "core/external_table/model"
+import type { Complete, StoreMode } from "core/function_table/complete"
+import type { Stores } from "core/store_table/model"
+import type { Ownership, Symbols } from "core/symbol_table/model"
+import type { CheckState, MonoOutput } from "./model"
+
+export type Input = {
+    checked: CheckState,
+    is_generic: bool[],
+    entry_fn?: u32,
+    extra_roots: u32[],
+    root_expressions?: Expressions,
+    rx_call_fns: u32[],
+    changed: bool
+}
+
+export type Output = MonoOutput
+
+export default function (in: Input): Output {
+    const { checked, is_generic } = in
+
+    const src = checked.functions
+    const order = topo({ functions: src, is_generic })
+    const total = src.files.length
+    const none_u32: u32? = null
+
+    const mapping = loop({ new_pos: 0, old_to_new: Array.filled(total, none_u32) }, {
+        while: st => st.new_pos < order.length,
+        next: st => {
+            const old_id: u64 = order[st.new_pos]
+            const mapped: u32? = integers.narrow(st.new_pos)
+
+            st.old_to_new[old_id] = mapped
+            st.new_pos += 1
+        },
+        return: st => st.old_to_new
+    })
+
+    const compacted = buildComplete(src, order, mapping)
+    const root_exprs = in.root_expressions
+
+    const mapped_root: Expressions? = match {
+        root_exprs.is_not_null => remapExprCalls(root_exprs, mapping),
+        _ => null
+    }
+
+    const mapped_entry: u32? = match {
+        in.entry_fn.is_not_null => mapping[in.entry_fn],
+        _ => null
+    }
+
+    return {
+        changed: true,
+        types_delta: checked.types.delta,
+        functions: compacted,
+        root_expressions: mapped_root,
+        entry_fn: mapped_entry,
+        extra_roots: remapIds(in.extra_roots, mapping),
+        rx_call_fns: remapIds(in.rx_call_fns, mapping),
+        diagnostic: emptyDiagnostic({})
+    }
+}
+
+function buildComplete(src: Complete, order: u32[], mapping: u32?[]): Complete {
+    const empty_str: string[] = []
+    const empty_u32: u32[] = []
+    const empty_opt_u32: u32?[] = []
+    const empty_own: Ownership[] = []
+    const empty_sm: StoreMode[] = []
+    const empty_contracts: Contracts[] = []
+    const empty_syms: Symbols[] = []
+    const empty_exprs: Expressions[] = []
+    const empty_ctrl: Control[] = []
+    const empty_stores: Stores[] = []
+    const empty_inputs: Names?[] = []
+    const empty_members: string[][] = []
+    const empty_opt_str: string?[] = []
+    const empty_bool: bool[] = []
+    const empty_errors: Errors[] = []
+    const ext_src = src.external
+
+    const init_ext: ExternalTable = {
+        inputs: empty_inputs,
+        modules: empty_u32,
+        members: empty_members,
+        exports: empty_opt_str,
+        allocators: empty_bool,
+        io: empty_bool,
+        process: empty_bool,
+        tuples: empty_bool,
+        fallible: empty_bool,
+        errors: empty_errors,
+        concurrent: empty_bool
+    }
+
+    return loop({
+        pos: 0,
+        files: empty_str,
+        input_types: empty_u32,
+        output_types: empty_u32,
+        ownership: empty_own,
+        mut_masks: empty_u32,
+        store_modes: empty_sm,
+        contracts: empty_contracts,
+        symbols: empty_syms,
+        expressions: empty_exprs,
+        control: empty_ctrl,
+        roots: empty_opt_u32,
+        stores: empty_stores,
+        externals: empty_opt_u32,
+        external: init_ext
+    }, {
+        while: st => st.pos < order.length,
+        next: st => {
+            const old_pos: u64 = order[st.pos]
+            const ext_slot = src.externals[old_pos]
+
+            if (ext_slot.is_null) {
+                const none_ext: u32? = null
+
+                st.externals = st.externals.push(none_ext).value
+            } else {
+                const ei: u64 = ext_slot
+                const new_ei: u32? = integers.narrow(st.external.modules.length)
+
+                st.externals = st.externals.push(new_ei).value
+                st.external = appendExternal(st.external, ext_src, ei)
+            }
+
+            st.files = st.files.push(src.files[old_pos]).value
+            st.input_types = st.input_types.push(src.input_types[old_pos]).value
+            st.output_types = st.output_types.push(src.output_types[old_pos]).value
+            st.ownership = st.ownership.push(src.ownership[old_pos]).value
+            st.mut_masks = st.mut_masks.push(src.mut_masks[old_pos]).value
+            st.store_modes = st.store_modes.push(src.store_modes[old_pos]).value
+            st.contracts =
+                st.contracts.push(remapContracts(src.contracts[old_pos], mapping))
+                .value
+            st.symbols = st.symbols.push(src.symbols[old_pos]).value
+            st.expressions =
+                st.expressions.push(remapExprCalls(src.expressions[old_pos], mapping))
+                .value
+            st.control = st.control.push(src.control[old_pos]).value
+            st.roots = st.roots.push(src.roots[old_pos]).value
+            st.stores = st.stores.push(src.stores[old_pos]).value
+
+            st.pos += 1
+        },
+        return: st => ({
+            files: st.files,
+            input_types: st.input_types,
+            output_types: st.output_types,
+            ownership: st.ownership,
+            mut_masks: st.mut_masks,
+            store_modes: st.store_modes,
+            contracts: st.contracts,
+            externals: st.externals,
+            external: st.external,
+            symbols: st.symbols,
+            expressions: st.expressions,
+            control: st.control,
+            roots: st.roots,
+            stores: st.stores
+        })
+    })
+}
+
+function appendExternal(dst: ExternalTable, src: ExternalTable, ei: u64): ExternalTable {
+    return {
+        inputs: dst.inputs.push(src.inputs[ei]).value,
+        modules: dst.modules.push(src.modules[ei]).value,
+        members: dst.members.push(src.members[ei]).value,
+        exports: dst.exports.push(src.exports[ei]).value,
+        allocators: dst.allocators.push(src.allocators[ei]).value,
+        io: dst.io.push(src.io[ei]).value,
+        process: dst.process.push(src.process[ei]).value,
+        tuples: dst.tuples.push(src.tuples[ei]).value,
+        fallible: dst.fallible.push(src.fallible[ei]).value,
+        errors: dst.errors.push(src.errors[ei]).value,
+        concurrent: dst.concurrent.push(src.concurrent[ei]).value
+    }
+}
+
+function remapContracts(contracts: Contracts, mapping: u32?[]): Contracts {
+    const empty_exprs: Expressions[] = []
+
+    const mapped = loop({ pos: 0, items: empty_exprs }, {
+        while: st => st.pos < contracts.expressions.length,
+        next: st => {
+            const next_expr = remapExprCalls(contracts.expressions[st.pos], mapping)
+
+            st.items = st.items.push(next_expr).value
+            st.pos += 1
+        },
+        return: st => st.items
+    })
+
+    return { ...contracts, expressions: mapped }
+}
+
+function remapExprCalls(exprs: Expressions, mapping: u32?[]): Expressions {
+    return loop({ pos: 0, extra: exprs.extra, touched: false }, {
+        while: st => st.pos < exprs.kinds.length,
+        next: st => {
+            if (exprs.kinds[st.pos] == ExpressionKind.Call) {
+                const first: u64 = exprs.lhs[st.pos]
+                const old_id: u64 = st.extra[first]
+
+                if (old_id < mapping.length) {
+                    const mapped = mapping[old_id]
+
+                    if (mapped.is_not_null && mapped != st.extra[first]) {
+                        st.extra = copy(st.extra).with(first, mapped)
+                        st.touched = true
+                    }
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => match {
+            st.touched => { ...exprs, extra: st.extra },
+            _ => exprs
+        }
+    })
+}
+
+function remapIds(ids: u32[], mapping: u32?[]): u32[] {
+    const empty_u32: u32[] = []
+
+    return loop({ pos: 0, out: empty_u32 }, {
+        while: st => st.pos < ids.length,
+        next: st => {
+            const mapped = remapOne(ids[st.pos], mapping)
+
+            st.out = st.out.push(mapped).value
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}
+
+function remapOne(id: u32, mapping: u32?[]): u32 {
+    const old_id: u64 = id
+
+    if (old_id < mapping.length) {
+        const mapped = mapping[old_id]
+
+        if (mapped.is_not_null) {
+            return mapped
+        }
+    }
+
+    return id
+}

@@ -913,6 +913,23 @@ pub fn build(b: *std.Build) void {
     lg1_step.dependOn(&b.addRunArtifact(lg1_test).step);
     test_step.dependOn(lg1_step);
 
+    const lg2_step = b.step("test-lg2", "Validate LG-2 generic functions, monomorphization, generators, RX calls, and .zxcir round-trip");
+
+    const lg2_mod = b.createModule(.{
+        .root_source_file = b.path("tests/generics/lg2_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    lg2_step.dependOn(consolidate.addTestRun(b, "lg2-tests", optimize, lg2_mod));
+    test_step.dependOn(lg2_step);
+
     const map_set_step = b.step("test-map-set", "Validate built-in Map<K, V> and Set<K> types and COW operations");
 
     const s4b1_map_set_mod = b.createModule(.{

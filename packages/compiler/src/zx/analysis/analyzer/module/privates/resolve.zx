@@ -1,16 +1,7 @@
-import integers from "std:integer"
-import strings from "std:string"
-import { scalar_void } from "core/type_table/const"
-import { Kind } from "core/type_table/model"
-
-import { cursorArgs } from "@frontend/parser/types"
 import { text } from "^analysis/semantic/resolving/source"
 
-import { contains as containsCapability, isHookName } from "../../capability"
-import { annotation, construct } from "../../types"
-import cAbiType from "./c_abi_type"
 import checkName from "./check_name"
-import resolveParams from "./resolve_params"
+import resolveOne from "./resolve_one"
 
 import type { ModuleInput } from "../../context"
 import type { Prepared } from "../../model"
@@ -47,7 +38,6 @@ export default function (in: Input): Output {
             ),
         next: cur => {
             const pf = syntax.private_functions[cur.index]
-
             const fn_text = text({ source: bytes, span: pf.name }).text
 
             const name_err = checkName({
@@ -56,14 +46,7 @@ export default function (in: Input): Output {
                 signatures: cur.signatures
             })
 
-            if (pf.type_param_count.is_not_zero) {
-                cur.state.diagnostic = {
-                    code: "unsupported",
-                    message: "generic function monomorphization is not yet enabled",
-                    start: pf.span.start,
-                    end: pf.span.end
-                }
-            } else if (name_err.is_not_empty) {
+            if (name_err.is_not_empty) {
                 cur.state.diagnostic = {
                     code: "name",
                     message: name_err,
@@ -71,283 +54,18 @@ export default function (in: Input): Output {
                     end: pf.name.end
                 }
             } else {
-                const param_res = resolveParams({
+                const one = resolveOne({
                     state: cur.state,
                     bytes,
-                    parameters: syntax.private_parameters,
-                    first: pf.first_parameter,
-                    count: pf.parameter_count,
-                    allow_in: false
+                    syntax,
+                    pf,
+                    fn_text
                 })
 
-                cur.state = param_res.state
+                cur.state = one.state
 
-                if (cur.state.diagnostic.message.is_empty) {
-                    const count = cursorArgs({
-                        source: bytes,
-                        tree: syntax.types,
-                        id: pf.return_type
-                    })
-                    const cursor = count.is_not_zero
-                    const node = syntax.types.nodes[pf.return_type]
-                    const hook = isHookName(fn_text)
-
-                    const ret_type_idx: u64 = match {
-                        cursor && node.count.is_not_zero =>
-                            syntax.types.extra_data[node.head],
-                        cursor || pf.generator => node.child,
-                        _ => pf.return_type
-                    }
-
-                    const cursor_hook = cursor && hook
-
-                    const ret: {state: Prepared, id: u32} = match {
-                        count > 3 || cursor_hook => {
-                            state: {
-                                ...cur.state,
-                                diagnostic: {
-                                    code: match {
-                                        count > 3 => "type_mismatch",
-                                        _ => "contract"
-                                    },
-                                    message: match {
-                                        count > 3 =>
-                                            "Cursor requires 1 to 3 type arguments",
-                                        _ => "Cursor functions cannot be hooks"
-                                    },
-                                    start: pf.name.start,
-                                    end: pf.name.end
-                                }
-                            },
-                            id: 0
-                        },
-                        _ => annotation({
-                            state: cur.state,
-                            reference: { enumeration: false, index: ret_type_idx }
-                        })
-                    }
-
-                    const returned = match {
-                        count >= 2 && ret.state.diagnostic.message.is_empty =>
-                            annotation({
-                                state: ret.state,
-                                reference: {
-                                    enumeration: false,
-                                    index: syntax.types.extra_data[node.head + 1]
-                                }
-                            }),
-                        _ => { state: ret.state, id: scalar_void }
-                    }
-
-                    const reply = match {
-                        count == 3 && returned.state.diagnostic.message.is_empty =>
-                            annotation({
-                                state: returned.state,
-                                reference: {
-                                    enumeration: false,
-                                    index: syntax.types.extra_data[node.head + 2]
-                                }
-                            }),
-                        _ => { state: returned.state, id: scalar_void }
-                    }
-
-                    cur.state = reply.state
-
-                    if (cur.state.diagnostic.message.is_empty) {
-                        const input_res: { state: Prepared, id: u32 } = match {
-                            param_res.type_ids.is_empty => {
-                                state: cur.state,
-                                id: scalar_void
-                            },
-                            param_res.type_ids.is_single => {
-                                state: cur.state,
-                                id: param_res.type_ids[0]
-                            },
-                            _ => construct({
-                                state: cur.state,
-                                candidate: {
-                                    kind: Kind.Tuple,
-                                    first: 0,
-                                    second: 0,
-                                    label: "",
-                                    children: param_res.type_ids,
-                                    fields: { names: [], types: [] },
-                                    names: []
-                                },
-                                span: pf.name
-                            })
-                        }
-
-                        cur.state = input_res.state
-
-                        if (cur.state.diagnostic.message.is_empty) {
-                            const tables = {
-                                base: cur.state.types.context.base,
-                                delta: cur.state.types.delta
-                            }
-                            const in_cap = containsCapability({
-                                tables,
-                                id: input_res.id
-                            })
-                            const out_cap = containsCapability({ tables, id: ret.id })
-                            const no_cap = {
-                                has_capability: false,
-                                invalid_container: false
-                            }
-                            const return_cap = match {
-                                count >= 2 => containsCapability({
-                                    tables,
-                                    id: returned.id
-                                }),
-                                _ => no_cap
-                            }
-                            const next_cap = match {
-                                count == 3 => containsCapability({
-                                    tables,
-                                    id: reply.id
-                                }),
-                                _ => no_cap
-                            }
-                            const invalid_container = (
-                                - in_cap.invalid_container
-                                - or out_cap.invalid_container
-                                - or return_cap.invalid_container
-                                - or next_cap.invalid_container
-                            )
-
-                            const is_hook = !pf.generator && hook
-
-                            const bad_in_cap = !is_hook && in_cap.has_capability
-                            const bad_out_cap = (
-                                - !is_hook
-                                - and out_cap.has_capability
-                            )
-                            const cap_bad = (
-                                - invalid_container
-                                - or return_cap.has_capability
-                                - or next_cap.has_capability
-                                - or bad_in_cap
-                                - or bad_out_cap
-                            )
-
-                            const c_gen_bad = pf.c_extern && (cursor || pf.generator)
-
-                            const c_param_err = match {
-                                !pf.c_extern || c_gen_bad => "",
-                                _ => loop({ pos: 0, err: "" }, {
-                                    while: s =>
-                                        (
-                                            - s.err.is_empty
-                                            - and s.pos < param_res.type_ids.length
-                                        ),
-                                    next: s => {
-                                        s.err = cAbiType({
-                                            tables,
-                                            type_id: param_res.type_ids[s.pos],
-                                            is_return: false
-                                        })
-                                        s.pos += 1
-                                    },
-                                    return: s => s.err
-                                })
-                            }
-
-                            const c_ret_err = match {
-                                !pf.c_extern || c_gen_bad => "",
-                                c_param_err.is_not_empty => c_param_err,
-                                _ => cAbiType({
-                                    tables,
-                                    type_id: ret.id,
-                                    is_return: true
-                                })
-                            }
-
-                            const is_gen_or_cursor = pf.generator || cursor
-                            const gen_has_mut = (
-                                - is_gen_or_cursor
-                                - and param_res.mut_mask.is_not_zero
-                            )
-
-                            if (gen_has_mut) {
-                                const bad_idx =
-                                    param_res.is_mut.findIndex(v => v).or_zero
-                                const bad_param = param_res.params[bad_idx]
-
-                                cur.state.diagnostic = {
-                                    code: "ownership",
-                                    message: strings.join(
-                                        "",
-                                        [
-                                            "'mut' projection '",
-                                            bad_param.name,
-                                            "' cannot live across a 'yield' suspension or closure capture"
-                                        ]
-                                    ),
-                                    start: bad_param.span.start,
-                                    end: bad_param.span.end
-                                }
-                            } else if (c_gen_bad) {
-                                cur.state.diagnostic = {
-                                    code: "contract",
-                                    message:
-                                        "extern \"c\" functions cannot be generators",
-                                    start: pf.name.start,
-                                    end: pf.name.end
-                                }
-                            } else if (c_ret_err.is_not_empty) {
-                                cur.state.diagnostic = {
-                                    code: "type_mismatch",
-                                    message: c_ret_err,
-                                    start: pf.name.start,
-                                    end: pf.name.end
-                                }
-                            } else if (cap_bad) {
-                                const cap_err = match {
-                                    invalid_container =>
-                                        {
-                                            code: "capability",
-                                            msg:
-                                                "capability handles cannot be stored in collections, optionals, or tagged unions"
-                                        },
-                                    in_cap.has_capability => {
-                                        code: "contract",
-                                        msg:
-                                            "private pure functions cannot perform capability effects"
-                                    },
-                                    _ => {
-                                        code: "capability",
-                                        msg:
-                                            "capability handles are second-class and cannot escape via function Output"
-                                    }
-                                }
-
-                                cur.state.diagnostic = {
-                                    code: cap_err.code,
-                                    message: cap_err.msg,
-                                    start: pf.name.start,
-                                    end: pf.name.end
-                                }
-                            } else {
-                                cur.signatures = cur.signatures.push({
-                                    name: fn_text,
-                                    span: pf.span,
-                                    name_span: pf.name,
-                                    params: param_res.params,
-                                    is_mut: param_res.is_mut,
-                                    mut_mask: param_res.mut_mask,
-                                    input_type: input_res.id,
-                                    output_type: ret.id,
-                                    body: pf.body,
-                                    generator: !cursor && pf.generator,
-                                    c_extern: pf.c_extern,
-                                    cursor,
-                                    cursor_arity: integers.narrowByte(count),
-                                    cursor_return_type: returned.id,
-                                    cursor_next_type: reply.id
-                                }).value
-                            }
-                        }
-                    }
+                if (one.signature.is_not_null) {
+                    cur.signatures = cur.signatures.push(one.signature).value
                 }
             }
 

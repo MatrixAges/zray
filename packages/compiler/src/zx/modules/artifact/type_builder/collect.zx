@@ -3,6 +3,7 @@ import readU32 from "core/column_view/u32"
 import {
     kind_aligned_slice,
     kind_atomic,
+    kind_fixed_array,
     kind_list,
     kind_map,
     kind_object,
@@ -11,7 +12,8 @@ import {
     kind_vector,
     kind_tagged_union,
     kind_task,
-    kind_tuple
+    kind_tuple,
+    kind_type_template
 } from "core/type_table/const"
 
 import collectFns from "./collect_fns"
@@ -84,6 +86,8 @@ export default function (in: Input): Output {
                 kind_vector => true,
                 kind_atomic => true,
                 kind_aligned_slice => true,
+                kind_fixed_array => true,
+                kind_type_template => true,
                 _ => false
             }
 

@@ -3,6 +3,7 @@ import { name as readName } from "^analyzer/source"
 import { NameKind } from "^analyzer/source/state/model"
 
 import { Phase, Action } from "../model"
+import instantiateGen from "./instantiate_gen"
 import lookupGen from "./lookup_gen"
 import parseChain from "./parse_chain"
 import probeStages from "./probe_stages"
@@ -83,6 +84,7 @@ export default function (in: Input): Output {
 
     const chain = parseChain({
         source: in.source,
+        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
         raw: { stage_nodes: peeled.stages, root_node: peeled.cur },
         term_node: in.node,
         term_kind,
@@ -137,7 +139,11 @@ export default function (in: Input): Output {
         active_gens: [gen],
         node_start: in.state.local.expressions.kinds.length,
         loop_frames: empty_u32,
-        consumer_module: null
+        consumer_module: null,
+        outer_expected: in.expected,
+        generic_alias_names: null,
+        generic_alias_ids: null,
+        saved_alias_len: null
     }
 
     const work: Work = {
@@ -146,7 +152,13 @@ export default function (in: Input): Output {
     }
 
     if (chain.pending.is_empty) {
-        return { handled: true, needs_flush: false, work: probeStages(work) }
+        const inst = instantiateGen(work)
+
+        if (inst.state.diagnostic.message.is_not_empty) {
+            return { handled: true, needs_flush: false, work: inst }
+        }
+
+        return { handled: true, needs_flush: false, work: probeStages(inst) }
     }
 
     const first = chain.pending[0]

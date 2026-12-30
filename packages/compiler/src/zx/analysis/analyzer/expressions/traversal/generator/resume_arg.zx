@@ -1,4 +1,5 @@
 import { Phase, Action } from "../model"
+import instantiateGen from "./instantiate_gen"
 import probeStages from "./probe_stages"
 
 import type { Work } from "../model"
@@ -50,5 +51,11 @@ export default function (in: Input): Output {
         }
     }
 
-    return probeStages(work)
+    const inst = instantiateGen(work)
+
+    if (inst.state.diagnostic.message.is_not_empty) {
+        return inst
+    }
+
+    return probeStages(inst)
 }

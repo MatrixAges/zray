@@ -1,0 +1,322 @@
+import { kind_type_param } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { countParams } from "@zx_analysis/analyzer/expressions/generics"
+import { addNode } from "^analysis/inference/graph"
+import { Kind as GraphKind } from "^analysis/inference/unification"
+
+import type { Table, Tables, TypeRow } from "core/type_table/model"
+import type { Storage } from "^analysis/inference/fields/shape/shape"
+import type { State as GraphState } from "^analysis/inference/graph"
+import type { SpanSite } from "^analysis/inference/solve"
+
+export type NodeVal = { concrete: bool, id: u32 }
+
+export type Input = {
+    state: GraphState,
+    sig_input: u32,
+    sig_output: u32,
+    site: SpanSite
+}
+
+export type Output = {
+    generic: bool,
+    state: GraphState,
+    input_node: u32,
+    output_node: u32
+}
+
+export default function (in: Input): Output {
+    const tables = in.state.meta.env.tables
+    const base_has = tables.base.kinds.includes(kind_type_param)
+    const delta_has = tables.delta.kinds.includes(kind_type_param)
+
+    if (!base_has && !delta_has) {
+        return {
+            generic: false,
+            state: in.state,
+            input_node: 0,
+            output_node: 0
+        }
+    }
+
+    const info = countParams({ tables, ids: [in.sig_input, in.sig_output] })
+
+    if (info.count.is_zero) {
+        return {
+            generic: false,
+            state: in.state,
+            input_node: 0,
+            output_node: 0
+        }
+    }
+
+    const empty_u32: u32[] = []
+
+    const allocated = loop({ idx: 0, state: in.state, vars: empty_u32 }, {
+        while: s => s.idx < info.count,
+        next: s => {
+            const added = addNode([
+                s.state,
+                { kind: GraphKind.Unknown, argument: 0, members: empty_u32 },
+                in.site
+            ])
+
+            s.state = added.state
+            s.vars = s.vars.push(added.id).value
+            s.idx += 1
+        },
+        return: s => s
+    })
+
+    const in_built = buildRoot({
+        state: allocated.state,
+        tables,
+        root: in.sig_input,
+        vars: allocated.vars,
+        site: in.site
+    })
+
+    const out_built = buildRoot({
+        state: in_built.state,
+        tables,
+        root: in.sig_output,
+        vars: allocated.vars,
+        site: in.site
+    })
+
+    return {
+        generic: true,
+        state: out_built.state,
+        input_node: in_built.id,
+        output_node: out_built.id
+    }
+}
+
+function buildRoot(req: {
+    state: GraphState,
+    tables: Tables,
+    root: u32,
+    vars: u32[],
+    site: SpanSite
+}): { state: GraphState, id: u32 } {
+    const tables = req.tables
+    const total = tables.base.kinds.length + tables.delta.kinds.length
+    const vars = req.vars
+    const site = req.site
+    const init_ctx: u64 = 0
+    const init_local: u64 = 0
+
+    const walked: { state: GraphState, value: NodeVal } = walk({
+        state: req.state,
+        node: req.root,
+        context: init_ctx,
+        local: init_local
+    }, {
+        step: frame => {
+            const id_u64: u64 = frame.node
+
+            if (id_u64 >= total) {
+                return {
+                    state: frame.state,
+                    local: 0,
+                    next: Walk.Done({ concrete: true, id: 0 })
+                }
+            } else {
+                const cur = row({ tables, id: frame.node })
+
+                if (cur.kind == Kind.TypeParam) {
+                    const ord: u64 = cur.first
+
+                    return {
+                        state: frame.state,
+                        local: 0,
+                        next: Walk.Done({
+                            concrete: false,
+                            id: vars[ord]
+                        })
+                    }
+                } else {
+                    const tbl: Table = cur.delta ? tables.delta : tables.base
+                    const child = nextChild(tbl, cur, frame.local)
+
+                    if (child.is_not_null) {
+                        return {
+                            state: frame.state,
+                            local: frame.local + 1,
+                            next: Walk.Visit({ node: child, context: 0 })
+                        }
+                    } else if (frame.values.every(v => v.concrete)) {
+                        return {
+                            state: frame.state,
+                            local: 0,
+                            next: Walk.Done({ concrete: true, id: 0 })
+                        }
+                    } else {
+                        const built = finishNode({
+                            state: frame.state,
+                            tbl,
+                            cur,
+                            values: frame.values,
+                            site
+                        })
+
+                        return {
+                            state: built.state,
+                            local: 0,
+                            next: Walk.Done({ concrete: false, id: built.id })
+                        }
+                    }
+                }
+            }
+        }
+    })
+
+    return materialize({
+        state: walked.state,
+        type_id: req.root,
+        val: walked.value,
+        site
+    })
+}
+
+function nextChild(tbl: Table, cur: TypeRow, pos: u64): u32? {
+    const start: u64 = cur.first
+    const count: u64 = cur.second
+
+    const is_unary = match cur.kind {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        Kind.Vector => true,
+        Kind.Atomic => true,
+        Kind.AlignedSlice => true,
+        Kind.FixedArray => true,
+        _ => false
+    }
+
+    if (is_unary) {
+        return pos.is_zero ? cur.first : null
+    }
+
+    if (cur.kind == Kind.Map || cur.kind == Kind.Task) {
+        return match pos {
+            0 => cur.first,
+            1 => cur.second,
+            _ => null
+        }
+    }
+
+    const is_fields = cur.kind == Kind.Object || cur.kind == Kind.TaggedUnion
+
+    if (is_fields && pos < count) {
+        return tbl.field_types[start + pos]
+    }
+
+    if (cur.kind == Kind.Tuple && pos < count) {
+        return tbl.children[start + pos]
+    }
+
+    return null
+}
+
+function finishNode(req: {
+    state: GraphState,
+    tbl: Table,
+    cur: TypeRow,
+    values: NodeVal[],
+    site: SpanSite
+}): { state: GraphState, id: u32 } {
+    const empty_u32: u32[] = []
+    const kind = req.cur.kind
+
+    if (kind == Kind.Optional || kind == Kind.List) {
+        const gkind = kind == Kind.List ? GraphKind.List : GraphKind.Optional
+
+        return addNode([
+            req.state,
+            {
+                kind: gkind,
+                argument: req.values[0].id,
+                members: empty_u32
+            },
+            req.site
+        ])
+    }
+
+    if (kind != Kind.Object && kind != Kind.Tuple) {
+        return addNode([
+            req.state,
+            { kind: GraphKind.Unknown, argument: 0, members: empty_u32 },
+            req.site
+        ])
+    }
+
+    const start: u64 = req.cur.first
+    const count: u64 = req.cur.second
+    const is_object = kind == Kind.Object
+
+    const built = loop({ pos: 0, state: req.state, members: empty_u32 }, {
+        while: s => s.pos < count,
+        next: s => {
+            const cid = match {
+                is_object => req.tbl.field_types[start + s.pos],
+                _ => req.tbl.children[start + s.pos]
+            }
+
+            const child = materialize({
+                state: s.state,
+                type_id: cid,
+                val: req.values[s.pos],
+                site: req.site
+            })
+
+            s.state = child.state
+            s.members = s.members.push(child.id).value
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    if (is_object) {
+        const names = req.tbl.field_names.slice(start, start + count)
+        const storage: Storage? = { names, published: count }
+
+        return addNode([
+            built.state,
+            {
+                kind: GraphKind.Object,
+                argument: 0,
+                members: built.members,
+                field_storage: storage
+            },
+            req.site
+        ])
+    }
+
+    return addNode([
+        built.state,
+        { kind: GraphKind.Tuple, argument: 0, members: built.members },
+        req.site
+    ])
+}
+
+function materialize(req: {
+    state: GraphState,
+    type_id: u32,
+    val: NodeVal,
+    site: SpanSite
+}): { state: GraphState, id: u32 } {
+    if (!req.val.concrete) {
+        return { state: req.state, id: req.val.id }
+    }
+
+    const empty_u32: u32[] = []
+
+    return addNode([
+        req.state,
+        { kind: GraphKind.Known, argument: req.type_id, members: empty_u32 },
+        req.site
+    ])
+}

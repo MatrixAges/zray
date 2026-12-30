@@ -115,7 +115,7 @@ export default function (in: Input): Output {
         return {
             state: {
                 ...loop_state,
-                state.types: state.types,
+                state.types: { ...state.types, context.type_params: [] },
                 state.diagnostic: fail_diag
             },
             running: false
@@ -175,7 +175,7 @@ export default function (in: Input): Output {
     return {
         state: {
             ...loop_state,
-            state.types: state.types,
+            state.types: { ...state.types, context.type_params: [] },
             pos: next_pos,
             privates,
             bindings,

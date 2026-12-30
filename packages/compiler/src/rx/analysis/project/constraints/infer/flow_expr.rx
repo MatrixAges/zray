@@ -234,34 +234,24 @@
             </If>
 
             <Call
-                module="@/rx/analysis/inference/graph/known"
+                module="resolve_call_out"
                 in={{
                     state: $in.res.state,
-                    types: [
-                        $in.mod.calls[$in.req.row].sig_output
-                    ],
-                    site: { source: Site.SpanSource.Node, row: 0 }
-                }}
-            />
-
-            <Call
-                fn="flow.resolveGraphReject"
-                in={{
                     spans: $in.res.spans,
-                    state: $ctx.known.state,
-                    reject: $ctx.known.reject,
+                    sig_output: $in.mod.calls[$in.req.row].sig_output,
+                    generic_output: $in.flow.call_generic_output,
                     fallback: $in.req.span
                 }}
             />
 
-            <If on={$ctx.resolveGraphReject.reject.is_not_null}>
+            <If on={$ctx.resolve_call_out.reject.is_not_null}>
                 <Return
                     value={{
                         collect: {
                             ...$in.collect.omit("reject"),
-                            state: $ctx.resolveGraphReject.state,
-                            spans: $ctx.resolveGraphReject.spans,
-                            reject: $ctx.resolveGraphReject.reject
+                            state: $ctx.resolve_call_out.state,
+                            spans: $ctx.resolve_call_out.spans,
+                            reject: $ctx.resolve_call_out.reject
                         },
                         flow: {
                             ...$in.flow.omit("bindings"),
@@ -272,7 +262,8 @@
                                     - $in.flow.input_used
                                     - or $in.res.outcome.input_used
                                 ),
-                            eval_req: null
+                            eval_req: null,
+                            call_generic_output: null
                         }
                     }}
                 />
@@ -283,7 +274,7 @@
                 in={{
                     ports: $in.collect.ports,
                     name: $ctx.validateName.path,
-                    value: $ctx.known.value
+                    value: $ctx.resolve_call_out.value
                 }}
             />
 
@@ -293,7 +284,7 @@
                     in={{
                         parallels: $in.flow.parallels,
                         name: $ctx.validateName.path,
-                        value: $ctx.known.value,
+                        value: $ctx.resolve_call_out.value,
                         span: $in.mod.calls[$in.req.row].result_span
                     }}
                 />
@@ -302,8 +293,8 @@
                     value={{
                         collect: {
                             ...$in.collect.omit("ports"),
-                            state: $ctx.resolveGraphReject.state,
-                            spans: $ctx.resolveGraphReject.spans,
+                            state: $ctx.resolve_call_out.state,
+                            spans: $ctx.resolve_call_out.spans,
                             ports: $ctx.appendPort
                         },
                         flow: {
@@ -316,6 +307,7 @@
                                     - or $in.res.outcome.input_used
                                 ),
                             eval_req: null,
+                            call_generic_output: null,
                             parallels: $ctx.pushParallel,
                             reply: { call_committed: {} }
                         }
@@ -326,13 +318,13 @@
             <Call
                 module="bind_result"
                 in={{
-                    state: $ctx.resolveGraphReject.state,
+                    state: $ctx.resolve_call_out.state,
                     collision_base:
-                        $ctx.resolveGraphReject.spans.binding_collisions.length,
+                        $ctx.resolve_call_out.spans.binding_collisions.length,
                     active_names: $ctx.truncateBindings.names,
                     active_values: $ctx.truncateBindings.values,
                     in_names: [$ctx.validateName.path],
-                    in_values: [$ctx.known.value],
+                    in_values: [$ctx.resolve_call_out.value],
                     in_spans: [
                         $in.mod.calls[$in.req.row].result_span
                     ],
@@ -343,7 +335,7 @@
             <Call
                 fn="bind.resolveReject"
                 in={[
-                    $ctx.resolveGraphReject.spans,
+                    $ctx.resolve_call_out.spans,
                     $ctx.bind_result,
                     $in.mod.calls[$in.req.row].result_span
                 ]}
@@ -355,7 +347,7 @@
                     accepted: $ctx.resolveReject.accepted,
                     bindings: $ctx.truncateBindings,
                     name: $ctx.validateName.path,
-                    value: $ctx.known.value,
+                    value: $ctx.resolve_call_out.value,
                     span: $in.mod.calls[$in.req.row].result_span
                 }}
             />
@@ -374,6 +366,7 @@
                         nonnull: $in.res.nonnull,
                         input_used: $in.flow.input_used || $in.res.outcome.input_used,
                         eval_req: null,
+                        call_generic_output: null,
                         bindings: $ctx.pushSeq,
                         reply: { call_committed: {} }
                     }

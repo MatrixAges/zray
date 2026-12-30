@@ -233,7 +233,7 @@ pub const Result = union(enum) {
         return &.{};
     }
     fn checkFiltered(self: *const Self, allocator: std.mem.Allocator, ignore_spacing: bool) zx.HostError!?zx.Diagnostic {
-        if (self.diagnostic()) |issue| return issue;
+        if (self.diagnostic()) |issue| return try issue.clone(allocator);
 
         var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -243,7 +243,7 @@ pub const Result = union(enum) {
 
         if (ignore_spacing and std.mem.eql(u8, finding.code, "spacing")) return null;
 
-        return parser.Diagnostics.borrow(finding);
+        return try parser.Diagnostics.borrow(finding).clone(allocator);
     }
     pub fn format(self: *const Self, allocator: std.mem.Allocator) zx.HostError![]u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);

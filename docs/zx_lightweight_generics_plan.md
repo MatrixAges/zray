@@ -49,12 +49,13 @@ export type LinkedList<T> = {
     count: u32
 }
 
-export type LookupResult<V> =
-    | Hit(V)
-    | Miss
+export enum LookupResult<V> {
+    Hit(V),
+    Miss
+}
 ```
 
-- `export enum` 保持纯单元枚举，不带类型参数；
+- 无载荷的纯单元 `export enum` 保持非泛型；带载荷的标签联合 `export enum` 支持 `<T, ...>` 类型参数；
 - 禁止无限大小自指值环（如 `export type Bad<T> = { next: Bad<T> }`），继续由 `hasValueCycle` 统一拦截；
 - 类型参数必须为 `PascalCase`、同一声明头内不重名、不遮蔽同模块已导入或已声明的顶层类型名，且必须在声明体或函数签名中至少出现一次（否则 `zxc lint` 与前端报 `unused-type-param`）。
 

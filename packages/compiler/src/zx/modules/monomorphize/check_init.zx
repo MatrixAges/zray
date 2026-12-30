@@ -1,0 +1,17 @@
+import emptyDiagnostic from "./empty_diagnostic"
+
+import type { CheckState, WorkState } from "./model"
+
+export type Input = WorkState
+
+export type Output = CheckState
+
+export default function (in: Input): Output {
+    return {
+        types: in.types,
+        functions: in.functions,
+        cloned_ids: in.cloned_ids,
+        pos: in.cloned_ids.length,
+        diagnostic: emptyDiagnostic({})
+    }
+}

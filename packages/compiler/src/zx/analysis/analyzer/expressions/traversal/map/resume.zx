@@ -21,7 +21,8 @@ export default function (in: Input): Output {
     if (is_key && frame.key.is_null) {
         const valid = hashableKey({
             tables: { base: in.state.types.context.base, delta: in.state.types.delta },
-            id: evaluated_type
+            id: evaluated_type,
+            allow_type_param: in.state.types.context.type_params.is_not_empty
         })
 
         if (!valid) {

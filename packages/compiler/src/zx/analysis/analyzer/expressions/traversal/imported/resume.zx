@@ -6,9 +6,11 @@ import { ExprKind } from "@frontend/parser/expressions/state"
 import { read as readBinding } from "^analyzer/imports"
 import { validateMutPlace } from "^analyzer/mut_lower"
 
+import { unify } from "../../generics"
 import mismatchDetail from "../../mismatch_detail"
 import next from "./next"
 
+import type { UnifyOutput } from "../../generics"
 import type { Work } from "../model"
 
 export type Input = Work
@@ -26,26 +28,62 @@ export default function (in: Input): Output {
         _ => ((frame.mut_mask >> integers.narrow(frame.index)) & 1).is_not_zero
     }
 
+    const actual = in.state.local.expressions.types[in.value]
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
+    const raw_subst = frame.generic_subst
+
+    const expected = expectedParamType(in, {
+        direct_fn: frame.direct_fn,
+        import_index: frame.import_index,
+        tuple: frame.tuple,
+        index: frame.index
+    })
+
+    const unified: UnifyOutput? = match {
+        raw_subst.is_not_null && expected.is_not_null => unify({
+            tables,
+            pattern: expected,
+            actual,
+            subst: copy(raw_subst),
+            strict_mut: param_is_mut,
+            unwrap_expected_optional: false
+        }),
+        _ => null
+    }
+
+    if (unified.is_not_null && !unified.ok) {
+        return {
+            ...in,
+            state.diagnostic: {
+                code: "type_mismatch",
+                message: mismatchDetail({
+                    tables,
+                    nominal_base: in.state.types.nominal_base,
+                    nominal_delta: in.state.types.nominal_delta,
+                    expected: unified.expected,
+                    actual: unified.actual
+                }),
+                start: arg_node.span.start,
+                end: arg_node.span.end
+            }
+        }
+    }
+
+    const next_subst: u32?[]? = match {
+        unified.is_not_null => unified.subst,
+        _ => raw_subst
+    }
+
     if (param_is_mut) {
-        const expected = expectedParamType(in, {
-            direct_fn: frame.direct_fn,
-            import_index: frame.import_index,
-            tuple: frame.tuple,
-            index: frame.index
-        })
+        const raw_mismatch = raw_subst.is_null && expected.is_not_null
 
-        const actual = in.state.local.expressions.types[in.value]
-
-        if (expected.is_not_null && actual != expected) {
+        if (raw_mismatch && actual != expected) {
             return {
                 ...in,
                 state.diagnostic: {
                     code: "type_mismatch",
                     message: mismatchDetail({
-                        tables: {
-                            base: in.state.types.context.base,
-                            delta: in.state.types.delta
-                        },
+                        tables,
                         nominal_base: in.state.types.nominal_base,
                         nominal_delta: in.state.types.nominal_delta,
                         expected,
@@ -86,6 +124,7 @@ export default function (in: Input): Output {
             position,
             {
                 ...frame,
+                generic_subst: next_subst,
                 index: frame.index + 1,
                 values: frame.values.push(wrapped.id).value
             }
@@ -101,7 +140,12 @@ export default function (in: Input): Output {
 
     const imported = in.frames.imported.with(
         position,
-        { ...frame, index: frame.index + 1, values: frame.values.push(in.value).value }
+        {
+            ...frame,
+            generic_subst: next_subst,
+            index: frame.index + 1,
+            values: frame.values.push(in.value).value
+        }
     )
 
     return next({ ...in, frames.imported: imported })

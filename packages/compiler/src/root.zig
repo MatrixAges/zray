@@ -236,7 +236,7 @@ fn checkAndFormatSourceImpl(allocator: std.mem.Allocator, source: []const u8, fi
 
     const style_issue = if (check_spacing) try parsed.check(allocator) else try parsed.checkStyle(allocator);
 
-    if (style_issue) |issue| return .{ .diagnostic = try issue.clone(allocator) };
+    if (style_issue) |issue| return .{ .diagnostic = issue };
 
     return .{ .source = try parsed.format(allocator) };
 }

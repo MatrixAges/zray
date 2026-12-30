@@ -1,6 +1,7 @@
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import { hasTypeParam } from "../../generics"
 import { Phase, Action } from "../model"
 import finish from "./finish"
 
@@ -25,13 +26,19 @@ export default function (in: Input): Output {
 
     const table = target.delta ? tables.delta : tables.base
 
-    const expected = match {
+    const raw_expected: u32? = match {
         (
             - fixed.is_null
             - or target.kind == Kind.Vector
             - or target.kind == Kind.FixedArray
         ) => frame.element,
         _ => table.children[target.first + frame.index]
+    }
+
+    const expected: u32? = match {
+        raw_expected.is_null => null,
+        hasTypeParam({ tables, id: raw_expected }) => null,
+        _ => raw_expected
     }
 
     return {

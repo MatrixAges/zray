@@ -1,0 +1,119 @@
+import emptyTypeTable from "core/type_table/empty"
+
+import { countParams } from "@zx_analysis/analyzer/expressions/generics"
+
+import emptyDiagnostic from "./empty_diagnostic"
+
+import type { Tables } from "core/type_table/model"
+import type { ClassifyResult, MonoInput } from "./model"
+
+export type Input = MonoInput
+
+export type Output = ClassifyResult
+
+export default function (in: Input): Output {
+    const tables: Tables = { base: in.types, delta: emptyTypeTable({}) }
+    const count = in.functions.files.length
+    const empty_bool: bool[] = []
+    const empty_u64: u64[] = []
+    const empty_names: string[][] = []
+
+    const scanned = loop({
+        pos: 0,
+        any_generic: false,
+        is_generic: empty_bool,
+        param_counts: empty_u64,
+        param_names: empty_names,
+        diagnostic: emptyDiagnostic({})
+    }, {
+        while: st => st.diagnostic.message.is_empty && st.pos < count,
+        next: st => {
+            const info = countParams({
+                tables,
+                ids: [
+                    in.functions.input_types[st.pos],
+                    in.functions.output_types[st.pos]
+                ]
+            })
+            const generic = info.count.is_positive
+
+            if (generic && in.functions.externals[st.pos].is_not_null) {
+                st.diagnostic = {
+                    code: "contract",
+                    message: "extern native function cannot be generic",
+                    start: 0,
+                    end: 0
+                }
+            } else {
+                if (generic) {
+                    st.any_generic = true
+                }
+
+                st.is_generic = st.is_generic.push(generic).value
+                st.param_counts = st.param_counts.push(info.count).value
+                st.param_names = st.param_names.push(info.names).value
+                st.pos += 1
+            }
+        }
+    })
+
+    if (scanned.diagnostic.message.is_not_empty) {
+        return {
+            any_generic: scanned.any_generic,
+            is_generic: scanned.is_generic,
+            param_counts: scanned.param_counts,
+            param_names: scanned.param_names,
+            diagnostic: scanned.diagnostic
+        }
+    }
+
+    const entry_diag = match {
+        (
+            - in.entry_fn.is_not_null
+            - and in.entry_fn < scanned.is_generic.length
+            - and scanned.is_generic[in.entry_fn]
+        ) => {
+            code: "contract",
+            message:
+                "entry function cannot be generic; instantiate it from a concrete caller",
+            start: 0,
+            end: 0
+        },
+        _ => checkRoots(in.extra_roots, scanned.is_generic)
+    }
+
+    return {
+        any_generic: scanned.any_generic,
+        is_generic: scanned.is_generic,
+        param_counts: scanned.param_counts,
+        param_names: scanned.param_names,
+        diagnostic: entry_diag
+    }
+}
+
+function checkRoots(roots: u32[], is_generic: bool[]): {
+    code: string,
+    message: string,
+    start: u64,
+    end: u64
+} {
+    return loop({ pos: 0, diagnostic: emptyDiagnostic({}) }, {
+        while: st => st.diagnostic.message.is_empty && st.pos < roots.length,
+        next: st => {
+            const id: u64 = roots[st.pos]
+
+            if (id < is_generic.length && is_generic[id]) {
+                st.diagnostic = {
+                    code: "contract",
+                    message:
+                        "entry function cannot be generic; instantiate it from a concrete caller",
+                    start: 0,
+                    end: 0
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.diagnostic
+    })
+}

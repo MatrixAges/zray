@@ -29,9 +29,14 @@ export default function (in: Input): Output {
 
     const base_privates = copy(in.private_bindings)
 
+    const default_state: Prepared = {
+        ...in.state,
+        types.context.type_params: in.state.local.default_type_params.or_empty
+    }
+
     if (span.is_null) {
         return {
-            state: in.state,
+            state: default_state,
             imports: {
                 columns: imports.columns,
                 locals: base_privates,
@@ -78,7 +83,7 @@ export default function (in: Input): Output {
 
     return {
         state: {
-            ...in.state,
+            ...default_state,
             local.self_function: id,
             local.self_mut_mask: in.state.local.param_mut_mask
         },

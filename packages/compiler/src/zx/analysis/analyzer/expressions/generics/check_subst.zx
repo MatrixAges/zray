@@ -1,0 +1,65 @@
+import { max_mono_type_depth } from "./const"
+import typeDepth from "./type_depth"
+
+import type { Tables } from "core/type_table/model"
+import type { Span } from "@frontend/lexer"
+import type { Diagnostic } from "^analysis/semantic/resolving"
+
+export type Input = {
+    tables: Tables,
+    subst: u32?[],
+    param_names: string[],
+    callee_name: string,
+    span: Span
+}
+
+export type Output = { concrete: u32[], diagnostic: Diagnostic }
+
+export default function (in: Input): Output {
+    const empty_u32: u32[] = []
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    return loop({ pos: 0, concrete: empty_u32, diagnostic: empty_diag }, {
+        while: st => st.diagnostic.message.is_empty && st.pos < in.subst.length,
+        next: st => {
+            const slot = in.subst[st.pos]
+
+            if (slot.is_null) {
+                const has_name = (
+                    - st.pos < in.param_names.length
+                    - and in.param_names[st.pos].is_not_empty
+                )
+                const pname = match has_name {
+                    true => in.param_names[st.pos],
+                    _ => `T${st.pos}`
+                }
+
+                st.diagnostic = {
+                    code: "type_mismatch",
+                    message:
+                        `cannot infer type parameter '${pname}' in call to '${in.callee_name}'; annotate the target binding type`,
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            } else if (typeDepth({ tables: in.tables, id: slot }) > max_mono_type_depth) {
+                st.diagnostic = {
+                    code: "type_mismatch",
+                    message: "generic instantiation nesting exceeds maximum depth (16)",
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            } else {
+                st.concrete = st.concrete.push(slot).value
+            }
+
+            st.pos += 1
+        },
+        return: st => ({ concrete: st.concrete, diagnostic: st.diagnostic })
+    })
+}

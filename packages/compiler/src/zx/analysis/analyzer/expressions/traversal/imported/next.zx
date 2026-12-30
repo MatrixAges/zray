@@ -8,12 +8,15 @@ import { lookup } from "^analyzer/bindings"
 import { read as readBinding } from "^analyzer/imports"
 import { isPlaceSyntax, rootIdentifierName } from "^analyzer/mut_lower"
 
+import { countParams, hasTypeParam, substitute } from "../../generics"
 import { Phase, Action } from "../model"
 import intrinsic from "../utilities/next"
 import finish from "./finish"
 import invalid from "./invalid"
 import paramName from "./param_name"
 
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 import type { Work } from "../model"
 
 export type Input = Work
@@ -215,6 +218,27 @@ export default function (in: Input): Output {
         }
     }
 
+    const generic_subst = frame.generic_subst
+
+    if (generic_subst.is_not_null) {
+        const hint = resolveGenericHint({
+            work: in,
+            pattern: expected,
+            subst: generic_subst,
+            param_names: frame.generic_param_names.or_empty,
+            span: arg_node.span
+        })
+
+        return {
+            ...in,
+            state: hint.state,
+            node: arg_id,
+            expected: hint.expected,
+            phase: Phase.Evaluate,
+            frames.actions: in.frames.actions.push(Action.Imported).value
+        }
+    }
+
     return {
         ...in,
         node: arg_id,
@@ -226,4 +250,72 @@ export default function (in: Input): Output {
 
 function resolveImportedInput(work: Work, index: u64): u32? {
     return readBinding({ imports: work.imports, index }).input_type
+}
+
+function resolveGenericHint(req: {
+    work: Work,
+    pattern: u32,
+    subst: u32?[],
+    param_names: string[],
+    span: Span
+}): { state: Prepared, expected?: u32 } {
+    const tables = {
+        base: req.work.state.types.context.base,
+        delta: req.work.state.types.delta
+    }
+
+    if (!hasTypeParam({ tables, id: req.pattern })) {
+        return { state: req.work.state, expected: req.pattern }
+    }
+
+    const pinfo = countParams({ tables, ids: [req.pattern] })
+    const ready = allUsedBound(pinfo.used, req.subst)
+
+    if (!ready) {
+        return { state: req.work.state, expected: null }
+    }
+
+    const concrete = fillConcrete(req.subst)
+
+    const sub = substitute({
+        types: req.work.state.types,
+        root: req.pattern,
+        subst: concrete,
+        param_names: req.param_names,
+        span: req.span
+    })
+
+    const expected: u32? = match {
+        sub.diagnostic.message.is_not_empty => null,
+        _ => sub.id
+    }
+
+    return { state: { ...req.work.state, types: sub.types }, expected }
+}
+
+function allUsedBound(used: bool[], subst: u32?[]): bool {
+    return loop({ pos: 0, ok: true }, {
+        while: st => st.ok && st.pos < used.length,
+        next: st => {
+            if (used[st.pos]) {
+                st.ok = st.pos < subst.length && subst[st.pos].is_not_null
+            }
+
+            st.pos += 1
+        },
+        return: st => st.ok
+    })
+}
+
+function fillConcrete(subst: u32?[]): u32[] {
+    const empty_u32: u32[] = []
+
+    return loop({ pos: 0, out: empty_u32 }, {
+        while: st => st.pos < subst.length,
+        next: st => {
+            st.out = st.out.push(subst[st.pos].or_zero).value
+            st.pos += 1
+        },
+        return: st => st.out
+    })
 }

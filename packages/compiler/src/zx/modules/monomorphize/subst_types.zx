@@ -1,0 +1,188 @@
+import { substitute } from "@zx_analysis/analyzer/expressions/generics"
+
+import type { Contracts } from "core/contract_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Span } from "@frontend/lexer"
+import type { Types } from "@zx_analysis/analyzer/types/state/model"
+import type { Diagnostic } from "@zx_analysis/semantic/resolving"
+
+export type SubstState = {
+    types: Types,
+    seen: bool[],
+    remap: u32[],
+    diagnostic: Diagnostic
+}
+
+export type Input = {
+    state: SubstState,
+    ids: u32[],
+    subst: u32[],
+    param_names: string[],
+    span: Span,
+    contracts?: Contracts
+}
+
+export type Output = { state: SubstState, values: u32[], contracts?: Contracts }
+
+export default function (in: Input): Output {
+    const contracts = in.contracts
+
+    if (contracts.is_not_null) {
+        const mapped = substContracts(
+            in.state,
+            contracts,
+            in.subst,
+            in.param_names,
+            in.span
+        )
+
+        return { state: mapped.state, values: [], contracts: mapped.value }
+    }
+
+    const mapped = substList(
+        in.state,
+        in.ids,
+        in.subst,
+        in.param_names,
+        in.span
+    )
+
+    return { state: mapped.state, values: mapped.values, contracts: null }
+}
+
+function substOne(
+    state: SubstState,
+    old_id: u32,
+    subst: u32[],
+    param_names: string[],
+    span: Span
+): { state: SubstState, id: u32 } {
+    const idx: u64 = old_id
+
+    if (idx < state.seen.length && state.seen[idx]) {
+        return {
+            state,
+            id: state.remap[idx]
+        }
+    }
+
+    const res = substitute({
+        types: state.types,
+        root: old_id,
+        subst,
+        param_names,
+        span
+    })
+
+    if (res.diagnostic.message.is_not_empty) {
+        return {
+            state: { ...state, types: res.types, diagnostic: res.diagnostic },
+            id: 0
+        }
+    }
+
+    if (idx >= state.seen.length) {
+        return { state: { ...state, types: res.types }, id: res.id }
+    }
+
+    return {
+        state: {
+            types: res.types,
+            seen: state.seen.with(idx, true),
+            remap: state.remap.with(idx, res.id),
+            diagnostic: state.diagnostic
+        },
+        id: res.id
+    }
+}
+
+function substList(
+    init_state: SubstState,
+    ids: u32[],
+    subst: u32[],
+    param_names: string[],
+    span: Span
+): { state: SubstState, values: u32[] } {
+    const empty_u32: u32[] = []
+
+    return loop({ pos: 0, state: init_state, values: empty_u32 }, {
+        while: st => st.state.diagnostic.message.is_empty && st.pos < ids.length,
+        next: st => {
+            const next = substOne(
+                st.state,
+                ids[st.pos],
+                subst,
+                param_names,
+                span
+            )
+
+            st.state = next.state
+            st.values = st.values.push(next.id).value
+            st.pos += 1
+        },
+        return: st => ({ state: st.state, values: st.values })
+    })
+}
+
+function substContracts(
+    init_state: SubstState,
+    contracts: Contracts,
+    subst: u32[],
+    param_names: string[],
+    span: Span
+): { state: SubstState, value: Contracts } {
+    const empty_syms: Symbols[] = []
+    const empty_exprs: Expressions[] = []
+
+    const done = loop({
+        pos: 0,
+        state: init_state,
+        symbols: empty_syms,
+        expressions: empty_exprs
+    }, {
+        while: st =>
+            (
+                - st.state.diagnostic.message.is_empty
+                - and st.pos < contracts.symbols.length
+            ),
+        next: st => {
+            const orig_sym = contracts.symbols[st.pos]
+            const orig_expr = contracts.expressions[st.pos]
+            const s1 = substList(
+                st.state,
+                orig_sym.types,
+                subst,
+                param_names,
+                span
+            )
+
+            if (s1.state.diagnostic.message.is_not_empty) {
+                st.state = s1.state
+            } else {
+                const s2 = substList(
+                    s1.state,
+                    orig_expr.types,
+                    subst,
+                    param_names,
+                    span
+                )
+
+                st.state = s2.state
+                st.symbols = st.symbols.push({ ...orig_sym, types: s1.values }).value
+                st.expressions = st.expressions.push({
+                    ...orig_expr,
+                    types: s2.values,
+                    extra: copy(orig_expr.extra)
+                }).value
+            }
+
+            st.pos += 1
+        }
+    })
+
+    return {
+        state: done.state,
+        value: { ...contracts, symbols: done.symbols, expressions: done.expressions }
+    }
+}

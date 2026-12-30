@@ -3,6 +3,7 @@ import { scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
 import { isHookModule } from "../capability"
+import { checkUnusedParams, validateParams } from "../expressions/generics"
 import emptyLocal from "../local/initial"
 import { resolveParams } from "../module/privates"
 import { annotation, construct } from "../types"
@@ -11,6 +12,7 @@ import checkCapability from "./check_capability"
 import type { Stores } from "core/store_table/model"
 import type { Program } from "@frontend/parser/syntax/model"
 import type { Prepared } from "../model"
+import type { Types } from "../types/state/model"
 import type { Input as Initial } from "./initial"
 import type { Signature } from "./model"
 
@@ -23,22 +25,48 @@ export default function (in: Input): Output {
     const span = in.syntax.blocks.blocks[body].span
     const fn_span = in.syntax.function_name ?? span
 
-    if (in.syntax.default_type_param_count.is_not_zero) {
-        return {
+    const empty_names: string[] = []
+
+    const validated_params = match {
+        in.syntax.default_type_param_count.is_not_zero => validateParams({
             types: in.types,
+            bytes: in.bytes,
+            spans: in.syntax.type_params,
+            first: in.syntax.default_type_param_first,
+            count: in.syntax.default_type_param_count,
+            fallback_span: fn_span
+        }),
+        _ => {
+            names: empty_names,
+            diagnostic: {
+                code: "",
+                message: "",
+                start: 0,
+                end: 0
+            }
+        }
+    }
+
+    if (validated_params.diagnostic.message.is_not_empty) {
+        return {
+            types: clearTypeParams(in.types),
             span,
             input_type: 0,
             output_type: 0,
             context_type: null,
             mut_mask: 0,
             params: [],
-            diagnostic: {
-                code: "unsupported",
-                message: "generic function monomorphization is not yet enabled",
-                start: fn_span.start,
-                end: fn_span.end
-            }
+            type_params: null,
+            diagnostic: validated_params.diagnostic
         }
+    }
+
+    const param_names = validated_params.names
+    const type_params_opt: string[]? = param_names.is_empty ? null : param_names
+
+    const scoped_types: Types = match {
+        param_names.is_not_empty => { ...in.types, context.type_params: param_names },
+        _ => in.types
     }
 
     const empty_diag = {
@@ -63,7 +91,7 @@ export default function (in: Input): Output {
     })
 
     const base_state: Prepared = {
-        types: in.types,
+        types: scoped_types,
         local: base_local,
         input_type: 0,
         diagnostic: empty_diag
@@ -82,13 +110,14 @@ export default function (in: Input): Output {
 
     if (param_res.state.diagnostic.message.is_not_empty) {
         return {
-            types: param_res.state.types,
+            types: clearTypeParams(param_res.state.types),
             span,
             input_type: 0,
             output_type: 0,
             context_type: null,
             mut_mask: 0,
             params: [],
+            type_params: null,
             diagnostic: param_res.state.diagnostic
         }
     }
@@ -100,13 +129,14 @@ export default function (in: Input): Output {
         const bad_param = param_res.params[bad_idx]
 
         return {
-            types: param_res.state.types,
+            types: clearTypeParams(param_res.state.types),
             span,
             input_type: 0,
             output_type: 0,
             context_type: null,
             mut_mask: 0,
             params: [],
+            type_params: null,
             diagnostic: {
                 code: "ownership",
                 message: strings.join(
@@ -146,13 +176,14 @@ export default function (in: Input): Output {
 
     if (input_res.state.diagnostic.message.is_not_empty) {
         return {
-            types: input_res.state.types,
+            types: clearTypeParams(input_res.state.types),
             span,
             input_type: 0,
             output_type: 0,
             context_type: null,
             mut_mask: 0,
             params: [],
+            type_params: null,
             diagnostic: input_res.state.diagnostic
         }
     }
@@ -161,14 +192,40 @@ export default function (in: Input): Output {
 
     if (output_res.state.diagnostic.message.is_not_empty) {
         return {
-            types: output_res.state.types,
+            types: clearTypeParams(output_res.state.types),
             span,
             input_type: input_res.id,
             output_type: 0,
             context_type: null,
             mut_mask: param_res.mut_mask,
             params: param_res.params,
+            type_params: null,
             diagnostic: output_res.state.diagnostic
+        }
+    }
+
+    const unused_diag = checkUnusedParams({
+        tables: {
+            base: output_res.state.types.context.base,
+            delta: output_res.state.types.delta
+        },
+        ids: [input_res.id, output_res.id],
+        param_names,
+        spans: in.syntax.type_params,
+        first: in.syntax.default_type_param_first
+    })
+
+    if (unused_diag.message.is_not_empty) {
+        return {
+            types: clearTypeParams(output_res.state.types),
+            span,
+            input_type: input_res.id,
+            output_type: output_res.id,
+            context_type: null,
+            mut_mask: param_res.mut_mask,
+            params: param_res.params,
+            type_params: null,
+            diagnostic: unused_diag
         }
     }
 
@@ -178,8 +235,10 @@ export default function (in: Input): Output {
         function_name: in.syntax.function_name
     })
 
+    const clean_types = clearTypeParams(output_res.state.types)
+
     const cap_diag = checkCapability({
-        types: output_res.state.types,
+        types: clean_types,
         input_type: input_res.id,
         output_type: output_res.id,
         span,
@@ -187,15 +246,20 @@ export default function (in: Input): Output {
     })
 
     return {
-        types: output_res.state.types,
+        types: clean_types,
         span,
         input_type: input_res.id,
         output_type: output_res.id,
         context_type: null,
         mut_mask: param_res.mut_mask,
         params: param_res.params,
+        type_params: type_params_opt,
         diagnostic: cap_diag
     }
+}
+
+function clearTypeParams(types: Types): Types {
+    return { ...types, context.type_params: [] }
 }
 
 function resolveOutput(

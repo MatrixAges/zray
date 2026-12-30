@@ -161,12 +161,28 @@ pub fn lower(allocator: std.mem.Allocator, contract: Options) Error!Result {
 
         const exp = &call.callee;
 
-        const shared_val: SharedSpec = if (call.function_id) |id| .{
-            .file_name = exp.file_name, .input_type = @backingInt(exp.input_type), .output_type = @backingInt(exp.output_type),
-            .ownership = @backingInt(exp.output_ownership), .store_mode = @backingInt(exp.store_mode),
-            .stores = zx.columns.pointer(@FieldType(SharedSpec, "stores"), &exp.stores), .index = @backingInt(id),
-            .has_suffix = call.callee_suffix != null, .init_count = call.store_initializers.len,
-            .init_verified = contract.store_initializers.len, .init_same_storage = call.store_initializers.ptr == contract.store_initializers.ptr,
+        const shared_val: SharedSpec = if (call.function_id) |id| blk: {
+            const idx: usize = @intCast(@backingInt(id));
+            var shared_in: u32 = @backingInt(exp.input_type);
+            var shared_out: u32 = @backingInt(exp.output_type);
+
+            if (idx < contract.shared_functions.count()) {
+                const raw_in = contract.shared_functions.input_types[idx];
+                const raw_out = contract.shared_functions.output_types[idx];
+
+                if (try typeHasTypeParam(temp, contract.types, raw_in) or try typeHasTypeParam(temp, contract.types, raw_out)) {
+                    shared_in = raw_in;
+                    shared_out = raw_out;
+                }
+            }
+
+            break :blk .{
+                .file_name = exp.file_name, .input_type = shared_in, .output_type = shared_out,
+                .ownership = @backingInt(exp.output_ownership), .store_mode = @backingInt(exp.store_mode),
+                .stores = zx.columns.pointer(@FieldType(SharedSpec, "stores"), &exp.stores), .index = @backingInt(id),
+                .has_suffix = call.callee_suffix != null, .init_count = call.store_initializers.len,
+                .init_verified = contract.store_initializers.len, .init_same_storage = call.store_initializers.ptr == contract.store_initializers.ptr,
+            };
         } else undefined;
 
         const arg_span: zx.Span = if (call.input_omitted) call.argument.symbols.at(0).span else .{ .start = 0, .end = 0 };
@@ -350,4 +366,45 @@ fn packOptInline(comptime Elem: type, comptime InlineProgram: type, allocator: s
 
 fn linkFailure(err: anyerror) Error {
     return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidModule;
+}
+
+fn typeHasTypeParam(temp: std.mem.Allocator, types: ir.TypeTable, root_id: u32) std.mem.Allocator.Error!bool {
+    if (std.mem.indexOfScalar(u8, types.kinds, @intFromEnum(ir.TypeTable.Rows.Kind.type_param)) == null) return false;
+
+    var stack: std.ArrayList(u32) = .empty;
+    var seen: std.ArrayList(u32) = .empty;
+
+    defer stack.deinit(temp);
+    defer seen.deinit(temp);
+
+    try stack.append(temp, root_id);
+
+    while (stack.pop()) |cur| {
+        if (cur >= types.kinds.len) continue;
+        if (std.mem.indexOfScalar(u32, seen.items, cur) != null) continue;
+        try seen.append(temp, cur);
+
+        const kind: ir.TypeTable.Rows.Kind = @fromBackingInt(types.kinds[cur]);
+        const first = types.first[cur];
+        const second = types.second[cur];
+
+        switch (kind) {
+            .type_param => return true,
+            .optional, .list, .set, .vector, .atomic, .aligned_slice, .fixed_array => try stack.append(temp, first),
+            .map, .task => try stack.appendSlice(temp, &.{ first, second }),
+            .tuple => for (0..second) |k| {
+                if (first + k < types.children.len) try stack.append(temp, types.children[first + k]);
+            },
+            .object, .tagged_union => for (0..second) |k| {
+                if (first + k < types.field_types.len) {
+                    const cid = types.field_types[first + k];
+
+                    if (kind != .tagged_union or cid != 0) try stack.append(temp, cid);
+                }
+            },
+            else => {},
+        }
+    }
+
+    return false;
 }

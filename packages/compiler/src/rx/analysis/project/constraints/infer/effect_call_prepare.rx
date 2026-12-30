@@ -1,0 +1,145 @@
+<Module>
+    <Type from="model" as="M" />
+    <Type from="flow" as="Ops" />
+    <Type from="@/rx/analysis/inference/solve" as="Site" />
+
+    <Args
+        in={{
+            collect: M.CollectState,
+            flow: M.FlowState,
+            mod: M.ModuleInput,
+            prepare_call: u64
+        }}
+        out={Ops.EffectState}
+    />
+
+    <Call
+        fn="flow.callSpec"
+        in={[$in.mod, $in.prepare_call]}
+    />
+
+    <If on={$ctx.callSpec.callee_module.is_not_null}>
+        <Return
+            value={{
+                collect: $in.collect,
+                flow: {
+                    ...$in.flow,
+                    call_row: $in.prepare_call,
+                    call_input:
+                        $in.collect.ports.inputs[$ctx.callSpec.callee_module],
+                    call_generic_output: null,
+                    call_span: {
+                        start: $ctx.callSpec.span_start,
+                        end: $ctx.callSpec.span_start
+                    },
+                    reply: {
+                        call_prepared: {
+                            flag: $ctx.callSpec.input_attr.is_not_null
+                        }
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="flow.instantiateCall"
+        in={{
+            state: $in.collect.state,
+            sig_input: $ctx.callSpec.sig_input,
+            sig_output: $ctx.callSpec.sig_output,
+            site: { source: Site.SpanSource.Node, row: 0 }
+        }}
+    />
+
+    <If on={$ctx.instantiateCall.generic}>
+        <Call
+            fn="flow.resolveGraphReject"
+            in={{
+                spans: $in.collect.spans,
+                state: $ctx.instantiateCall.state,
+                reject: null,
+                fallback: {
+                    start: $ctx.callSpec.span_start,
+                    end: $ctx.callSpec.span_start
+                }
+            }}
+        />
+
+        <Return
+            value={{
+                collect: {
+                    ...$in.collect.omit("state", "spans", "reject"),
+                    state: $ctx.resolveGraphReject.state,
+                    spans: $ctx.resolveGraphReject.spans,
+                    reject: $ctx.resolveGraphReject.reject
+                },
+                flow: {
+                    ...$in.flow,
+                    call_row: $in.prepare_call,
+                    call_input: $ctx.instantiateCall.input_node,
+                    call_generic_output: $ctx.instantiateCall.output_node,
+                    call_span: {
+                        start: $ctx.callSpec.span_start,
+                        end: $ctx.callSpec.span_start
+                    },
+                    reply: {
+                        call_prepared: {
+                            flag: $ctx.callSpec.input_attr.is_not_null
+                        }
+                    }
+                }
+            }}
+        />
+
+        <Else>
+            <Call
+                module="@/rx/analysis/inference/graph/known"
+                in={{
+                    state: $ctx.instantiateCall.state,
+                    types: [$ctx.callSpec.sig_input],
+                    site: { source: Site.SpanSource.Node, row: 0 }
+                }}
+            />
+
+            <Call
+                fn="flow.resolveGraphReject"
+                in={{
+                    spans: $in.collect.spans,
+                    state: $ctx.known.state,
+                    reject: $ctx.known.reject,
+                    fallback: {
+                        start: $ctx.callSpec.span_start,
+                        end: $ctx.callSpec.span_start
+                    }
+                }}
+            />
+
+            <Return
+                value={{
+                    collect: {
+                        ...$in.collect.omit("state", "spans", "reject"),
+                        state: $ctx.resolveGraphReject.state,
+                        spans: $ctx.resolveGraphReject.spans,
+                        reject: $ctx.resolveGraphReject.reject
+                    },
+                    flow: {
+                        ...$in.flow,
+                        call_row: $in.prepare_call,
+                        call_input: $ctx.known.value,
+                        call_generic_output: null,
+                        call_span: {
+                            start: $ctx.callSpec.span_start,
+                            end: $ctx.callSpec.span_start
+                        },
+                        reply: {
+                            call_prepared: {
+                                flag: $ctx.callSpec.input_attr.is_not_null
+                            }
+                        }
+                    }
+                }}
+            />
+        </Else>
+    </If>
+</Module>

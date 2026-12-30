@@ -9,7 +9,12 @@ import row from "core/type_table/row"
 
 import type { Tables } from "core/type_table/model"
 
-export type Input = { tables: Tables, id: u32, shells?: u32[] }
+export type Input = {
+    tables: Tables,
+    id: u32,
+    shells?: u32[],
+    allow_type_param?: bool
+}
 
 export type Output = bool
 
@@ -62,6 +67,8 @@ export default function (in: Input): Output {
                     )
                 } else if (entry.kind == Kind.Enumeration) {
                     state.valid = true
+                } else if (entry.kind == Kind.TypeParam) {
+                    state.valid = in.allow_type_param.or_false
                 } else if (entry.kind == Kind.Tuple || entry.kind == Kind.Object) {
                     const tbl =
                         entry.delta ? in.tables.delta : in.tables.base
