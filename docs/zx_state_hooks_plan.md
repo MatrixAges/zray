@@ -566,6 +566,23 @@ export default function (in: Input): Output {
 - **ref 不能放进 slice**：Redux 要求 store 中的值可序列化，zray 同样把 ref 与可序列化的 State 分开。
 - **外部字节缓冲**：宿主传入的 `u8[]` 带有生命周期类别（`request` 或 `app`）。把 `request` 类别的数据写入 State 时，编译器优先把分配重定向到 slice 区域；无法重定向时（数据来自宿主）要求源码显式写 `retain(x)`，不会隐藏复制。
 
+### 8.3 `owned ref` 确定性自动释放与作用域 `createRef` / `<Provider ref="...">`（`SR-1..3` / `SR-2b` 已落地）
+
+- **零新关键字自动析构（`SR-1..3`）**：不引入 `using` 或 `defer` 关键字。`.d.zx` 中的 `export declare ref Name { ownership: owned, dispose: closeFn, sync?: bool }` 静态绑定唯一的非抛错析构函数 `dispose: (x: Name) -> void`（`sync` 默认为 `false`）。
+    - 普通局部 `const` 绑定与未返回的 RX `$ctx.*` 步骤只要包含 `owned ref`（直接持有、`T?` 包装，或嵌套在结构体/元组/数组中），均自动降为普通 Zig `defer`/`errdefer`，在块/循环迭代退出及 `throw`/`try` 早退时按严格 LIFO 顺序释放（零运行时、零引用计数、零动态表）。
+    - 非 `dispose` 调用只读借用 `owned ref`；返回/移动转移所有权（保留 `errdefer` 或零堆开销栈上 bool 守卫 `var __zx_ref_live_* = true`）；显式调用已注册的 `dispose(x)` 提前消费且块退出不再重复关闭；覆写持有 `owned ref` 的 `mut` 或 `loop` 状态槽位时先释放旧句柄。
+    - 静态拒绝：禁止 `copy(owned_ref)`、释放后使用（use-after-dispose）、重复释放（double-dispose），以及在 `parallelMap` 或 RX `<Parallel>` 分支间共享 `sync: false`（默认）句柄。
+    - `zxc lint --semantic` 新增警告 `redundant-manual-ref-dispose-try`：当 `const [err, v] = try ...` 紧跟只对已注册 `owned ref` 调用 `dispose(...)` 并重抛 `err` 的 `if (err != null)` 分支时提示改用 `try!` 或交给编译器自动释放。
+- **`createRef` 作用域与参数化形态（`SR-2`）**：
+    - 纯作用域槽位（0 字节全局状态，无全局 `init`）：`export const currentTx = createRef<TxConn>({ dispose: closeTx })`
+    - 参数化作用域工厂：`export const workDir = createRef({ init: (prefix: string) => fsNative.mkWorkDir(prefix), dispose: removeWorkDir })`
+    - 现有全局单例 `createRef({ init: () => ..., dispose })` 保持支持，并可在 `<Provider ref="...">` 内被局部遮蔽。
+- **RX `<Provider ref="...">` 包裹与自闭合形态（`SR-2` + `SR-2b`）**：
+    - 包裹式 `<Provider ref="./db.state.currentTx" value={$ctx.begin_tx}> ... </Provider>` 或 `args={...}` 在 `</Provider>` 处按 LIFO 释放。
+    - 自闭合 `<Provider ... />`（覆盖全部 4 种模式：`capability`、`context`、`state`、`ref`）按源码顺序仅作用于外围块后续节点（不提升到更早 `<Call>` 之前），并在外围块退出及 `<If>` 真分支内紧邻 `<Else>` 之前按 LIFO 清理。
+    - 属性互斥：`ref` 仅可搭配可选的 `value` 或 `args`，严禁与 `capability`/`context`/`state` 混用。
+    - 所有权与静态校验：`<Provider ref="..." value={$ctx.begin_tx}>` 接管 `$ctx.begin_tx` 所有权（Provider/块结束后不可复用）；对纯作用域或参数化 `createRef` 调用 `useRef` 时若无外围 `<Provider ref="...">` 编译报错；在 `<Provider ref="...">` 内注册的 `useEffect` 禁止捕获该短生命周期作用域 `ref`（防悬垂）；`<Parallel>` 外层 `<Provider ref="...">` 被多分支共享时要求 `sync: true`（分支内部各自声明允许 `sync: false`）。
+
 ---
 
 ## 9. 生命周期（完整版）
@@ -796,7 +813,7 @@ export default createListener({
 **改动点**
 
 - `parser/native` 支持 `export declare ref X { ownership, dispose, sync }`；`compiler/src/zx/analysis/semantic/resolving/open_declaration.zx` 中 `opaque` / `mutable_opaque` 的处理改为 `ref`。
-- genz 把 `ref` 降为类型化的外部指针；`createRef` 槽位挂在根结构上并做 once 初始化；应用 deinit 时按获取顺序逆序调用 `dispose`；`sync: false` 生成互斥访问。
+- genz 把 `ref` 降为类型化的外部指针；`createRef` 全局单例槽位挂在根结构上并做 once 初始化，应用 deinit 时按获取顺序逆序调用 `dispose`；纯作用域/参数化 `createRef` 与局部 `owned ref` 绑定（`SR-1..3` / `SR-2b`）通过 Zig `defer`/`errdefer` 与 `<Provider ref="...">` 按严格 LIFO 确定性释放（见 §8.3）；`sync: false` 默认禁止跨 `parallelMap` / `<Parallel>` 分支共享。
 - `useRef<T>(标量)` 降为位置槽位中的原子单元。这些原子操作只出现在生成代码中，不放宽“RX/ZX/std 源码禁止原子原语”的红线。
 
 **试点**：`packages/test/tests/native/references` 中的宿主句柄 fixture，以及 `cli/watch` 的子进程句柄。genz 内部的 `AstSink`/`Lowering` 由 SH0-A 迁为纯 ZX，**不得**改成 `ref` 保留。
@@ -878,6 +895,7 @@ export default createListener({
 6. **位置局部状态的身份**：按 RX `<Call>` 位置 + hook 序号，等价于 React 的组件实例。
 7. **排期**：登记进 [todos_self_hosted.md](todos_self_hosted.md)，接在已登记的语言能力方案之后，由 `/goal` 主控按 §15 执行。
 8. **容器式 `<Provider>`、洋葱包装与第二只读参数 `Context`（`PW-1..3` 已落地）**：在保留 `useContext` 与自闭合 `<Provider ... />` 兼容的前提下，`<Provider>` 升级为可嵌套恢复的容器标签（`$ctx.*` 跨块透明），支持 `capability="cap.method"` 单方法直绑、统一 `with` 洋葱叠加与截断覆盖，以及通过 `<Provider ... args={{ ... }}>` 向 ZX 默认函数第二只读对象参数 `(in: Input, ctx: Context)` / `(in: Input, { ... }: Context)` 零成本静态/动态注入（`PW-3` 已晋升新 `stage0`）。
+9. **零新关键字 `owned ref` 确定性释放与作用域 `createRef` / `<Provider ref="...">`（`SR-1..3` / `SR-2b` 已落地）**：不设 `using`/`defer` 关键字；局部 `const` 与未返回 `$ctx.*` 持有 `owned ref` 时按 LIFO 自动 `defer`/`errdefer` 释放，并支持纯作用域槽位与参数化作用域工厂 `createRef` 及 `<Provider ref="...">`（包裹与全部 4 种模式的自闭合顺序语义、块尾及 `<If>` `<Else>` 前 LIFO 清理，见 §8.3）。
 
 ---
 

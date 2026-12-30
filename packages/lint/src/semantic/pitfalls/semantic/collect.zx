@@ -5,12 +5,14 @@ import { scalar_string } from "core/type_table/const"
 import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import collectRedundantRefDisposeTry from "./redundant_ref_dispose_try"
+
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const issues: Output = []
 
-    return loop({ i: 0, issues }, {
+    const discarded = loop({ i: 0, issues }, {
         while: s => s.i < in.control_statement_kinds.length,
         next: s => {
             const row = discardedCall(in, s.i)
@@ -28,6 +30,17 @@ export default function (in: Input): Output {
                 }).value
             }
 
+            s.i += 1
+        },
+        return: s => s.issues
+    })
+
+    const dispose_issues = collectRedundantRefDisposeTry(in)
+
+    return loop({ i: 0, issues: discarded }, {
+        while: s => s.i < dispose_issues.length,
+        next: s => {
+            s.issues = s.issues.push(dispose_issues[s.i]).value
             s.i += 1
         },
         return: s => s.issues

@@ -117,22 +117,22 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 
 ### 3.2 按场景启用的标签
 
-| 标签            | 作用                                           | 使用条件                                   |
-| --------------- | ---------------------------------------------- | ------------------------------------------ |
-| `<Return>`      | 显式选择返回值或提前终止                       | 自动返回无法准确表达意图时                 |
-| `<Task>`        | 给一组步骤命名，形成局部边界                   | 一个 Module 内存在多个可理解阶段时         |
-| `<Parallel>`    | 并发执行互不依赖的步骤                         | 确实存在可并行节点时                       |
-| `<If>`          | 按布尔表达式条件分支                           | 需要二路/多路条件分流时                    |
-| `<Else>`        | `<If>` 的兜底分支                              | 只能出现在 `<If>` 末尾                     |
-| `<Loop>`        | 按条件循环调用单一步骤                         | 需要显式状态迭代编排时                     |
-| `<Switch>`      | 按值选择分支                                   | 需要枚举/联合/标量条件分流时               |
-| `<Case>`        | 定义一个匹配分支                               | 只能出现在 `<Switch>` 内                   |
-| `<Default>`     | 定义兜底分支                                   | 只能出现在 `<Switch>` 内                   |
-| `<State>`       | 声明模块可访问的共享状态边界                   | 需要读写 `*.state.zx` 时                   |
-| `<Provider>`    | 容器包裹或自闭合替换 State、Context 或能力实现 | 需要隔离状态根、注入上下文或叠加包装能力时 |
-| `<Dispatch>`    | 向 State 分发动作更新共享状态                  | 在 RX 层直接派发 reducer 动作时            |
-| `<Transaction>` | 将多项 State 更新作为原子提交                  | 多步需要共享回滚/提交边界时                |
-| `<Emit>`        | 发出业务事件                                   | 外部订阅者需要接收事件时                   |
+| 标签            | 作用                                                  | 使用条件                                                   |
+| --------------- | ----------------------------------------------------- | ---------------------------------------------------------- |
+| `<Return>`      | 显式选择返回值或提前终止                              | 自动返回无法准确表达意图时                                 |
+| `<Task>`        | 给一组步骤命名，形成局部边界                          | 一个 Module 内存在多个可理解阶段时                         |
+| `<Parallel>`    | 并发执行互不依赖的步骤                                | 确实存在可并行节点时                                       |
+| `<If>`          | 按布尔表达式条件分支                                  | 需要二路/多路条件分流时                                    |
+| `<Else>`        | `<If>` 的兜底分支                                     | 只能出现在 `<If>` 末尾                                     |
+| `<Loop>`        | 按条件循环调用单一步骤                                | 需要显式状态迭代编排时                                     |
+| `<Switch>`      | 按值选择分支                                          | 需要枚举/联合/标量条件分流时                               |
+| `<Case>`        | 定义一个匹配分支                                      | 只能出现在 `<Switch>` 内                                   |
+| `<Default>`     | 定义兜底分支                                          | 只能出现在 `<Switch>` 内                                   |
+| `<State>`       | 声明模块可访问的共享状态边界                          | 需要读写 `*.state.zx` 时                                   |
+| `<Provider>`    | 容器包裹或自闭合替换 State、Context、`ref` 或能力实现 | 需要隔离状态根、注入上下文、绑定作用域资源或叠加包装能力时 |
+| `<Dispatch>`    | 向 State 分发动作更新共享状态                         | 在 RX 层直接派发 reducer 动作时                            |
+| `<Transaction>` | 将多项 State 更新作为原子提交                         | 多步需要共享回滚/提交边界时                                |
+| `<Emit>`        | 发出业务事件                                          | 外部订阅者需要接收事件时                                   |
 
 ### 3.3 Module 级 State 能力声明（`<State>` / `<Provider>` / `<Dispatch>` / `<Transaction>`）
 
@@ -154,14 +154,37 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 - 引入后的命名空间默认由 State 定义名决定，可用 `as` 显式重命名；
 - 在 RX 表达式中可通过 `$state.<alias>.<field>`（单 slice）或 `$state.<alias>.<slice>.<field>`（多导出 slice）只读读取当前值；`$state.<alias>` 与 `$ctx.*` 中的 `Map`/`Set` 字段可直接访问零拷贝 `.size`、`.values`、`.keys`（仅 `Map`）、`.is_empty` 与 `.is_not_empty` 视图；
 - 被调用的 `.zx` 通过 `useState`/`setState`/`useSelector`/`useDispatch` 访问状态，编译器自动推断函数级读写集合，若访问了当前 `<Module>` 未声明 `<State>` 授予的 slice，编译期直接拒绝；
-- `<Provider state={...} context={...} capability={...} with={...} args={...}> ... </Provider>` 用于切换多根 State（`configureState`）、覆盖 Context 或对 Effect Module 做静态单态化替换与洋葱包装（同时向后兼容自闭合 `<Provider ... />`）；`<Dispatch action=... payload=... />` 用于在 RX 层直接派发状态动作；`<Transaction>` 用于包裹多个步骤实现单事务原子提交与失败回滚。
+- `<Provider state={...} context={...} ref={...} capability={...} with={...} value={...} args={...}> ... </Provider>` 用于切换多根 State（`configureState`）、覆盖 Context、绑定作用域 `ref` 资源或对 Effect Module 做静态单态化替换与洋葱包装（4 种模式均支持自闭合 `<Provider ... />`）；`<Dispatch action=... payload=... />` 用于在 RX 层直接派发状态动作；`<Transaction>` 用于包裹多个步骤实现单事务原子提交与失败回滚。
 
-#### 容器式 `<Provider>`、洋葱叠加与 `Context` 注入
+#### 容器式 `<Provider>`、洋葱叠加、`Context` 注入与作用域 `ref`
 
-1. **容器包裹、恢复与透明数据流**：`<Provider>` 支持包裹任意子流程 `<Provider ...> ... </Provider>`，支持多层嵌套，离开 `</Provider>` 立即自动恢复外层绑定；作用域对 `$ctx.*` 完全透明（块内绑定在 `</Provider>` 之后仍可引用）。无子节点的自闭合 `<Provider ... />` 保留块级延续语义（作用于外围块剩余步骤）。
+1. **容器包裹、自闭合顺序语义与透明数据流**：`<Provider>` 支持包裹任意子流程 `<Provider ...> ... </Provider>`，支持多层嵌套，离开 `</Provider>` 立即自动恢复外层绑定（作用域 `ref` 按 LIFO 释放）；作用域对 `$ctx.*` 完全透明（块内绑定在 `</Provider>` 之后仍可引用）。全部 4 种模式（`capability`、`context`、`state`、`ref`）也支持自闭合 `<Provider ... />`，按源码顺序仅作用于外围块中的**后续节点**（**不会**提升到更早的 `<Call>` 之前），并在外围块退出时及 `<If>` 真分支内紧邻 `<Else>` 之前按 LIFO 顺序清理。
 2. **`capability="cap.method"` 单方法直绑**：`capability="cap"` 替换整组能力（漏实现可达方法仍报错以保护测试沙箱）；`capability="cap.method"` 仅单方法直绑，`with` 可指向默认导出单函数的 `.zx` 或含同名导出的模块，其余方法自动透传外层。
 3. **统一 `with` 洋葱叠加与截断覆盖**：内层总是覆盖外层；若内层 `with` 实现内部调用了同能力，因实现自身处于外层 `<Provider>` 作用域中而自动串接到外层形成洋葱叠加；若未调用同能力（如静默替身或 `std:test/log`），外层自然不可达即截断覆盖。子 `.rx` 模块编译封口时只要保留对原能力的调用，父模块外层 `<Provider>` 仍可跨模块继续叠加。
-4. **`args={{ ... }}` 绑定到 ZX `Context`**：`args` 仅与 `capability` + `with` 共用；静态常量 `args` 在克隆期直接作为结构化常量 IR 内联，动态 `$in`/`$ctx`/`$state` 表达式通过只读槽位沿纯 ZX 辅助函数链自动冒泡，注入到接收方 `.zx` 导出的对象类型 `export type Context = { ... }` 第二只读参数（禁止 `mut`、禁用于生成器/`extern "c"` 及普通 `<Call>`）。
+4. **`args={{ ... }}` 绑定到 ZX `Context`**：`args` 仅与 `capability` + `with`（或参数化 `ref`）共用；对于 `capability`，静态常量 `args` 在克隆期直接作为结构化常量 IR 内联，动态 `$in`/`$ctx`/`$state` 表达式通过只读槽位沿纯 ZX 辅助函数链自动冒泡，注入到接收方 `.zx` 导出的对象类型 `export type Context = { ... }` 第二只读参数（禁止 `mut`、禁用于生成器/`extern "c"` 及普通 `<Call>`）。
+5. **`<Provider ref="...">` 作用域资源与静态校验**：
+    - 属性互斥：`ref` 只能搭配可选的 `value` 或 `args`，严禁与 `capability`/`context`/`state` 混用。
+    - 所有权移交：`<Provider ref="./db.state.currentTx" value={$ctx.begin_tx}>` 接管 `$ctx.begin_tx` 所有权，Provider 或外围块结束后不可再复用；未返回的 `owned ref` `$ctx.*` 步骤也在块退出及早退路径按 LIFO 自动释放。
+    - 生命周期与并发校验：对纯作用域或参数化 `createRef` 调用 `useRef` 时若无外围 `<Provider ref="...">`，编译期直接报错；在 `<Provider ref="...">` 内注册的 `useEffect` 不得捕获该短生命周期作用域 `ref`（防悬垂）；`<Parallel>` 外层 `<Provider ref="...">` 被多分支共享时要求 `sync: true`（分支内部各自声明允许 `sync: false`）。
+
+作用域 `ref` 包裹与自闭合示例（片段）：
+
+```rx
+<Module>
+    <Args in={{ use_tx: bool }} out={void} />
+
+    <If on={$in.use_tx}>
+        <Call fn="./begin_tx" />
+
+        <Provider ref="./db.state.currentTx" value={$ctx.begin_tx} />
+
+        <Call fn="./run_queries" />
+    <Else>
+        <Call fn="./run_readonly" />
+    </Else>
+    </If>
+</Module>
+```
 
 ```rx
 <Module>
@@ -504,7 +527,7 @@ export default createState({
 | 程序级不可变参数             | 显式配置或常量        |
 | 必须跨重启保存的数据         | 独立外部持久化能力    |
 
-State 在应用结束时释放，重启后恢复声明初值。外部连接、文件句柄等资源通过 `createRef` / `useRef`（按作用域或应用生命周期逆序释放）管理，不再引入 `mutable_opaque`。
+State 在应用结束时释放，重启后恢复声明初值。外部连接、文件句柄等资源通过 `owned ref`（无新 `using`/`defer` 关键字，局部与未返回 `$ctx.*` 按 LIFO 自动 `defer`/`errdefer` 释放）及 `createRef` / `useRef`（含纯作用域槽位、参数化作用域工厂与可被 `<Provider ref="...">` 遮蔽的全局单例）管理，不再引入 `mutable_opaque`。
 
 长期状态不能借用已经释放的请求内存。编译器通过三纪元无锁快照读（`promote_T`）与按 slice 独立增量疏散压缩保证存储归属、所有权和读取视图的有效期；不默认深拷贝。
 
@@ -665,8 +688,8 @@ export default function (in: Input): Output {
 | `<Module>`             | `<Prefix>`（仅限顶部）、`<Type>`、`<Args>`、`<Import>`、`<State>`、`<Provider>`、`<Dispatch>`、`<Transaction>`、`<Call>`、`<If>`、`<Switch>`、`<Parallel>`、`<Loop>`、`<Task>`、`<Emit>`、`<Return>` |
 | `<Task>`               | `<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`                                                                                                                           |
 | `<Parallel>`           | `<Task>`、`<Call>`                                                                                                                                                                                   |
-| `<If>`                 | `<Task>`、`<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`、末尾 `<Else>`                                                                                                  |
-| `<Else>`               | `<Task>`、`<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`                                                                                                                 |
+| `<If>`                 | `<Provider>`、`<Task>`、`<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`、末尾 `<Else>`                                                                                    |
+| `<Else>`               | `<Provider>`、`<Task>`、`<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`                                                                                                   |
 | `<Loop>`               | 单个 `<Call>`                                                                                                                                                                                        |
 | `<Switch>`             | `<Case>`、`<Default>`                                                                                                                                                                                |
 | `<Case>` / `<Default>` | `<Provider>`、`<Dispatch>`、`<Transaction>`、`<Task>`、`<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`                                                                    |

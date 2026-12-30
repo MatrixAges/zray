@@ -1,0 +1,101 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Input as Source } from "./model"
+
+export type Input = { req: Source, row: u64 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { req, row } = in
+
+    const ek = req.expr_kinds
+    const el = req.expr_lhs
+
+    if (row >= ek.length || row >= el.length) {
+        return false
+    }
+
+    if (ek[row] != ExpressionKind.Call) {
+        return false
+    }
+
+    const first: u64 = el[row]
+
+    if (first + 1 >= req.expr_extra.length) {
+        return false
+    }
+
+    const fn_index: u64 = req.expr_extra[first]
+    const arg: u64 = req.expr_extra[first + 1]
+
+    if (arg >= req.expr_types.length) {
+        return false
+    }
+
+    const target_ty: u64 = req.expr_types[arg]
+    const tk = req.type_kinds
+    const tf = req.type_first
+    const ts = req.type_second
+    const target_ok = target_ty < tk.length && target_ty < tf.length
+
+    if (!target_ok || target_ty >= ts.length) {
+        return false
+    }
+
+    const is_tuple = kindOf(tk[target_ty]) == Kind.Tuple
+    const tuple_first: u64 = tf[target_ty]
+    const bad_tuple = ts[target_ty] != 1 || tuple_first >= req.type_children.length
+
+    if (is_tuple && bad_tuple) {
+        return false
+    }
+
+    const child_ty: u64 = is_tuple ? req.type_children[tuple_first] : target_ty
+
+    const child_ok = match {
+        child_ty >= tk.length || child_ty >= tf.length => false,
+        child_ty >= ts.length => false,
+        kindOf(tk[child_ty]) != Kind.NativeReference => false,
+        _ => (ts[child_ty] & 1).is_not_zero
+    }
+
+    if (!child_ok) {
+        return false
+    }
+
+    const name_index: u64 = tf[child_ty]
+
+    if (name_index >= req.type_names.length || fn_index >= req.fn_externals.length) {
+        return false
+    }
+
+    const dispose_name = req.type_names[name_index]
+    const ext_opt = req.fn_externals[fn_index]
+
+    if (ext_opt.is_null) {
+        return false
+    }
+
+    const ext: u64 = ext_opt
+
+    if (ext >= req.ext_exports.length) {
+        return false
+    }
+
+    const export_name = req.ext_exports[ext]
+
+    if (export_name.is_not_null) {
+        return export_name == dispose_name
+    }
+
+    if (ext >= req.ext_members.length) {
+        return false
+    }
+
+    const members = req.ext_members[ext]
+
+    return members.is_not_empty && members[members.length - 1] == dispose_name
+}

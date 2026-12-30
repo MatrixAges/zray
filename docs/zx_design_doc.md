@@ -21,7 +21,7 @@ Call Input → computation (with inferred State/hooks/effect rows) → Output
 3. 局部变量只能使用 `const`；
 4. 函数不保存任何私有或隐式的跨调用状态；
 5. 函数结束后，局部变量和调用帧全部销毁；
-6. 业务失败优先作为普通输出值返回；有限错误通道仅支持静态错误集的 `throw error.<Name>` / `throw <err>` 与 `try` / `try!`，不使用动态异常对象或 `try { ... } catch`；
+6. 业务失败优先作为普通输出值返回；有限错误通道仅支持静态错误集的 `throw error.<Name>` / `throw <err>` 与 `try` / `try!`，不使用动态异常对象或 `try { ... } catch`（也不新增 `using` / `defer` 关键字；`owned ref` 由编译器按作用域自动 LIFO `defer`/`errdefer` 释放）；
 7. 业务数据通过 `<Call in={...}>` 传入；共享状态通过 `import { useState, useSelector, useDispatch } from "std:state"` 读写 `*.state.zx` 切片，由编译器自动推断读写集合并结合 `<Module>` 中的 `<State from="..." as="..." />` 静态校验；
 8. 无状态环境能力（如 `std:fs` / `std:time` / `std:http` / `std:log`）通过 `export declare capability` Effect Module 直接导入调用，并支持 RX `<Provider>` 静态单态化替换；数据库能力仍为保留设计；
 9. `.zx` 由 `zxc` 直接解析并 AOT 转译为 Zig，不依赖 TypeScript 编译器、Node.js 或 JavaScript Runtime。
@@ -828,7 +828,7 @@ export default function (in: Input): Output {
 需要区分两类失败：
 
 - **业务失败**：属于 `Output`，必须显式建模并正常返回；
-- **有限类型化错误通道**：支持通过 `throw error.<Name>` 或 `throw <err>`（`<err>` 须为有限错误集类型，通常源自 `const [err, value] = try ...` 判空窄化）提前退出，或使用 `try!`（无空格）向上传播（`core/error_effects` 静态推导全量错误集合并合并至外层 `try` / Zig `error{...}!T`，触发出错路径时跳过事务提交与 `Output` 包装）；禁止动态异常对象、`try { ... } catch` 或 `finally`。
+- **有限类型化错误通道**：支持通过 `throw error.<Name>` 或 `throw <err>`（`<err>` 须为有限错误集类型，通常源自 `const [err, value] = try ...` 判空窄化）提前退出，或使用 `try!`（无空格）向上传播（`core/error_effects` 静态推导全量错误集合并合并至外层 `try` / Zig `error{...}!T`，触发出错路径时跳过事务提交与 `Output` 包装）；禁止动态异常对象、`try { ... } catch` 或 `finally`。在 `throw` 与 `try` 早退路径上，局部 `owned ref` 绑定会自动按 LIFO 顺序 `errdefer`/`defer` 释放；手写 `const [err, v] = try ...` 后紧跟仅调用已注册 `owned ref` `dispose(...)` 并重抛 `err` 的 `if (err != null)` 会触发 `zxc lint --semantic` 警告 `redundant-manual-ref-dispose-try`（建议改用 `try!` 或交由编译器自动释放）。
 
 ---
 
@@ -840,10 +840,42 @@ export default function (in: Input): Output {
 2. 不可变对象展开仅更新变化字段，未修改的列表共享只读切片，不做默认深拷贝；
 3. 单次 Call 顶层或 `<Transaction>` 成功返回时原子发布新 epoch 与版本槽位，检测并拒绝并发冲突；
 4. 失败时回滚丢弃本次事务暂存更新（含副作用 `useEffect` / `<Emit>` 不触发）；
-5. 支持位置局部状态（`useState(initial)` / `useReducer` / `useMemo`）与 `useRef` 资源生命周期管理；
+5. 支持位置局部状态（`useState(initial)` / `useReducer` / `useMemo`）与 `owned ref` / `useRef` 确定性资源生命周期管理；
 6. 状态仅跨调用与请求保留于内存，不自动生成配置同步、文件锁、磁盘快照或重启恢复逻辑；旧规范已归档至 [Store 设计](archive/Store设计.md)。
 
 编译期通过生命周期分析保证长期状态只晋升持久存储（`promote_T`）与受控疏散（`SliceArena`），绝不悬挂已释放的请求 arena 指针，且不引入通用引用计数框架或专有动态 runtime。
+
+### 10.1 `owned ref` 确定性自动释放与 `createRef` 作用域形态
+
+zray 不新增 `using` 或 `defer` 关键字；资源释放完全基于 `.d.zx` 类型声明与静态作用域分析降级为普通 Zig `defer`/`errdefer`（零运行时、零引用计数、零动态表）：
+
+- **静态析构绑定**：`.d.zx` 中 `export declare ref Name { ownership: owned, dispose: closeFn, sync?: bool }` 绑定唯一的非抛错析构函数 `dispose: (x: Name) -> void`（`sync` 默认 `false`）。
+- **局部确定性 LIFO 释放**：直接持有、`T?` 包装或嵌套在结构体/元组/数组中的 `owned ref` 局部 `const` 绑定（以及未返回的 RX `$ctx.*` 步骤），在块/循环迭代退出与 `throw`/`try` 早退时按严格 LIFO 顺序自动释放。
+- **借用、所有权转移与覆写**：非 `dispose` 调用只读借用 `owned ref`；返回或移动时转移所有权（保留 `errdefer` 或零堆开销栈 bool 守卫 `var __zx_ref_live_* = true`）；显式调用 `dispose(x)` 提前消费且块退出不重复关闭；覆写持有 `owned ref` 的 `mut` 或 `loop` 状态槽位时会先释放旧句柄。
+- **静态拒绝**：禁止 `copy(owned_ref)`、释放后使用（use-after-dispose）、重复释放（double-dispose），以及在 `parallelMap` 或 RX `<Parallel>` 分支间共享 `sync: false`（默认）句柄。
+- **`createRef` 三种形态**：纯作用域槽位 `createRef<TxConn>({ dispose: closeTx })`（0 字节全局状态、无全局 `init`）、参数化作用域工厂 `createRef({ init: (prefix: string) => fsNative.mkWorkDir(prefix), dispose: removeWorkDir })`，以及仍可被 `<Provider ref="...">` 遮蔽的全局单例 `createRef({ init: () => ..., dispose })`。与 RX `<Provider ref="...">` 的包裹/自闭合语义及并发/悬垂检查见 [RX 设计文档](rx_design_doc.md#33-module-级-state-能力声明state--provider--dispatch--transaction)。
+
+`.d.zx` 声明（片段）：
+
+```zx
+export declare ref TxConn {
+    ownership: owned,
+    dispose: closeTx
+}
+
+export declare function closeTx(tx: TxConn): void
+```
+
+`*.state.zx` 作用域槽位与工厂（片段）：
+
+```zx
+export const currentTx = createRef<TxConn>({ dispose: closeTx })
+
+export const workDir = createRef({
+    init: (prefix: string) => fsNative.mkWorkDir(prefix),
+    dispose: removeWorkDir
+})
+```
 
 ---
 
@@ -1114,6 +1146,7 @@ const / tuple destructuring / if / switch / match / loop / walk / return / throw
 async / await / cancel / Task<T>
 Seq<T> / Cursor<T> / Cursor<Y, R> / Cursor<Y, R, N> / CursorStep<Y, R>
 std:state hooks (useState / useSelector / useDispatch) & useContext / useRef / useEffect / useEmit
+owned ref (zero-new-syntax LIFO defer/errdefer auto-disposal) & scoped/parameterized createRef
 Direct Effect Modules (std:fs / std:time / std:http / ...)
 scalar / string / optional / object / enum / immutable & loop-writable list / tuple / Map / Set / Vec / Atomic / AlignedSlice / PageRegion
 operators (arith, wrapping/saturating, bitwise, cmp, logic, ??) / template string / map / filter / reduce / copy / consuming list operations

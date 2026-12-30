@@ -1,0 +1,297 @@
+import { StatementKind } from "core/control_table/model"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import isOwnedRefDisposeCall from "./is_owned_ref_dispose"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const issues: Output = []
+
+    return loop({ b: 0, issues }, {
+        while: s => (
+            - s.b < in.control_block_first.length
+            - and s.b < in.control_block_count.length
+        ),
+        next: s => {
+            const first: u64 = in.control_block_first[s.b]
+            const count: u64 = in.control_block_count[s.b]
+
+            if (count >= 2) {
+                s.issues = loop({ offset: 0, items: s.issues }, {
+                    while: inner => inner.offset + 1 < count,
+                    next: inner => {
+                        const s0 = first + inner.offset
+                        const val = matchManualDisposeTry(in, s0, s0 + 1)
+
+                        if (val.is_not_null && val * 2 + 1 < in.expr_spans.length) {
+                            const start_i = val * 2
+
+                            inner.items = inner.items.push({
+                                span: {
+                                    start: in.expr_spans[start_i],
+                                    end: in.expr_spans[start_i + 1]
+                                },
+                                message:
+                                    "redundant-manual-ref-dispose-try: manual try-capture only disposes an owned ref before rethrowing; use try! or let the compiler dispose automatically on error"
+                            }).value
+                        }
+
+                        inner.offset += 1
+                    },
+                    return: inner => inner.items
+                })
+            }
+
+            s.b += 1
+        },
+        return: s => s.issues
+    })
+}
+
+function matchManualDisposeTry(req: Input, s0: u64, s1: u64): u64? {
+    const sk = req.control_statement_kinds
+    const sp = req.control_statement_payloads
+
+    const header_ok = match {
+        s1 >= sk.length || s1 >= sp.length => false,
+        sk[s0] != StatementKind.Destructure => false,
+        _ => sk[s1] == StatementKind.Branch
+    }
+
+    if (!header_ok) {
+        return null
+    }
+
+    const p0: u64 = sp[s0]
+    const p1: u64 = sp[s1]
+    const d_syms = req.control_destructure_symbols
+
+    const p0_ok = (
+        - p0 < req.control_destructure_values.length
+        - and p0 < req.control_destructure_first.length
+        - and p0 < req.control_destructure_count.length
+    )
+
+    const p1_ok = (
+        - p1 < req.control_branch_conditions.length
+        - and p1 < req.control_branch_yes.length
+        - and p1 < req.control_branch_no.length
+    )
+
+    if (!p0_ok || !p1_ok) {
+        return null
+    }
+
+    const val: u64 = req.control_destructure_values[p0]
+    const d_first: u64 = req.control_destructure_first[p0]
+
+    const capture_ok = (
+        - val < req.expr_kinds.length
+        - and req.expr_kinds[val] == ExpressionKind.Capture
+        - and req.control_destructure_count[p0].is_not_zero
+        - and d_first < d_syms.length
+    )
+
+    if (!capture_ok) {
+        return null
+    }
+
+    const err_opt = d_syms[d_first]
+
+    if (err_opt.is_null) {
+        return null
+    }
+
+    const err_sym: u32 = err_opt
+    const yes_blk: u64 = req.control_branch_yes[p1]
+    const no_blk: u64 = req.control_branch_no[p1]
+    const bfirsts = req.control_block_first
+    const bcounts = req.control_block_count
+    const cond_ok = isErrNotNullCheck(req, req.control_branch_conditions[p1], err_sym)
+
+    const branch_ok = match {
+        !cond_ok => false,
+        yes_blk >= bfirsts.length || yes_blk >= bcounts.length => false,
+        no_blk >= bfirsts.length || no_blk >= bcounts.length => false,
+        bcounts[no_blk].is_not_zero => false,
+        _ => isErrorBranchOnlyDisposes(req, yes_blk, err_sym)
+    }
+
+    if (!branch_ok) {
+        return null
+    }
+
+    return countSymbolReferences(req, err_sym) == 2 ? val : null
+}
+
+function isErrNotNullCheck(req: Input, cond: u64, err_sym: u32): bool {
+    const ek = req.expr_kinds
+    const el = req.expr_lhs
+    const er = req.expr_rhs
+
+    const ok = match {
+        cond >= ek.length || cond >= el.length => false,
+        cond >= er.length || ek[cond] != ExpressionKind.Binary => false,
+        _ => decodeBinaryOperator(er[cond]) == BinaryOperator.NotEqual
+    }
+
+    if (!ok) {
+        return false
+    }
+
+    const c_lhs: u64 = el[cond]
+
+    if (c_lhs + 1 >= req.expr_extra.length) {
+        return false
+    }
+
+    const left: u64 = req.expr_extra[c_lhs]
+    const right: u64 = req.expr_extra[c_lhs + 1]
+
+    const left_ok = left < ek.length && left < el.length
+    const right_ok = right < ek.length && right < el.length
+
+    if (!left_ok || !right_ok) {
+        return false
+    }
+
+    const left_none = ek[left] == ExpressionKind.None
+    const right_none = ek[right] == ExpressionKind.None
+    const left_err = ek[left] == ExpressionKind.Reference && el[left] == err_sym
+    const right_err = ek[right] == ExpressionKind.Reference && el[right] == err_sym
+    const left_check = left_none && right_err
+    const right_check = right_none && left_err
+
+    return left_check || right_check
+}
+
+function isErrorBranchOnlyDisposes(req: Input, yes_blk: u64, err_sym: u32): bool {
+    const y_first: u64 = req.control_block_first[yes_blk]
+    const y_count: u64 = req.control_block_count[yes_blk]
+    const sk = req.control_statement_kinds
+    const sp = req.control_statement_payloads
+
+    if (y_count < 2) {
+        return false
+    }
+
+    const last_stmt = y_first + y_count - 1
+
+    if (last_stmt >= sk.length || last_stmt >= sp.length) {
+        return false
+    }
+
+    const all_disposes = loop({ k: 0, ok: true }, {
+        while: s => s.ok && s.k + 1 < y_count,
+        next: s => {
+            const st = y_first + s.k
+            const payload: u64 = sp[st]
+            const is_eval = sk[st] == StatementKind.Evaluate
+            const in_evals = payload < req.control_evaluations.length
+            const eval_ok = is_eval && in_evals
+
+            if (!eval_ok) {
+                s.ok = false
+            } else {
+                const eval_row = req.control_evaluations[payload]
+
+                s.ok = isOwnedRefDisposeCall({ req, row: eval_row })
+            }
+            s.k += 1
+        },
+        return: s => s.ok
+    })
+
+    const last_payload: u64 = sp[last_stmt]
+
+    const tail_ok = match {
+        !all_disposes => false,
+        sk[last_stmt] != StatementKind.Result => false,
+        _ => last_payload < req.control_results.length
+    }
+
+    if (!tail_ok) {
+        return false
+    }
+
+    const res_opt = req.control_results[last_payload]
+
+    return res_opt.is_not_null ? isRethrowOf(req, res_opt, err_sym) : false
+}
+
+function unwrapExpr(req: Input, row: u64): u64 {
+    const ek = req.expr_kinds
+    const el = req.expr_lhs
+
+    return loop({ r: row, steps: 0 }, {
+        while: s => (
+            - s.steps < 8
+            - and s.r < ek.length
+            - and s.r < el.length
+            - and ek[s.r] == ExpressionKind.OptionalValue
+        ),
+        next: s => {
+            s.r = el[s.r]
+            s.steps += 1
+        },
+        return: s => s.r
+    })
+}
+
+function isRethrowOf(req: Input, row: u64, err_sym: u32): bool {
+    const ek = req.expr_kinds
+    const el = req.expr_lhs
+    const unwrapped = unwrapExpr(req, row)
+
+    if (unwrapped >= ek.length || unwrapped >= el.length) {
+        return false
+    }
+
+    const kind = ek[unwrapped]
+
+    if (kind == ExpressionKind.Reference) {
+        return el[unwrapped] == err_sym
+    }
+
+    const has_rhs = unwrapped < req.expr_rhs.length
+    const is_unary = kind == ExpressionKind.Unary && has_rhs
+
+    if (!is_unary) {
+        return false
+    }
+
+    const op = decodeUnaryOperator(req.expr_rhs[unwrapped])
+
+    if (op != UnaryOperator.Throw) {
+        return false
+    }
+
+    const inner = unwrapExpr(req, el[unwrapped])
+    const ref_ok = inner < ek.length && inner < el.length
+
+    return ref_ok && ek[inner] == ExpressionKind.Reference && el[inner] == err_sym
+}
+
+function countSymbolReferences(req: Input, sym: u32): u64 {
+    const ek = req.expr_kinds
+    const el = req.expr_lhs
+
+    return loop({ r: 0, count: 0 }, {
+        while: s => s.r < ek.length && s.r < el.length,
+        next: s => {
+            if (ek[s.r] == ExpressionKind.Reference && el[s.r] == sym) {
+                s.count += 1
+            }
+
+            s.r += 1
+        },
+        return: s => s.count
+    })
+}

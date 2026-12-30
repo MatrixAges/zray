@@ -449,6 +449,7 @@ const out: { state: State, value: Value } = walk({
 - **抛出有限错误**：`throw error.<Name>` 或 `throw <err>`（`err` 为有限错误集值）。**已支持在 `loop` 和 `walk` 内部直接 `throw`**，严禁再写 `s.err = 1` 出循环再 `throw` 的绕写！
 - **捕获错误**：`const [err, value] = try fn(arg)`——**必须平坦双槽解构**（不可嵌套解构或单槽）；`try` 表达式本身不透传左侧目标类型提示。
 - **断言无错**：`try! fn(arg)`（`try` 与 `!` 间无空格）。
+- **`owned ref` 早退自动释放（零新关键字）**：不设 `using`/`defer` 关键字；局部 `const`（含未返回的 RX `$ctx.*` 步骤）持有 `owned ref` 时，在 `throw` 与 `try` 早退路径上由编译器自动按 LIFO 顺序 `errdefer`/`defer` 释放。若 `const [err, v] = try ...` 紧跟只对已注册 `owned ref` 调用 `dispose(...)` 并重抛 `err` 的 `if (err != null)` 分支，`zxc lint --semantic` 会发出警告 `redundant-manual-ref-dispose-try`（建议改用 `try!` 或交给编译器自动释放）。
 
 ### 2.9 SIMD `Vec<T, N>`、并行、异步、系统原语与 C 导出
 
@@ -537,6 +538,17 @@ export default function (in: Input): Output {
 - **`"std:state"` 完整导出**：`createState`、`createSelector`、`createAction`、`createAdapter`、`createListener`、`createRef`、`createContext`、`configureState`；hooks：`useState`、`useReducer`、`useSelector`（无参或按选择器精确传参）、`useDispatch`、`useMemo`、`useRef`、`useEffect`、`useContext`、`useEmit`。
 - **Gateway 请求上下文 hooks**：`useRequest`、`useSignal`、`useDeadline`。
 
+#### `owned ref` 确定性自动释放与 `createRef` 作用域形态
+
+- **声明与零新关键字**：不新增 `using`/`defer` 关键字；在 `.d.zx` 中通过 `export declare ref Name { ownership: owned, dispose: closeFn, sync?: bool }` 静态绑定唯一的非抛错析构函数 `dispose: (x: Name) -> void`（`sync` 默认为 `false`）。
+- **局部确定性 LIFO 释放**：普通局部 `const` 绑定及未返回的 RX `$ctx.*` 步骤只要持有 `owned ref`（直接持有、`T?` 可空包装，或嵌套在结构体/元组/数组中），均由编译器降为普通 Zig `defer`/`errdefer`，在块/循环迭代退出以及 `throw`/`try` 早退时按严格 LIFO 顺序自动释放（零运行时、零引用计数、零动态表）。
+- **借用、移动、显式释放与覆写**：非 `dispose` 调用只读借用 `owned ref`；返回或移交所有权时转移出当前作用域（保留 `errdefer` 或零堆开销栈上 bool 守卫 `var __zx_ref_live_* = true`）；显式调用已注册的 `dispose(x)` 会提前消费 `x`，块退出不再重复关闭；覆写持有 `owned ref` 的 `mut` 或 `loop` 状态槽位时会先释放旧句柄。
+- **静态拒绝**：禁止 `copy(owned_ref)`，禁止释放后使用（use-after-dispose）与重复释放（double-dispose），`sync: false`（默认）禁止跨 `parallelMap` 或 RX `<Parallel>` 分支共享。
+- **`createRef` 三种形态**：
+    - 纯作用域槽位（0 字节全局状态，无全局 `init`）：`export const currentTx = createRef<TxConn>({ dispose: closeTx })`
+    - 参数化作用域工厂：`export const workDir = createRef({ init: (prefix: string) => fsNative.mkWorkDir(prefix), dispose: removeWorkDir })`
+    - 全局单例（仍支持，并可在 `<Provider ref="...">` 内被局部遮蔽）：`createRef({ init: () => ..., dispose })`
+
 #### 全部平台无关标准库模块（`import mod from "std:..."`）
 
 - **纯值与算法**：`std:integer`、`std:float`、`std:float/codec`、`std:math`、`std:string`、`std:bytes`、`std:bytes/scan`、`std:utf`、`std:encoding`、`std:encoding/codec`、`std:json`、`std:csv`、`std:url`、`std:url/search_params`、`std:querystring`、`std:path`、`std:regex`、`std:zlib`、`std:compress`、`std:hash`、`std:crypto`、`std:crypto/blake3`、`std:bitset`、`std:rand`、`std:simd`、`std:cli`。
@@ -579,15 +591,21 @@ export default function (in: Input): Output {
 | `<Task name="..." out?={...}>`                                               | 为一组步骤命名。顺序 Task 写 `out={...}`（花括号表达式，禁字符串路径）聚合结果到 `$ctx.task.<name>`，**与同一 Task 内 `<Return>` 互斥**；无 `out` 时作局部分组，其 `<Return>` 结束外层模块/分支；**禁止 Task 直接嵌套 Task**                                                                                                                                                                                       |
 | `<Parallel>`                                                                 | 并发执行彼此独立的 `<Task>` 或 `<Call>`；直属 `<Task>` 用 `<Return>` 产出 `$ctx.task.<name>`；按编译期 State effect 行自动放行只读与不相交 slice 写并拦截冲突写                                                                                                                                                                                                                                                    |
 | `<State from as />`                                                          | 声明模块可访问的 `*.state.zx` 能力边界；RX 表达式经 `$state.<alias>` 只读访问不可变视图                                                                                                                                                                                                                                                                                                                            |
-| `<Provider>`                                                                 | 支持容器包裹 `<Provider ...> ... </Provider>`（出块自动恢复外层，`$ctx.*` 跨块透明）及向后兼容的自闭合 `<Provider ... />`；按子树静态单态化替换 State 根（`state={...}`）、上下文（`context="..." value={...}`）或能力实现（`capability="cap"` / `capability="cap.method"`、`with="..."`、可选 `args={{ ... }}`）                                                                                                  |
+| `<Provider>`                                                                 | 支持容器包裹 `<Provider ...> ... </Provider>`（出块自动恢复外层，`$ctx.*` 跨块透明）及自闭合 `<Provider ... />`（按序作用于外围块后续节点，不提升到更早 `<Call>` 之前）；覆盖 4 种模式：State 根（`state={...}`）、上下文（`context="..." value={...}`）、作用域资源（`ref="..." value={...}` 或 `args={...}`）及能力实现（`capability="cap"` / `capability="cap.method"`、`with="..."`、可选 `args={{ ... }}`）   |
 | `<Dispatch action="alias.reducer" payload?={...} />`                         | 向已声明的 State 分发 reducer 动作更新共享状态                                                                                                                                                                                                                                                                                                                                                                     |
 | `<Transaction> ... </Transaction>`                                           | 将内部多项 State 更新作为原子提交/回滚执行                                                                                                                                                                                                                                                                                                                                                                         |
 | `<Emit ... />`                                                               | 发出业务事件触发监听器 DAG 调度                                                                                                                                                                                                                                                                                                                                                                                    |
 | `<Import ... />`                                                             | 声明可选模块组合依赖（直接 `<Call>` 无需重复写；无别名、不触发执行）                                                                                                                                                                                                                                                                                                                                               |
 
-#### 容器式 `<Provider>`、洋葱包装与 `Context` 注入
+#### 容器式 `<Provider>`、洋葱包装、`Context` 注入与作用域 `ref`
 
-- **容器作用域与向后兼容**：`<Provider context="..." value={...}>`、`<Provider state={...}>` 与 `<Provider capability="..." with="..." args={...}>` 均支持容器包裹 `<Provider ...> ... </Provider>`；支持任意层嵌套，离开 `</Provider>` 立即自动恢复外层绑定，块内产出的 `$ctx.*` 对块外完全透明（同时保留无子节点自闭合 `<Provider ... />` 对当前外围块剩余步骤生效的兼容语义）。
+- **容器作用域与自闭合顺序语义**：4 种模式（`capability`、`context`、`state`、`ref`）均支持容器包裹 `<Provider ...> ... </Provider>` 与自闭合 `<Provider ... />`。包裹式支持任意层嵌套，离开 `</Provider>` 立即自动恢复外层绑定（`ref` 按 LIFO 释放），块内产出的 `$ctx.*` 对块外透明。自闭合 `<Provider ... />` 按源码顺序仅对当前外围块中的**后续节点**生效（**不会**提升到更早的 `<Call>` 之前），并在外围块退出时以及 `<If>` 真分支内紧邻 `<Else>` 之前按 LIFO 顺序清理。
+- **`<Provider ref="...">` 互斥与所有权校验**：
+    - `ref` 只能搭配可选的 `value` 或 `args`，严禁与 `capability`/`context`/`state` 混用。
+    - `<Provider ref="./db.state.currentTx" value={$ctx.begin_tx}>`（或 `args={...}`）接管 `$ctx.begin_tx` 所有权，离开 Provider/块后不可再复用 `$ctx.begin_tx`。
+    - 对纯作用域或参数化 `createRef` 调用 `useRef` 时若无外围 `<Provider ref="...">`，编译期直接报错。
+    - 在 `<Provider ref="...">` 内部注册的 `useEffect` 不得捕获该短生命周期作用域 `ref`（防悬垂引用）。
+    - `<Parallel>` 外层 `<Provider ref="...">` 被多个分支共享时要求 `sync: true`；各分支内部各自声明的 `<Provider ref="...">` 允许 `sync: false`。
 - **`capability="cap"` vs `capability="cap.method"`**：写 `capability="logger"` 时替换整组能力（可达调用图中任何被调用方法缺失仍报错，守护测试沙箱）；写 `capability="logger.error"` 时仅单方法直绑 `error`，`with` 可指向默认导出单函数的 `.zx` 或含同名导出的模块，同能力其余方法（如 `info`/`warn`）自动透传外层。
 - **统一 `with` 洋葱叠加与截断语义**：被包裹节点永远命中最近内层 `<Provider>`；若内层 `with` 实现内部**调用**了同能力，因实现本身处于外层 `<Provider>` 作用域中，编译期自动串接外层形成洋葱叠加；若内层实现**未调用**同能力（如静默替身或 `std:test/log`），则直接覆盖截断外层。子 `.rx` 模块内若仍保留对原能力的调用，父模块外层 `<Provider>` 同样在跨模块封口边界上继续叠加。
 - **`args={{ ... }}` 与 `useEffect` / `TestTier`**：`args={{ ... }}` 仅允许与 `capability` + `with` 搭配；纯常量/字面量 `args` 在克隆期直接内联为结构化常量 IR（零额外参数），含 `$in`/`$ctx`/`$state` 的动态 `args` 通过只读证据槽沿纯 ZX 辅助函数链自动冒泡；`useEffect` 继承所在 `<Call>` 的词法 `<Provider>` 栈（独立 `*.listener.zx` 仅受入口根部 `<Provider>` 约束）。`TestTier` 缓存键中的 `ProviderBinding` 摘要按作用域层级保序生成，并计入目标方法（含 `.method`）与 `args` 表达式。
@@ -787,6 +805,7 @@ export type * from "./types"
 - 手写线性查找循环 → 改 `.find` / `.findIndex` / `.indexOf` / `.includes` / `.some`。
 - 2 元组 `[0]`/`[1]` → 改 `.value`/`.part`；3–6 元组 `[0]`..`[5]` → 改 `.first`..`.sixth`/`.last`。
 - `flag == true` / `flag != false` / `flag ? true : false` → 直接用 `flag` 或 `!flag`。
+- `redundant-manual-ref-dispose-try`（`zxc lint --semantic` **警告**）：`const [err, v] = try ...` 后紧跟仅对已注册 `owned ref` 调用 `dispose(...)` 并重抛 `err` 的 `if (err != null)` 分支 → 建议改用 `try!` 或交给编译器自动按 LIFO 释放。
 - 7 条 `warning[generator]`：`prefer-generator-single-pass`、`prefer-generator-producer`、`prefer-yield-spread`、`generator-unnecessary-collect`、`generator-trivial-passthrough`、`prefer-cursor-step`、`prefer-cursor-machine`。
 - 3 条避坑 `warning[pitfall]`（`zxc lint` 源码提示）：`copy-map-get-then-set`（用 `mut bucket = m.get(k) ?? init` 替代 `copy(m.get(k))` + `m.set`）、`prefer-mut-struct-roundtrip`（用局部 `mut` 投影或 `mut` 辅助函数替代返回重构并覆盖同变量的整结构回传，或单轮假 `loop`）、`prefer-typed-json-decode`（当 `json.parse` / `json.tryParse` 产出的 `JsonValue` 不逃逸且仅通过 `JsonValue.Object(...)` 配静态字符串字面量 `.key` 拆解时，改用零中间 DOM 的 `json.decode` / `json.tryDecode`）。
 

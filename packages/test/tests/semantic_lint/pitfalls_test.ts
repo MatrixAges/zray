@@ -6,15 +6,16 @@ type Example = {
     source: string
     file?: string
     warns: boolean
+    extraFiles?: Record<string, string>
 }
 
 function pitfall(rule: string, examples: Record<string, Example>) {
-    for (const [name, { source, file = 'main.zx', warns }] of Object.entries(examples)) {
+    for (const [name, { source, file = 'main.zx', warns, extraFiles }] of Object.entries(examples)) {
         test(`pitfall lint / ${rule} / ${name}`, () => {
-            const semantic = rule === 'discarded-allocating-call'
-            const files: Record<string, string> = { [file]: source }
+            const semantic = rule === 'discarded-allocating-call' || rule === 'redundant-manual-ref-dispose-try'
+            const files: Record<string, string> = { ...extraFiles, [file]: source }
 
-            if (semantic) {
+            if (semantic && !('pkg.yaml' in files)) {
                 files['pkg.yaml'] = 'name: pitfalls\nversion: 1.0.0\n\nexports:\n  .: main.zx\n'
             }
 
@@ -790,5 +791,151 @@ export default function (in: Input): Output {
     return ev.id
 }
 `
+    }
+})
+
+const stream_extra_files: Record<string, string> = {
+    'pkg.yaml': `name: pitfalls
+version: 1.0.0
+
+exports:
+  .: main.zx
+native_interfaces:
+  - specifier: zig:stream
+    path: stream.d.zx
+    module: stream
+`,
+    'stream.d.zx': `export enum Error {
+    IoFailure
+}
+
+export declare ref Stream {
+    ownership: owned,
+    dispose: closeStream,
+    sync: false
+}
+
+export declare function openStream(id: u64): Stream
+export declare function tryRead(s: Stream, fail: bool): u64 throws { IoFailure }
+export declare function closeStream(s: Stream): void
+export declare function logStream(s: Stream): void
+`
+}
+
+function streamMain(body: string, named: string[] = []): string {
+    const named_import = named.length > 0 ? `import { ${named.join(', ')} } from "zig:stream"\n` : ''
+
+    return `import stream from "zig:stream"
+${named_import}
+export type Input = bool
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    ${body}
+}
+`
+}
+
+pitfall('redundant-manual-ref-dispose-try', {
+    'single owned ref dispose and rethrow': {
+        warns: true,
+        extraFiles: stream_extra_files,
+        source: streamMain(
+            `const s = stream.openStream(1)
+
+    const [err, n] = try stream.tryRead(s, in)
+
+    if (err.is_not_null) {
+        closeStream(s)
+
+        throw err
+    }
+
+    return n`,
+            ['closeStream']
+        )
+    },
+    'two owned refs LIFO dispose and rethrow': {
+        warns: true,
+        extraFiles: stream_extra_files,
+        source: streamMain(
+            `const a = stream.openStream(1)
+    const b = stream.openStream(2)
+
+    const [err, n] = try stream.tryRead(b, in)
+
+    if (err.is_not_null) {
+        closeStream(b)
+        closeStream(a)
+
+        throw err
+    }
+
+    return n`,
+            ['closeStream']
+        )
+    },
+    'fallback return does not warn': {
+        warns: false,
+        extraFiles: stream_extra_files,
+        source: streamMain(
+            `const s = stream.openStream(1)
+
+    const [err, n] = try stream.tryRead(s, in)
+
+    if (err.is_not_null) {
+        closeStream(s)
+
+        return 0
+    }
+
+    return n`,
+            ['closeStream']
+        )
+    },
+    'extra non-dispose call in error branch does not warn': {
+        warns: false,
+        extraFiles: stream_extra_files,
+        source: streamMain(
+            `const s = stream.openStream(1)
+
+    const [err, n] = try stream.tryRead(s, in)
+
+    if (err.is_not_null) {
+        logStream(s)
+        closeStream(s)
+
+        throw err
+    }
+
+    return n`,
+            ['closeStream', 'logStream']
+        )
+    },
+    'non-dispose call only does not warn': {
+        warns: false,
+        extraFiles: stream_extra_files,
+        source: streamMain(
+            `const s = stream.openStream(1)
+
+    const [err, n] = try stream.tryRead(s, in)
+
+    if (err.is_not_null) {
+        logStream(s)
+
+        throw err
+    }
+
+    return n`,
+            ['logStream']
+        )
+    },
+    'direct try! does not warn': {
+        warns: false,
+        extraFiles: stream_extra_files,
+        source: streamMain(`const s = stream.openStream(1)
+
+    return try! stream.tryRead(s, in)`)
     }
 })
