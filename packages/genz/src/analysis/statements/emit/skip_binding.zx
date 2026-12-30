@@ -1,8 +1,10 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import { contains as containsOwnedRef } from "../../owned_ref"
+
 import type { Input as Statement } from "./model"
 
-export type Input = { source: Statement, params: u32[] }
+export type Input = { source: Statement, params: u32[], owned_ref_active: bool }
 
 export type Output = bool
 
@@ -18,6 +20,23 @@ export default function (in: Input): Output {
 
     if (context.used[symbol]) {
         return false
+    }
+
+    const track_owned = (
+        - in.owned_ref_active
+        - and symbol.is_not_zero
+        - and symbol < context.symbol_types.length
+    )
+
+    if (track_owned) {
+        const is_owned = containsOwnedRef({
+            types: context.types,
+            id: context.symbol_types[symbol]
+        })
+
+        if (is_owned) {
+            return false
+        }
     }
 
     const value: u64 = context.control.constant_values[payload]

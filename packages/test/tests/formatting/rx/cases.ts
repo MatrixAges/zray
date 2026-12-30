@@ -189,6 +189,13 @@ const cases: Array<Case> = [
         source: '<Module>\n <Call fn="begin_tx" in={$in.account_id} />\n <Provider ref="./db.state.current_tx" value={$ctx.begin_tx}>\n  <Provider\n   ref="./workspace.state.work_dir"\n   args={$in.request_id}>\n   <Call fn="stage" in={$in.files} />\n   <Call fn="commit_tx" />\n  </Provider>\n </Provider>\n <Return value={$ctx.stage} />\n</Module>\n',
         expected:
             '<Module>\n    <Call fn="begin_tx" in={$in.account_id} />\n\n    <Provider ref="./db.state.current_tx" value={$ctx.begin_tx}>\n        <Provider\n            ref="./workspace.state.work_dir"\n            args={$in.request_id}\n        >\n            <Call fn="stage" in={$in.files} />\n\n            <Call fn="commit_tx" />\n        </Provider>\n    </Provider>\n\n    <Return value={$ctx.stage} />\n</Module>\n'
+    },
+    {
+        name: 'self-closing Provider ref with value and args formats and stays idempotent',
+        file: 'provider_ref_self_closing.rx',
+        source: '<Module>\n <Provider ref="./workspace.state.work_dir" args={$in.request_id} />\n <Call fn="begin_tx" in={$in.account_id} />\n <Provider\n  ref="./db.state.current_tx"\n  value={$ctx.begin_tx} />\n <Call fn="stage" in={$in.files} />\n <Return value={$ctx.stage} />\n</Module>\n',
+        expected:
+            '<Module>\n    <Provider ref="./workspace.state.work_dir" args={$in.request_id} />\n\n    <Call fn="begin_tx" in={$in.account_id} />\n\n    <Provider\n        ref="./db.state.current_tx"\n        value={$ctx.begin_tx}\n    />\n\n    <Call fn="stage" in={$in.files} />\n\n    <Return value={$ctx.stage} />\n</Module>\n'
     }
 ]
 

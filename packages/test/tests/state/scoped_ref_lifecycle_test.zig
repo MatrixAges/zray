@@ -1366,3 +1366,451 @@ test "SR-2 statically rejects uncovered scoped useRef, $ctx reuse after Provider
         "Call.fn needs in or a preceding output in the same sequence",
     );
 }
+
+test "SR-2b self-closing <Provider ref> applies module-wide and disposes at enclosing block exit" {
+    const allocator = std.testing.allocator;
+
+    const begin_tx_zx =
+        \\import { openStream } from "zig:stream"
+        \\
+        \\import type { Stream } from "zig:stream"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = Stream
+        \\
+        \\export default function (in: Input): Output {
+        \\    return openStream(in)
+        \\}
+        \\
+    ;
+
+    const read_both_zx =
+        \\import { useRef } from "std:state"
+        \\import { readStream } from "zig:stream"
+        \\
+        \\import { current_tx, work_dir } from "./db.state"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const tx = useRef(current_tx)
+        \\    const dir = useRef(work_dir)
+        \\
+        \\    return in + readStream(tx.current) + readStream(dir.current)
+        \\}
+        \\
+    ;
+
+    const read_global_zx =
+        \\import { useRef } from "std:state"
+        \\import { readStream } from "zig:stream"
+        \\
+        \\import { global_stream } from "./db.state"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const g = useRef(global_stream)
+        \\
+        \\    return readStream(g.current)
+        \\}
+        \\
+    ;
+
+    const read_pool_zx =
+        \\import { useRef } from "std:state"
+        \\import { readPool } from "zig:stream"
+        \\
+        \\import { shared_pool } from "./db.state"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const p = useRef(shared_pool)
+        \\
+        \\    return readPool(p.current, in)
+        \\}
+        \\
+    ;
+
+    const read_work_only_zx =
+        \\import { useRef } from "std:state"
+        \\import { readStream } from "zig:stream"
+        \\
+        \\import { work_dir } from "./db.state"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const d = useRef(work_dir)
+        \\
+        \\    return readStream(d.current)
+        \\}
+        \\
+    ;
+
+    const touch_work_zx =
+        \\import { useRef } from "std:state"
+        \\import { readStream } from "zig:stream"
+        \\
+        \\import { work_dir } from "./db.state"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = void
+        \\
+        \\export default function (in: Input): Output {
+        \\    const d = useRef(work_dir)
+        \\    const id = readStream(d.current)
+        \\
+        \\    if (id > 0) {
+        \\        return
+        \\    }
+        \\}
+        \\
+    ;
+
+    const read_raw_zx =
+        \\import { readStream } from "zig:stream"
+        \\
+        \\import type { Stream } from "zig:stream"
+        \\
+        \\export type Input = Stream
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return readStream(in)
+        \\}
+        \\
+    ;
+
+    const zx_sources = [_]ProjectSource{
+        .{ .path = "db.state.zx", .source = sr2_state_zx },
+        .{ .path = "begin_tx.zx", .source = begin_tx_zx },
+        .{ .path = "read_both.zx", .source = read_both_zx },
+        .{ .path = "read_global.zx", .source = read_global_zx },
+        .{ .path = "read_pool.zx", .source = read_pool_zx },
+        .{ .path = "read_work_only.zx", .source = read_work_only_zx },
+        .{ .path = "touch_work.zx", .source = touch_work_zx },
+        .{ .path = "read_raw.zx", .source = read_raw_zx },
+    };
+
+    // 1. Module-top self-closing <Provider ref> applying across direct calls, sub-module, If/Else,
+    //    Parallel (sync: true), and mid-module value takeover before read_both.
+    const sub_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <Call fn="read_work_only" />
+        \\    <Call fn="read_pool" in={$in + $ctx.read_work_only} />
+        \\
+        \\    <Return value={$ctx.read_pool} />
+        \\</Module>
+    ;
+
+    const main_rx_1 =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <Provider ref="./db.state.work_dir" args={$in + 10} />
+        \\    <Provider ref="./db.state.global_stream" />
+        \\    <Provider ref="./db.state.shared_pool" args={500} />
+        \\
+        \\    <Call module="sub.rx" in={1} />
+        \\
+        \\    <If on={$in == 99}>
+        \\        <Task name="branch_w" out={$ctx.read_work_only}>
+        \\            <Call fn="read_work_only" />
+        \\        </Task>
+        \\        <Else>
+        \\            <Task name="branch_g" out={$ctx.read_global}>
+        \\                <Call fn="read_global" />
+        \\            </Task>
+        \\        </Else>
+        \\    </If>
+        \\
+        \\    <Parallel>
+        \\        <Task name="p1">
+        \\            <Provider ref="./db.state.work_dir" args={701} />
+        \\            <Call fn="read_work_only" />
+        \\            <Call fn="read_pool" in={$ctx.read_work_only} />
+        \\            <Return value={$ctx.read_pool} />
+        \\        </Task>
+        \\
+        \\        <Task name="p2">
+        \\            <Provider ref="./db.state.work_dir" args={702} />
+        \\            <Call fn="read_work_only" />
+        \\            <Call fn="read_pool" in={$ctx.read_work_only} />
+        \\            <Return value={$ctx.read_pool} />
+        \\        </Task>
+        \\    </Parallel>
+        \\
+        \\    <Call fn="read_work_only" />
+        \\    <Call fn="read_global" />
+        \\
+        \\    <Call fn="begin_tx" in={$in} />
+        \\    <Provider ref="./db.state.current_tx" value={$ctx.begin_tx} />
+        \\    <Call fn="read_both" in={$ctx.sub} />
+        \\
+        \\    <Return value={$ctx.read_work_only + $ctx.read_global + $ctx.read_both + $ctx.task.p1 + $ctx.task.p2} />
+        \\</Module>
+    ;
+
+    var wrapped_1 = try inferRxProject(
+        allocator,
+        "main.rx",
+        &.{
+            .{ .path = "main.rx", .source = main_rx_1 },
+            .{ .path = "sub.rx", .source = sub_rx },
+        },
+        &zx_sources,
+    );
+
+    defer wrapped_1.deinit();
+
+    const res_1 = &wrapped_1.res;
+
+    if (res_1.value == .diagnostic) {
+        std.debug.print(
+            "unexpected SR-2b RX diagnostic ({s}): {s}\n",
+            .{ res_1.value.diagnostic.code, res_1.value.diagnostic.message },
+        );
+    }
+
+    try std.testing.expect(res_1.value == .contract);
+
+    const inits = try rx_analysis.store.collectLibraryInitializers(
+        allocator,
+        allocator,
+        &res_1.value.contract,
+    );
+
+    defer allocator.free(inits);
+
+    try std.testing.expectEqual(@as(usize, 0), inits.len);
+
+    var analyzed_1 = compiler.AnalysisResult{
+        .arena = std.heap.ArenaAllocator.init(allocator),
+        .value = .{ .ir = res_1.value.contract.program },
+        .nominal_types = res_1.value.contract.nominal_types,
+    };
+
+    defer analyzed_1.deinit();
+
+    var bundle_1 = try compiler.zig.emitModules(allocator, &analyzed_1);
+
+    defer bundle_1.deinit();
+
+    try expectValidZigAst(allocator, bundle_1.types);
+    try expectValidZigAst(allocator, bundle_1.entry.source);
+    for (bundle_1.modules) |mod| try expectValidZigAst(allocator, mod.source);
+
+    // 2. Self-closing <Provider ref> nested inside an outer wrapping <Provider ref>
+    const main_rx_2 =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <Provider ref="./db.state.global_stream">
+        \\        <Provider ref="./db.state.work_dir" args={10} />
+        \\
+        \\        <Call fn="read_global" />
+        \\        <Call fn="read_work_only" />
+        \\    </Provider>
+        \\
+        \\    <Return value={$ctx.read_global + $ctx.read_work_only} />
+        \\</Module>
+    ;
+
+    var wrapped_2 = try inferRxProject(
+        allocator,
+        "main.rx",
+        &.{.{ .path = "main.rx", .source = main_rx_2 }},
+        &zx_sources,
+    );
+
+    defer wrapped_2.deinit();
+
+    const res_2 = &wrapped_2.res;
+
+    if (res_2.value == .diagnostic) {
+        std.debug.print(
+            "unexpected SR-2b nested RX diagnostic ({s}): {s}\n",
+            .{ res_2.value.diagnostic.code, res_2.value.diagnostic.message },
+        );
+    }
+
+    try std.testing.expect(res_2.value == .contract);
+
+    var analyzed_2 = compiler.AnalysisResult{
+        .arena = std.heap.ArenaAllocator.init(allocator),
+        .value = .{ .ir = res_2.value.contract.program },
+        .nominal_types = res_2.value.contract.nominal_types,
+    };
+
+    defer analyzed_2.deinit();
+
+    var bundle_2 = try compiler.zig.emitModules(allocator, &analyzed_2);
+
+    defer bundle_2.deinit();
+
+    try expectValidZigAst(allocator, bundle_2.types);
+    try expectValidZigAst(allocator, bundle_2.entry.source);
+    for (bundle_2.modules) |mod| try expectValidZigAst(allocator, mod.source);
+
+    // 3. void-output <Module> with self-closing <Provider ref> and implicit void return
+    const main_rx_3 =
+        \\<Module>
+        \\    <Args in={u64} out={void} />
+        \\
+        \\    <Provider ref="./db.state.work_dir" args={$in} />
+        \\
+        \\    <Call fn="touch_work" />
+        \\</Module>
+    ;
+
+    var wrapped_3 = try inferRxProject(
+        allocator,
+        "main.rx",
+        &.{.{ .path = "main.rx", .source = main_rx_3 }},
+        &zx_sources,
+    );
+
+    defer wrapped_3.deinit();
+
+    const res_3 = &wrapped_3.res;
+
+    if (res_3.value == .diagnostic) {
+        std.debug.print(
+            "unexpected SR-2b void RX diagnostic ({s}): {s}\n",
+            .{ res_3.value.diagnostic.code, res_3.value.diagnostic.message },
+        );
+    }
+
+    try std.testing.expect(res_3.value == .contract);
+
+    var analyzed_3 = compiler.AnalysisResult{
+        .arena = std.heap.ArenaAllocator.init(allocator),
+        .value = .{ .ir = res_3.value.contract.program },
+        .nominal_types = res_3.value.contract.nominal_types,
+    };
+
+    defer analyzed_3.deinit();
+
+    var bundle_3 = try compiler.zig.emitModules(allocator, &analyzed_3);
+
+    defer bundle_3.deinit();
+
+    try expectValidZigAst(allocator, bundle_3.types);
+    try expectValidZigAst(allocator, bundle_3.entry.source);
+    for (bundle_3.modules) |mod| try expectValidZigAst(allocator, mod.source);
+
+    // 4. Rejection A: reusing $ctx.begin_tx after self-closing <Provider ref value=...> took ownership
+    try expectRxProjectRejected(
+        allocator,
+        "main.rx",
+        &.{.{
+            .path = "main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\    <Call fn="begin_tx" in={$in} />
+            \\    <Provider ref="./db.state.current_tx" value={$ctx.begin_tx} />
+            \\    <Call fn="read_raw" in={$ctx.begin_tx} />
+            \\    <Return value={$ctx.read_raw} />
+            \\</Module>
+            ,
+        }},
+        &zx_sources,
+        "consumed",
+    );
+
+    // 5. Rejection B: self-closing <Provider ref> inside <If> then-branch does not leak into <Else>
+    try expectRxProjectRejected(
+        allocator,
+        "main.rx",
+        &.{.{
+            .path = "main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\    <If on={$in > 0}>
+            \\        <Provider ref="./db.state.work_dir" args={$in} />
+            \\        <Call fn="read_work_only" />
+            \\        <Return value={$ctx.read_work_only} />
+            \\        <Else>
+            \\            <Call fn="read_work_only" />
+            \\            <Return value={$ctx.read_work_only} />
+            \\        </Else>
+            \\    </If>
+            \\</Module>
+            ,
+        }},
+        &zx_sources,
+        "requires an enclosing <Provider ref",
+    );
+}
+
+test "SR-2b unused owned ref move binding emits valid Zig without unmutated __zx_ref_live_ guard" {
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\import { openStream } from "zig:stream"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const s = openStream(in)
+        \\
+        \\    if (in > 0) {
+        \\        const moved = s
+        \\    }
+        \\
+        \\    return in
+        \\}
+        \\
+    ;
+
+    var bundle = try compileZxAndEmit(allocator, src);
+
+    defer bundle.deinit();
+
+    const emitted = bundle.entry.source;
+    const prefix = "var __zx_ref_live_";
+    var cursor: usize = 0;
+
+    while (std.mem.indexOfPos(u8, emitted, cursor, prefix)) |pos| {
+        const name_start = pos + 4;
+        var name_end = name_start;
+
+        while (name_end < emitted.len) : (name_end += 1) {
+            const ch = emitted[name_end];
+
+            if (!std.ascii.isAlphanumeric(ch) and ch != '_') break;
+        }
+
+        const guard_name = emitted[name_start..name_end];
+        const assign = try std.fmt.allocPrint(allocator, "{s} = false", .{guard_name});
+
+        defer allocator.free(assign);
+
+        if (std.mem.indexOf(u8, emitted, assign) == null) {
+            std.debug.print("unmutated guard {s} in:\n{s}\n", .{ guard_name, emitted });
+
+            return error.TestExpectedMutatedLiveGuard;
+        }
+
+        cursor = name_end;
+    }
+}

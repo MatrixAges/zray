@@ -25,6 +25,8 @@ export type Output = { rewritten: bool, nodes: TxNode[] }
 
 export type QueueItem = { kind: TxNodeKind, raw_node: u8[] }
 
+export type PendingExit = { frame_idx: u64, raw_node: u8[] }
+
 export type FlattenFrame = {
     close_kind?: TxNodeKind,
     raw_node: u8[],
@@ -87,7 +89,7 @@ function hasRewriteScope(root: u8[], layout: Layout): bool {
                 false
             ).or_empty
 
-            if (name == "Transaction") {
+            if (name == "Transaction" || name == "Provider") {
                 s.found = true
             } else {
                 const children = rowList({
@@ -96,11 +98,7 @@ function hasRewriteScope(root: u8[], layout: Layout): bool {
                     width
                 })
 
-                if (name == "Provider" && children.is_not_empty) {
-                    s.found = true
-                } else {
-                    s.scan = pushChildNodes(children, width, s.scan)
-                }
+                s.scan = pushChildNodes(children, width, s.scan)
             }
 
             s.cursor += 1
@@ -123,6 +121,7 @@ function pushChildNodes(children: u8[], width: u64, list: u8[][]): u8[][] {
 function flattenChildren(layout: Layout, parent: u8[], queue: QueueItem[]): QueueItem[] {
     const width = layout.node_width
     const empty_u8: u8[] = []
+    const empty_exits: PendingExit[] = []
 
     const root_children = rowList({ row: parent, offset: layout.node_children, width })
 
@@ -133,7 +132,7 @@ function flattenChildren(layout: Layout, parent: u8[], queue: QueueItem[]): Queu
         offset: 0
     }]
 
-    return loop({ stack: init_stack, queue }, {
+    return loop({ stack: init_stack, pending_exits: empty_exits, queue }, {
         while: s => s.stack.is_not_empty,
         next: s => {
             const top_idx = s.stack.length - 1
@@ -146,6 +145,10 @@ function flattenChildren(layout: Layout, parent: u8[], queue: QueueItem[]): Queu
                     raw_node: top.raw_node
                 }).value
             } else if (top.offset >= top.children.length) {
+                const flushed = flushFrameExits(s.pending_exits, top_idx, s.queue)
+
+                s.pending_exits = flushed.exits
+                s.queue = flushed.queue
                 s.stack = s.stack.pop().value
             } else {
                 const child = memory.borrowU8Range(top.children, top.offset, width)
@@ -185,11 +188,12 @@ function flattenChildren(layout: Layout, parent: u8[], queue: QueueItem[]): Queu
                         width
                     })
 
+                    s.queue = s.queue.push({
+                        kind: TxNodeKind.ProviderEnter,
+                        raw_node: child
+                    }).value
+
                     if (p_children.is_not_empty) {
-                        s.queue = s.queue.push({
-                            kind: TxNodeKind.ProviderEnter,
-                            raw_node: child
-                        }).value
                         s.stack = s.stack.push({
                             close_kind: TxNodeKind.ProviderExit,
                             raw_node: child,
@@ -203,11 +207,20 @@ function flattenChildren(layout: Layout, parent: u8[], queue: QueueItem[]): Queu
                             offset: 0
                         }).value
                     } else {
-                        s.queue = s.queue.push({
-                            kind: TxNodeKind.Original,
+                        s.pending_exits = s.pending_exits.push({
+                            frame_idx: top_idx,
                             raw_node: child
                         }).value
                     }
+                } else if (cname == "Else") {
+                    const flushed = flushFrameExits(s.pending_exits, top_idx, s.queue)
+
+                    s.pending_exits = flushed.exits
+                    s.queue = flushed.queue
+                    s.queue = s.queue.push({
+                        kind: TxNodeKind.Original,
+                        raw_node: child
+                    }).value
                 } else {
                     s.queue = s.queue.push({
                         kind: TxNodeKind.Original,
@@ -217,5 +230,31 @@ function flattenChildren(layout: Layout, parent: u8[], queue: QueueItem[]): Queu
             }
         },
         return: s => s.queue
+    })
+}
+
+function flushFrameExits(
+    exits: PendingExit[],
+    frame_idx: u64,
+    queue: QueueItem[]
+): { exits: PendingExit[], queue: QueueItem[] } {
+    return loop({ exits, queue }, {
+        while: c => (
+            - c.exits.is_not_empty
+            - and c.exits[c.exits.length - 1].frame_idx == frame_idx
+        ),
+        next: c => {
+            const [rest, exit_item] = c.exits.pop()
+
+            c.exits = rest
+
+            if (exit_item.is_not_null) {
+                c.queue = c.queue.push({
+                    kind: TxNodeKind.ProviderExit,
+                    raw_node: exit_item.raw_node
+                }).value
+            }
+        },
+        return: c => c
     })
 }

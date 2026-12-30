@@ -2,14 +2,28 @@ import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { before, Route } from "../../binding"
+import { contains as containsOwnedRef } from "../../owned_ref"
 import { Action } from "./model"
 
+import type { Table } from "core/type_table/model"
 import type { Binding as Output, Selected } from "./model"
 
-export type Input = [Selected, u64, u32[]]
+export type Input = {
+    selection: Selected,
+    remaining: u64,
+    aliased_used: u32[],
+    owned_ref_active: bool,
+    types: Table
+}
 
 export default function (in: Input): Output {
-    const [data, remaining, aliased_used] = in
+    const {
+        selection: data,
+        remaining,
+        aliased_used,
+        owned_ref_active,
+        types
+    } = in
 
     const position = remaining - 1
     const symbol = decodeOptional(data.symbols[position])
@@ -33,12 +47,23 @@ export default function (in: Input): Output {
         used
     }
 
+    const raw_type = data.types[row]
+
+    const force_owned = (
+        - owned_ref_active
+        - and symbol.is_not_null
+        - and symbol.is_not_zero
+        - and containsOwnedRef({ types, id: raw_type })
+    )
+
+    const effective_used = used || force_owned
+
     if (data.iteration) {
         const reference = kind == ExpressionKind.Reference
 
         const skip = (
             - symbol.is_not_null
-            - and !used
+            - and !effective_used
             - and reference
         )
 
@@ -60,7 +85,7 @@ export default function (in: Input): Output {
         type_kind: data.type_kinds[type_id],
         scope: true,
         has_symbol: symbol.is_not_null,
-        used
+        used: effective_used
     })
 
     if (route == Route.Skip || route == Route.Task) {

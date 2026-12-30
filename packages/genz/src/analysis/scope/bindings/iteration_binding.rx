@@ -6,7 +6,13 @@
 
     <Call
         fn="next"
-        in={[$in.cursor.selection, $in.cursor.remaining, []]}
+        in={{
+            selection: $in.cursor.selection,
+            remaining: $in.cursor.remaining,
+            aliased_used: [],
+            owned_ref_active: $in.emit.lower.owned_ref.active,
+            types: $in.emit.cache.types
+        }}
     />
 
     <If on={$ctx.next.action == Scope.Action.Skip}>

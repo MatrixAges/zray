@@ -1,27 +1,24 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-29 21:05`
-- **当前状态**：**严重停滞纠偏（目标会话自 `14:21:56` 起已静默 `402` 分钟 / 约 `6.7` 小时：`15:05:10` 强杀挂死 `lldb` 后生成的取消通知 `f4157702` 为 `LOW` 优先级，至今仍滞留在 `messages/undelivered/` 未唤醒会话；自 `15:05` 以来连续三轮巡检零新进展；`SR-2` 与 `DX-100` 均仍待处理；严禁开新会话、严禁调 `relay_goal_session.py`）**
+- **最新更新时间**：`2026-12-29 23:05`
+- **当前状态**：**健康推进中（已从上轮停滞彻底恢复：`6c62c18b` 于 `22:07` 提交 `SR-2` 并合入 `DX-100`，当前正推进 `plan-690` / `SR-3`；附 1 项新 `(g)` 待办 `DX-101` 待安全合入及轻度余量预警；无停滞、无卡死、无并发撞车）**
 - **目标会话**：`6c62c18b-576d-42b3-a638-561c9ebc0930`（用户手动开启的 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`）。
 
-## 1. 本周期核查结论与实证异常
+## 1. 本周期核查结论与实证变化
 
-1. **【严重 / `(a)` 停滞未唤醒】主会话已停摆 `402` 分钟（连续三轮巡检零新进展）**：
-    - 会话 `6c62c18b` 最后活动时间仍停在 `2026-12-29 14:21:30`（`updateTime 14:21:56`），状态为空闲等待，无任何新提交、文件改动或构建进程（`HEAD b062bd3fe`）。
-    - 实证原因：`15:05:10` 清理挂死 `lldb` 进程树（`task-26476`）后生成的取消消息 `f4157702-dc49-416a-a099-dd85e42a28dd.json` 优先级为 `MESSAGE_PRIORITY_LOW`，其未投递标记至今仍停留在 `.system_generated/messages/undelivered/f4157702-dc49-416a-a099-dd85e42a28dd`（`Dec 29 15:05:10`），未能唤醒会话。
-    - 环境卫生与缓存：`plan-689` 的 3 个子会话（`c9250e65`、`d543086f`、`92796add`）均空闲待收口时清理；`.zig-cache` 维持约 `28.2G`（盘余 `628GiB`，根 `3.0G`、`compiler 13G`、`test 9.6G`、`cli 2.6G`）。
-2. **【阻塞未解 / `(e)`】`SR-2` 仍卡 `test-rx-inference` 默认 `-Osafe` 编译期 `SEGV`**：
-    - 既有结果不变：`test-state` Debug `147/147`、`test-state-runtime` `35/35`、`test-rx-inference` Debug `128/128` 通过；默认 `-Osafe` 在全新缓存下仍触发 Zig 0.17.1 编译期 `signal SEGV`（`task-26472`，`2m12s`）。
-    - 源码复核确认：`packages/compiler/build.zig:134` 将 `generation_host` 的 `optimize` 设为 `if (optimize == .debug or optimize == .safe) .small else optimize`，`debug` 与 `safe` 均使用 `.small` 混编；因 `debug` 已 `128/128` 通过，排查时应在限时下二分 `SR-2` 相关改动与 `safe` 专属编译选项（勿盲猜缓存损坏或跳过测试）。
-3. **【待合入 / `(e)(g)`】`SR-2` `check_call_input` 校验收窄与 `DX-100` 仍未合入**：
-    - 复核 diff 确认：`packages/compiler/src/rx/root.zig:82-87` 新增 `validateSyntaxView` 与 `validateSource` 均传 `.check_call = false`，`packages/compiler/src/rx/modules.zig:190` 直传 `false`，`packages/cli/src/cli/lint/source.zig:179` 切至 `validateSyntaxView`，全局跳过 `packages/compiler/src/rx/schema/tree/validate/validate.zx:59-73` 的 `callInputTree` 缺失 `<Call in>` 检查。
-    - `packages/compiler/src/rx/analysis/context/check_ref_call_safety.zx:125-128` 仍通过文件名后缀 `"::__zx_effects"` / `"::__zx_effects_tx"` 识别 effect 函数；`packages/compiler/src/rx/analysis/project/mixed.zig:299-314` 与 `check_ref_call_safety.zx:187-210` 存在双份未覆盖 `scoped ref` 扫描；`check_ref_call_safety.zx:276,280` 的两处 `copy(...)` 已由待提交的 `DX-99` 覆盖。
-    - `smoke_stage1` 默认红线（墙钟 `12.0s` + 分口径历史 RSS 曲线监控）未被放宽；上轮 `w688` `11.73s`（`SR-2` 早期 `11.51s`），距 `12.0s` 仅余 `0.27–0.49s`。
+1. **【已恢复 / `(a)(f)`】目标会话正常活跃推进**：
+    - 用户 `21:36` 唤醒 `6c62c18b` 后，已于 `22:07` 提交 `3dbc2f18d` 收口 `SR-2`（将 `rx-inference`/`xml-expression`/`rx-text` 测试切至 `consolidate.addTestRun` 根治 Zig 0.17.1 `-Osafe` 混编 `-fstrip` `SEGV`，并合入上轮 `DX-100`）。
+    - `22:14` 与 `22:25` 两条用户新指令（非包裹自闭合 `<Provider ... />` 与 `Helium XHigh`）均已及时记入 `docs/user_request.log` / `AGENTS.md:53`，`plan-690` 的 3 个子会话已于 `22:26:35` 全部清理；`w690` 单分区 `ReleaseSmall` 三阶段自编译已验证同缓存路径 `stage2 == stage3` 逐字节一致（`16,329,296 B`，`SHA-256 952bb83badc55802d37cfc5d9a952af42df2d484ffdcf45b75079d8e1878ead6`），当前正在排查新增 `SR-2b` 运行时 E2E 首跑失败（退出码 1，`manifest.tsv` / `ref_host_gen`）。
+    - 平行会话 `b1bd3999` 仅完成用户主导的 `LG-1..4`/`KIT-1..5`/`GS-1..4` 规划文档编制与 `docs/todos_self_hosted.md` 登记，未触碰任何源码或构建，无并发冲突。
+2. **【轻度预警 / `(b)`】单分区 `smoke_stage1` 墙钟余量收窄至 `0.33s`**：
+    - `scripts/smoke_stage1.py` 默认红线未放宽（墙钟 `12.0s` + 分口径 RSS 历史曲线）。
+    - `w690` 空闲 3× 实测：`11.65s/266MB`、`11.67s/266MB`、`11.66s/265MB`（`bin=15.57MB`，全部 `STAGE1_SMOKE=PASS`、`ast_check=PASS`）；RSS 稳态健康（较 `w689` `-12~-13MB`，较 `w685` 仅 `+1~+2MB`），但墙钟较 `w685`（`11.25–11.33s`）上升 `+0.34s`，距 `12.0s` 仅余 `0.33s`（`bin` `+0.20MB`），后续功能合入需紧盯 `infer/emit` 耗时。
+3. **【新发现 `(g)`】跨 `--cache-dir` 三阶段自编译 `mod_<hash>` 漂移（`DX-101`）**：
+    - `w690-stage3` 首次验证使用独立 `w690-cache-s3` 对比 `w690-cache-s2` 时，大小相同却出现 `7,328,557` 字节差异并多耗一轮 `3m54s` 重编；复核 4 份 `functions.zig`（13,997 函数）语义完全一致，仅 `70` 个生成 `.d.zx` 模块（`io 4/183`、`host 2/272`、`execution 27/6611`、`main 37/6931`）的 `mod_<hash>` 不同。
+    - 源码定位：`packages/genz/src/analysis/names/functions.zx:35-38` 直接把 `current.source.files[index].bytes` 纳入哈希；`packages/genz/src/zx/names.zig:64` 原样透传 `program.functions.files`；`packages/compiler/build/parser.zig:105-116,137-156` 通过 `addWriteFiles()` 动态生成的 `host.d.zx`/`lowering.d.zx`/`memory` 等接口文件携带 `--cache-dir` 路径前缀。
 
-## 2. 立即执行的纠偏指令（会话恢复执行时优先处理）
+## 2. 轻量收口提醒与待合入待办
 
-1. **禁止再次裸跑 `lldb` / 无超时调试命令**：后续一切构建、测试与崩溃排查必须经 `scripts/run_bounded.py --timeout <N>`（如 `60` 秒）包壳并显式传 `NotificationTimeoutSeconds`，避免再次出现死锁或取消后静默失联。
-2. **定位并修复 `rx-inference-tests` `-Osafe` 编译期 `SEGV`**：在限时下二分 `SR-2` 改动（`mixed.zig`、`flow_compile.zig`、`project/flow.zig`、`program.zig`）与 `safe` 编译选项差异（核查 `generation_host` `.small` 混编仅为对照项之一），确认根因并确保 `test-rx-inference` 默认档位全绿后再提交 `SR-2`。
-3. **提交 `SR-2` 前复核 `check_call_input = false` 与性能余量**：缩小 `callInputTree` 豁免范围或补负例证明未漏检；按 `plan-689.md` 跑完 `packages/compiler` 测试、`ReleaseSmall` `bootstrap-stage` + `scripts/smoke_stage1.py --profile release-small-part`（关注距 `12.0s` 余量）、`test-state`、`test-state-runtime`、`test-standard-bt9-test-tier` 与 `format:zray:check`，收口后清理已空闲的 `plan-689` 子会话。
-4. **请合入 `docs/todos_self_hosted.md` 的新增 `(g)` 待办条目**（因 `docs/todos_self_hosted.md` 正有未提交改动 `DX-98`/`DX-99`，巡检未直接覆写以免冲突；另 `DX-97/98/99` 待 `SR-2/SR-3` 后统一清理）：
-    - `- [ ] DX-100：收敛 RX validateTree 中全局关闭 check_call_input 的校验绕开，并将 ::__zx_effects 后缀判断与双份 scoped ref 检查收口为单一结构化来源（零新公开语法、零新增生产 Zig；归类：**已有能力的局部缺陷或未接通**）：（1）**实证根因**：packages/compiler/src/rx/root.zig:82-87（validateSyntaxView 与 validateSource 传 .check_call=false）、packages/compiler/src/rx/modules.zig:190（直传 false）与 packages/cli/src/cli/lint/source.zig:179 全局跳过 validate.zx:59-73 的 callInputTree 缺失 <Call in> 检查；packages/compiler/src/rx/analysis/context/check_ref_call_safety.zx:125-128 依赖字符串后缀 "::__zx_effects" / "::__zx_effects_tx"，且 mixed.zig:299-314 与 check_ref_call_safety.zx:187-210 重复实现未覆盖 scoped ref 扫描；（2）**第一性原理改法**：在 callInputTree 内部或校验入口精确限定豁免条件（恢复非豁免路径校验），为合成 effect 函数增加结构化标记消除后缀匹配，并将未覆盖 scoped ref 检查收敛为单一事实源；验收：缺失 <Call in> 负例、packages/compiler 与 test-state 全绿。`
+1. **当前任务继续按 `plan-690` 正常收口**：排查并修复 `SR-2b` 运行时 E2E 失败后，跑通全量验收并晋升 `w690-stage3`；收口时一并同步 `docs/自举执行计划/HANDOFF.md:6` 中残留的旧 `Model="Gemini Helium (High)"` 文案至 `XHigh`，并注意工作树中 `b1bd3999` 留下的未提交规划改动（`docs/todos_self_hosted.md` 与 `docs/zx_{lightweight_generics,kit_data_structures,codebase_generic_simplification}_plan.md`）。
+2. **请安全合入 `docs/todos_self_hosted.md` 的新增 `(g)` 待办条目**（因 `docs/todos_self_hosted.md` 当前正有未提交改动，巡检未直接覆写以免冲突；建议置于 `DX-100` 之后）：
+    - `- [ ] DX-101：修复跨 --cache-dir 自编译时生成 .d.zx 路径进入 mod_<hash> 导致的不可复现构建漂移（零新公开语法、零新增生产 Zig；归类：**已有能力的局部缺陷或未接通**）：（1）**实证根因**：packages/genz/src/analysis/names/functions.zx:35-38 直接将 current.source.files[index].bytes 纳入函数名前缀哈希，packages/genz/src/zx/names.zig:64 原样透传 program.functions.files，而 packages/compiler/build/parser.zig:105-116,137-156 经 addWriteFiles() 生成的 host.d.zx / lowering.d.zx / memory 接口文件路径包含 --cache-dir 前缀，导致不同缓存目录冷编的 stage2 与 stage3 在 13,997 个函数语义全同的情况下出现 70 个 mod_<hash> 不一致（io 4/183、host 2/272、execution 27/6611、main 37/6931）；（2）**第一性原理改法**：在传入 StableNames 前或构造 manifest / program.functions.files 时对生成 .d.zx 统一剥离缓存目录绝对前缀、使用稳定逻辑模块路径参与哈希；验收：以两个不同 --cache-dir 冷编 stage2 与 stage3，所有生成的 functions.zig 与 mod_<hash> 100% 逐字节一致。`
