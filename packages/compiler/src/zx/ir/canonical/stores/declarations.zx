@@ -81,6 +81,10 @@ function validSlot(req: {
         return k == Kind.NativeReference
     }
 
+    if (slot_kind == SlotKind.ProviderContext && k == Kind.NativeReference) {
+        return true
+    }
+
     if (slot_kind == SlotKind.LocalRef) {
         const atomic_scalar = (
             - k == Kind.Scalar

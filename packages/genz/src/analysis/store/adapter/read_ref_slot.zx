@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { pctx_local_slot_mask } from "core/store_table/const"
 
 import {
+    boolean,
     builtin,
     conditional,
     field,
@@ -20,9 +21,11 @@ import slots from "../begin/array"
 import { read_ref_method, slot_parameter } from "../claim"
 import hasMethod from "../has_method"
 import invokeZx from "../invoke_zx"
+import slotName from "../slot_name"
 import { parent_name, self_name } from "./const"
 import collectSlots from "./read_ref_slot_slots"
 
+import type { State as Context } from "@/ast/context"
 import type { Readable as Input, Readable as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -32,6 +35,10 @@ export default function (in: Input): Output {
 
     if (!has_readable || state.source.mapping.is_empty) {
         return in
+    }
+
+    if (state.source.store_count.is_zero) {
+        return readRefLocalOnly(in)
     }
 
     const self = identifier({ state: state.context, name: self_name.bytes })
@@ -56,14 +63,25 @@ export default function (in: Input): Output {
         values: collected.parent_slots
     })
 
-    const selected = index({
+    const local_tuple = tuple({
         state: parent_tuple.state,
+        values: collected.local_flags
+    })
+
+    const selected = index({
+        state: local_tuple.state,
         target: self_tuple.id,
         index: slot.id
     })
 
-    const payload_type = builtin({
+    const is_local = index({
         state: selected.state,
+        target: local_tuple.id,
+        index: slot.id
+    })
+
+    const payload_type = builtin({
+        state: is_local.state,
         name: ExpressionsBuiltinName.TypeOf,
         arguments: [selected.id]
     })
@@ -96,17 +114,95 @@ export default function (in: Input): Output {
         method: read_ref_method
     })
 
-    const resolved = conditional({
+    const parent_resolved = conditional({
         state: supported.state,
         condition: supported.id,
         yes: forwarded.id,
         no: fallback.id
     })
 
-    const self_type = primitive({
-        state: resolved.state,
-        value: ExpressionsPrimitive.Anytype
+    const resolved = conditional({
+        state: parent_resolved.state,
+        condition: is_local.id,
+        yes: selected.id,
+        no: parent_resolved.id
     })
+
+    return finishReadRefSlot({
+        input: in,
+        ast: resolved.state,
+        payload_id: payload_type.id,
+        body_value: resolved.id,
+        word_id: word.id
+    })
+}
+
+function readRefLocalOnly(input: Input): Output {
+    const { state } = input
+
+    const self = identifier({ state: state.context, name: self_name.bytes })
+    const slot = identifier({ state: self.state, name: slot_parameter.bytes })
+    const word = primitive({ state: slot.state, value: ExpressionsPrimitive.Usize })
+    const empty_slots: u32[] = []
+
+    const collected = loop({ context: word.state, self_slots: empty_slots, index: 0 }, {
+        while: current => current.index < state.source.mapping.length,
+        next: current => {
+            if (state.source.readable[current.index]) {
+                const self_f = field({
+                    state: current.context,
+                    target: self.id,
+                    name: slotName(current.index)
+                })
+
+                current.context = self_f.state
+                current.self_slots = current.self_slots.push(self_f.id).value
+            } else {
+                const placeholder = boolean({ state: current.context, value: false })
+
+                current.context = placeholder.state
+                current.self_slots = current.self_slots.push(placeholder.id).value
+            }
+
+            current.index += 1
+        },
+        return: current => current.omit("index")
+    })
+
+    const self_tuple = tuple({ state: collected.context, values: collected.self_slots })
+
+    const selected = index({
+        state: self_tuple.state,
+        target: self_tuple.id,
+        index: slot.id
+    })
+
+    const payload_type = builtin({
+        state: selected.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [selected.id]
+    })
+
+    return finishReadRefSlot({
+        input,
+        ast: payload_type.state,
+        payload_id: payload_type.id,
+        body_value: selected.id,
+        word_id: word.id
+    })
+}
+
+function finishReadRefSlot(req: {
+    input: Input,
+    ast: Context,
+    payload_id: u32,
+    body_value: u32,
+    word_id: u32
+}): Output {
+    const { input } = req
+    const { state } = input
+
+    const self_type = primitive({ state: req.ast, value: ExpressionsPrimitive.Anytype })
 
     const ret_union = errorUnion({
         table: {
@@ -118,7 +214,7 @@ export default function (in: Input): Output {
             )
         },
         base: state.source.bases.expression_base,
-        payload: payload_type.id,
+        payload: req.payload_id,
         errors: null,
         inferred: true
     })
@@ -137,7 +233,7 @@ export default function (in: Input): Output {
         - add integers.narrow(with_union.statements.tags.length)
     )
 
-    const context = result({ state: with_union, value: resolved.id })
+    const context = result({ state: with_union, value: req.body_value })
 
     const declared = declaration({
         table: state.declarations,
@@ -163,7 +259,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...in,
+        ...input,
         state: {
             ...state,
             extra: { ...state.extra, ...ret_union.table.omit("tags", "offsets") },
@@ -172,7 +268,7 @@ export default function (in: Input): Output {
             fields: appendFields({
                 table: state.fields,
                 names: [self_name.bytes, slot_parameter.bytes],
-                values: [self_type.id, word.id],
+                values: [self_type.id, req.word_id],
                 comptime_parameter: 1
             })
         }

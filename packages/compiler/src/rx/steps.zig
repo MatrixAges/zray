@@ -105,6 +105,7 @@ pub const flow = struct {
 
     pub const Provider = schema.element("Provider", struct {
         context: ?[]const u8 = null,
+        ref: ?[]const u8 = null,
         value: ?[]const u8 = null,
         capability: ?[]const u8 = null,
         with: ?[]const u8 = null,

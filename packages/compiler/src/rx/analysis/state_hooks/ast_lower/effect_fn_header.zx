@@ -10,6 +10,7 @@ import type { Declaration } from "@frontend/parser/declarations"
 import type { Import } from "@frontend/parser/imports"
 import type { PrivateFunction, Program } from "@frontend/parser/syntax/model"
 import type { Input as HooksInput, UsedSlice } from "../model"
+import type { RefHook } from "../ref_model"
 import type { EffectEnvSpec } from "./effect_env_spec"
 import type { AstBuf, AtomPool, HeaderTables } from "./model"
 
@@ -18,6 +19,9 @@ export type Input = {
     hooks: HooksInput,
     orig_program: Program,
     effect_used: UsedSlice[],
+    ref_hooks: RefHook[],
+    used_refs: u64[],
+    effect_used_refs: u64[],
     helper_aliases: string[],
     env: EffectEnvSpec,
     keep_privs: bool[],
@@ -123,6 +127,9 @@ export default function (in: Input): Output {
         buf: { ...in.buf, pool: ro.pool },
         env,
         effect_used,
+        ref_hooks: in.ref_hooks,
+        used_refs: in.used_refs,
+        effect_used_refs: in.effect_used_refs,
         span
     })
 

@@ -1,6 +1,8 @@
 import type { Layout } from "@rx_syntax/tree/layout"
 import type {
+    RefProviderMode,
     ResolveProviderInput,
+    ResolveRefProviderInput,
     ResolveStateProviderInput
 } from "^analysis/context"
 import type { Scope } from "^analysis/store/access"
@@ -43,8 +45,10 @@ export type Definition = {
 }
 
 export type Provider = ResolveProviderInput.Pick("owner", "contexts") &
-    ResolveStateProviderInput.Pick("roots") & {
+    ResolveStateProviderInput.Pick("roots") &
+    ResolveRefProviderInput.Pick("refs") & {
         scope?: string,
+        ref_target?: string,
         context?: string,
         has_value: bool,
         has_args: bool,
@@ -81,5 +85,15 @@ export type Plan = {
     source?: u64,
     context?: string,
     root?: string,
-    scope_exit?: bool
+    scope_exit?: bool,
+    ref_identity?: string,
+    ref_name?: string,
+    ref_mode?: RefProviderMode,
+    ref_value_type?: u32,
+    ref_arg_type?: u32,
+    ref_owned?: bool,
+    ref_sync?: bool,
+    ref_def?: u64,
+    ref_local_idx?: u64,
+    ref_dispose_fn?: u32
 }

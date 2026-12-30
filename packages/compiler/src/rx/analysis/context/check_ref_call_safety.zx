@@ -1,0 +1,284 @@
+import strings from "std:string"
+import {
+    kind_aligned_slice,
+    kind_atomic,
+    kind_fixed_array,
+    kind_list,
+    kind_map,
+    kind_object,
+    kind_optional,
+    kind_set,
+    kind_tagged_union,
+    kind_tuple,
+    kind_vector
+} from "core/type_table/const"
+
+import type { Stores } from "core/store_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { ActiveRefProvider, ScopedRefInfo } from "./cap_rewrite_model"
+
+export type Input = {
+    reachable: u32[],
+    eff_refs: ActiveRefProvider[],
+    scoped_refs: ScopedRefInfo[],
+    is_root: bool,
+    cur_parallel_depth: u32,
+    types: TypeTable,
+    fn_stores: Stores[],
+    fn_inputs: u32[],
+    fn_files: string[]
+}
+
+export type Output = { ok: bool, error_code: string, error_message: string }
+
+export default function (in: Input): Output {
+    if (in.cur_parallel_depth.is_positive) {
+        const par_err = checkParallelSync(
+            in.reachable,
+            in.eff_refs,
+            in.cur_parallel_depth,
+            in.fn_stores
+        )
+
+        if (par_err.is_not_null) {
+            return fail(par_err)
+        }
+    }
+
+    if (in.eff_refs.is_not_empty) {
+        const eff_err = checkEffectCapture({
+            reachable: in.reachable,
+            eff_refs: in.eff_refs,
+            types: in.types,
+            fn_stores: in.fn_stores,
+            fn_inputs: in.fn_inputs,
+            fn_files: in.fn_files
+        })
+
+        if (eff_err.is_not_null) {
+            return fail(eff_err)
+        }
+    }
+
+    if (in.is_root && in.scoped_refs.is_not_empty) {
+        const root_err = checkUncoveredScoped(
+            in.reachable,
+            in.eff_refs,
+            in.scoped_refs,
+            in.fn_stores
+        )
+
+        if (root_err.is_not_null) {
+            return fail(root_err)
+        }
+    }
+
+    return { ok: true, error_code: "", error_message: "" }
+}
+
+function fail(message: string): Output {
+    return { ok: false, error_code: "capability", error_message: message }
+}
+
+function checkParallelSync(
+    reachable: u32[],
+    eff_refs: ActiveRefProvider[],
+    cur_depth: u32,
+    fn_stores: Stores[]
+): string? {
+    const none_msg: string? = null
+
+    return loop({ pos: 0, msg: none_msg }, {
+        while: c => c.pos < eff_refs.length && c.msg.is_null,
+        next: c => {
+            const ar = eff_refs[c.pos]
+
+            if (ar.parallel_depth < cur_depth && !ar.sync) {
+                if (anyReachableUsesRef(reachable, fn_stores, ar.ref_identity)) {
+                    c.msg =
+                        `outer <Provider ref="..."> for non-sync ref '${ar.ref_name}' requires sync: true across <Parallel>`
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => c.msg
+    })
+}
+
+function checkEffectCapture(args: {
+    reachable: u32[],
+    eff_refs: ActiveRefProvider[],
+    types: TypeTable,
+    fn_stores: Stores[],
+    fn_inputs: u32[],
+    fn_files: string[]
+}): string? {
+    const none_msg: string? = null
+
+    return loop({ fi: 0, msg: none_msg }, {
+        while: c => c.fi < args.reachable.length && c.msg.is_null,
+        next: c => {
+            const fid = args.reachable[c.fi]
+            const file = args.fn_files[fid]
+
+            const is_eff = (
+                - strings.endsWith(file, "::__zx_effects")
+                - or strings.endsWith(file, "::__zx_effects_tx")
+            )
+
+            if (is_eff) {
+                c.msg = checkOneEffectFn(fid, args)
+            }
+
+            c.fi += 1
+        },
+        return: c => c.msg
+    })
+}
+
+function checkOneEffectFn(
+    fid: u32,
+    args: {
+        reachable: u32[],
+        eff_refs: ActiveRefProvider[],
+        types: TypeTable,
+        fn_stores: Stores[],
+        fn_inputs: u32[],
+        fn_files: string[]
+    }
+): string? {
+    const none_msg: string? = null
+
+    return loop({ ri: 0, msg: none_msg }, {
+        while: c => c.ri < args.eff_refs.length && c.msg.is_null,
+        next: c => {
+            const ar = args.eff_refs[c.ri]
+            const direct = args.fn_stores[fid].paths.includes(ar.ref_identity)
+            const used = anyReachableUsesRef(
+                args.reachable,
+                args.fn_stores,
+                ar.ref_identity
+            )
+
+            const in_type = typeContainsTarget(
+                args.types,
+                args.fn_inputs[fid],
+                ar.value_type
+            )
+
+            const indirect = (
+                - !direct
+                - and used
+                - and in_type
+            )
+
+            if (direct || indirect) {
+                c.msg =
+                    `useEffect inside <Provider ref="..."> cannot capture scoped ref '${ar.ref_name}'`
+            }
+
+            c.ri += 1
+        },
+        return: c => c.msg
+    })
+}
+
+function checkUncoveredScoped(
+    reachable: u32[],
+    eff_refs: ActiveRefProvider[],
+    scoped_refs: ScopedRefInfo[],
+    fn_stores: Stores[]
+): string? {
+    const none_msg: string? = null
+
+    return loop({ pos: 0, msg: none_msg }, {
+        while: c => c.pos < scoped_refs.length && c.msg.is_null,
+        next: c => {
+            const sr = scoped_refs[c.pos]
+            const covered = eff_refs.some(ar => ar.ref_identity == sr.identity)
+
+            if (!covered && anyReachableUsesRef(reachable, fn_stores, sr.identity)) {
+                c.msg =
+                    `scoped ref '${sr.name}' requires an enclosing <Provider ref="...">`
+            }
+
+            c.pos += 1
+        },
+        return: c => c.msg
+    })
+}
+
+function anyReachableUsesRef(
+    reachable: u32[],
+    fn_stores: Stores[],
+    identity: string
+): bool {
+    return reachable.some(fid => fn_stores[fid].paths.includes(identity))
+}
+
+function typeContainsTarget(types: TypeTable, root_id: u32, needle_id: u32): bool {
+    const stack: u32[] = [root_id]
+    const seen: u32[] = []
+
+    return loop({ stack, seen, found: false }, {
+        while: c => !c.found && c.stack.is_not_empty,
+        next: c => {
+            const [rest, cur] = c.stack.pop()
+
+            c.stack = rest
+
+            if (cur.is_not_null) {
+                if (cur == needle_id) {
+                    c.found = true
+                } else {
+                    const idx: u64 = cur
+
+                    if (idx < types.kinds.length && !c.seen.includes(cur)) {
+                        c.seen = c.seen.push(cur).value
+                        c.stack = c.stack.concat(childrenOfType(types, cur)).value
+                    }
+                }
+            }
+        },
+        return: c => c.found
+    })
+}
+
+function childrenOfType(types: TypeTable, tid: u32): u32[] {
+    const kind = types.kinds[tid]
+    const first: u64 = types.first[tid]
+    const second: u64 = types.second[tid]
+
+    const is_unary = match kind {
+        kind_optional => true,
+        kind_list => true,
+        kind_set => true,
+        kind_vector => true,
+        kind_atomic => true,
+        kind_aligned_slice => true,
+        kind_fixed_array => true,
+        _ => false
+    }
+
+    if (is_unary) {
+        return [types.first[tid]]
+    }
+
+    if (kind == kind_map) {
+        return [
+            types.first[tid],
+            types.second[tid]
+        ]
+    }
+
+    if (kind == kind_tuple || kind == kind_tagged_union) {
+        return copy(types.children.slice(first, first + second))
+    }
+
+    if (kind == kind_object) {
+        return copy(types.field_types.slice(first, first + second))
+    }
+
+    return []
+}

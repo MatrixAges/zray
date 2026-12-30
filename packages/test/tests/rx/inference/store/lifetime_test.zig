@@ -36,9 +36,11 @@ fn infer(allocator: std.mem.Allocator, mode: Mode) !analysis.module.Result {
     const dup_xml = "<Module><State from='state'/><State from='sub/state'/></Module>";
 
     if (mode == .duplicate) {
+        const next_main = try rx.parseXml(input, try input.dupe(u8, dup_xml));
+
         main.deinit();
 
-        main = try rx.parseXml(input, try input.dupe(u8, dup_xml));
+        main = next_main;
 
         try std.testing.expect(main.value == .node);
     }

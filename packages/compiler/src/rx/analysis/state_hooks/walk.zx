@@ -1,3 +1,4 @@
+import extractCaptures from "./extract_effect_captures"
 import { WorkKind } from "./model"
 import pushBlock from "./push_block"
 import walkBlockStmt from "./walk_block_stmt"
@@ -77,6 +78,15 @@ export default function (in: Input): Output {
         _ => done.context_calls
     }
 
+    const eff_used_refs = match {
+        (
+            - done.diagnostic.is_null
+            - and extracted.effect_hooks.is_not_empty
+            - and extracted.ref_hooks.is_not_empty
+        ) => collectEffectUsedRefs(hooks.source, program, extracted),
+        _ => empty_u64
+    }
+
     return {
         ...extracted,
         used: done.used,
@@ -87,7 +97,7 @@ export default function (in: Input): Output {
         used_listeners: done.used_listeners,
         context_calls: final_ctx_calls,
         effect_used: eff_walk.used,
-        effect_used_refs: [],
+        effect_used_refs: eff_used_refs,
         effect_helpers: eff_walk.helpers,
         effect_write_calls: eff_walk.write_calls,
         effect_emit_calls: eff_walk.emit_calls,
@@ -256,5 +266,77 @@ function walkInit(prog: Program): WorkItem[] {
         is_default_top: true,
         in_lambda: false,
         mark: 0
+    })
+}
+
+function collectEffectUsedRefs(
+    source: string,
+    program: Program,
+    extracted: Extracted
+): u64[] {
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    const ref_names = loop({ pos: 0, out: empty_s }, {
+        while: st => st.pos < extracted.ref_hooks.length,
+        next: st => {
+            const nm = extracted.ref_hooks[st.pos].value_name
+
+            if (nm.is_not_null && !st.out.includes(nm)) {
+                st.out = st.out.push(nm).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+
+    if (ref_names.is_empty) {
+        return empty_u
+    }
+
+    const hit_names = loop({ pos: 0, out: empty_s }, {
+        while: st => st.pos < extracted.effect_hooks.length,
+        next: st => {
+            const caps = extractCaptures({
+                source,
+                program,
+                root_expr: extracted.effect_hooks[st.pos].body_expr,
+                outer_locals: ref_names
+            }).captures
+
+            st.out = loop({ k: 0, arr: st.out }, {
+                while: c => c.k < caps.length,
+                next: c => {
+                    if (!c.arr.includes(caps[c.k])) {
+                        c.arr = c.arr.push(caps[c.k]).value
+                    }
+
+                    c.k += 1
+                },
+                return: c => c.arr
+            })
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+
+    return loop({ pos: 0, out: empty_u }, {
+        while: st => st.pos < extracted.ref_hooks.length,
+        next: st => {
+            const rh = extracted.ref_hooks[st.pos]
+            const nm = rh.value_name
+
+            if (nm.is_not_null && hit_names.includes(nm)) {
+                const imp_idx = extracted.used_refs[rh.used_ref_slot]
+
+                if (!st.out.includes(imp_idx)) {
+                    st.out = st.out.push(imp_idx).value
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
     })
 }

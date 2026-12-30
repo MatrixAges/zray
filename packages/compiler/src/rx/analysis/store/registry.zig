@@ -212,6 +212,12 @@ pub fn publish(allocator: std.mem.Allocator, definitions: []Store.Definition, co
                 p.functions = contract.program.functions;
             }
 
+            if (rf.scoped_init_program) |*p| {
+                p.types = contract.types;
+                p.native_modules = contract.native_modules;
+                p.functions = contract.program.functions;
+            }
+
             if (rf.dispose_program) |*p| {
                 p.types = contract.types;
                 p.native_modules = contract.native_modules;

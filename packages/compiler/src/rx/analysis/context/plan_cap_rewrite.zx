@@ -8,6 +8,7 @@ import widenCapCaptures from "./widen_cap_captures"
 
 import type {
     ActiveProvider,
+    ActiveRefProvider,
     BindingEvent,
     CapClone,
     CallRewrite,
@@ -31,11 +32,15 @@ export default function (in: Input): Output {
     const init_frames: CapFrame[] = [{
         next_idx: in.root.first,
         end_idx: in.root.first + in.root.count,
-        saved_providers: 0
+        saved_providers: 0,
+        saved_refs: 0,
+        parallel_depth: 0
     }]
 
     const empty_active: ActiveProvider[] = []
+    const empty_active_refs: ActiveRefProvider[] = []
     const empty_saves: u64[] = []
+    const empty_ref_saves: u64[] = []
     const empty_clones: CloneSpec[] = []
     const empty_rewrites: CallRewrite[] = []
     const empty_events: BindingEvent[] = []
@@ -50,7 +55,10 @@ export default function (in: Input): Output {
         error_message: "",
         frames: init_frames,
         active: empty_active,
+        active_refs: empty_active_refs,
         scope_saves: empty_saves,
+        ref_scope_saves: empty_ref_saves,
+        cur_parallel_depth: 0,
         clones: empty_clones,
         rewrites: empty_rewrites,
         binding_events: empty_events,
@@ -69,19 +77,24 @@ export default function (in: Input): Output {
 
             if (top.is_not_null) {
                 if (top.next_idx >= top.end_idx) {
-                    st.active = truncateProviders(st.active, top.saved_providers)
+                    st.active = copy(st.active.slice(0, top.saved_providers))
+                    st.active_refs = copy(st.active_refs.slice(0, top.saved_refs))
                 } else {
                     const idx = top.next_idx
                     const kind = in.kinds[idx]
                     const item = in.items[idx]
 
+                    st.cur_parallel_depth = top.parallel_depth
+
                     st.frames = st.frames.push({
                         next_idx: idx + 1,
                         end_idx: top.end_idx,
-                        saved_providers: top.saved_providers
+                        saved_providers: top.saved_providers,
+                        saved_refs: top.saved_refs,
+                        parallel_depth: top.parallel_depth
                     }).value
 
-                    st = stepCapItem(in, st, { kind, item })
+                    stepCapItem(mut st, in, { kind, item })
                 }
             }
         },
@@ -122,78 +135,89 @@ export default function (in: Input): Output {
     return result
 }
 
-function stepCapItem(src: Input, st: CapScanState, target: CapStepTarget): CapScanState {
-    return match target.kind {
-        Kind.Call => stepCapCall({ src, st, item: target.item }),
-        Kind.Task => {
-            ...st,
-            frames: pushUnitFrame(
-                st.frames,
+function stepCapItem(mut st: CapScanState, src: Input, target: CapStepTarget): void {
+    switch (target.kind) {
+        case Kind.Call:
+            stepCapCall(st, src, target.item)
+        case Kind.Task:
+            pushUnitFrame(
+                mut st.frames,
                 src.task_bodies[target.item],
-                st.active.length
+                {
+                    saved_providers: st.active.length,
+                    saved_refs: st.active_refs.length,
+                    parallel_depth: st.cur_parallel_depth
+                }
             )
-        },
-        Kind.ParallelTask => {
-            ...st,
-            frames: pushUnitFrame(
-                st.frames,
+        case Kind.ParallelTask:
+            pushUnitFrame(
+                mut st.frames,
                 src.task_bodies[target.item],
-                st.active.length
+                {
+                    saved_providers: st.active.length,
+                    saved_refs: st.active_refs.length,
+                    parallel_depth: st.cur_parallel_depth + 1
+                }
             )
-        },
-        Kind.Parallel => {
-            ...st,
-            frames: pushUnitFrame(
-                st.frames,
+        case Kind.Parallel:
+            pushUnitFrame(
+                mut st.frames,
                 src.group_bodies[target.item],
-                st.active.length
+                {
+                    saved_providers: st.active.length,
+                    saved_refs: st.active_refs.length,
+                    parallel_depth: st.cur_parallel_depth + 1
+                }
             )
-        },
-        Kind.Selection => {
-            ...st,
-            frames: pushSelectionCases({
-                frames: st.frames,
-                start: src.selection_case_starts[target.item],
-                count: src.selection_case_counts[target.item],
-                case_bodies: src.case_bodies,
-                saved_providers: st.active.length
-            })
-        },
-        _ => st
+        case Kind.Selection:
+            pushSelectionCases(
+                mut st.frames,
+                {
+                    frames: [],
+                    start: src.selection_case_starts[target.item],
+                    count: src.selection_case_counts[target.item],
+                    case_bodies: src.case_bodies,
+                    saved_providers: st.active.length,
+                    saved_refs: st.active_refs.length,
+                    parallel_depth: st.cur_parallel_depth
+                }
+            )
+        default:
     }
 }
 
-function truncateProviders(items: ActiveProvider[], target_len: u64): ActiveProvider[] {
-    return loop({ arr: items }, {
-        while: c => c.arr.length > target_len,
-        next: c => {
-            c.arr = c.arr.pop().value
-        },
-        return: c => c.arr
-    })
-}
-
-function pushUnitFrame(frames: CapFrame[], body: Unit, saved_providers: u64): CapFrame[] {
-    return frames.push({
+function pushUnitFrame(
+    mut frames: CapFrame[],
+    body: Unit,
+    meta: { saved_providers: u64, saved_refs: u64, parallel_depth: u32 }
+): void {
+    frames = frames.push({
         next_idx: body.first,
         end_idx: body.first + body.count,
-        saved_providers
+        saved_providers: meta.saved_providers,
+        saved_refs: meta.saved_refs,
+        parallel_depth: meta.parallel_depth
     }).value
 }
 
-function pushSelectionCases(args: PushCapCasesArgs): CapFrame[] {
-    return loop({ frames: args.frames, rem: args.count }, {
+function pushSelectionCases(mut frames: CapFrame[], args: PushCapCasesArgs): void {
+    const tail = loop({ out: copy(args.frames), rem: args.count }, {
         while: c => c.rem.is_positive,
         next: c => {
             const idx = args.start + c.rem - 1
+            const body = args.case_bodies[idx]
 
-            c.frames = pushUnitFrame(
-                c.frames,
-                args.case_bodies[idx],
-                args.saved_providers
-            )
+            c.out = c.out.push({
+                next_idx: body.first,
+                end_idx: body.first + body.count,
+                saved_providers: args.saved_providers,
+                saved_refs: args.saved_refs,
+                parallel_depth: args.parallel_depth
+            }).value
             c.rem -= 1
         },
-        return: c => c.frames
+        return: c => c.out
     })
+
+    frames = frames.concat(tail).value
 }

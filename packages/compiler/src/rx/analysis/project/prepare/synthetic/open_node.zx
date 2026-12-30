@@ -71,6 +71,7 @@ export default function (in: Input): Output {
     }
 
     const scope = readAttr(in, "__scope")
+    const ref_attr = readAttr(in, "ref")
     const context = readAttr(in, "context")
     const value = readAttr(in, "value")
     const capability = readAttr(in, "capability")
@@ -86,6 +87,8 @@ export default function (in: Input): Output {
         payload_value: "",
         scope,
         scope_value: scope.is_not_null ? scope.value : null,
+        ref_attr,
+        ref_value: ref_attr.is_not_null ? ref_attr.value : null,
         value,
         value_is_string: value.is_not_null ? value.is_string : false,
         value_text: value.is_not_null ? value.value : "",

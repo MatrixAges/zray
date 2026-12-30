@@ -49,6 +49,8 @@ export type OpenedSynthetic = {
     value_text: string,
     scope?: OpenedAttr,
     scope_value?: string,
+    ref_attr?: OpenedAttr,
+    ref_value?: string,
     context?: OpenedAttr,
     context_value?: string,
     capability?: OpenedAttr,
@@ -61,7 +63,7 @@ export type OpenedSynthetic = {
     state_value?: string
 }
 
-export type PrepareRequest = Provider.Pick("contexts", "roots") & {
+export type PrepareRequest = Provider.Pick("contexts", "roots", "refs") & {
     node: u8[],
     layout: Layout,
     little_endian: bool,
@@ -112,7 +114,15 @@ export type PrepareOutcome = {
     provider_type?: u32,
     provider_capability?: string,
     provider_with_source?: u64,
-    provider_state_root?: string
+    provider_state_root?: string,
+    provider_ref?: string,
+    provider_ref_name?: string,
+    provider_ref_mode?: u8,
+    provider_ref_owned?: bool,
+    provider_ref_sync?: bool,
+    provider_ref_def?: u64,
+    provider_ref_local_idx?: u64,
+    provider_ref_dispose_fn?: u32
 }
 
 export type FinishInput = {

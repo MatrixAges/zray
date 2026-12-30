@@ -9,8 +9,29 @@ export default function (in: Input): Output {
         return { scope_exit: true }
     }
 
-    const context = in.context.is_not_null || in.has_value
     const capability = in.capability.is_not_null || in.with_offset.is_not_null
+
+    if (in.ref_target.is_not_null) {
+        const has_other_ref_attr = (
+            - in.context.is_not_null
+            - or capability
+            - or in.state.is_not_null
+        )
+
+        if (has_other_ref_attr) {
+            return mixed(
+                "Provider cannot mix ref with context, capability/with, or state attributes"
+            )
+        }
+
+        if (in.has_value && in.has_args) {
+            return mixed("Provider ref cannot specify both value and args attributes")
+        }
+
+        return null
+    }
+
+    const context = in.context.is_not_null || in.has_value
 
     if (in.state.is_not_null) {
         if (context || capability) {

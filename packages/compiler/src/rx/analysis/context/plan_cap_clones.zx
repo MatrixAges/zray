@@ -26,6 +26,8 @@ export type StepArgs = {
     pctx_const?: PctxConstArg,
     pctx_rename?: string,
     pctx_call_idx?: u32,
+    ref_old_paths?: string[],
+    ref_new_paths?: string[],
     state: MapState
 }
 
@@ -42,6 +44,9 @@ export type Input = {
     pctx_const?: PctxConstArg,
     pctx_rename?: string,
     pctx_call_idx?: u32,
+    ref_site_tag?: string,
+    ref_old_paths?: string[],
+    ref_new_paths?: string[],
     clones: CloneSpec[],
     memo_fn: u32[],
     memo_sig: string[],
@@ -59,8 +64,15 @@ export type Output = {
 export default function (in: Input): Output {
     const eff = effectivePairs(in.active)
     const has_pctx_tag = in.pctx_site_tag.is_not_null
+    const has_ref_tag = in.ref_site_tag.is_not_null
 
-    if (eff.old_ids.is_empty && !has_pctx_tag) {
+    const skip_all = (
+        - eff.old_ids.is_empty
+        - and !has_pctx_tag
+        - and !has_ref_tag
+    )
+
+    if (skip_all) {
         return {
             resolved_fn_id: in.callee_fn_id,
             clones: in.clones,
@@ -70,11 +82,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const sig = match {
-        in.pctx_site_tag.is_null => eff.sig,
-        eff.sig.is_empty => in.pctx_site_tag,
-        _ => `${eff.sig};${in.pctx_site_tag}`
-    }
+    const with_pctx = joinTag(eff.sig, in.pctx_site_tag)
+    const sig = joinTag(with_pctx, in.ref_site_tag)
 
     const order = postOrder({
         root_fn_id: in.callee_fn_id,
@@ -108,6 +117,8 @@ export default function (in: Input): Output {
                 pctx_const: in.pctx_const,
                 pctx_rename: in.pctx_rename,
                 pctx_call_idx: in.pctx_call_idx,
+                ref_old_paths: in.ref_old_paths,
+                ref_new_paths: in.ref_new_paths,
                 state: c.state
             })
             c.pos += 1
@@ -124,6 +135,18 @@ export default function (in: Input): Output {
         memo_sig: finished.memo_sig,
         memo_res: finished.memo_res
     }
+}
+
+function joinTag(base: string, extra: string?): string {
+    if (extra.is_null) {
+        return base
+    }
+
+    if (base.is_empty) {
+        return extra
+    }
+
+    return `${base};${extra}`
 }
 
 function lookupMap(keys: u32[], vals: u32[], needle: u32): u32? {
@@ -209,7 +232,18 @@ function stepFunction(fn_id: u32, sig: string, args: StepArgs): MapState {
         - and args.fn_stores[fn_idx].paths.includes(pctx_self_path)
     )
 
-    if (remaps.remap_old.is_empty && !has_pctx) {
+    const empty_s: string[] = []
+    const ref_olds = args.ref_old_paths ?? empty_s
+    const fn_paths = args.fn_stores[fn_idx].paths
+    const has_ref = ref_olds.some(rp => fn_paths.includes(rp))
+
+    const skip_fn = (
+        - remaps.remap_old.is_empty
+        - and !has_pctx
+        - and !has_ref
+    )
+
+    if (skip_fn) {
         return st
     }
 
@@ -228,6 +262,7 @@ function stepFunction(fn_id: u32, sig: string, args: StepArgs): MapState {
     const no_const: PctxConstArg? = null
     const no_str: string? = null
     const no_u32: u32? = null
+    const no_strs: string[]? = null
 
     return {
         map_old: st.map_old.push(fn_id).value,
@@ -239,7 +274,9 @@ function stepFunction(fn_id: u32, sig: string, args: StepArgs): MapState {
             remap_new: final_new,
             pctx_const: has_pctx ? args.pctx_const : no_const,
             pctx_rename: has_pctx ? args.pctx_rename : no_str,
-            pctx_call_idx: has_pctx ? args.pctx_call_idx : no_u32
+            pctx_call_idx: has_pctx ? args.pctx_call_idx : no_u32,
+            ref_old_paths: has_ref ? args.ref_old_paths : no_strs,
+            ref_new_paths: has_ref ? args.ref_new_paths : no_strs
         }).value,
         memo_fn: st.memo_fn.push(fn_id).value,
         memo_sig: st.memo_sig.push(sig).value,

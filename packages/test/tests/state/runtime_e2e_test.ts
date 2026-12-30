@@ -6903,3 +6903,478 @@ test "SR-1 runtime 1:1 LIFO disposal across normal, throw, loop, factory, early-
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('SR-2 Zig host runtime E2E: nested <Provider ref> value takeover & parameterized args, cross-submodule useRef, immediate LIFO close before post-Provider steps, early Return/throw unwind, global ref shadowing, and Parallel inner/outer sync', () => {
+    if (!zig_exe || !ref_host_gen) return
+
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-sr2-runtime-'))
+    const project = join(directory, 'project')
+    const gen = join(directory, 'gen')
+
+    try {
+        mkdirSync(project)
+        mkdirSync(gen)
+
+        writeProjectFiles(project, {
+            'db.d.zx': `export enum Error {
+    Boom
+}
+
+export declare ref Stream {
+    ownership: owned,
+    dispose: closeStream,
+    sync: false
+}
+
+export declare ref Pool {
+    ownership: owned,
+    dispose: closePool,
+    sync: true
+}
+
+export declare function openStream(id: u64): Stream
+export declare function nextAutoStream(): Stream
+export declare function closeStream(s: Stream): void
+export declare function readStream(s: Stream): u64
+export declare function failOnStream(s: Stream): u64 throws { Boom }
+export declare function activeCount(): u64
+export declare function openPool(id: u64): Pool
+export declare function closePool(p: Pool): void
+export declare function readPool(p: Pool, add: u64): u64 concurrent
+`,
+            'ui.d.zx': `export declare ref Window {
+    ownership: borrowed
+}
+
+export declare function winMagic(w: Window): u64
+`,
+            'db.state.zx': `import { createRef, createState } from "std:state"
+import {
+    closePool,
+    closeStream,
+    nextAutoStream,
+    openPool,
+    openStream
+} from "zig:db"
+
+import type { Pool, Stream } from "zig:db"
+
+export const counter = createState({
+    name: "counter",
+    initialState: { runs: 0 }
+})
+
+export const current_tx = createRef<Stream>({
+    dispose: closeStream
+})
+
+export const work_dir = createRef({
+    init: (id: u64) => openStream(id),
+    dispose: closeStream
+})
+
+export const shared_pool = createRef({
+    init: (id: u64) => openPool(id),
+    dispose: closePool
+})
+
+export const auto_stream = createRef({
+    init: () => nextAutoStream(),
+    dispose: closeStream
+})
+`,
+            'begin_tx.zx': `import { openStream } from "zig:db"
+
+import type { Stream } from "zig:db"
+
+export type Input = u64
+
+export type Output = Stream
+
+export default function (in: Input): Output {
+    return openStream(in)
+}
+`,
+            'read_scoped.zx': `import { useRef } from "std:state"
+import { readStream } from "zig:db"
+
+import { current_tx, work_dir } from "./db.state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const tx = useRef(current_tx)
+    const dir = useRef(work_dir)
+
+    return in + readStream(tx.current) + readStream(dir.current)
+}
+`,
+            'maybe_fail.zx': `import { useRef } from "std:state"
+import { failOnStream } from "zig:db"
+
+import { work_dir } from "./db.state"
+
+export type Input = void
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const dir = useRef(work_dir)
+
+    return try! failOnStream(dir.current)
+}
+`,
+            'use.zx': `import { activeCount } from "zig:db"
+
+export type Input = void
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return activeCount()
+}
+`,
+            'read_auto.zx': `import { useRef } from "std:state"
+import { readStream } from "zig:db"
+
+import { auto_stream } from "./db.state"
+
+export type Input = void
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const s = useRef(auto_stream)
+
+    return readStream(s.current)
+}
+`,
+            'read_work_and_pool.zx': `import { useRef } from "std:state"
+import { readPool, readStream } from "zig:db"
+
+import { shared_pool, work_dir } from "./db.state"
+
+export type Input = void
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const d = useRef(work_dir)
+    const p = useRef(shared_pool)
+
+    return readPool(p.current, readStream(d.current))
+}
+`,
+            'sub_read.rx': `<Module>
+    <Args in={u64} out={u64} />
+
+    <Call fn="read_scoped" in={$in} />
+
+    <Return value={$ctx.read_scoped} />
+</Module>
+`,
+            'main.rx': `<Module>
+    <Args in={u64} out={u64} />
+    <State from="db" as="s" />
+
+    <If on={$in == 1}>
+        <Call fn="begin_tx" in={100} />
+
+        <Provider ref="./db.state.current_tx" value={$ctx.begin_tx}>
+            <Provider ref="./db.state.work_dir" args={200}>
+                <Call module="sub_read" in={5} />
+            </Provider>
+        </Provider>
+
+        <Call fn="use" />
+
+        <Return value={$ctx.sub_read * 10 + $ctx.use} />
+    </If>
+
+    <If on={$in == 2}>
+        <Call fn="begin_tx" in={102} />
+
+        <Provider ref="./db.state.current_tx" value={$ctx.begin_tx}>
+            <Provider ref="./db.state.work_dir" args={202}>
+                <Call module="sub_read" in={0} />
+
+                <If on={$in == 2}>
+                    <Return value={$ctx.sub_read} />
+                </If>
+            </Provider>
+        </Provider>
+
+        <Return value={0} />
+    </If>
+
+    <If on={$in == 3}>
+        <Call fn="begin_tx" in={103} />
+
+        <Provider ref="./db.state.current_tx" value={$ctx.begin_tx}>
+            <Provider ref="./db.state.work_dir" args={203}>
+                <Call fn="maybe_fail" />
+            </Provider>
+        </Provider>
+
+        <Return value={$ctx.maybe_fail} />
+    </If>
+
+    <If on={$in == 4}>
+        <Task name="before_shadow" out={$ctx.read_auto}>
+            <Call fn="read_auto" />
+        </Task>
+
+        <Task name="during_shadow" out={$ctx.read_auto}>
+            <Provider ref="./db.state.auto_stream">
+                <Call fn="read_auto" />
+            </Provider>
+        </Task>
+
+        <Call fn="read_auto" />
+
+        <Return value={$ctx.task.before_shadow * 1000000 + $ctx.task.during_shadow * 1000 + $ctx.read_auto} />
+    </If>
+
+    <Provider ref="./db.state.shared_pool" args={500}>
+        <Parallel>
+            <Task name="t1">
+                <Provider ref="./db.state.work_dir" args={701}>
+                    <Call fn="read_work_and_pool" />
+
+                    <Return value={$ctx.read_work_and_pool} />
+                </Provider>
+            </Task>
+
+            <Task name="t2">
+                <Provider ref="./db.state.work_dir" args={702}>
+                    <Call fn="read_work_and_pool" />
+
+                    <Return value={$ctx.read_work_and_pool} />
+                </Provider>
+            </Task>
+        </Parallel>
+    </Provider>
+
+    <Call fn="use" />
+
+    <Return value={($ctx.task.t1 + $ctx.task.t2) * 10 + $ctx.use} />
+</Module>
+`
+        })
+
+        runCommand(
+            ref_host_gen,
+            [
+                gen,
+                'begin_tx.zx',
+                'read_scoped.zx',
+                'maybe_fail.zx',
+                'read_auto.zx',
+                'read_work_and_pool.zx',
+                'sub_read.rx'
+            ],
+            project
+        )
+
+        writeProjectFiles(gen, {
+            'db.zig': `const std = @import("std");
+const abi = @import("zxc_abi");
+
+pub const Slot = struct {
+    id: u64 = 0,
+    closed: bool = false,
+};
+
+const SpinLock = struct {
+    state: u32 = 0,
+    pub fn lock(self: *SpinLock) void {
+        while (@cmpxchgWeak(u32, &self.state, 0, 1, .acquire, .monotonic) != null) {
+            std.atomic.spinLoopHint();
+        }
+    }
+    pub fn unlock(self: *SpinLock) void {
+        @atomicStore(u32, &self.state, 0, .release);
+    }
+};
+
+var mutex: SpinLock = .{};
+var slots: [128]Slot = undefined;
+var slot_cursor: usize = 0;
+pub var open_count: u64 = 0;
+pub var close_count: u64 = 0;
+pub var closed_ids: [128]u64 = undefined;
+pub var auto_seq: u64 = 900;
+
+pub fn reset() void {
+    mutex.lock();
+    defer mutex.unlock();
+    open_count = 0;
+    close_count = 0;
+}
+
+fn allocHandle(id: u64) *Slot {
+    mutex.lock();
+    defer mutex.unlock();
+    const idx = slot_cursor;
+    slot_cursor += 1;
+    slots[idx] = .{ .id = id, .closed = false };
+    open_count += 1;
+    return &slots[idx];
+}
+
+fn freeHandle(slot: *Slot) void {
+    mutex.lock();
+    defer mutex.unlock();
+    if (slot.closed) @panic("SR-2 double close detected!");
+    slot.closed = true;
+    closed_ids[@intCast(close_count)] = slot.id;
+    close_count += 1;
+}
+
+pub fn openStream(id: u64) abi.native.@"zig:db".Stream {
+    return @ptrCast(allocHandle(id));
+}
+
+pub fn nextAutoStream() abi.native.@"zig:db".Stream {
+    mutex.lock();
+    auto_seq += 1;
+    const id = auto_seq;
+    mutex.unlock();
+    return openStream(id);
+}
+
+pub fn closeStream(raw: abi.native.@"zig:db".Stream) void {
+    freeHandle(@ptrCast(@alignCast(raw)));
+}
+
+pub fn readStream(raw: abi.native.@"zig:db".Stream) u64 {
+    const slot: *const Slot = @ptrCast(@alignCast(raw));
+    if (slot.closed) @panic("SR-2 use-after-close detected!");
+    return slot.id;
+}
+
+pub fn failOnStream(raw: abi.native.@"zig:db".Stream) error{Boom}!u64 {
+    _ = readStream(raw);
+    return error.Boom;
+}
+
+pub fn activeCount() u64 {
+    mutex.lock();
+    defer mutex.unlock();
+    return open_count - close_count;
+}
+
+pub fn openPool(id: u64) abi.native.@"zig:db".Pool {
+    return @ptrCast(allocHandle(id));
+}
+
+pub fn closePool(raw: abi.native.@"zig:db".Pool) void {
+    freeHandle(@ptrCast(@alignCast(raw)));
+}
+
+pub fn readPool(raw: abi.native.@"zig:db".Pool, add: u64) u64 {
+    const slot: *const Slot = @ptrCast(@alignCast(raw));
+    if (slot.closed) @panic("SR-2 pool use-after-close detected!");
+    return slot.id + add;
+}
+`,
+            'sr2_runtime_test.zig': `const std = @import("std");
+const State = @import("zxc_state");
+const db = @import("db");
+
+fn execCase(state: *State, mode: u64) !u64 {
+    var req = state.request();
+    defer req.deinit();
+    return req.execute(mode);
+}
+
+test "SR-2 runtime nested <Provider ref> LIFO disposal, early Return/throw unwind, global shadowing, and Parallel inner/outer sync" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    {
+        var state = State{ .arena = &arena };
+        defer state.deinit();
+        try state.initialize();
+
+        // 1. Nested <Provider ref> value takeover + parameterized args + cross-submodule useRef:
+        // Both handles [200, 100] close immediately at </Provider> BEFORE check_active runs (active == 0)!
+        db.reset();
+        try std.testing.expectEqual(@as(u64, 3050), try execCase(&state, 1));
+        try std.testing.expectEqual(@as(u64, 2), db.open_count);
+        try std.testing.expectEqual(@as(u64, 2), db.close_count);
+        try std.testing.expectEqualSlices(u64, &.{ 200, 100 }, db.closed_ids[0..2]);
+
+        // 2. Early <Return /> inside nested <Provider ref> unwinds in reverse LIFO order [202, 102]
+        db.reset();
+        try std.testing.expectEqual(@as(u64, 304), try execCase(&state, 2));
+        try std.testing.expectEqual(@as(u64, 2), db.open_count);
+        try std.testing.expectEqual(@as(u64, 2), db.close_count);
+        try std.testing.expectEqualSlices(u64, &.{ 202, 102 }, db.closed_ids[0..2]);
+
+        // 3. Mid-block throw inside nested <Provider ref> unwinds in reverse LIFO order [203, 103]
+        db.reset();
+        try std.testing.expectError(error.Boom, execCase(&state, 3));
+        try std.testing.expectEqual(@as(u64, 2), db.open_count);
+        try std.testing.expectEqual(@as(u64, 2), db.close_count);
+        try std.testing.expectEqualSlices(u64, &.{ 203, 103 }, db.closed_ids[0..2]);
+
+        // 4. Local <Provider ref> shadowing global 0-arg createRef:
+        // before=901 (global), during=902 (fresh scoped, closed at </Provider>!), after=901 (global still alive!)
+        db.reset();
+        try std.testing.expectEqual(@as(u64, 901_902_901), try execCase(&state, 4));
+        try std.testing.expectEqual(@as(u64, 2), db.open_count);
+        try std.testing.expectEqual(@as(u64, 1), db.close_count);
+        try std.testing.expectEqualSlices(u64, &.{902}, db.closed_ids[0..1]);
+
+        // 5. Outer sync: true <Provider ref> + Parallel inner isolated sync: false <Provider ref> per branch:
+        // (500+701) + (500+702) = 2403; all 3 scoped handles close before check_active (only global 901 remains active -> active == 1, reset check: open=3, close=3!)
+        db.reset();
+        try std.testing.expectEqual(@as(u64, 24030), try execCase(&state, 5));
+        try std.testing.expectEqual(@as(u64, 3), db.open_count);
+        try std.testing.expectEqual(@as(u64, 3), db.close_count);
+    }
+
+    // After state.deinit(), global singleton 901 is also disposed!
+    try std.testing.expectEqual(@as(u64, 4), db.close_count);
+    try std.testing.expectEqual(@as(u64, 901), db.closed_ids[3]);
+}
+`
+        })
+
+        const manifest_lines = readFileSync(join(gen, 'manifest.tsv'), 'utf8')
+            .trim()
+            .split('\n')
+            .filter(Boolean)
+            .map(l => l.split('\t'))
+
+        const mods: string[] = []
+        const mod_deps = new Map<string, string[]>()
+        for (const [owner, target] of manifest_lines) {
+            if (owner === 'mod') {
+                mods.push(target)
+            } else {
+                const list = mod_deps.get(owner) ?? []
+                list.push(target)
+                mod_deps.set(owner, list)
+            }
+        }
+
+        const args = ['test', '-OReleaseSmall', '--dep', 'zxc_state', '--dep', 'db', '-Mroot=sr2_runtime_test.zig']
+        for (const m of mods) {
+            args.push('--dep', 'zxc_abi')
+            for (const d of mod_deps.get(m) ?? []) args.push('--dep', d)
+            args.push(`-M${m}=${m}.zig`)
+        }
+        args.push('--dep', 'zxc_abi')
+        for (const d of mod_deps.get('entry') ?? []) args.push('--dep', d)
+        args.push('-Mapplication=application.zig', '-Mzxc_abi=types.zig')
+        args.push('--dep', 'zxc_abi', '-Mdb=db.zig')
+
+        runCommand(zig_exe, args, gen)
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

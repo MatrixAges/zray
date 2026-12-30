@@ -13,14 +13,14 @@ pub fn borrowedProgram(alloc: std.mem.Allocator, path: []const u8, vt: zx.ir.Typ
     return .{ .file_name = path, .types = ctx.types, .exports = exps, .symbols = .{}, .expressions = .{}, .input_type = frontend.types.scalarId(.void), .output_type = vt, .body = .{ .control = &empty_ctrl, .root = null }, .native_modules = ctx.native_modules, .type_only = true };
 }
 
-pub fn compileInit(alloc: std.mem.Allocator, backing: std.mem.Allocator, path: []const u8, body_src: []const u8, is_block: bool, vt: zx.ir.TypeId, cap: ?frontend.expressions.Binding, aliases: []const zx.ir.Export, imps: []const frontend.project.FunctionImport, ctx: *frontend.Context, fns: zx.ir.FunctionTable) rx.HostError!Res {
+pub fn compileInit(alloc: std.mem.Allocator, backing: std.mem.Allocator, path: []const u8, body_src: []const u8, is_block: bool, vt: zx.ir.TypeId, cap: ?frontend.expressions.Binding, bindings: []const frontend.expressions.Binding, aliases: []const zx.ir.Export, imps: []const frontend.project.FunctionImport, ctx: *frontend.Context, fns: zx.ir.FunctionTable) rx.HostError!Res {
     var parsed = if (is_block) try frontend.parseStateBlockInput(backing, body_src, path) else try frontend.parseExpressionInput(backing, body_src, path);
 
     defer parsed.deinit();
 
     if (parsed.diagnostic()) |d| return .{ .diag = .{ .path = path, .location = rx.sourceLocation(body_src, @intCast(d.span.start)), .code = @tagName(d.code), .message = try alloc.dupe(u8, d.message) } };
 
-    const res = try frontend.expressions.compileInput(alloc, &parsed, .{ .types = ctx.types, .native_modules = ctx.native_modules, .aliases = aliases, .function_imports = imps, .functions = fns, .capability_binding = cap, .expected = vt, .scratch_backing = backing }, false);
+    const res = try frontend.expressions.compileInput(alloc, &parsed, .{ .types = ctx.types, .native_modules = ctx.native_modules, .aliases = aliases, .function_imports = imps, .functions = fns, .bindings = bindings, .capability_binding = cap, .expected = vt, .scratch_backing = backing }, false);
 
     if (res.value == .diagnostic) {
         const d = res.value.diagnostic;

@@ -1,9 +1,11 @@
+import exprObj from "./expr_obj"
 import exprRef from "./expr_ref"
 import { EmitStmt } from "./model"
 import stmtEmit from "./stmt_emit"
 
 import type { Span } from "@frontend/lexer"
 import type { UsedSlice } from "../model"
+import type { RefHook } from "../ref_model"
 import type { EffectEnvSpec } from "./effect_env_spec"
 import type { AstBuf } from "./model"
 
@@ -11,6 +13,9 @@ export type Input = {
     buf: AstBuf,
     env: EffectEnvSpec,
     effect_used: UsedSlice[],
+    ref_hooks: RefHook[],
+    used_refs: u64[],
+    effect_used_refs: u64[],
     span: Span
 }
 
@@ -26,10 +31,19 @@ export default function (in: Input): Output {
         span: in.span
     })
 
-    return emitStateSnaps({
+    const snaps = emitStateSnaps({
         buf: unpack_caps.buf,
         stmts: unpack_caps.stmts,
         used: in.effect_used,
+        span: in.span
+    })
+
+    return emitRefUnpacks({
+        buf: snaps.buf,
+        stmts: snaps.stmts,
+        ref_hooks: in.ref_hooks,
+        used_refs: in.used_refs,
+        effect_used_refs: in.effect_used_refs,
         span: in.span
     })
 }
@@ -162,6 +176,68 @@ function emitStateSnaps(req: {
 
                 st.buf = cs.buf
                 st.stmts = st.stmts.push(cs.id).value
+            }
+
+            st.pos += 1
+        },
+        return: st => ({ buf: st.buf, stmts: st.stmts })
+    })
+}
+
+function emitRefUnpacks(req: {
+    buf: AstBuf,
+    stmts: u64[],
+    ref_hooks: RefHook[],
+    used_refs: u64[],
+    effect_used_refs: u64[],
+    span: Span
+}): Output {
+    const { buf, stmts, ref_hooks, used_refs, effect_used_refs, span } = req
+
+    if (effect_used_refs.is_empty) {
+        return { buf, stmts }
+    }
+
+    const empty_s: string[] = []
+    const empty_u: u64[] = []
+
+    return loop({ pos: 0, buf, stmts: copy(stmts) }, {
+        while: st => st.pos < ref_hooks.length,
+        next: st => {
+            const rh = ref_hooks[st.pos]
+            const nm = rh.value_name
+
+            if (nm.is_not_null) {
+                const imp_idx = used_refs[rh.used_ref_slot]
+                const eff_slot = effect_used_refs.indexOf(imp_idx)
+
+                if (eff_slot.is_not_null) {
+                    const fv = exprRef({
+                        buf: st.buf,
+                        base: `$__ref_${eff_slot}`,
+                        field: "value",
+                        path: empty_s,
+                        span
+                    })
+
+                    const obj = exprObj({
+                        buf: fv.buf,
+                        fields: [{ name: "current", value: fv.id }],
+                        span
+                    })
+
+                    const cs = stmtEmit({
+                        buf: obj.buf,
+                        kind: EmitStmt.Const,
+                        name: nm,
+                        target: obj.id,
+                        values: empty_u,
+                        span
+                    })
+
+                    st.buf = cs.buf
+                    st.stmts = st.stmts.push(cs.id).value
+                }
             }
 
             st.pos += 1

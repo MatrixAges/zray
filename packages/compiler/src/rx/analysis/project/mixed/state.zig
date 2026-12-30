@@ -40,6 +40,7 @@ options: frontend.project.Options,
 graph: SourceGraph,
 signatures: frontend.project.signature_project.Data,
 definitions: []const @import("../../store.zig").Definition = &.{},
+provided_refs: []const []const u8 = &.{},
 types: Types,
 type_epoch: usize = 0,
 functions: ir.FunctionStorage = .{},
@@ -59,6 +60,7 @@ fn_contexts: zx.simd.SimdMap(u32, []const ContextReq, zx.simd.U32Context) = .emp
 fn_context_meta: zx.simd.SimdMap(u32, ContextMeta, zx.simd.U32Context) = .empty,
 provider_identity_fns: zx.simd.SimdMap(u32, u32, zx.simd.U32Context) = .empty,
 context_default_fns: zx.simd.SimdMap([]const u8, u32, zx.bytes.Context) = .empty,
+ref_init_fns: zx.simd.SimdMap([]const u8, u32, zx.bytes.Context) = .empty,
 listener_dispatchers: zx.simd.SimdMap([]const u8, ListenerDispatcher, zx.bytes.Context) = .empty,
 listener_keys: std.ArrayList([]const u8) = .empty,
 listeners_ready: bool = false,
@@ -127,6 +129,7 @@ pub fn deinitTransient(self: *Self, backing: std.mem.Allocator) void {
     self.fn_context_meta.deinit(backing);
     self.provider_identity_fns.deinit(backing);
     self.context_default_fns.deinit(backing);
+    self.ref_init_fns.deinit(backing);
     self.listener_dispatchers.deinit(backing);
     self.listener_keys.deinit(backing);
 }
@@ -170,6 +173,84 @@ pub fn ensureContextDefaultFn(self: *Self, req: ContextReq) Error!ir.FunctionId 
     try self.context_default_fns.put(self.backing, req.identity, @intCast(fn_slot));
 
     return @fromBackingInt(@as(u32, @intCast(fn_slot)));
+}
+
+pub fn ensureRefInitFn(self: *Self, rf: *const @import("../../app_state.zig").StateRef) Error!ir.FunctionId {
+    if (self.ref_init_fns.get(rf.identity)) |cached| return @fromBackingInt(cached);
+
+    const prog = rf.scoped_init_program.?;
+    const vt = rf.value_type.?;
+    const inner_id: u32 = @intCast(self.functions.count());
+    var inner_func = frontend.functionFromProgram(prog);
+    inner_func.file_name = try std.fmt.allocPrint(self.allocator, "__zx_ref_init_body_{d}", .{inner_id});
+    inner_func.output_ownership = if (rf.owned) .owned else .copy;
+
+    if (rf.init_arg_type == null) {
+        const void_type = frontend.types.scalarId(.void);
+
+        inner_func.input_type = void_type;
+
+        if (inner_func.symbols.types.len != 0) {
+            const sym_types = try self.allocator.dupe(u32, inner_func.symbols.types);
+            sym_types[0] = @backingInt(void_type);
+            inner_func.symbols.types = sym_types;
+        }
+
+        if (inner_func.expressions.types.len != 0 and inner_func.expressions.lhs[0] == 0 and inner_func.expressions.types[0] == 0) {
+            const expr_types = try self.allocator.dupe(u32, inner_func.expressions.types);
+            expr_types[0] = @backingInt(void_type);
+            inner_func.expressions.types = expr_types;
+        }
+
+        try self.functions.append(self.allocator, inner_func);
+        try self.ref_init_fns.put(self.backing, rf.identity, inner_id);
+
+        return @fromBackingInt(inner_id);
+    }
+
+    try self.functions.append(self.allocator, inner_func);
+
+    const outer_in = rf.init_arg_type.?;
+    const outer_id: u32 = @intCast(self.functions.count());
+
+    const syms = try ir.SymbolTable.fromValues(self.allocator, &.{.{
+        .name = "in",
+        .type_id = outer_in,
+        .span = .{ .start = 0, .end = 0 },
+        .ownership = .copy,
+    }});
+
+    const exprs = try ir.ExpressionTable.fromValues(self.allocator, &.{
+        .{ .type_id = outer_in, .span = .{ .start = 0, .end = 0 }, .value = .{ .reference = @fromBackingInt(0) } },
+        .{ .type_id = prog.input_type, .span = .{ .start = 0, .end = 0 }, .value = .{ .tuple = &.{@fromBackingInt(0)} } },
+        .{ .type_id = vt, .span = .{ .start = 0, .end = 0 }, .value = .{ .call = .{ .function = @fromBackingInt(inner_id), .argument = @fromBackingInt(1), .stores = &.{} } } },
+    });
+
+    const ctrl = try self.allocator.create(ir.ControlTable);
+
+    ctrl.* = .{
+        .statement_kinds = &.{.Result},
+        .statement_payloads = &.{0},
+        .results = &.{2},
+        .block_first = &.{0},
+        .block_count = &.{1},
+    };
+
+    const outer_func = frontend.functionFromProgram(.{
+        .file_name = try std.fmt.allocPrint(self.allocator, "__zx_ref_init_{d}", .{outer_id}),
+        .types = self.types.items.view(),
+        .symbols = syms,
+        .expressions = exprs,
+        .input_type = outer_in,
+        .output_type = vt,
+        .output_ownership = if (rf.owned) .owned else .copy,
+        .body = .{ .control = ctrl, .root = @fromBackingInt(0) },
+    });
+
+    try self.functions.append(self.allocator, outer_func);
+    try self.ref_init_fns.put(self.backing, rf.identity, outer_id);
+
+    return @fromBackingInt(outer_id);
 }
 
 pub fn flowOptions(

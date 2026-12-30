@@ -30,6 +30,18 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, derived
     defer state.deinitTransient(state.backing);
     defer state.types.base_index.deinit(backing);
 
+    var prov_refs: std.ArrayList([]const u8) = .empty;
+
+    defer prov_refs.deinit(backing);
+
+    for (loaded.modules) |mod| {
+        for (mod.calls.items(.dispatch)) |disp_opt| if (disp_opt) |disp| if (disp.provider_ref) |pr| {
+            try prov_refs.append(backing, pr);
+        };
+    }
+
+    state.provided_refs = prov_refs.items;
+
     var prefix: Reuse.Prefix = undefined;
     var output: Module.Contract = undefined;
 
@@ -283,6 +295,23 @@ const Transaction = struct {
             const dispatcher = state.listener_dispatchers.get(key).?;
 
             try roots.appendSlice(temp, &.{ @backingInt(dispatcher.dispatch_fn_id), @backingInt(dispatcher.defer_fn_id) });
+        }
+
+        if (state.graph.entry < state.graph.sources.zx_count) {
+            for (state.definitions) |def| {
+                for (def.refs) |rf| {
+                    if (rf.has_global_init) continue;
+
+                    for (self.output.program.stores.paths) |spath| {
+                        if (std.mem.eql(u8, spath, rf.identity)) {
+                            const msg = try std.fmt.allocPrint(state.allocator, "scoped ref '{s}' requires an enclosing <Provider ref=\"...\">", .{rf.name});
+                            state.issue = .{ .path = state.graph.modules.items(.path)[state.graph.entry], .location = .{ .offset = 0, .line = 1, .column = 1 }, .code = "capability", .message = msg };
+
+                            return error.InvalidSourceGraph;
+                        }
+                    }
+                }
+            }
         }
 
         if (try frontend.project.capability_firewall.check(state.allocator, state.scratch.child_allocator, state.functions.view(), state.types.items.view(), state.native_modules.view(), &self.output.program, roots.items, state.options.package_scopes)) |violation| {

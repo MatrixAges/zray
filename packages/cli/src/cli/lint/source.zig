@@ -176,7 +176,7 @@ pub const Syntax = struct {
             },
             .ValidateRx => {
                 const node = rx.document.schemaRoot(&self.parsed.?);
-                var checked = try rx.validateView(allocator, input.input_path, node);
+                var checked = try rx.validateSyntaxView(allocator, input.input_path, node);
 
                 defer checked.deinit();
 

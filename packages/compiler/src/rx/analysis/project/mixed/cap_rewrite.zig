@@ -75,10 +75,13 @@ pub fn apply(
     module_args: Prepare.CallInputs.Module,
     sources: []const frontend.project.Source,
     cache: ?*frontend.project.ParseCache,
+    is_root: bool,
 ) State.Error![]const Compilation.PctxProvider {
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPlanCapRewrite", "rx_plan_cap_rewrite");
     const expected_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxExpectedCapContexts", "rx_expected_cap_contexts");
     const Decl = std.meta.Elem(@FieldType(rule.ValueInput, "provider_decls"));
+    const RefDecl = std.meta.Elem(@typeInfo(@FieldType(rule.ValueInput, "ref_decls")).optional.child);
+    const ScopedRef = std.meta.Elem(@typeInfo(@FieldType(rule.ValueInput, "scoped_refs")).optional.child);
     const Unit = std.meta.Elem(@FieldType(rule.ValueInput, "task_bodies"));
     const Member = std.meta.Elem(@FieldType(Decl, "members"));
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -87,8 +90,44 @@ pub fn apply(
 
     const a = arena.allocator();
     const cap_in = try Ahead.Preparation.buildCapDecls(state, a, module, Decl, Member);
+    var ref_decls: std.ArrayList(RefDecl) = .empty;
 
-    if (cap_in.decls.len == 0) return &.{};
+    for (0..module.calls.len) |c| {
+        const d = module.calls.items(.dispatch)[c] orelse continue;
+        const ref_id = d.provider_ref orelse continue;
+
+        try ref_decls.append(a, .{
+            .call_idx = @intCast(c),
+            .ref_identity = ref_id,
+            .ref_name = d.provider_ref_name orelse ref_id,
+            .pctx_path = try std.fmt.allocPrint(a, "{s}ref_{d}_{d}", .{ zx.ir.StoreTable.pctx_prefix, state.owner, c }),
+            .value_type = @backingInt(d.provider_ref_type.?),
+            .provider_tag = switch (d.provider_ref_mode) {
+                .value => "ref:value",
+                .args => "ref:args",
+                .init => "ref:init",
+                .none => "",
+            },
+            .args_text = d.provider_arg_text orelse "",
+            .sync = d.provider_ref_sync,
+        });
+    }
+
+    var scoped_refs: std.ArrayList(ScopedRef) = .empty;
+
+    for (state.definitions) |def| {
+        for (def.refs) |rf| {
+            if (!rf.has_global_init) {
+                try scoped_refs.append(a, .{
+                    .identity = rf.identity,
+                    .name = rf.name,
+                    .value_type = @backingInt(rf.value_type.?),
+                });
+            }
+        }
+    }
+
+    if (cap_in.decls.len == 0 and ref_decls.items.len == 0 and (!is_root or scoped_refs.items.len == 0)) return &.{};
 
     const compiled_args = try a.alloc(?Expression.Result, cap_in.decls.len);
 
@@ -138,6 +177,9 @@ pub fn apply(
         .call_rewritable = cap_in.rewritable,
         .call_provider_scopes = cap_in.scopes,
         .provider_decls = cap_in.decls,
+        .ref_decls = ref_decls.items,
+        .scoped_refs = scoped_refs.items,
+        .is_root = is_root,
         .known_capabilities = known.caps,
         .extra_known_capabilities = null,
         .known_capability_methods = known.methods,
@@ -246,11 +288,18 @@ pub fn apply(
     for (res.rewrites) |rw| ids[rw.call_idx] = @fromBackingInt(rw.new_fn_id);
 
     for (res.binding_events) |ev| {
-        const src = module.calls.items(.dispatch)[ev.call_idx].?.provider_with_source.?;
+        const prov_str = if (ev.provider_override) |po|
+            po
+
+        else blk: {
+            const src = module.calls.items(.dispatch)[ev.call_idx].?.provider_with_source.?;
+
+            break :blk state.graph.modules.items(.path)[src];
+        };
 
         try state.provider_bindings.append(alloc, .{
             .capability = try alloc.dupe(u8, ev.capability),
-            .provider = try alloc.dupe(u8, state.graph.modules.items(.path)[src]),
+            .provider = try alloc.dupe(u8, prov_str),
             .scope_depth = ev.scope_depth,
             .args = try alloc.dupe(u8, ev.args_text),
         });
@@ -259,7 +308,9 @@ pub fn apply(
     const out_pctx = try alloc.alloc(Compilation.PctxProvider, res.pctx_providers.len);
 
     for (res.pctx_providers, out_pctx) |pp, *dst| {
-        ids[pp.call_idx] = @fromBackingInt(try Callees.providerIdentityFn(state, @fromBackingInt(pp.value_type)));
+        if (module.calls.items(.dispatch)[pp.call_idx].?.provider_ref == null) {
+            ids[pp.call_idx] = @fromBackingInt(try Callees.providerIdentityFn(state, @fromBackingInt(pp.value_type)));
+        }
 
         dst.* = .{
             .call_idx = pp.call_idx,

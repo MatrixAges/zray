@@ -53,8 +53,32 @@ export type CapProviderDecl = {
 export type BindingEvent = {
     call_idx: u32,
     capability: string,
+    provider_override?: string,
     scope_depth: u32,
     args_text: string
+}
+
+export type RefProviderDecl = {
+    call_idx: u32,
+    ref_identity: string,
+    ref_name: string,
+    pctx_path: string,
+    value_type: u32,
+    provider_tag: string,
+    args_text: string,
+    sync: bool
+}
+
+export type ScopedRefInfo = { identity: string, name: string, value_type: u32 }
+
+export type ActiveRefProvider = {
+    ref_identity: string,
+    ref_name: string,
+    pctx_path: string,
+    value_type: u32,
+    call_idx: u32,
+    sync: bool,
+    parallel_depth: u32
 }
 
 export type PctxProvider = { call_idx: u32, identity: string, value_type: u32 }
@@ -70,12 +94,20 @@ export type CloneSpec = {
     remap_new: u32[],
     pctx_const?: PctxConstArg,
     pctx_rename?: string,
-    pctx_call_idx?: u32
+    pctx_call_idx?: u32,
+    ref_old_paths?: string[],
+    ref_new_paths?: string[]
 }
 
 export type CallRewrite = { call_idx: u32, new_fn_id: u32 }
 
-export type CapFrame = { next_idx: u32, end_idx: u32, saved_providers: u64 }
+export type CapFrame = {
+    next_idx: u32,
+    end_idx: u32,
+    saved_providers: u64,
+    saved_refs: u64,
+    parallel_depth: u32
+}
 
 export type CapScanState = {
     ok: bool,
@@ -84,7 +116,10 @@ export type CapScanState = {
     error_message: string,
     frames: CapFrame[],
     active: ActiveProvider[],
+    active_refs: ActiveRefProvider[],
     scope_saves: u64[],
+    ref_scope_saves: u64[],
+    cur_parallel_depth: u32,
     clones: CloneSpec[],
     rewrites: CallRewrite[],
     binding_events: BindingEvent[],
@@ -99,7 +134,9 @@ export type PushCapCasesArgs = {
     start: u32,
     count: u32,
     case_bodies: Unit[],
-    saved_providers: u64
+    saved_providers: u64,
+    saved_refs: u64,
+    parallel_depth: u32
 }
 
 export type Input = {
@@ -116,6 +153,9 @@ export type Input = {
     call_rewritable: bool[],
     call_provider_scopes: u8[],
     provider_decls: CapProviderDecl[],
+    ref_decls?: RefProviderDecl[],
+    scoped_refs?: ScopedRefInfo[],
+    is_root?: bool,
     known_capabilities: string[],
     extra_known_capabilities?: string[],
     known_capability_methods: string[],

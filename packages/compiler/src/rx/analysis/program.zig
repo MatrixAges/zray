@@ -28,13 +28,14 @@ pub const Flow = struct {
     const FlowRows = @This();
     pub const Kind = enum { Call, Parallel, Return, Task, Selection };
     pub const Publish = enum { None, Evaluate, Constant };
-    pub const Step = struct { kind: Kind, output: Publish = .None, first: u32 = 0, count: u32 = 0, exhaustive: bool = false, skipped: bool = false, value: ?*const ir.Program = null, name: ?[]const u8 = null };
+    pub const Step = struct { kind: Kind, output: Publish = .None, first: u32 = 0, count: u32 = 0, exhaustive: bool = false, skipped: bool = false, is_provider_exit: bool = false, value: ?*const ir.Program = null, name: ?[]const u8 = null };
     pub const Case = struct { body: u32, value: ?*const ir.Program };
     pub const Call = struct { getters: u32, publishes: bool };
     const Unit = struct { first: u32, count: u32, block: bool };
 
     steps: std.MultiArrayList(Step) = .{},
     units: std.MultiArrayList(Unit) = .{},
+    unit_terminates: std.ArrayList(bool) = .empty,
     cases: std.MultiArrayList(Case) = .{},
     calls: std.MultiArrayList(Call) = .{},
     pub fn reserveSteps(self: *FlowRows, allocator: std.mem.Allocator, count: u32) std.mem.Allocator.Error!u32 {
@@ -48,6 +49,7 @@ pub const Flow = struct {
         @memset(self.steps.items(.count)[first..], 0);
         @memset(self.steps.items(.exhaustive)[first..], false);
         @memset(self.steps.items(.skipped)[first..], true);
+        @memset(self.steps.items(.is_provider_exit)[first..], false);
         @memset(self.steps.items(.value)[first..], null);
         @memset(self.steps.items(.name)[first..], null);
 
@@ -63,16 +65,33 @@ pub const Flow = struct {
     /// Child units are published before their enclosing unit so layout can read their summaries in one pass.
     pub fn unit(self: *FlowRows, allocator: std.mem.Allocator, first: u32, count: u32, block: bool) std.mem.Allocator.Error!u32 {
         var write_idx: u32 = first;
+        var terminated = false;
         const skipped = self.steps.items(.skipped);
         const end = first + count;
 
         for (first..end) |read_idx| {
             if (!skipped[read_idx]) {
+                const s = self.steps.get(read_idx);
+
+                if (s.is_provider_exit and terminated) continue;
+
                 if (write_idx != read_idx) {
-                    self.steps.set(write_idx, self.steps.get(read_idx));
+                    self.steps.set(write_idx, s);
                 }
 
                 write_idx += 1;
+
+                if (s.kind == .Return) {
+                    terminated = true;
+                } else if (s.kind == .Selection and s.exhaustive and s.count > 0) {
+                    const case_slice = self.cases.items(.body)[s.first .. s.first + s.count];
+
+                    const all_term = for (case_slice) |body_id| {
+                        if (body_id >= self.unit_terminates.items.len or !self.unit_terminates.items[body_id]) break false;
+                    } else true;
+
+                    if (all_term) terminated = true;
+                }
             }
         }
 
@@ -81,6 +100,7 @@ pub const Flow = struct {
 
         if (id == std.math.maxInt(u32)) return error.OutOfMemory;
         try self.units.append(allocator, .{ .first = first, .count = final_count, .block = block });
+        try self.unit_terminates.append(allocator, terminated);
 
         return id;
     }

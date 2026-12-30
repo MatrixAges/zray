@@ -6,6 +6,7 @@ import { Kind } from "core/type_table/model"
 import branch from "./branch"
 import declareValue from "./declare_value"
 import destructure from "./destructure"
+import isolatedParallelCall from "./isolated_parallel_call"
 import { Declaration, NodeKind, StepNext } from "./model"
 import selection from "./selection"
 import visit from "./visit"
@@ -208,8 +209,12 @@ function allPureCalls(context: Context, first: u64, count: u64): bool {
 
             if (expressions.kinds[id] != ExpressionKind.Call) {
                 cur.ok = false
-            } else if (!context.prepared.pure[expressions.extra[expressions.lhs[id]]]) {
-                cur.ok = false
+            } else {
+                const callee = expressions.extra[expressions.lhs[id]]
+
+                if (!context.prepared.pure[callee]) {
+                    cur.ok = isolatedParallelCall({ program: context.program, callee })
+                }
             }
 
             cur.idx += 1

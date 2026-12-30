@@ -182,6 +182,13 @@ const cases: Array<Case> = [
         source: '<Module>\n    <If on={(\n - $in.enabled\n - and !$in.cancelled\n)}>\n        <Call\n            fn="apply"\n            in={[1, 2, 3, 4]}\n        />\n    </If>\n</Module>\n',
         expected:
             '<Module>\n    <If\n        on={(\n            - $in.enabled\n            - and !$in.cancelled\n        )}\n    >\n        <Call\n            fn="apply"\n            in={[\n                1, 2, 3, 4\n            ]}\n        />\n    </If>\n</Module>\n'
+    },
+    {
+        name: 'nested container Provider ref with value and args formats and stays idempotent',
+        file: 'provider_ref_container.rx',
+        source: '<Module>\n <Call fn="begin_tx" in={$in.account_id} />\n <Provider ref="./db.state.current_tx" value={$ctx.begin_tx}>\n  <Provider\n   ref="./workspace.state.work_dir"\n   args={$in.request_id}>\n   <Call fn="stage" in={$in.files} />\n   <Call fn="commit_tx" />\n  </Provider>\n </Provider>\n <Return value={$ctx.stage} />\n</Module>\n',
+        expected:
+            '<Module>\n    <Call fn="begin_tx" in={$in.account_id} />\n\n    <Provider ref="./db.state.current_tx" value={$ctx.begin_tx}>\n        <Provider\n            ref="./workspace.state.work_dir"\n            args={$in.request_id}\n        >\n            <Call fn="stage" in={$in.files} />\n\n            <Call fn="commit_tx" />\n        </Provider>\n    </Provider>\n\n    <Return value={$ctx.stage} />\n</Module>\n'
     }
 ]
 

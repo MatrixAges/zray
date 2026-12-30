@@ -200,6 +200,7 @@ fn checkPurity(allocator: std.mem.Allocator, program: ir.Program, concurrent: bo
         .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &program.expressions),
         .concurrent = concurrent,
         .allow_state_writes = if (allow_state_writes) true else null,
+        .allowed_ext_ids = null,
     };
 
     const v_in = std.mem.zeroInit(generated.Input, .{

@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-688.md](waves/wave-688.md)：端到端贯通 `.d.zx` `owned ref` `dispose`/`sync` 元数据、ZX 仿射单次所有权及 `genz` 局部/复合/`loop`/`mut`/RX `$ctx.*` 确定性 LIFO `defer` 回收（`smoke_stage1` `11.73s / 277MB`、`test-state 145/145`、`test-state-runtime 34/34` 全绿），圆满收口 `[x] SR-1`。
+- [wave-689.md](waves/wave-689.md)：端到端打通 `createRef` 0B 作用域插槽/带参 `init` 与 RX `<Provider ref="...">` 单态化证据传递、`$ctx` 所有权接管、`ProviderExit` LIFO 销毁及静态安全拦截（`smoke_stage1` `11.58s / 278MB`、`test-state 147/147`、`test-state-runtime 35/35`、`test-rx-inference 128/128` 全绿），收口 `[x] SR-2`。
 
 ## Next Queue
 
-1. **`SR-2 -> SR-3 -> SR-4`（[zx_scoped_ref_lifecycle_plan.md](../../zx_scoped_ref_lifecycle_plan.md)，不含官网）**：先分 2 轨并发推进 `SR-2`（`createRef` 0B 作用域插槽/带参 `init` + RX 容器式 `<Provider ref="...">` 单态化证据传递、所有权接管与 LIFO 销毁），随后 `SR-3` 三阶段不动点晋升新 `stage0` 与端到端验收、`SR-4` 语义 lint 与仓内文档同步。
-2. **`DX-97` / `DX-96` / `DX-93` / `DX-86(2)` / `DX-84` 余项 → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。
+1. **`SR-3 -> SR-4`（[zx_scoped_ref_lifecycle_plan.md](../../zx_scoped_ref_lifecycle_plan.md)，不含官网）**：先推进 `SR-3`（清缓存单分区 `ReleaseSmall` 三阶段不动点晋升新 `stage0` + 3× 空载 `smoke_stage1.py` + 全链路端到端验收），随后 `SR-4` 语义 lint 与仓内文档同步。
+2. **`DX-97..100` / `DX-96` / `DX-93` / `DX-86(2)` / `DX-84` 余项 → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

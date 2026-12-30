@@ -1,0 +1,268 @@
+import buildStateAliases from "./build_state_aliases"
+import resolveStateDef from "./resolve_state_def"
+import splitStateRef from "./split_state_ref"
+
+import type { StateAliasDecl } from "./build_state_aliases"
+import type { StateAlias, StateDefInfo } from "./resolve_state_def"
+
+export enum RefProviderMode {
+    Value,
+    Args,
+    Init
+}
+
+export type RefInfo = {
+    def_idx: u64,
+    identity: string,
+    name: string,
+    export_name?: string,
+    is_default: bool,
+    value_type: u32,
+    owned: bool,
+    sync: bool,
+    has_init_body: bool,
+    init_arg_type?: u32,
+    dispose_fn_id?: u32
+}
+
+export type Input = {
+    owner: string,
+    ref_target: string,
+    has_value: bool,
+    has_args: bool,
+    defs: StateDefInfo[],
+    refs: RefInfo[],
+    state_decls: StateAliasDecl[]
+}
+
+export type Output = {
+    ok: bool,
+    error_attr: string,
+    error_code: string,
+    error_message: string,
+    identity: string,
+    ref_name: string,
+    mode: RefProviderMode,
+    value_type: u32,
+    arg_type: u32,
+    owned: bool,
+    sync: bool,
+    def_idx: u64,
+    ref_idx: u64,
+    dispose_fn_id?: u32
+}
+
+export default function (in: Input): Output {
+    const empty_aliases: StateAlias[] = []
+    const parts = splitStateRef(in.ref_target)
+
+    const aliases = buildStateAliases({
+        owner: in.owner,
+        defs: in.defs,
+        decls: in.state_decls,
+        empty_aliases
+    })
+
+    const initial_def = resolveStateDef({
+        owner: in.owner,
+        mod_ref: parts.mod_ref,
+        aliases,
+        defs: in.defs
+    })
+
+    const matched: { info: RefInfo, ref_idx: u64 }? = match {
+        initial_def.is_not_null => findRefOrDefault(in.refs, initial_def, parts.member),
+        _ => resolveFullDefault(in, aliases)
+    }
+
+    if (initial_def.is_null && matched.is_null) {
+        const full_def = resolveStateDef({
+            owner: in.owner,
+            mod_ref: in.ref_target,
+            aliases,
+            defs: in.defs
+        })
+
+        if (full_def.is_null) {
+            return fail("ref", "name", "unknown state module for Provider ref")
+        }
+
+        return fail("ref", "name", "unknown createRef export")
+    }
+
+    if (matched.is_null) {
+        return fail("ref", "name", "unknown createRef export")
+    }
+
+    const rf = matched.info
+
+    if (in.has_value) {
+        return ok(
+            rf,
+            matched.ref_idx,
+            RefProviderMode.Value,
+            rf.value_type
+        )
+    }
+
+    if (in.has_args) {
+        if (rf.init_arg_type.is_null) {
+            return fail(
+                "args",
+                "contract",
+                "Provider 'args' requires a parameterized createRef({ init: (arg: T) => ..., dispose })"
+            )
+        }
+
+        return ok(
+            rf,
+            matched.ref_idx,
+            RefProviderMode.Args,
+            rf.init_arg_type
+        )
+    }
+
+    if (!rf.owned) {
+        return fail(
+            "value",
+            "missing_attribute",
+            "borrowed createRef requires a value attribute on <Provider ref=\"...\">"
+        )
+    }
+
+    if (!rf.has_init_body) {
+        return fail(
+            "value",
+            "missing_attribute",
+            "scoped createRef without init requires a value attribute on <Provider ref=\"...\">"
+        )
+    }
+
+    if (rf.init_arg_type.is_not_null) {
+        return fail(
+            "args",
+            "missing_attribute",
+            "parameterized createRef requires an args or value attribute on <Provider ref=\"...\">"
+        )
+    }
+
+    return ok(
+        rf,
+        matched.ref_idx,
+        RefProviderMode.Init,
+        0
+    )
+}
+
+function resolveFullDefault(
+    input: Input,
+    aliases: StateAlias[]
+): { info: RefInfo, ref_idx: u64 }? {
+    const full_def = resolveStateDef({
+        owner: input.owner,
+        mod_ref: input.ref_target,
+        aliases,
+        defs: input.defs
+    })
+
+    if (full_def.is_null) {
+        return null
+    }
+
+    return findRef(input.refs, full_def, null)
+}
+
+function findRefOrDefault(
+    refs: RefInfo[],
+    def_idx: u64,
+    member: string?
+): { info: RefInfo, ref_idx: u64 }? {
+    const direct = findRef(refs, def_idx, member)
+
+    if (direct.is_not_null) {
+        return direct
+    }
+
+    if (member.is_not_null && member == "state") {
+        return findRef(refs, def_idx, null)
+    }
+
+    return null
+}
+
+function findRef(
+    refs: RefInfo[],
+    def_idx: u64,
+    member: string?
+): { info: RefInfo, ref_idx: u64 }? {
+    const empty_hit: { info: RefInfo, ref_idx: u64 }? = null
+
+    return loop({ pos: 0, local_idx: 0, found: empty_hit }, {
+        while: c => c.pos < refs.length && c.found.is_null,
+        next: c => {
+            const rf = refs[c.pos]
+
+            if (rf.def_idx == def_idx) {
+                const matched = match {
+                    member.is_not_null =>
+                        (
+                            - rf.export_name.is_not_null
+                            - and rf.export_name == member
+                        ),
+                    _ => rf.is_default
+                }
+
+                if (matched) {
+                    c.found = { info: rf, ref_idx: c.local_idx }
+                }
+
+                c.local_idx += 1
+            }
+
+            c.pos += 1
+        },
+        return: c => c.found
+    })
+}
+
+function ok(
+    rf: RefInfo,
+    ref_idx: u64,
+    mode: RefProviderMode,
+    arg_type: u32
+): Output {
+    return {
+        ok: true,
+        error_attr: "",
+        error_code: "",
+        error_message: "",
+        identity: rf.identity,
+        ref_name: rf.name,
+        mode,
+        value_type: rf.value_type,
+        arg_type,
+        owned: rf.owned,
+        sync: rf.sync,
+        def_idx: rf.def_idx,
+        ref_idx,
+        dispose_fn_id: rf.dispose_fn_id
+    }
+}
+
+function fail(error_attr: string, error_code: string, error_message: string): Output {
+    return {
+        ok: false,
+        error_attr,
+        error_code,
+        error_message,
+        identity: "",
+        ref_name: "",
+        mode: RefProviderMode.Value,
+        value_type: 0,
+        arg_type: 0,
+        owned: false,
+        sync: false,
+        def_idx: 0,
+        ref_idx: 0
+    }
+}

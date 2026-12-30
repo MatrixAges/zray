@@ -87,6 +87,11 @@ export default function (in: Input): Output {
                 }
 
                 const call_lhs: u64 = current.program.expressions.lhs[call]
+                const par_out_has_native = containsOwnedRef({
+                    types: current.program.types,
+                    id: current.program.expressions.types[call],
+                    any_native: true
+                })
 
                 current.memory = borrow({
                     types: current.program.types,
@@ -94,7 +99,8 @@ export default function (in: Input): Output {
                     layout: current.layout,
                     memory: current.memory,
                     expression: current.program.expressions.extra[call_lhs + 1],
-                    permanent: true
+                    permanent: true,
+                    freeze_native_refs: par_out_has_native
                 })
                 current.work = push({
                     work: current.work,
@@ -171,6 +177,11 @@ export default function (in: Input): Output {
                         id: expr_type,
                         any_native: true
                     })
+                    const borrows_out = (
+                        - effective_ownership == Ownership.Borrowed
+                        - or !has_owned_out
+                    )
+                    const freeze_refs = out_has_native_ref && borrows_out
 
                     current.memory = borrow({
                         types: current.program.types,
@@ -180,7 +191,7 @@ export default function (in: Input): Output {
                         expression:
                             current.program.expressions.extra[call_lhs + 1],
                         permanent: true,
-                        freeze_native_refs: out_has_native_ref
+                        freeze_native_refs: freeze_refs
                     })
                 }
 

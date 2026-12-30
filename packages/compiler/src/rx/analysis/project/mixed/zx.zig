@@ -805,6 +805,11 @@ pub const Callees = struct {
         var allowed_stores: std.ArrayList([]const u8) = .empty;
 
         try allowed_stores.appendSlice(a, module.state_identities);
+        try allowed_stores.appendSlice(a, state.provided_refs);
+
+        for (state.definitions) |def| {
+            for (def.refs) |rf| if (!rf.has_global_init) try allowed_stores.append(a, rf.identity);
+        }
 
         for (0..calls.len) |c| {
             const disp = calls.items(.dispatch)[c];
@@ -1004,6 +1009,16 @@ pub const Callees = struct {
         const temp = state.scratch.allocator();
         const void_type = frontend.types.scalarId(.void);
         const void_id = @backingInt(void_type);
+
+        if (dispatch.provider_ref != null) {
+            if (dispatch.provider_ref_mode == .args or dispatch.provider_ref_mode == .init) {
+                const rf = &state.definitions[dispatch.provider_ref_def.?].refs[dispatch.provider_ref_idx.?];
+
+                return @backingInt(try state.ensureRefInitFn(rf));
+            }
+
+            return providerIdentityFn(state, void_type);
+        }
 
         if (dispatch.provider_type) |ptype| {
             return providerIdentityFn(state, ptype);

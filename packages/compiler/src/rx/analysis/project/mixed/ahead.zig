@@ -509,7 +509,7 @@ pub const Preparation = struct {
         for (0..module.calls.len) |c| {
             const disp = module.calls.items(.dispatch)[c];
 
-            flags[c] = if (disp) |d| (d.provider_context != null or d.provider_capability != null or d.provider_state_root != null or d.provider_scope != .none) else false;
+            flags[c] = if (disp) |d| (d.provider_context != null or d.provider_capability != null or d.provider_state_root != null or d.provider_ref != null or d.provider_scope != .none) else false;
             scopes[c] = if (disp) |d| @intFromEnum(d.provider_scope) else 0;
 
             if (disp) |d| if (d.provider_state_root) |rid| try provs.append(a, .{ .call_idx = @intCast(c), .root_identity = rid });
@@ -530,17 +530,26 @@ pub const Preparation = struct {
         const module = self.derived.loaded.modules[source];
         const ids = try Callees.load(self.state, allocator, self.cache, self.sources, module);
         const resolved = self.derived.resolved.at(source);
-        var any_ctx_provider, var any_cap_provider, var any_state_provider, var any_scope_provider = .{ false, false, false, false };
+        var any_ctx_provider, var any_cap_provider, var any_state_provider, var any_ref_provider, var any_scope_provider = .{ false, false, false, false, false };
 
         for (module.calls.items(.dispatch)) |disp_opt| if (disp_opt) |disp| {
             if (disp.provider_context != null) any_ctx_provider = true;
             if (disp.provider_capability != null) any_cap_provider = true;
             if (disp.provider_state_root != null) any_state_provider = true;
+            if (disp.provider_ref != null) any_ref_provider = true;
             if (disp.provider_scope != .none) any_scope_provider = true;
         };
 
         const any_defined_root = for (self.state.definitions) |d| {
             if (d.roots.len != 0) break true;
+        } else false;
+
+        const any_scoped_ref = for (self.state.definitions) |d| {
+            const hit = for (d.refs) |rf| {
+                if (!rf.has_global_init) break true;
+            } else false;
+
+            if (hit) break true;
         } else false;
 
         const is_export_root = for (self.derived.export_roots) |root_idx| {
@@ -550,21 +559,21 @@ pub const Preparation = struct {
         const is_root = (index == self.state.graph.entry) or is_export_root;
         const any_root_rewrite = any_state_provider or any_defined_root;
 
-        if (is_ahead and (any_cap_provider or any_root_rewrite or any_scope_provider)) {
+        if (is_ahead and (any_cap_provider or any_ref_provider or (is_root and any_scoped_ref) or any_root_rewrite or any_scope_provider)) {
             return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, &.{}, true);
         }
 
         const mod_args = self.arguments.module(source);
 
-        const pctx_providers: []const Compilation.PctxProvider = if (!is_ahead and any_cap_provider)
-            try @import("cap_rewrite.zig").apply(self.state, allocator, module, ids, mod_args, self.sources, self.cache)
+        const pctx_providers: []const Compilation.PctxProvider = if (!is_ahead and (any_cap_provider or any_ref_provider or (is_root and any_scoped_ref)))
+            try @import("cap_rewrite.zig").apply(self.state, allocator, module, ids, mod_args, self.sources, self.cache, is_root)
         else
             &.{};
 
         if (!is_ahead and any_root_rewrite) try @import("root_rewrite.zig").apply(self.state, allocator, module, ids, is_root);
 
         if (self.state.fn_contexts.count() == 0 and !any_ctx_provider and !any_scope_provider and pctx_providers.len == 0) {
-            return self.state.flowOptions(module, resolved, ids, mod_args, resolved.input_type, resolved.input_type, &.{}, &.{}, &.{}, any_cap_provider or any_root_rewrite or any_scope_provider);
+            return self.state.flowOptions(module, resolved, ids, mod_args, resolved.input_type, resolved.input_type, &.{}, &.{}, &.{}, any_cap_provider or any_ref_provider or (is_root and any_scoped_ref) or any_root_rewrite or any_scope_provider);
         }
 
         var wrapped_input = resolved.input_type;

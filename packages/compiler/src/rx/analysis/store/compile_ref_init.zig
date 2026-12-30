@@ -18,7 +18,7 @@ pub fn compile(alloc: std.mem.Allocator, backing: std.mem.Allocator, doc: fronte
     const tmp = scratch.allocator();
     var values: std.ArrayList(u32) = .empty;
 
-    for (refs) |rf| if (rf.owned and rf.init_param != null and rf.init_param_type == null) try values.append(tmp, @backingInt(rf.value_type.?));
+    for (refs) |rf| if (rf.owned and rf.init_body_source != null and rf.init_param != null and rf.init_param_type == null) try values.append(tmp, @backingInt(rf.value_type.?));
 
     var imports: std.ArrayList(frontend.project.FunctionImport) = .empty;
     const caps = try collectImports(tmp, doc.source, edges, ctx.native_modules, fns, ctx.types, values.items, &imports);
@@ -28,34 +28,94 @@ pub fn compile(alloc: std.mem.Allocator, backing: std.mem.Allocator, doc: fronte
         const vt = rf.value_type.?;
 
         if (!rf.owned) {
+            rf.has_global_init = true;
+            rf.init_arg_type = null;
             rf.init_program = try Analyze.borrowedProgram(alloc, doc.path, vt, ctx);
 
             continue;
-        }
-
-        const cap_binding: ?frontend.expressions.Binding = if (rf.init_param) |p| blk: {
-            const cap_t: zx.ir.TypeId = rf.init_param_type orelse inferred: {
-                const id = caps[next_cap] orelse return .{ .path = doc.path, .location = rf.location, .code = "contract", .message = "createRef init capability parameter requires an explicit capability type annotation" };
-                next_cap += 1;
-
-                break :inferred @fromBackingInt(id);
-            };
-
-            break :blk .{ .name = p, .type_id = cap_t };
-        } else null;
-
-        switch (try Analyze.compileInit(alloc, backing, doc.path, rf.init_body_source.?, rf.init_is_block, vt, cap_binding, base_aliases, imports.items, ctx, fns)) {
-            .ir => |ir| rf.init_program = ir,
-            .diag => |d| return d,
         }
 
         switch (try Analyze.disposeProgram(alloc, doc.path, vt, rf.dispose_fn_id.?, ctx, fns)) {
             .ir => |ir| rf.dispose_program = ir,
             .diag => |d| return d,
         }
+
+        const body_src = rf.init_body_source orelse {
+            rf.has_global_init = false;
+            rf.init_arg_type = null;
+            rf.init_program = null;
+            rf.scoped_init_program = null;
+
+            continue;
+        };
+
+        if (rf.init_param) |p| {
+            if (rf.init_param_type) |pt| {
+                if (isCapabilityType(ctx.types, pt)) {
+                    rf.has_global_init = true;
+                    rf.init_arg_type = null;
+
+                    switch (try Analyze.compileInit(alloc, backing, doc.path, body_src, rf.init_is_block, vt, .{ .name = p, .type_id = pt }, &.{}, base_aliases, imports.items, ctx, fns)) {
+                        .ir => |ir| {
+                            rf.init_program = ir;
+                            rf.scoped_init_program = ir;
+                        },
+                        .diag => |d| return d,
+                    }
+                } else {
+                    rf.has_global_init = false;
+                    rf.init_arg_type = pt;
+                    rf.init_program = null;
+
+                    const arg_bindings = [_]frontend.expressions.Binding{.{ .name = p, .type_id = pt }};
+
+                    switch (try Analyze.compileInit(alloc, backing, doc.path, body_src, rf.init_is_block, vt, null, &arg_bindings, base_aliases, imports.items, ctx, fns)) {
+                        .ir => |ir| rf.scoped_init_program = ir,
+                        .diag => |d| return d,
+                    }
+                }
+            } else {
+                const id = caps[next_cap] orelse return .{ .path = doc.path, .location = rf.location, .code = "contract", .message = "createRef init capability parameter requires an explicit capability type annotation" };
+                next_cap += 1;
+
+                const cap_t: zx.ir.TypeId = @fromBackingInt(id);
+                rf.has_global_init = true;
+                rf.init_arg_type = null;
+
+                switch (try Analyze.compileInit(alloc, backing, doc.path, body_src, rf.init_is_block, vt, .{ .name = p, .type_id = cap_t }, &.{}, base_aliases, imports.items, ctx, fns)) {
+                    .ir => |ir| {
+                        rf.init_program = ir;
+                        rf.scoped_init_program = ir;
+                    },
+                    .diag => |d| return d,
+                }
+            }
+        } else {
+            rf.has_global_init = true;
+            rf.init_arg_type = null;
+
+            switch (try Analyze.compileInit(alloc, backing, doc.path, body_src, rf.init_is_block, vt, null, &.{}, base_aliases, imports.items, ctx, fns)) {
+                .ir => |ir| {
+                    rf.init_program = ir;
+                    rf.scoped_init_program = ir;
+                },
+                .diag => |d| return d,
+            }
+        }
     }
 
     return null;
+}
+
+fn isCapabilityType(types: zx.ir.TypeTable, tid: zx.ir.TypeId) bool {
+    const idx = @backingInt(tid);
+
+    if (idx >= types.kinds.len) return false;
+    if (types.kinds[idx] != @backingInt(zx.ir.TypeTable.Rows.Kind.enumeration) or types.second[idx] != 1) return false;
+
+    const first = types.first[idx];
+
+    return first < types.names.len and std.mem.eql(u8, types.names[first], "__capability__");
 }
 
 pub fn collectImports(tmp: std.mem.Allocator, source: []const u8, edges: []const Graph.Edge, mods: zx.ir.NativeModuleTable, fns: zx.ir.FunctionTable, types: zx.ir.TypeTable, values: []const u32, imports: *std.ArrayList(frontend.project.FunctionImport)) rx.HostError![]const ?u32 {

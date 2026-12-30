@@ -125,8 +125,15 @@ function buildRuntimeOuterLocals(cur: ExtractCursor, orig_input_void: bool): str
             const is_bdisp = cur.bound_dispatchers.some(d => d.local_name == nm)
             const is_dvar = cur.dispatch_vars.some(d => d.local_name == nm)
             const is_evar = cur.emit_vars.some(e => e.local_name == nm)
+            const is_ref =
+                cur.ref_hooks.some(r => r.value_name.is_not_null && r.value_name == nm)
 
-            const is_disp = is_bdisp || is_dvar || is_evar
+            const is_disp = (
+                - is_bdisp
+                - or is_dvar
+                - or is_evar
+                - or is_ref
+            )
 
             if (!is_setter && !is_disp) {
                 st.out = st.out.push(nm).value

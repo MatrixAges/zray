@@ -17,6 +17,7 @@ fn effects(allocator: std.mem.Allocator, table: ir.FunctionTable, concurrent: bo
         .functions = columns,
         .concurrent = concurrent,
         .allow_state_writes = null,
+        .allowed_ext_ids = null,
         .readonly_stores = null,
         .prefix = null,
     });

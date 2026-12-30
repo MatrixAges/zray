@@ -54,7 +54,17 @@ export default function stepCapClone(
                     p => !strings.startsWith(p, pctx_prefix)
                 )
 
-                if (eff_has_non_pctx || fallback_idx.is_not_null) {
+                const cl_has_pctx = cl.stores.paths.some(
+                    p => strings.startsWith(p, pctx_prefix)
+                )
+
+                const needs_clean = (
+                    - eff_has_non_pctx
+                    - or fallback_idx.is_not_null
+                    - or cl_has_pctx
+                )
+
+                if (needs_clean) {
                     const eff_res_id = match {
                         has_pctx => emitPctxBridge(
                             st.emit,
@@ -125,6 +135,19 @@ function buildCleanStores(
     et_stores: Stores,
     fallback_idx: u64?
 ): { stores: Stores, slots: u32[] } {
+    if (et_stores.paths.is_empty && fallback_idx.is_null) {
+        return {
+            stores: {
+                paths: [],
+                handles: [],
+                types: [],
+                readable: [],
+                writable: []
+            },
+            slots: []
+        }
+    }
+
     if (et_stores.paths.is_empty && fallback_idx.is_not_null) {
         const fb = fallback_idx
 

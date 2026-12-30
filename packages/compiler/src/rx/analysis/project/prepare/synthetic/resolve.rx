@@ -11,9 +11,50 @@
 
     <Call fn="scope" in={$in.pick("definitions", "layout", "children")} />
 
+    <If on={$in.ref_target.is_not_null}>
+        <Call
+            fn="@/rx/analysis/context.resolveRefProvider"
+            in={{
+                ...$ctx.scope,
+                owner: $in.owner,
+                ref_target: $in.ref_target,
+                has_value: $in.has_value,
+                has_args: $in.has_args,
+                refs: $in.refs
+            }}
+        />
+
+        <If on={$ctx.resolveRefProvider.ok}>
+            <Return
+                value={{
+                    ref_identity: $ctx.resolveRefProvider.identity,
+                    ref_name: $ctx.resolveRefProvider.ref_name,
+                    ref_mode: $ctx.resolveRefProvider.mode,
+                    ref_value_type: $ctx.resolveRefProvider.value_type,
+                    ref_arg_type: $ctx.resolveRefProvider.arg_type,
+                    ref_owned: $ctx.resolveRefProvider.owned,
+                    ref_sync: $ctx.resolveRefProvider.sync,
+                    ref_def: $ctx.resolveRefProvider.def_idx,
+                    ref_local_idx: $ctx.resolveRefProvider.ref_idx,
+                    ref_dispose_fn: $ctx.resolveRefProvider.dispose_fn_id
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                issue: {
+                    attribute: $ctx.resolveRefProvider.error_attr,
+                    code: $ctx.resolveRefProvider.error_code,
+                    message: $ctx.resolveRefProvider.error_message
+                }
+            }}
+        />
+    </If>
+
     <If on={$in.state.is_not_null}>
         <Call
-            fn="@/rx/analysis/context/resolve_state_provider"
+            fn="@/rx/analysis/context.resolveStateProvider"
             in={{
                 ...$ctx.scope,
                 owner: $in.owner,
@@ -22,23 +63,23 @@
             }}
         />
 
-        <If on={$ctx.resolve_state_provider.ok}>
-            <Return value={{ root: $ctx.resolve_state_provider.identity }} />
+        <If on={$ctx.resolveStateProvider.ok}>
+            <Return value={{ root: $ctx.resolveStateProvider.identity }} />
         </If>
 
         <Return
             value={{
                 issue: {
                     attribute: "state",
-                    code: $ctx.resolve_state_provider.error_code,
-                    message: $ctx.resolve_state_provider.error_message
+                    code: $ctx.resolveStateProvider.error_code,
+                    message: $ctx.resolveStateProvider.error_message
                 }
             }}
         />
     </If>
 
     <Call
-        fn="@/rx/analysis/context/resolve_provider"
+        fn="@/rx/analysis/context.resolveProvider"
         in={{
             ...$ctx.scope,
             owner: $in.owner,
@@ -47,11 +88,11 @@
         }}
     />
 
-    <If on={$ctx.resolve_provider.ok}>
+    <If on={$ctx.resolveProvider.ok}>
         <Return
             value={{
-                context: $ctx.resolve_provider.identity,
-                payload: $ctx.resolve_provider.value_type
+                context: $ctx.resolveProvider.identity,
+                payload: $ctx.resolveProvider.value_type
             }}
         />
     </If>
@@ -60,8 +101,8 @@
         value={{
             issue: {
                 attribute: "context",
-                code: $ctx.resolve_provider.error_code,
-                message: $ctx.resolve_provider.error_message
+                code: $ctx.resolveProvider.error_code,
+                message: $ctx.resolveProvider.error_message
             }
         }}
     />

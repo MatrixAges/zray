@@ -46,6 +46,16 @@ function lookup(tables: Tables, id: u64): Stores {
 }
 
 function prepareInitialStores(orig: Stores, spec: CloneSpec, pctx_slot: u64?): Stores {
+    const after_pctx = applyPctxSlot(orig, spec, pctx_slot)
+
+    if (spec.ref_old_paths.is_null || spec.ref_new_paths.is_null) {
+        return after_pctx
+    }
+
+    return applyRefRenames(after_pctx, spec.ref_old_paths, spec.ref_new_paths)
+}
+
+function applyPctxSlot(orig: Stores, spec: CloneSpec, pctx_slot: u64?): Stores {
     if (pctx_slot.is_null) {
         return orig
     }
@@ -66,6 +76,34 @@ function prepareInitialStores(orig: Stores, spec: CloneSpec, pctx_slot: u64?): S
     }
 
     return orig
+}
+
+function applyRefRenames(base: Stores, old_paths: string[], new_paths: string[]): Stores {
+    return loop({
+        k: 0,
+        paths: copy(base.paths),
+        handles: copy(base.handles),
+        writable: copy(base.writable)
+    }, {
+        while: c => c.k < old_paths.length,
+        next: c => {
+            const slot = c.paths.indexOf(old_paths[c.k])
+
+            if (slot.is_not_null && c.k < new_paths.length) {
+                c.paths[slot] = new_paths[c.k]
+                c.handles[slot] = `${pctx_handle_prefix}ref_${slot}`
+                c.writable[slot] = false
+            }
+
+            c.k += 1
+        },
+        return: c => ({
+            ...base,
+            paths: c.paths,
+            handles: c.handles,
+            writable: c.writable
+        })
+    })
 }
 
 function removeSlot(orig: Stores, slot: u64): Stores {

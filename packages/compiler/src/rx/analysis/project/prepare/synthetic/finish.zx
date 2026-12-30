@@ -1,3 +1,5 @@
+import { RefProviderMode } from "^analysis/context"
+
 import { ProviderScope, SyntheticKind } from "./prepare_model"
 
 import type {
@@ -172,6 +174,47 @@ export default function (in: Input): Output {
         }
     }
 
+    if (plan.ref_identity.is_not_null) {
+        const mode = plan.ref_mode ?? RefProviderMode.Init
+
+        const mode_num: u8 = match mode {
+            RefProviderMode.Value => 1,
+            RefProviderMode.Args => 2,
+            RefProviderMode.Init => 3
+        }
+
+        const ref_attr = opened.ref_attr
+
+        const in_type: u32 = match mode {
+            RefProviderMode.Init => void_id,
+            _ => plan.ref_arg_type ?? void_id
+        }
+
+        const out_type: u32 = plan.ref_value_type ?? void_id
+
+        return {
+            fn_name: `__provider_${call_index}`,
+            name_loc: match {
+                ref_attr.is_not_null => ref_attr.value_loc,
+                _ => opened.node_loc
+            },
+            arg: refArg(mode, opened),
+            in_type,
+            out_type,
+            slice_identity: "",
+            slice_type: void_id,
+            provider_scope,
+            provider_ref: plan.ref_identity,
+            provider_ref_name: plan.ref_name,
+            provider_ref_mode: mode_num,
+            provider_ref_owned: plan.ref_owned,
+            provider_ref_sync: plan.ref_sync,
+            provider_ref_def: plan.ref_def,
+            provider_ref_local_idx: plan.ref_local_idx,
+            provider_ref_dispose_fn: plan.ref_dispose_fn
+        }
+    }
+
     if (plan.context.is_not_null) {
         const ctx = opened.context
         const val = opened.value
@@ -254,6 +297,27 @@ export default function (in: Input): Output {
     }
 }
 
+function refArg(mode: RefProviderMode, opened: OpenedSynthetic): SyntheticArg? {
+    const attr: OpenedAttr? = match mode {
+        RefProviderMode.Value => opened.value,
+        RefProviderMode.Args => opened.args,
+        RefProviderMode.Init => null
+    }
+
+    if (attr.is_null) {
+        return null
+    }
+
+    return {
+        value: attr.value,
+        quote: false,
+        raw_attr: attr.raw_attr,
+        value_loc: attr.value_loc,
+        attach_input: true,
+        check_getters: true
+    }
+}
+
 function issueLocation(opened: OpenedSynthetic, attr_name: string): u8[] {
     if (attr_name.is_empty) {
         return opened.node_loc
@@ -265,6 +329,7 @@ function issueLocation(opened: OpenedSynthetic, attr_name: string): u8[] {
         "payload" => opened.payload,
         "event" => opened.event,
         "value" => opened.value,
+        "ref" => opened.ref_attr,
         "context" => opened.context,
         "capability" => opened.capability,
         "with" => opened.with_attr,

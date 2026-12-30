@@ -11,6 +11,12 @@ const expression = @import("expression.zig");
 const Self = @This();
 pub const Error = rx.HostError || error{InvalidFlow};
 
+pub const RefExitAction = struct {
+    binding_name: ?[]const u8 = null,
+    ref_type: zx.ir.TypeId = @fromBackingInt(0),
+    dispose_fn_id: ?zx.ir.FunctionId = null,
+};
+
 allocator: std.mem.Allocator,
 scratch: std.mem.Allocator,
 binding_allocator: std.mem.Allocator,
@@ -43,6 +49,8 @@ context_identities: std.ArrayList([]const u8) = .empty,
 context_names: std.ArrayList([]const u8) = .empty,
 context_depths: std.ArrayList(u64) = .empty,
 context_scope_saves: std.ArrayList(usize) = .empty,
+ref_exit_stack: std.ArrayList(RefExitAction) = .empty,
+isolated_ref_types: std.ArrayList(u32) = .empty,
 issue: ?expression.Diagnostic = null,
 pub fn root(self: *Self, sequence: Prepared.Unit) Error!u32 {
     return Prepared.lower(self, sequence);
@@ -313,6 +321,95 @@ pub fn popContextScope(self: *Self) void {
     self.context_depths.items.len = keep_len;
 }
 
+pub fn pushRefExitScope(self: *Self, act: RefExitAction) std.mem.Allocator.Error!void {
+    try self.ref_exit_stack.append(self.binding_allocator, act);
+}
+
+pub fn popRefExitScope(self: *Self) RefExitAction {
+    return if (self.ref_exit_stack.items.len != 0) self.ref_exit_stack.pop().? else .{};
+}
+
+pub fn buildRefDisposeCall(self: *Self, act: RefExitAction, loc: rx.ast.Location) Error!u32 {
+    const bname = act.binding_name.?;
+    var bpos: u32 = 0;
+    var found = false;
+    var i = self.bindings.len;
+
+    while (i > 0) {
+        i -= 1;
+
+        if (std.mem.eql(u8, self.bindings.items(.name)[i], bname)) {
+            bpos = @intCast(i);
+            found = true;
+
+            break;
+        }
+    }
+
+    if (!found) return self.failAt(loc, .contract, "missing scoped ref binding for Provider exit");
+
+    const env_type = try self.internTuple(&.{act.ref_type}, loc);
+    const backing = self.metadataAllocator();
+
+    const callee = try @import("project/mixed/state.zig").programView(
+        backing,
+        self.inputs.shared_functions.at(@backingInt(act.dispose_fn_id.?)),
+        act.dispose_fn_id.?,
+        self.inputs.shared_functions,
+        self.types,
+        self.native_modules,
+    );
+
+    const direct_arg = @backingInt(callee.input_type) == @backingInt(act.ref_type);
+
+    const res = (try execWrapArgOp(backing, "BuildIr", .{
+        .wrap_kind = if (direct_arg) .DirectWrap else .TupleWrap,
+        .expected = @backingInt(callee.input_type),
+        .expected_field_names = &.{},
+        .span_start = loc.offset,
+        .span_end = loc.offset,
+        .ctx_sym_ids = &.{1},
+        .ctx_types = &.{@backingInt(act.ref_type)},
+        .existing = null,
+        .fresh = .{
+            .env_type = @backingInt(env_type),
+            .names = &.{bname},
+            .types = &.{@backingInt(act.ref_type)},
+        },
+    })).BuildIr;
+
+    const exprs = zx.columns.view(ir.ExpressionTable, res.expressions);
+
+    if (self.captures) |cap| try cap.observeMapped(exprs, &.{bpos});
+
+    const ctrl_ptr = try backing.create(ir.ControlTable);
+
+    ctrl_ptr.* = zx.columns.view(ir.ControlTable, res.control.?);
+
+    const arg_prog: ir.Program = .{
+        .file_name = self.owner,
+        .types = self.types,
+        .native_modules = self.native_modules,
+        .input_type = env_type,
+        .output_type = callee.input_type,
+        .symbols = zx.columns.view(ir.SymbolTable, res.symbols.?),
+        .expressions = exprs,
+        .body = .{ .control = ctrl_ptr, .root = @fromBackingInt(res.root) },
+    };
+
+    return try self.appendCall(.{
+        .function_id = act.dispose_fn_id.?,
+        .callee = callee,
+        .argument = arg_prog,
+        .store_initializers = self.inputs.store_initializers,
+        .input_omitted = false,
+        .loop = null,
+        .getters = &.{},
+        .out = null,
+        .callee_suffix = null,
+    });
+}
+
 pub fn shrinkContextScope(self: *Self, binding_len: usize) void {
     if (self.context_depths.items.len == 0) return;
 
@@ -443,7 +540,14 @@ pub const Call = struct {
         const options = compiler.inputs;
         const id = options.ids[row];
         const base = options.shared_functions;
-        const callee = try @import("project/mixed/state.zig").programView(compiler.metadataAllocator(), base.at(@backingInt(id)), id, base, options.types, options.native_modules);
+        var callee = try @import("project/mixed/state.zig").programView(compiler.metadataAllocator(), base.at(@backingInt(id)), id, base, options.types, options.native_modules);
+
+        if (options.calls.items(.dispatch)[row]) |disp| {
+            if (disp.provider_ref_mode == .value) {
+                callee.input_type = disp.provider_ref_type.?;
+                callee.output_type = disp.provider_ref_type.?;
+            }
+        }
 
         if (callee.mut_mask != 0) {
             const loc = options.calls.items(.node)[row].location;
@@ -606,6 +710,7 @@ pub const ParallelTask = struct {
             prefix_external: ExtTable = undefined,
             tail: FnTable = undefined,
             tail_external: ExtTable = undefined,
+            allowed_ext_ids: ?[]const u32 = null,
             pub fn bind(self: *@This(), program: *const ir.Program, suffix: ?*const ir.FunctionTable) PurityType {
                 ir.FunctionTable.bind(FnTable, &self.prefix, &self.prefix_external, &program.functions);
 
@@ -620,6 +725,7 @@ pub const ParallelTask = struct {
                     .expressions = zx.columns.pointer(@FieldType(PurityType, "expressions"), &program.expressions),
                     .concurrent = true,
                     .allow_state_writes = null,
+                    .allowed_ext_ids = self.allowed_ext_ids,
                 };
             }
         };
@@ -696,6 +802,11 @@ pub const ParallelTask = struct {
 
         parent.next_binding = nested.next_binding;
 
+        const allowed_ext_ids: ?[]const u32 = if (nested.isolated_ref_types.items.len != 0)
+            try collectIsolatedRefExts(temp, nested.types, parent.shared_functions, nested.isolated_ref_types.items)
+        else
+            null;
+
         if (nested.calls.items.len != 0) {
             const CallsPayload = zx.facade.DerefOptional(@FieldType(Input, "calls"));
             const PurityElem = std.meta.Elem(@FieldType(CallsPayload, "purities"));
@@ -703,6 +814,7 @@ pub const ParallelTask = struct {
             const purities = try temp.alloc(PurityElem, nested.calls.items.len);
 
             for (nested.calls.items, binds, purities) |*compiled, *bind_slot, *slot| {
+                bind_slot.* = .{ .allowed_ext_ids = allowed_ext_ids };
                 compiled.callee.types, compiled.argument.types = .{ nested.types, nested.types };
                 slot.* = bind_slot.bind(&compiled.callee, compiled.callee_suffix);
             }
@@ -756,7 +868,7 @@ pub const ParallelTask = struct {
 
         if (suffix_ptr) |tail| tail.* = lowered.function_suffix;
 
-        var program_purity: PurityBind = .{};
+        var program_purity: PurityBind = .{ .allowed_ext_ids = allowed_ext_ids };
 
         const checked = try callTask(parent.metadataAllocator(), "program", .{
             .purity = program_purity.bind(&program, suffix_ptr),
@@ -819,5 +931,48 @@ pub const ParallelTask = struct {
         @field(req, field) = payload;
 
         return entry.executeCanonical(allocator, req) catch |err| return mapFacadeError(err);
+    }
+    fn collectIsolatedRefExts(temp: std.mem.Allocator, types: ir.TypeTable, fns: ir.FunctionTable, targets: []const u32) std.mem.Allocator.Error![]const u32 {
+        var out: std.ArrayList(u32) = .empty;
+
+        for (0..fns.count()) |f| {
+            const ext_id = fns.externals[f] orelse continue;
+
+            if (try typeContainsAny(temp, types, fns.input_types[f], targets) or try typeContainsAny(temp, types, fns.output_types[f], targets)) {
+                try out.append(temp, ext_id);
+            }
+        }
+
+        return out.items;
+    }
+    fn typeContainsAny(temp: std.mem.Allocator, types: ir.TypeTable, root_id: u32, targets: []const u32) std.mem.Allocator.Error!bool {
+        var stack: std.ArrayList(u32) = .empty;
+        var seen: std.ArrayList(u32) = .empty;
+
+        defer stack.deinit(temp);
+        defer seen.deinit(temp);
+
+        try stack.append(temp, root_id);
+
+        while (stack.pop()) |cur| {
+            for (targets) |needle| if (cur == needle) return true;
+            if (cur >= types.kinds.len) continue;
+            if (std.mem.indexOfScalar(u32, seen.items, cur) != null) continue;
+            try seen.append(temp, cur);
+
+            const kind: ir.TypeTable.Rows.Kind = @fromBackingInt(types.kinds[cur]);
+            const first = types.first[cur];
+            const second = types.second[cur];
+
+            switch (kind) {
+                .optional, .list, .set, .vector, .atomic, .aligned_slice, .fixed_array => try stack.append(temp, first),
+                .map => try stack.appendSlice(temp, &.{ first, second }),
+                .tuple, .tagged_union => for (0..second) |k| if (first + k < types.children.len) try stack.append(temp, types.children[first + k]),
+                .object => for (0..second) |k| if (first + k < types.field_types.len) try stack.append(temp, types.field_types[first + k]),
+                else => {},
+            }
+        }
+
+        return false;
     }
 };

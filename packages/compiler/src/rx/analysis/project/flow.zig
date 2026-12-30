@@ -223,6 +223,8 @@ const TraversalRuntime = struct {
         results: ResultRows,
         subject: Subject = undefined,
         selection_reply: SelectionReply = undefined,
+        inline_provider_task: ?struct { unit: u32, name: []const u8, value: *const zx.ir.Program } = null,
+        provider_exit_step: bool = false,
         fn refreshLengths(self: *State) *const Lengths {
             self.lengths_slot ^= 1;
             const slot = &self.lengths[self.lengths_slot];
@@ -506,14 +508,29 @@ const TraversalRuntime = struct {
     }
 
     fn registerFlowCall(state: *State, commit: anytype) Error!?u32 {
+        state.inline_provider_task = null;
+        state.provider_exit_step = false;
+
         state.shrink(0, commit.bindings);
 
         state.target.work.next_binding = @intCast(commit.next.?);
+        const disp_opt = state.target.work.inputs.calls.items(.dispatch)[commit.item];
 
         if (!commit.parallel) {
-            if (state.target.work.inputs.calls.items(.dispatch)[commit.item]) |disp| {
+            if (disp_opt) |disp| {
                 if (disp.provider_scope == .exit) {
                     state.target.work.popContextScope();
+
+                    const exit_act = state.target.work.popRefExitScope();
+
+                    if (exit_act.dispose_fn_id != null) {
+                        const loc = state.target.work.inputs.calls.items(.node)[commit.item].location;
+                        const dispose_id = try state.target.work.buildRefDisposeCall(exit_act, loc);
+
+                        state.provider_exit_step = true;
+
+                        return dispose_id;
+                    }
 
                     return null;
                 }
@@ -538,14 +555,58 @@ const TraversalRuntime = struct {
             };
         }
 
+        if (!commit.parallel) {
+            if (disp_opt) |disp| {
+                if (disp.provider_ref != null and state.target.work.captures != null) {
+                    try state.target.work.isolated_ref_types.append(state.target.work.binding_allocator, @backingInt(disp.provider_ref_type.?));
+                }
+
+                if (disp.provider_ref_mode == .value) {
+                    if (pctx_prov) |pp| {
+                        try res.publish(state.target.work.binding_allocator, state.target.outputs(&state.target.work.bindings, commit.parallel));
+
+                        if (disp.provider_scope == .enter) {
+                            try state.target.work.pushContextScope();
+
+                            try state.target.work.pushRefExitScope(.{
+                                .binding_name = res.name,
+                                .ref_type = res.type_id,
+                                .dispose_fn_id = disp.provider_ref_dispose_fn,
+                            });
+                        }
+
+                        if (res.name) |bname| {
+                            try state.target.work.pushContext(pp.identity, bname, state.target.work.bindings.len);
+
+                            const empty_unit = try state.target.work.compiled.unit(state.target.work.binding_allocator, 0, 0, false);
+
+                            state.inline_provider_task = .{
+                                .unit = empty_unit,
+                                .name = bname,
+                                .value = try state.target.work.keep(state.call.invocation.argument),
+                            };
+                        }
+
+                        return 0;
+                    }
+                }
+            }
+        }
+
         const call_id = try state.call.publish(state.target.work, state.target.outputs(&state.target.work.bindings, commit.parallel), res);
 
         if (!commit.parallel) {
-            if (state.target.work.inputs.calls.items(.dispatch)[commit.item]) |disp| {
+            if (disp_opt) |disp| {
                 if (disp.tx_op == .begin) state.target.work.tx_depth += 1 else if (disp.tx_op == .commit) state.target.work.tx_depth -|= 1;
 
                 if (disp.provider_scope == .enter) {
                     try state.target.work.pushContextScope();
+
+                    try state.target.work.pushRefExitScope(if (disp.provider_ref != null) .{
+                        .binding_name = res.name,
+                        .ref_type = res.type_id,
+                        .dispose_fn_id = disp.provider_ref_dispose_fn,
+                    } else .{});
                 }
 
                 if (disp.provider_context) |ctx_id| {
@@ -573,8 +634,29 @@ const TraversalRuntime = struct {
     }
     fn writeFlowStep(state: *State, write: anytype) void {
         const target = state.target;
+
+        if (state.inline_provider_task) |ipt| {
+            state.inline_provider_task = null;
+
+            target.work.compiled.steps.set(@intCast(write.index), .{
+                .kind = .Task,
+                .output = .Constant,
+                .first = ipt.unit,
+                .count = 0,
+                .exhaustive = false,
+                .skipped = false,
+                .is_provider_exit = false,
+                .name = ipt.name,
+                .value = ipt.value,
+            });
+
+            return;
+        }
+
         const kind = write.kind;
         const task = if (kind == .Task) &state.task else null;
+        const is_exit = state.provider_exit_step;
+        state.provider_exit_step = false;
 
         target.work.compiled.steps.set(@intCast(write.index), .{
             .kind = @fromBackingInt(@backingInt(kind)),
@@ -583,6 +665,7 @@ const TraversalRuntime = struct {
             .count = write.count,
             .exhaustive = write.exhaustive,
             .skipped = false,
+            .is_provider_exit = is_exit,
             .name = if (task) |value| value.name() else null,
             .value = switch (kind) {
                 .Return => state.return_value,

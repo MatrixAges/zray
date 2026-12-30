@@ -606,3 +606,763 @@ test "SR-1 RX $ctx owned ref bindings emit LIFO defer disposal when unreturned a
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "closeStream") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "defer") != null);
 }
+
+const sr2_state_zx =
+    \\import { createRef, createState } from "std:state"
+    \\import {
+    \\    closePool,
+    \\    closeStream,
+    \\    openPool,
+    \\    openStream
+    \\} from "zig:stream"
+    \\
+    \\import type { SharedPool, Stream, ViewHandle } from "zig:stream"
+    \\
+    \\export const counter = createState({
+    \\    name: "counter",
+    \\    initialState: { hits: 0 },
+    \\    reducers: {
+    \\        bump: s => {
+    \\            s.hits += 1
+    \\        }
+    \\    }
+    \\})
+    \\
+    \\export const current_tx = createRef<Stream>({
+    \\    dispose: closeStream
+    \\})
+    \\
+    \\export const work_dir = createRef({
+    \\    init: (id: u64) => openStream(id),
+    \\    dispose: closeStream
+    \\})
+    \\
+    \\export const shared_pool = createRef({
+    \\    init: (id: u64) => openPool(id),
+    \\    dispose: closePool
+    \\})
+    \\
+    \\export const global_stream = createRef({
+    \\    init: () => openStream(900),
+    \\    dispose: closeStream
+    \\})
+    \\
+    \\export const host_view = createRef<ViewHandle>()
+    \\
+;
+
+const RxModSpec = struct { path: []const u8, source: []const u8 };
+const InferReturn = @typeInfo(@TypeOf(rx_analysis.project.infer)).@"fn".return_type.?;
+const InferResult = @typeInfo(InferReturn).error_union.payload;
+
+const InferredProject = struct {
+    allocator: std.mem.Allocator,
+    parsed_list: []rx.XmlResult,
+    modules: []rx.ModuleSource,
+    res: InferResult,
+    fn deinit(self: *InferredProject) void {
+        self.res.deinit();
+
+        for (self.parsed_list) |*p| p.deinit();
+
+        self.allocator.free(self.parsed_list);
+        self.allocator.free(self.modules);
+    }
+};
+
+fn inferRxProject(
+    allocator: std.mem.Allocator,
+    entry: []const u8,
+    rx_specs: []const RxModSpec,
+    zx_sources: []const ProjectSource,
+) !InferredProject {
+    var parsed_list = try allocator.alloc(rx.XmlResult, rx_specs.len);
+    var parsed_count: usize = 0;
+
+    errdefer {
+        for (parsed_list[0..parsed_count]) |*p| p.deinit();
+
+        allocator.free(parsed_list);
+    }
+
+    var modules = try allocator.alloc(rx.ModuleSource, rx_specs.len);
+
+    errdefer allocator.free(modules);
+
+    for (rx_specs, 0..) |spec, i| {
+        parsed_list[i] = try rx.parseXml(allocator, spec.source);
+        parsed_count += 1;
+
+        if (parsed_list[i].value != .node) return error.TestInvalidRxXml;
+
+        modules[i] = .{ .path = spec.path, .node = parsed_list[i].value.node };
+    }
+
+    const res = try rx_analysis.project.infer(allocator, .{
+        .entry = entry,
+        .modules = modules,
+        .sources = zx_sources,
+        .project = .{ .entry = "", .native_interfaces = &native_ifaces },
+    });
+
+    return .{
+        .allocator = allocator,
+        .parsed_list = parsed_list,
+        .modules = modules,
+        .res = res,
+    };
+}
+
+fn expectRxProjectRejected(
+    allocator: std.mem.Allocator,
+    entry: []const u8,
+    rx_specs: []const RxModSpec,
+    zx_sources: []const ProjectSource,
+    expected_substr: ?[]const u8,
+) !void {
+    var wrapped = try inferRxProject(allocator, entry, rx_specs, zx_sources);
+
+    defer wrapped.deinit();
+
+    const res = &wrapped.res;
+
+    if (res.value == .diagnostic) {
+        if (expected_substr) |sub| {
+            if (std.mem.indexOf(u8, res.value.diagnostic.message, sub) == null) {
+                std.debug.print(
+                    "expected RX substr '{s}', got ({s}): '{s}'\n",
+                    .{ sub, res.value.diagnostic.code, res.value.diagnostic.message },
+                );
+
+                return error.TestExpectedDiagnosticMessage;
+            }
+        }
+
+        return;
+    }
+
+    var analyzed = compiler.AnalysisResult{
+        .arena = std.heap.ArenaAllocator.init(allocator),
+        .value = .{ .ir = res.value.contract.program },
+        .nominal_types = res.value.contract.nominal_types,
+    };
+
+    defer analyzed.deinit();
+
+    if (try compiler.validateIr(allocator, analyzed.value.ir)) |issue| {
+        defer issue.deinit();
+
+        if (expected_substr == null) return;
+        if (std.mem.indexOf(u8, issue.message, expected_substr.?) != null) return;
+    }
+
+    std.debug.print("expected RX project rejection, but succeeded!\n", .{});
+
+    return error.TestExpectedRejection;
+}
+
+test "SR-2 scoped/parameterized createRef 0B global footprint, nested <Provider ref> monomorphization, Parallel sync/isolation, and TestTier digest" {
+    const allocator = std.testing.allocator;
+
+    const begin_tx_zx =
+        \\import { openStream } from "zig:stream"
+        \\
+        \\import type { Stream } from "zig:stream"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = Stream
+        \\
+        \\export default function (in: Input): Output {
+        \\    return openStream(in)
+        \\}
+        \\
+    ;
+
+    const read_both_zx =
+        \\import { useRef } from "std:state"
+        \\import { readStream } from "zig:stream"
+        \\
+        \\import { current_tx, work_dir } from "./db.state"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const tx = useRef(current_tx)
+        \\    const dir = useRef(work_dir)
+        \\
+        \\    return in + readStream(tx.current) + readStream(dir.current)
+        \\}
+        \\
+    ;
+
+    const read_global_zx =
+        \\import { useRef } from "std:state"
+        \\import { readStream } from "zig:stream"
+        \\
+        \\import { global_stream } from "./db.state"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const g = useRef(global_stream)
+        \\
+        \\    return readStream(g.current)
+        \\}
+        \\
+    ;
+
+    const read_pool_zx =
+        \\import { useRef } from "std:state"
+        \\import { readPool } from "zig:stream"
+        \\
+        \\import { shared_pool } from "./db.state"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const p = useRef(shared_pool)
+        \\
+        \\    return readPool(p.current, in)
+        \\}
+        \\
+    ;
+
+    const read_work_only_zx =
+        \\import { useRef } from "std:state"
+        \\import { readStream } from "zig:stream"
+        \\
+        \\import { work_dir } from "./db.state"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const d = useRef(work_dir)
+        \\
+        \\    return readStream(d.current)
+        \\}
+        \\
+    ;
+
+    const sub_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <Call fn="read_both" in={$in} />
+        \\
+        \\    <Return value={$ctx.read_both} />
+        \\</Module>
+    ;
+
+    const main_rx_a =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <Call fn="begin_tx" in={$in} />
+        \\
+        \\    <Provider ref="./db.state.current_tx" value={$ctx.begin_tx}>
+        \\        <Provider ref="./db.state.work_dir" args={$in + 10}>
+        \\            <Call module="sub.rx" in={1} />
+        \\
+        \\            <If on={$in == 99}>
+        \\                <Return value={$ctx.sub} />
+        \\            </If>
+        \\
+        \\            <Call fn="read_both" in={$ctx.sub} />
+        \\        </Provider>
+        \\    </Provider>
+        \\
+        \\    <Provider ref="./db.state.global_stream">
+        \\        <Call fn="read_global" />
+        \\    </Provider>
+        \\
+        \\    <Provider ref="./db.state.shared_pool" args={500}>
+        \\        <Parallel>
+        \\            <Task name="p1">
+        \\                <Provider ref="./db.state.work_dir" args={701}>
+        \\                    <Call fn="read_work_only" />
+        \\                    <Call fn="read_pool" in={$ctx.read_work_only} />
+        \\                    <Return value={$ctx.read_pool} />
+        \\                </Provider>
+        \\            </Task>
+        \\
+        \\            <Task name="p2">
+        \\                <Provider ref="./db.state.work_dir" args={702}>
+        \\                    <Call fn="read_work_only" />
+        \\                    <Call fn="read_pool" in={$ctx.read_work_only} />
+        \\                    <Return value={$ctx.read_pool} />
+        \\                </Provider>
+        \\            </Task>
+        \\        </Parallel>
+        \\    </Provider>
+        \\
+        \\    <Return value={$ctx.read_both + $ctx.read_global + $ctx.task.p1 + $ctx.task.p2} />
+        \\</Module>
+    ;
+
+    const zx_sources = [_]ProjectSource{
+        .{ .path = "db.state.zx", .source = sr2_state_zx },
+        .{ .path = "begin_tx.zx", .source = begin_tx_zx },
+        .{ .path = "read_both.zx", .source = read_both_zx },
+        .{ .path = "read_global.zx", .source = read_global_zx },
+        .{ .path = "read_pool.zx", .source = read_pool_zx },
+        .{ .path = "read_work_only.zx", .source = read_work_only_zx },
+    };
+
+    var wrapped_a = try inferRxProject(
+        allocator,
+        "main.rx",
+        &.{
+            .{ .path = "main.rx", .source = main_rx_a },
+            .{ .path = "sub.rx", .source = sub_rx },
+        },
+        &zx_sources,
+    );
+
+    defer wrapped_a.deinit();
+
+    const res_a = &wrapped_a.res;
+
+    if (res_a.value == .diagnostic) {
+        std.debug.print(
+            "unexpected SR-2 RX diagnostic ({s}): {s}\n",
+            .{ res_a.value.diagnostic.code, res_a.value.diagnostic.message },
+        );
+    }
+
+    try std.testing.expect(res_a.value == .contract);
+
+    // Pure scoped (current_tx), parameterized (work_dir, shared_pool), and locally shadowed (global_stream)
+    // must NOT register any global RootCell StoreInitializer (0 bytes global footprint)!
+    const inits = try rx_analysis.store.collectLibraryInitializers(
+        allocator,
+        allocator,
+        &res_a.value.contract,
+    );
+
+    defer allocator.free(inits);
+
+    try std.testing.expectEqual(@as(usize, 0), inits.len);
+
+    var analyzed_a = compiler.AnalysisResult{
+        .arena = std.heap.ArenaAllocator.init(allocator),
+        .value = .{ .ir = res_a.value.contract.program },
+        .nominal_types = res_a.value.contract.nominal_types,
+    };
+
+    defer analyzed_a.deinit();
+
+    var bundle_a = try compiler.zig.emitModules(allocator, &analyzed_a);
+
+    defer bundle_a.deinit();
+
+    try expectValidZigAst(allocator, bundle_a.types);
+    try expectValidZigAst(allocator, bundle_a.entry.source);
+    for (bundle_a.modules) |mod| try expectValidZigAst(allocator, mod.source);
+
+    // Verify TestTier provider_bindings_digest changes when <Provider ref> args change
+    const main_rx_b =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <Call fn="begin_tx" in={$in} />
+        \\
+        \\    <Provider ref="./db.state.current_tx" value={$ctx.begin_tx}>
+        \\        <Provider ref="./db.state.work_dir" args={$in + 99}>
+        \\            <Call module="sub.rx" in={1} />
+        \\
+        \\            <If on={$in == 99}>
+        \\                <Return value={$ctx.sub} />
+        \\            </If>
+        \\
+        \\            <Call fn="read_both" in={$ctx.sub} />
+        \\        </Provider>
+        \\    </Provider>
+        \\
+        \\    <Provider ref="./db.state.global_stream">
+        \\        <Call fn="read_global" />
+        \\    </Provider>
+        \\
+        \\    <Provider ref="./db.state.shared_pool" args={500}>
+        \\        <Parallel>
+        \\            <Task name="p1">
+        \\                <Provider ref="./db.state.work_dir" args={701}>
+        \\                    <Call fn="read_work_only" />
+        \\                    <Call fn="read_pool" in={$ctx.read_work_only} />
+        \\                    <Return value={$ctx.read_pool} />
+        \\                </Provider>
+        \\            </Task>
+        \\
+        \\            <Task name="p2">
+        \\                <Provider ref="./db.state.work_dir" args={702}>
+        \\                    <Call fn="read_work_only" />
+        \\                    <Call fn="read_pool" in={$ctx.read_work_only} />
+        \\                    <Return value={$ctx.read_pool} />
+        \\                </Provider>
+        \\            </Task>
+        \\        </Parallel>
+        \\    </Provider>
+        \\
+        \\    <Return value={$ctx.read_both + $ctx.read_global + $ctx.task.p1 + $ctx.task.p2} />
+        \\</Module>
+    ;
+
+    var wrapped_b = try inferRxProject(
+        allocator,
+        "main.rx",
+        &.{
+            .{ .path = "main.rx", .source = main_rx_b },
+            .{ .path = "sub.rx", .source = sub_rx },
+        },
+        &zx_sources,
+    );
+
+    defer wrapped_b.deinit();
+
+    const res_b = &wrapped_b.res;
+
+    try std.testing.expect(res_b.value == .contract);
+
+    const tier_a = try compiler.project.test_tier.classify(
+        allocator,
+        allocator,
+        res_a.value.contract.program.functions,
+        res_a.value.contract.program.types,
+        res_a.value.contract.program.native_modules,
+        &res_a.value.contract.program,
+        &.{},
+        res_a.value.contract.provider_bindings,
+        false,
+    );
+
+    defer {
+        allocator.free(tier_a.transitive_ir_digest);
+        allocator.free(tier_a.provider_bindings_digest);
+
+        for (tier_a.capabilities) |c| allocator.free(c);
+
+        allocator.free(tier_a.capabilities);
+    }
+
+    const tier_b = try compiler.project.test_tier.classify(
+        allocator,
+        allocator,
+        res_b.value.contract.program.functions,
+        res_b.value.contract.program.types,
+        res_b.value.contract.program.native_modules,
+        &res_b.value.contract.program,
+        &.{},
+        res_b.value.contract.provider_bindings,
+        false,
+    );
+
+    defer {
+        allocator.free(tier_b.transitive_ir_digest);
+        allocator.free(tier_b.provider_bindings_digest);
+
+        for (tier_b.capabilities) |c| allocator.free(c);
+
+        allocator.free(tier_b.capabilities);
+    }
+
+    try std.testing.expect(!std.mem.eql(u8, tier_a.provider_bindings_digest, tier_b.provider_bindings_digest));
+}
+
+test "SR-2 statically rejects uncovered scoped useRef, $ctx reuse after Provider takeover, useEffect dangling capture, outer Parallel non-sync sharing, and invalid Provider ref attributes" {
+    const allocator = std.testing.allocator;
+
+    const begin_tx_zx =
+        \\import { openStream } from "zig:stream"
+        \\
+        \\import type { Stream } from "zig:stream"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = Stream
+        \\
+        \\export default function (in: Input): Output {
+        \\    return openStream(in)
+        \\}
+        \\
+    ;
+
+    const use_tx_zx =
+        \\import { useRef } from "std:state"
+        \\import { readStream } from "zig:stream"
+        \\
+        \\import { current_tx } from "./db.state"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const tx = useRef(current_tx)
+        \\
+        \\    return readStream(tx.current)
+        \\}
+        \\
+    ;
+
+    const use_work_zx =
+        \\import { useRef } from "std:state"
+        \\import { readStream } from "zig:stream"
+        \\
+        \\import { work_dir } from "./db.state"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const d = useRef(work_dir)
+        \\
+        \\    return readStream(d.current)
+        \\}
+        \\
+    ;
+
+    const read_raw_zx =
+        \\import { readStream } from "zig:stream"
+        \\
+        \\import type { Stream } from "zig:stream"
+        \\
+        \\export type Input = Stream
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return readStream(in)
+        \\}
+        \\
+    ;
+
+    const bad_effect_zx =
+        \\import { useEffect, useRef } from "std:state"
+        \\import { readStream } from "zig:stream"
+        \\
+        \\import { current_tx } from "./db.state"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const tx = useRef(current_tx)
+        \\
+        \\    useEffect(() => {
+        \\        const leaked = readStream(tx.current)
+        \\    })
+        \\
+        \\    return 1
+        \\}
+        \\
+    ;
+
+    const base_zx = [_]ProjectSource{
+        .{ .path = "db.state.zx", .source = sr2_state_zx },
+        .{ .path = "begin_tx.zx", .source = begin_tx_zx },
+        .{ .path = "use_tx.zx", .source = use_tx_zx },
+        .{ .path = "use_work.zx", .source = use_work_zx },
+        .{ .path = "read_raw.zx", .source = read_raw_zx },
+        .{ .path = "bad_effect.zx", .source = bad_effect_zx },
+    };
+
+    // 1. Uncovered pure scoped useRef
+    try expectRxProjectRejected(
+        allocator,
+        "main.rx",
+        &.{.{
+            .path = "main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\    <Call fn="use_tx" />
+            \\    <Return value={$ctx.use_tx} />
+            \\</Module>
+            ,
+        }},
+        &base_zx,
+        "requires an enclosing <Provider ref",
+    );
+
+    // 2. Uncovered parameterized useRef
+    try expectRxProjectRejected(
+        allocator,
+        "main.rx",
+        &.{.{
+            .path = "main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\    <Call fn="use_work" />
+            \\    <Return value={$ctx.use_work} />
+            \\</Module>
+            ,
+        }},
+        &base_zx,
+        "requires an enclosing <Provider ref",
+    );
+
+    // 3. Reusing $ctx.begin_tx after <Provider ref="..." value={$ctx.begin_tx}> took ownership
+    try expectRxProjectRejected(
+        allocator,
+        "main.rx",
+        &.{.{
+            .path = "main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\    <Call fn="begin_tx" in={$in} />
+            \\    <Provider ref="./db.state.current_tx" value={$ctx.begin_tx}>
+            \\        <Call fn="use_tx" />
+            \\    </Provider>
+            \\    <Call fn="read_raw" in={$ctx.begin_tx} />
+            \\    <Return value={$ctx.read_raw} />
+            \\</Module>
+            ,
+        }},
+        &base_zx,
+        "consumed",
+    );
+
+    // 4. useEffect inside <Provider ref="..."> capturing that scoped ref
+    try expectRxProjectRejected(
+        allocator,
+        "main.rx",
+        &.{.{
+            .path = "main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\    <Call fn="begin_tx" in={$in} />
+            \\    <Provider ref="./db.state.current_tx" value={$ctx.begin_tx}>
+            \\        <Call fn="bad_effect" />
+            \\    </Provider>
+            \\    <Return value={$ctx.bad_effect} />
+            \\</Module>
+            ,
+        }},
+        &base_zx,
+        "useEffect inside <Provider ref",
+    );
+
+    // 5. Outer <Provider ref="..."> with sync: false shared across <Parallel>
+    try expectRxProjectRejected(
+        allocator,
+        "main.rx",
+        &.{.{
+            .path = "main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\    <Provider ref="./db.state.work_dir" args={$in}>
+            \\        <Parallel>
+            \\            <Task name="a">
+            \\                <Call fn="use_work" />
+            \\                <Return value={$ctx.use_work} />
+            \\            </Task>
+            \\            <Task name="b">
+            \\                <Call fn="use_work" />
+            \\                <Return value={$ctx.use_work} />
+            \\            </Task>
+            \\        </Parallel>
+            \\    </Provider>
+            \\    <Return value={$ctx.task.a + $ctx.task.b} />
+            \\</Module>
+            ,
+        }},
+        &base_zx,
+        "requires sync: true",
+    );
+
+    // 6a. Pure scoped createRef without value attribute on <Provider ref="...">
+    try expectRxProjectRejected(
+        allocator,
+        "main.rx",
+        &.{.{
+            .path = "main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\    <Provider ref="./db.state.current_tx">
+            \\        <Call fn="use_tx" />
+            \\    </Provider>
+            \\    <Return value={$ctx.use_tx} />
+            \\</Module>
+            ,
+        }},
+        &base_zx,
+        "scoped createRef without init requires a value attribute",
+    );
+
+    // 6b. Specifying both value and args on <Provider ref="...">
+    try expectRxProjectRejected(
+        allocator,
+        "main.rx",
+        &.{.{
+            .path = "main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\    <Call fn="begin_tx" in={$in} />
+            \\    <Provider ref="./db.state.work_dir" value={$ctx.begin_tx} args={1}>
+            \\        <Call fn="use_work" />
+            \\    </Provider>
+            \\    <Return value={$ctx.use_work} />
+            \\</Module>
+            ,
+        }},
+        &base_zx,
+        "cannot specify both value and args",
+    );
+
+    // 6c. Mixing ref with capability on <Provider>
+    try expectRxProjectRejected(
+        allocator,
+        "main.rx",
+        &.{.{
+            .path = "main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\    <Provider ref="./db.state.global_stream" capability="fs">
+            \\        <Call fn="use_tx" />
+            \\    </Provider>
+            \\    <Return value={$ctx.use_tx} />
+            \\</Module>
+            ,
+        }},
+        &base_zx,
+        "cannot mix ref",
+    );
+
+    // 6d. Non-void <Call fn="..." /> without in inside <Provider ref="..."> is still rejected
+    try expectRxProjectRejected(
+        allocator,
+        "main.rx",
+        &.{.{
+            .path = "main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\    <Call fn="begin_tx" in={$in} />
+            \\    <Provider ref="./db.state.current_tx" value={$ctx.begin_tx}>
+            \\        <Call fn="read_raw" />
+            \\    </Provider>
+            \\    <Return value={$ctx.read_raw} />
+            \\</Module>
+            ,
+        }},
+        &base_zx,
+        "Call.fn needs in or a preceding output in the same sequence",
+    );
+}
