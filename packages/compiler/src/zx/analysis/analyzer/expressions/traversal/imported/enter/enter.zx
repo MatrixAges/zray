@@ -1,8 +1,6 @@
-import bytes from "std:bytes"
 import strings from "std:string"
 import { pctx_self_path } from "core/store_table/const"
 import isEffectDeferHandle from "core/store_table/is_effect_defer_handle"
-import { kind_type_param } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -16,7 +14,7 @@ import {
     mutMask,
     read as readBinding
 } from "^analyzer/imports"
-import { countParams, unify } from "^expressions/generics"
+import { countParams, hasAnyTypeParam, unify } from "^expressions/generics"
 import items from "^expressions/items"
 
 import { flushPending } from "../../scopes"
@@ -233,14 +231,7 @@ export default function (in: Input): Output {
     })
 
     const tables = { base: work.state.types.context.base, delta: work.state.types.delta }
-
-    const base_has_tp =
-        bytes.indexOfScalar(tables.base.kinds, 0, kind_type_param).is_not_null
-
-    const delta_has_tp =
-        bytes.indexOfScalar(tables.delta.kinds, 0, kind_type_param).is_not_null
-
-    const has_tp = base_has_tp || delta_has_tp
+    const has_tp = hasAnyTypeParam(tables)
 
     const no_generics: { subst: u32?[]?, names: string[]?, expected: u32? } = {
         subst: null,
@@ -313,7 +304,7 @@ function resolveGenerics(req: {
         _ => [req.input]
     }
 
-    const gp = countParams({ tables: req.tables, ids: sig_ids })
+    const gp = countParams({ tables: req.tables, ids: sig_ids, known_has_tp: true })
 
     if (gp.count.is_zero) {
         return { subst: null, names: null, expected: null }

@@ -1,8 +1,7 @@
-import { kind_type_param } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { countParams } from "@zx_analysis/analyzer/expressions/generics"
+import { countParams, hasAnyTypeParam } from "@zx_analysis/analyzer/expressions/generics"
 import { addNode } from "^analysis/inference/graph"
 import { Kind as GraphKind } from "^analysis/inference/unification"
 
@@ -29,10 +28,8 @@ export type Output = {
 
 export default function (in: Input): Output {
     const tables = in.state.meta.env.tables
-    const base_has = tables.base.kinds.includes(kind_type_param)
-    const delta_has = tables.delta.kinds.includes(kind_type_param)
 
-    if (!base_has && !delta_has) {
+    if (!hasAnyTypeParam(tables)) {
         return {
             generic: false,
             state: in.state,
@@ -41,7 +38,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const info = countParams({ tables, ids: [in.sig_input, in.sig_output] })
+    const info = countParams({
+        tables,
+        ids: [in.sig_input, in.sig_output],
+        known_has_tp: true
+    })
 
     if (info.count.is_zero) {
         return {

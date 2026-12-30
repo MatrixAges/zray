@@ -16,7 +16,7 @@ import witnessUpper from "./witness_upper"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Types } from "core/type_table/model"
 import type { Output as Access } from "./access_info"
-import type { Alias, Fact } from "./model"
+import type { Alias, Fact, PathKey } from "./model"
 import type { Witness } from "./witness_model"
 
 export type Input = {
@@ -92,22 +92,25 @@ function verifyModulo(input: Input): bool {
         return false
     }
 
-    if (decodeBinaryOperator(expressions.rhs[idx]) != BinaryOperator.Remainder) {
+    const op = decodeBinaryOperator(expressions.rhs[idx])
+
+    if (op != BinaryOperator.Remainder && op != BinaryOperator.BitAnd) {
         return false
     }
 
     const first: u64 = expressions.lhs[idx]
-    const rem_lhs = expressions.extra[first]
-    const rem_rhs = expressions.extra[first + 1]
+    const lhs = expressions.extra[first]
+    const rhs = expressions.extra[first + 1]
 
-    if (
-        - !isUnsigned(expressions.types[rem_lhs])
-        - or !isUnsigned(expressions.types[rem_rhs])
-    ) {
+    if (!isUnsigned(expressions.types[lhs]) || !isUnsigned(expressions.types[rhs])) {
         return false
     }
 
-    const mod_src = source({ expressions, aliases, id: rem_rhs })
+    if (op == BinaryOperator.BitAnd) {
+        return verifyBitAndMask(input, rhs) || verifyBitAndMask(input, lhs)
+    }
+
+    const mod_src = source({ expressions, aliases, id: rhs })
 
     if (expressions.kinds[mod_src.value] == ExpressionKind.Length) {
         const marr = resolveKey({
@@ -124,13 +127,68 @@ function verifyModulo(input: Input): bool {
         })
     }
 
-    if (!mod_src.key.valid || witness.fact_a == no_fact) {
+    return verifyModKey(input, mod_src.key)
+}
+
+function verifyBitAndMask(input: Input, mask_id: u32): bool {
+    const { expressions, aliases, facts, witness, access } = input
+
+    const mask_src = source({ expressions, aliases, id: mask_id })
+    const mask = mask_src.value
+
+    if (expressions.kinds[mask] != ExpressionKind.Binary) {
+        return false
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[mask]) != BinaryOperator.Subtract) {
+        return false
+    }
+
+    const tail_arr = strictSubLen({ expressions, aliases, idx: mask })
+
+    if (tail_arr.valid) {
+        const same_tail = sameArr({
+            facts,
+            candidate: tail_arr,
+            target: access.target_key,
+            same_idx: witness.fact_a
+        })
+
+        if (same_tail) {
+            return true
+        }
+    }
+
+    const sub_first: u64 = expressions.lhs[mask]
+    const sub_lhs = expressions.extra[sub_first]
+    const sub_rhs = expressions.extra[sub_first + 1]
+
+    if (!isUnsigned(expressions.types[sub_lhs])) {
+        return false
+    }
+
+    const rhs_src = source({ expressions, aliases, id: sub_rhs })
+    const amount = literal({ expressions, id: rhs_src.value })
+
+    if (amount.is_null || amount != 1) {
+        return false
+    }
+
+    const mod_key = resolveKey({ expressions, aliases, id: sub_lhs })
+
+    return verifyModKey(input, mod_key)
+}
+
+function verifyModKey(input: Input, mod_key: PathKey): bool {
+    const { facts, witness, access } = input
+
+    if (!mod_key.valid || witness.fact_a == no_fact) {
         return false
     }
 
     const fa = facts[witness.fact_a]
 
-    if (!sameKey({ a: fa.idx, b: mod_src.key })) {
+    if (!sameKey({ a: fa.idx, b: mod_key })) {
         return false
     }
 

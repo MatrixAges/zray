@@ -1,0 +1,12 @@
+import bytes from "std:bytes"
+import { kind_type_param } from "core/type_table/const"
+
+import type { Tables } from "core/type_table/model"
+
+export default function hasAnyTypeParam(tables: Tables): bool {
+    if (bytes.indexOfScalar(tables.base.kinds, 0, kind_type_param).is_not_null) {
+        return true
+    }
+
+    return bytes.indexOfScalar(tables.delta.kinds, 0, kind_type_param).is_not_null
+}

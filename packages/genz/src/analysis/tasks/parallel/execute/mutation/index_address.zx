@@ -2,6 +2,7 @@ import integers from "std:integer"
 
 import { allocator_name } from "@/analysis/construction"
 import { reserve_exclusive_name } from "@/analysis/growth"
+import { cold_hint } from "@/analysis/intrinsics/index"
 import runtimeRef from "@/analysis/runtime/ref"
 import { fresh } from "@/ast"
 import {
@@ -16,16 +17,19 @@ import {
     call,
     dereference,
     errorValue,
+    expressionStatement,
     field,
     identifier,
     integer,
     result,
-    subscript
+    subscript,
+    text
 } from "@/ast/context"
 import {
     constant_temp_aux,
     ExpressionsBinaryOperator as Op,
-    ExpressionsBuiltinName
+    ExpressionsBuiltinName,
+    ExpressionsKind
 } from "@/printer/model"
 
 import sync from "./sync"
@@ -153,9 +157,26 @@ export default function (in: Input): Output {
 }
 
 function boundsFailure(state: State): State {
-    const failure = errorValue({ state, value: "IndexOutOfBounds" })
+    const hinted = branchHintCold(state)
+    const failure = errorValue({ state: hinted, value: "IndexOutOfBounds" })
 
     return result({ state: failure.state, value: failure.id })
+}
+
+function branchHintCold(state: State): State {
+    const cold = text({
+        state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: cold_hint.bytes
+    })
+
+    const hint = builtin({
+        state: cold.state,
+        name: ExpressionsBuiltinName.BranchHint,
+        arguments: [cold.id]
+    })
+
+    return expressionStatement({ state: hint.state, value: hint.id })
 }
 
 function checkBounds(
@@ -175,7 +196,7 @@ function checkBounds(
         state: invalid.state,
         condition: invalid.id,
         yes_start: error_row,
-        yes_count: 1,
+        yes_count: 2,
         no_start: 0,
         no_count: 0
     })
@@ -213,8 +234,10 @@ function reserve(spec: {
         right: nonempty.id
     })
 
+    const hinted = branchHintCold(condition.state)
+
     const callee = runtimeRef({
-        state: condition.state,
+        state: hinted,
         shared_types: spec.shared,
         name: reserve_exclusive_name
     })

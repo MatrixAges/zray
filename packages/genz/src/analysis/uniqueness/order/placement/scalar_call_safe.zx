@@ -1,9 +1,18 @@
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
-import { kind_scalar, scalar_string } from "core/type_table/const"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import {
+    CollectionKind,
+    ExpressionKind,
+    SystemOpKind,
+    TransformKind
+} from "core/expression_table/kinds"
 
 import storageFree from "../placement_storage_free"
+import { taint_buf } from "./expr_taint"
+import analyzeParamTaint from "./param_taint"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Source } from "../placement_model"
 
 export type Input = { source: Source, row: u64 }
@@ -12,15 +21,6 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const { source, row } = in
-
-    const ret: u64 = source.expressions.types[row]
-
-    if (
-        - source.types.kinds[ret] != kind_scalar
-        - or source.types.first[ret] != scalar_string
-    ) {
-        return false
-    }
 
     const callee: u64 = source.expressions.extra[source.expressions.lhs[row]]
 
@@ -75,69 +75,142 @@ function inputFreeSafe(source: Source, start_fn: u64): bool {
 
             s.cursor += 1
 
-            const exprs = source.functions.expressions[entry.fn_id]
+            const expr_taint = analyzeParamTaint({ source, fn_id: entry.fn_id })
 
-            const scan = loop({
-                row: 0,
-                safe: true,
-                queue: s.queue,
-                visited: s.visited
-            }, {
-                while: sc => sc.safe && sc.row < exprs.kinds.length,
-                next: sc => {
-                    const kind = exprs.kinds[sc.row]
+            if (expr_taint.is_null) {
+                s.safe = false
+            } else {
+                const exprs = source.functions.expressions[entry.fn_id]
 
-                    const blocked_kind = match kind {
-                        ExpressionKind.ListUpdate => true,
-                        ExpressionKind.MutProject => true,
-                        ExpressionKind.Transform => true,
-                        _ => false
-                    }
+                const scan = scanFnExprs({
+                    source,
+                    exprs,
+                    expr_taint,
+                    depth: entry.depth,
+                    queue: s.queue,
+                    visited: s.visited
+                })
 
-                    if (blocked_kind) {
-                        sc.safe = false
-                    } else if (kind == ExpressionKind.ListOperation) {
-                        const op = decodeCollectionKind(exprs.extra[exprs.lhs[sc.row]])
-
-                        if (!isInputFreeListOp(op)) {
-                            sc.safe = false
-                        }
-                    } else if (kind == ExpressionKind.Call) {
-                        const sub: u64 = exprs.extra[exprs.lhs[sc.row]]
-                        const sub_free = storageFree([
-                            source.types,
-                            exprs.types[sc.row]
-                        ])
-
-                        const known_non_alloc = (
-                            - sub < source.callee_allocates.length
-                            - and !source.callee_allocates[sub]
-                        )
-
-                        if (!isCleanCallee(source, sub)) {
-                            sc.safe = false
-                        } else if (!sub_free && !known_non_alloc) {
-                            if (entry.depth >= 2) {
-                                sc.safe = false
-                            } else if (!sc.visited.includes(sub)) {
-                                sc.visited = sc.visited.push(sub).value
-                                sc.queue = sc.queue.push({
-                                    fn_id: sub,
-                                    depth: entry.depth + 1
-                                }).value
-                            }
-                        }
-                    }
-
-                    sc.row += 1
-                }
-            })
-
-            s.safe = scan.safe
-            s.queue = scan.queue
-            s.visited = scan.visited
+                s.safe = scan.safe
+                s.queue = scan.queue
+                s.visited = scan.visited
+            }
         },
         return: s => s.safe
+    })
+}
+
+function scanFnExprs(arg: {
+    source: Source,
+    exprs: Expressions,
+    expr_taint: u8[],
+    depth: u8,
+    queue: { fn_id: u64, depth: u8 }[],
+    visited: u64[]
+}): { safe: bool, queue: { fn_id: u64, depth: u8 }[], visited: u64[] } {
+    const { source, exprs, expr_taint } = arg
+
+    const max_bfs_depth: u8 = 6
+    const max_visited_fns: u64 = 32
+
+    return loop({
+        row: 0,
+        safe: true,
+        queue: arg.queue,
+        visited: arg.visited
+    }, {
+        while: sc => sc.safe && sc.row < exprs.kinds.length,
+        next: sc => {
+            const kind = exprs.kinds[sc.row]
+            const lhs: u64 = exprs.lhs[sc.row]
+
+            const blocked_kind = match kind {
+                ExpressionKind.MutProject => true,
+                ExpressionKind.MutWrite => true,
+                ExpressionKind.StoreGet => true,
+                ExpressionKind.Task => true,
+                ExpressionKind.AwaitTask => true,
+                ExpressionKind.CancelTask => true,
+                ExpressionKind.Parallel => true,
+                _ => false
+            }
+
+            if (blocked_kind) {
+                sc.safe = false
+            } else if (kind == ExpressionKind.Transform) {
+                const t_kind = decodeTransformKind(exprs.extra[lhs])
+
+                const is_seq_transform = (
+                    - t_kind == TransformKind.Sort
+                    - or t_kind == TransformKind.Filter
+                    - or t_kind == TransformKind.Map
+                )
+
+                if (t_kind == TransformKind.ParallelMap) {
+                    sc.safe = false
+                } else if (is_seq_transform) {
+                    if ((expr_taint[exprs.extra[lhs + 1]] & taint_buf).is_not_zero) {
+                        sc.safe = false
+                    }
+                }
+            } else if (kind == ExpressionKind.SystemOp) {
+                const sys_op = decodeSystemOpKind(exprs.extra[lhs])
+
+                if (!isInputFreeSystemOp(sys_op)) {
+                    sc.safe = false
+                }
+            } else if (kind == ExpressionKind.ListUpdate) {
+                const target: u64 = exprs.rhs[sc.row]
+
+                if ((expr_taint[target] & taint_buf).is_not_zero) {
+                    sc.safe = false
+                }
+            } else if (kind == ExpressionKind.ListOperation) {
+                const op = decodeCollectionKind(exprs.extra[lhs])
+
+                if (!isInputFreeListOp(op)) {
+                    const receiver: u64 = exprs.extra[lhs + 1]
+
+                    if ((expr_taint[receiver] & taint_buf).is_not_zero) {
+                        sc.safe = false
+                    }
+                }
+            } else if (kind == ExpressionKind.Call) {
+                const sub: u64 = exprs.extra[lhs]
+                const arg_id: u64 = exprs.extra[lhs + 1]
+                const sub_free = storageFree([
+                    source.types,
+                    exprs.types[sc.row]
+                ])
+
+                const known_non_alloc = (
+                    - sub < source.callee_allocates.length
+                    - and !source.callee_allocates[sub]
+                )
+                const arg_tainted = expr_taint[arg_id].is_not_zero
+                const needs_check = !known_non_alloc && (!sub_free || arg_tainted)
+
+                if (exprs.rhs[sc.row].is_not_zero || !isCleanCallee(source, sub)) {
+                    sc.safe = false
+                } else if (needs_check && !sc.visited.includes(sub)) {
+                    const at_depth = arg.depth >= max_bfs_depth
+                    const at_cap = sc.visited.length >= max_visited_fns
+
+                    if (at_depth || at_cap) {
+                        sc.safe = false
+                    } else {
+                        sc.visited = sc.visited.push(sub).value
+                        sc.queue = sc.queue.push({
+                            fn_id: sub,
+                            depth: arg.depth + 1
+                        }).value
+                    }
+                }
+            }
+
+            sc.row += 1
+        },
+        return: sc => sc.omit("row")
     })
 }
 
@@ -147,9 +220,20 @@ function isInputFreeListOp(op: CollectionKind): bool {
         CollectionKind.MapGet => true,
         CollectionKind.MapHas => true,
         CollectionKind.SetHas => true,
+        CollectionKind.Pop => true,
         CollectionKind.AssumeCapacitySlice => true,
-        CollectionKind.AppendAssumeCapacity => true,
-        CollectionKind.AppendSliceAssumeCapacity => true,
+        _ => false
+    }
+}
+
+function isInputFreeSystemOp(op: SystemOpKind): bool {
+    return match op {
+        SystemOpKind.FixedArrayFilled => true,
+        SystemOpKind.FixedArrayToArray => true,
+        SystemOpKind.JsonDecode => true,
+        SystemOpKind.JsonTryDecode => true,
+        SystemOpKind.JsonEncode => true,
+        SystemOpKind.JsonEncodePretty => true,
         _ => false
     }
 }

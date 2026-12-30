@@ -4,9 +4,11 @@ import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import checkSame from "./check_same"
 import resolveKey from "./key"
+import literal from "./literal"
 import { FactKind } from "./model"
 import sameKey from "./same_key"
 import source from "./source"
+import strictSubLen from "./strict_sub_len"
 import isUnsigned from "./unsigned"
 import { WitnessKind, no_fact } from "./witness_model"
 
@@ -43,22 +45,31 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (decodeBinaryOperator(expressions.rhs[idx]) != BinaryOperator.Remainder) {
+    const op = decodeBinaryOperator(expressions.rhs[idx])
+
+    if (op != BinaryOperator.Remainder && op != BinaryOperator.BitAnd) {
         return null
     }
 
     const first: u64 = expressions.lhs[idx]
-    const rem_lhs = expressions.extra[first]
-    const rem_rhs = expressions.extra[first + 1]
+    const lhs = expressions.extra[first]
+    const rhs = expressions.extra[first + 1]
 
-    if (
-        - !isUnsigned(expressions.types[rem_lhs])
-        - or !isUnsigned(expressions.types[rem_rhs])
-    ) {
+    if (!isUnsigned(expressions.types[lhs]) || !isUnsigned(expressions.types[rhs])) {
         return null
     }
 
-    const mod_src = source({ expressions, aliases, id: rem_rhs })
+    if (op == BinaryOperator.BitAnd) {
+        const right_w = checkBitAndMask(in, rhs)
+
+        if (right_w.is_not_null) {
+            return right_w
+        }
+
+        return checkBitAndMask(in, lhs)
+    }
+
+    const mod_src = source({ expressions, aliases, id: rhs })
 
     if (expressions.kinds[mod_src.value] == ExpressionKind.Length) {
         const marr = resolveKey({
@@ -67,36 +78,7 @@ export default function (in: Input): Output {
             id: expressions.lhs[mod_src.value]
         })
 
-        if (sameKey({ a: marr, b: access.target_key })) {
-            return {
-                kind: WitnessKind.ModuloLength,
-                expr_id,
-                fact_a: no_fact,
-                fact_b: no_fact,
-                fact_c: no_fact,
-                direct: false
-            }
-        }
-
-        const same_pos = checkSame({
-            facts,
-            index,
-            a: marr,
-            b: access.target_key
-        })
-
-        if (same_pos != no_fact) {
-            return {
-                kind: WitnessKind.ModuloLength,
-                expr_id,
-                fact_a: same_pos,
-                fact_b: no_fact,
-                fact_c: no_fact,
-                direct: false
-            }
-        }
-
-        return null
+        return matchModLength(in, marr)
     }
 
     if (!mod_src.key.valid || !access.target_key.valid) {
@@ -108,6 +90,89 @@ export default function (in: Input): Output {
         index,
         { mod_key: mod_src.key, target_key: access.target_key, expr_id }
     )
+}
+
+function checkBitAndMask(input: Input, mask_id: u32): Witness? {
+    const { expressions, aliases, facts, index, access, expr_id } = input
+
+    const mask_src = source({ expressions, aliases, id: mask_id })
+    const mask = mask_src.value
+
+    if (expressions.kinds[mask] != ExpressionKind.Binary) {
+        return null
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[mask]) != BinaryOperator.Subtract) {
+        return null
+    }
+
+    const tail_arr = strictSubLen({ expressions, aliases, idx: mask })
+
+    if (tail_arr.valid) {
+        const len_w = matchModLength(input, tail_arr)
+
+        if (len_w.is_not_null) {
+            return len_w
+        }
+    }
+
+    const sub_first: u64 = expressions.lhs[mask]
+    const sub_lhs = expressions.extra[sub_first]
+    const sub_rhs = expressions.extra[sub_first + 1]
+
+    if (!isUnsigned(expressions.types[sub_lhs])) {
+        return null
+    }
+
+    const rhs_src = source({ expressions, aliases, id: sub_rhs })
+    const amount = literal({ expressions, id: rhs_src.value })
+
+    if (amount.is_null || amount != 1) {
+        return null
+    }
+
+    const mod_key = resolveKey({ expressions, aliases, id: sub_lhs })
+
+    if (!mod_key.valid || !access.target_key.valid) {
+        return null
+    }
+
+    return scanModVar(facts, index, { mod_key, target_key: access.target_key, expr_id })
+}
+
+function matchModLength(input: Input, marr: PathKey): Witness? {
+    const { facts, index, access, expr_id } = input
+
+    if (sameKey({ a: marr, b: access.target_key })) {
+        return {
+            kind: WitnessKind.ModuloLength,
+            expr_id,
+            fact_a: no_fact,
+            fact_b: no_fact,
+            fact_c: no_fact,
+            direct: false
+        }
+    }
+
+    const same_pos = checkSame({
+        facts,
+        index,
+        a: marr,
+        b: access.target_key
+    })
+
+    if (same_pos != no_fact) {
+        return {
+            kind: WitnessKind.ModuloLength,
+            expr_id,
+            fact_a: same_pos,
+            fact_b: no_fact,
+            fact_c: no_fact,
+            direct: false
+        }
+    }
+
+    return null
 }
 
 function scanModVar(

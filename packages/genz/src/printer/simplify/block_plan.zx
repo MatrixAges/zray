@@ -39,7 +39,15 @@ export default function (in: Input): Output {
     const aliases: Map<string, u32> = Map.empty()
 
     const no_inline = in.facts.uses.is_empty || items.length < 2
-    const skip = no_inline && !items.some(item => stmts.tags[item.id] == S.Discard)
+    const has_discard = items.some(item => stmts.tags[item.id] == S.Discard)
+
+    const has_dead_temp = match {
+        items.length < 2 => false,
+        !no_inline => false,
+        _ => items.some(item => isDeadTempOperand(in, item))
+    }
+
+    const skip = no_inline && !has_discard && !has_dead_temp
 
     if (!in.facts.complete || skip) {
         return { items, substitutions, aliases }
@@ -85,6 +93,11 @@ export default function (in: Input): Output {
                         return: d => d.omitted
                     })
                 }
+            }
+
+            if (!s.omitted[i] && isDeadTempOperand(in, items[i])) {
+                s.omitted[i] = true
+                s.any_omitted = true
             }
 
             if (!s.omitted[i] && !no_inline) {
@@ -270,4 +283,36 @@ export default function (in: Input): Output {
     const kept = items.filter((item, index) => !plan.omitted[index]).value
 
     return { items: kept, ...replacements }
+}
+
+function isDeadTempOperand(plan: Input, item: Item): bool {
+    const stmts = plan.ast[0].statements
+
+    if (stmts.tags[item.id] != S.Constant || item.field_id.is_not_null) {
+        return false
+    }
+
+    const row = stmts.offsets[item.id]
+    const origin = stmts.constant_synthetic[row]
+
+    if (stmts.constant_exported[row] || origin < constant_temp_operand) {
+        return false
+    }
+
+    const pure = (
+        - plan.facts.pure.is_not_empty
+        - and plan.facts.pure.get(item.owner).is_not_null
+    )
+
+    if (!pure) {
+        return false
+    }
+
+    const name = try! encoding.decodeUtf8(stmts.constant_name[row])
+
+    if (plan.facts.bindings.get(name).or_zero != 1 || plan.facts.mutated.has(name)) {
+        return false
+    }
+
+    return plan.facts.uses.is_empty || plan.facts.uses.get(name).is_null
 }

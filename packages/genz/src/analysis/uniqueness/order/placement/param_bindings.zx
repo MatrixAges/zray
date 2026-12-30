@@ -1,0 +1,330 @@
+import { StatementKind } from "core/control_table/model"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
+
+import collectSymMeta from "./sym_meta"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { SymMeta } from "./sym_meta"
+
+export enum BindKind {
+    Unset,
+    Expr,
+    Part,
+    Iter,
+    Multi
+}
+
+export type Bindings = {
+    kind: BindKind[],
+    expr: u32[],
+    next: u32[],
+    part_zero: bool[]
+}
+
+export type Input = { ctrl: Control, exprs: Expressions, input_type?: u32 }
+
+export type Output = { meta: SymMeta, bindings: Bindings }
+
+export default function (in: Input): Output {
+    const meta = collectSymMeta(in)
+    const bindings = collectBindings(in.ctrl, in.exprs, meta.count)
+
+    return { meta, bindings }
+}
+
+function collectBindings(ctrl: Control, exprs: Expressions, sym_count: u64): Bindings {
+    const base_kind: BindKind[] = Array.filled(sym_count, BindKind.Unset)
+
+    const kind_init: BindKind[] = match {
+        sym_count.is_positive => base_kind.with(0, BindKind.Multi),
+        _ => base_kind
+    }
+
+    const base: Bindings = {
+        kind: kind_init,
+        expr: Array.filled(sym_count, 0),
+        next: Array.filled(sym_count, 0),
+        part_zero: Array.filled(sym_count, false)
+    }
+
+    const from_ctrl = collectControlBindings(ctrl, base, sym_count)
+
+    return collectExprBindings(exprs, from_ctrl, sym_count)
+}
+
+function bindExpr(b: Bindings, sym: u64, val: u32): Bindings {
+    if (b.kind[sym] == BindKind.Unset) {
+        return {
+            ...b,
+            kind: b.kind.with(sym, BindKind.Expr),
+            expr: b.expr.with(sym, val)
+        }
+    } else if (b.kind[sym] != BindKind.Expr || b.expr[sym] != val) {
+        return { ...b, kind: b.kind.with(sym, BindKind.Multi) }
+    }
+
+    return b
+}
+
+function bindPart(
+    b: Bindings,
+    sym: u64,
+    src: u32,
+    pz: bool
+): Bindings {
+    if (b.kind[sym] == BindKind.Unset) {
+        return {
+            ...b,
+            kind: b.kind.with(sym, BindKind.Part),
+            expr: b.expr.with(sym, src),
+            part_zero: b.part_zero.with(sym, pz)
+        }
+    }
+
+    const mismatch = (
+        - b.kind[sym] != BindKind.Part
+        - or b.expr[sym] != src
+        - or b.part_zero[sym] != pz
+    )
+
+    if (mismatch) {
+        return { ...b, kind: b.kind.with(sym, BindKind.Multi) }
+    }
+
+    return b
+}
+
+function bindIter(
+    b: Bindings,
+    sym: u64,
+    init_e: u32,
+    body_e: u32
+): Bindings {
+    if (b.kind[sym] == BindKind.Unset) {
+        return {
+            ...b,
+            kind: b.kind.with(sym, BindKind.Iter),
+            expr: b.expr.with(sym, init_e),
+            next: b.next.with(sym, body_e)
+        }
+    }
+
+    const mismatch = (
+        - b.kind[sym] != BindKind.Iter
+        - or b.expr[sym] != init_e
+        - or b.next[sym] != body_e
+    )
+
+    if (mismatch) {
+        return { ...b, kind: b.kind.with(sym, BindKind.Multi) }
+    }
+
+    return b
+}
+
+function collectControlBindings(ctrl: Control, init: Bindings, limit: u64): Bindings {
+    return loop({ pos: 0, b: init }, {
+        while: s => s.pos < ctrl.statement_kinds.length,
+        next: s => {
+            const sk = ctrl.statement_kinds[s.pos]
+            const p: u64 = ctrl.statement_payloads[s.pos]
+
+            if (sk == StatementKind.Constant) {
+                const sym: u64 = ctrl.constant_symbols[p]
+
+                if (sym < limit) {
+                    s.b = bindExpr(s.b, sym, ctrl.constant_values[p])
+                }
+            } else if (sk == StatementKind.Destructure) {
+                const first: u64 = ctrl.destructure_first[p]
+                const count: u64 = ctrl.destructure_count[p]
+                const val = ctrl.destructure_values[p]
+
+                s.b = loop({ i: 0, b: s.b }, {
+                    while: d => d.i < count,
+                    next: d => {
+                        const sym_opt = ctrl.destructure_symbols[first + d.i]
+
+                        if (sym_opt.is_not_null && sym_opt < limit) {
+                            d.b = bindPart(
+                                d.b,
+                                sym_opt,
+                                val,
+                                d.i.is_zero
+                            )
+                        }
+
+                        d.i += 1
+                    },
+                    return: d => d.b
+                })
+            } else if (sk == StatementKind.MutBind) {
+                const sym: u64 = ctrl.mut_bind_symbols[p]
+
+                if (sym < limit) {
+                    s.b.kind[sym] = BindKind.Multi
+                }
+            } else if (sk == StatementKind.Parallel) {
+                const first: u64 = ctrl.parallel_first[p]
+                const count: u64 = ctrl.parallel_count[p]
+
+                s.b = loop({ i: 0, b: s.b }, {
+                    while: d => d.i < count,
+                    next: d => {
+                        const sym_opt = ctrl.parallel_symbols[first + d.i]
+
+                        if (sym_opt.is_not_null && sym_opt < limit) {
+                            d.b.kind[sym_opt] = BindKind.Multi
+                        }
+
+                        d.i += 1
+                    },
+                    return: d => d.b
+                })
+            }
+
+            s.pos += 1
+        },
+        return: s => s.b
+    })
+}
+
+function collectExprBindings(exprs: Expressions, init: Bindings, limit: u64): Bindings {
+    return loop({ e: 0, b: init }, {
+        while: s => s.e < exprs.kinds.length,
+        next: s => {
+            const ek = exprs.kinds[s.e]
+            const first: u64 = exprs.lhs[s.e]
+            const count: u64 = exprs.rhs[s.e]
+
+            if (ek == ExpressionKind.Scope) {
+                s.b = loop({ i: 0, b: s.b }, {
+                    while: d => d.i < count,
+                    next: d => {
+                        const sym_opt = decodeOptional(exprs.extra[first + 1 + d.i])
+
+                        if (sym_opt.is_not_null && sym_opt < limit) {
+                            const val = exprs.extra[first + 1 + count + d.i]
+
+                            d.b = bindExpr(d.b, sym_opt, val)
+                        }
+
+                        d.i += 1
+                    },
+                    return: d => d.b
+                })
+            } else if (ek == ExpressionKind.Iteration) {
+                const init_expr = exprs.extra[first]
+                const cond_sym: u64 = exprs.extra[first + 1]
+                const param_sym: u64 = exprs.extra[first + 2]
+                const body_expr = exprs.extra[first + 5]
+
+                if (cond_sym < limit) {
+                    s.b = bindIter(
+                        s.b,
+                        cond_sym,
+                        init_expr,
+                        body_expr
+                    )
+                }
+
+                if (param_sym < limit) {
+                    s.b = bindIter(
+                        s.b,
+                        param_sym,
+                        init_expr,
+                        body_expr
+                    )
+                }
+            } else if (ek == ExpressionKind.UnionMatch) {
+                const subj = exprs.extra[first]
+
+                s.b = loop({ i: 0, b: s.b }, {
+                    while: d => d.i < count,
+                    next: d => {
+                        const sym_opt =
+                            decodeOptional(exprs.extra[first + 2 + count + d.i])
+
+                        if (sym_opt.is_not_null && sym_opt < limit) {
+                            d.b = bindPart(
+                                d.b,
+                                sym_opt,
+                                subj,
+                                false
+                            )
+                        }
+
+                        d.i += 1
+                    },
+                    return: d => d.b
+                })
+            } else if (ek == ExpressionKind.Transform) {
+                const t_kind = decodeTransformKind(exprs.extra[first])
+                const src_expr = exprs.extra[first + 1]
+                const body_expr = exprs.extra[first + 2]
+                const ctx_opt = decodeOptional(exprs.extra[first + 3])
+
+                s.b = loop({ i: 0, b: s.b }, {
+                    while: d => d.i < count,
+                    next: d => {
+                        const sym: u64 = exprs.extra[first + 4 + d.i]
+
+                        if (sym < limit) {
+                            const is_red_acc = (
+                                - t_kind == TransformKind.Reduce
+                                - and d.i.is_zero
+                            )
+                            const has_ctx = match t_kind {
+                                TransformKind.Sort => true,
+                                TransformKind.ParallelMap => true,
+                                _ => false
+                            }
+
+                            const is_ctx_slot = has_ctx && d.i == 2
+
+                            if (is_red_acc) {
+                                if (ctx_opt.is_not_null) {
+                                    d.b = bindIter(
+                                        d.b,
+                                        sym,
+                                        ctx_opt,
+                                        body_expr
+                                    )
+                                } else {
+                                    d.b.kind[sym] = BindKind.Multi
+                                }
+                            } else if (is_ctx_slot) {
+                                if (ctx_opt.is_not_null) {
+                                    d.b = bindExpr(d.b, sym, ctx_opt)
+                                } else {
+                                    d.b = bindPart(
+                                        d.b,
+                                        sym,
+                                        src_expr,
+                                        false
+                                    )
+                                }
+                            } else {
+                                d.b = bindPart(
+                                    d.b,
+                                    sym,
+                                    src_expr,
+                                    false
+                                )
+                            }
+                        }
+
+                        d.i += 1
+                    },
+                    return: d => d.b
+                })
+            }
+
+            s.e += 1
+        },
+        return: s => s.b
+    })
+}

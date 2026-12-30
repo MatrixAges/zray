@@ -1,0 +1,171 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import evalExprTaint from "./expr_taint"
+import { taint_both, taint_none } from "./expr_taint"
+import collectParamBindings from "./param_bindings"
+import { BindKind } from "./param_bindings"
+import valueFree from "./value_free"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Source } from "../placement_model"
+import type { Bindings } from "./param_bindings"
+
+export type Input = { source: Source, fn_id: u64 }
+
+export type Output = u8[]?
+
+export default function (in: Input): Output {
+    const { source, fn_id } = in
+    const { functions } = source
+
+    const missing_tables = (
+        - fn_id >= functions.control.length
+        - or fn_id >= functions.expressions.length
+    )
+
+    if (missing_tables) {
+        return null
+    }
+
+    const exprs = functions.expressions[fn_id]
+    const ctrl = functions.control[fn_id]
+    const expr_count = exprs.kinds.length
+
+    const input_type: u32? = match {
+        fn_id < functions.input_types.length => functions.input_types[fn_id],
+        _ => null
+    }
+
+    const collected = collectParamBindings({ ctrl, exprs, input_type })
+
+    const { meta, bindings } = collected
+
+    if (meta.count.is_zero) {
+        return match {
+            expr_count.is_zero => [],
+            _ => null
+        }
+    }
+
+    if (expr_count.is_zero) {
+        return []
+    }
+
+    const init_sym = seedSymTaint(source, meta.types, bindings.kind)
+    const max_passes: u8 = 12
+
+    return loop({
+        pass: 0,
+        expr_taint: Array.filled(expr_count, taint_none),
+        sym_taint: init_sym,
+        changed: true
+    }, {
+        while: s => s.changed && s.pass < max_passes,
+        next: s => {
+            const expr_step = loop({ e: 0, taint: s.expr_taint, changed: false }, {
+                while: cur => cur.e < expr_count,
+                next: cur => {
+                    const prev = cur.taint[cur.e]
+                    const next = prev | evalExprTaint({
+                        types: source.types,
+                        exprs,
+                        row: cur.e,
+                        expr_taint: cur.taint,
+                        sym_taint: s.sym_taint
+                    })
+
+                    if (next != prev) {
+                        cur.taint[cur.e] = next
+                        cur.changed = true
+                    }
+
+                    cur.e += 1
+                }
+            })
+
+            const sym_step = propagateSyms({
+                exprs,
+                binds: bindings,
+                expr_taint: expr_step.taint,
+                sym_taint: s.sym_taint,
+                changed: expr_step.changed
+            })
+
+            s.expr_taint = expr_step.taint
+            s.sym_taint = sym_step.sym_taint
+            s.changed = sym_step.changed
+            s.pass += 1
+        },
+        return: s => s.changed ? null : s.expr_taint
+    })
+}
+
+function seedSymTaint(source: Source, sym_types: u32?[], kind: BindKind[]): u8[] {
+    const out: u8[] = Array.filled(kind.length, taint_none)
+
+    return loop({ s: 0, out }, {
+        while: cur => cur.s < kind.length,
+        next: cur => {
+            const k = kind[cur.s]
+            const unknown = k == BindKind.Unset || k == BindKind.Multi
+
+            if (unknown) {
+                const ty = cur.s < sym_types.length ? sym_types[cur.s] : null
+
+                const free = match {
+                    ty.is_not_null => valueFree({ types: source.types, id: ty }),
+                    _ => false
+                }
+
+                if (!free) {
+                    cur.out[cur.s] = taint_both
+                }
+            }
+
+            cur.s += 1
+        },
+        return: cur => cur.out
+    })
+}
+
+function propagateSyms(arg: {
+    exprs: Expressions,
+    binds: Bindings,
+    expr_taint: u8[],
+    sym_taint: u8[],
+    changed: bool
+}): { sym_taint: u8[], changed: bool } {
+    const { exprs, binds, expr_taint } = arg
+
+    return loop({ s: 0, sym_taint: arg.sym_taint, changed: arg.changed }, {
+        while: cur => cur.s < binds.kind.length,
+        next: cur => {
+            const k = binds.kind[cur.s]
+            const src: u64 = binds.expr[cur.s]
+            const derived = match k {
+                BindKind.Expr => expr_taint[src],
+                BindKind.Part => match {
+                    (
+                        - binds.part_zero[cur.s]
+                        - and exprs.kinds[src] == ExpressionKind.ListOperation
+                    ) => expr_taint[src],
+                    expr_taint[src].is_zero => taint_none,
+                    _ => taint_both
+                },
+                BindKind.Iter => expr_taint[src] | expr_taint[binds.next[cur.s]],
+                _ => taint_none
+            }
+
+            const prev = cur.sym_taint[cur.s]
+            const next = prev | derived
+
+            if (next != prev) {
+                cur.sym_taint[cur.s] = next
+                cur.changed = true
+            }
+
+            cur.s += 1
+        },
+        return: cur => cur.omit("s")
+    })
+}

@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import { kind_type_param } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
@@ -58,7 +59,7 @@ export default function (in: Input): Output {
 }
 
 function isGenericCallee(table: Table, fn_in: u32, fn_out: u32): bool {
-    if (!table.kinds.includes(kind_type_param)) {
+    if (bytes.indexOfScalar(table.kinds, 0, kind_type_param).is_null) {
         return false
     }
 
