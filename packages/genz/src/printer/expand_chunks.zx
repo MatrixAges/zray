@@ -1,5 +1,5 @@
 import encoding from "std:encoding"
-import { ascii_line_feed } from "core/ascii/const"
+import { ascii_dot, ascii_line_feed } from "core/ascii/const"
 
 import block from "./block"
 import {
@@ -11,8 +11,15 @@ import {
     pushProjection
 } from "./chunks"
 import errorReturnFrames from "./error_return_frames"
-import { Action, ByteSource, ExpressionsKind, Token } from "./model"
-import { elideAs, firstBit, scanFunction } from "./simplify"
+import { primitive } from "./expression"
+import {
+    Action,
+    ByteSource,
+    ExpressionsBuiltinName,
+    ExpressionsKind as E,
+    Token
+} from "./model"
+import { binding_target, elideAs, firstBit, scanFunction, typed_ctx } from "./simplify"
 import { floatLiteral, indent, integer, quoted, source, token } from "./text"
 
 import type { Ast, Frame, Range, Scope } from "./model"
@@ -81,30 +88,66 @@ export default function (in: Input): Output {
                 - or raw.action == Action.ReturnOperand
             )
             const projected = expression && raw.index.is_not_zero
-            const breaks = match {
-                current.scopes.is_empty => empty,
-                _ => current.scopes[current.scopes.length - 1].breaks
+            const has_repl = (
+                - expression
+                - and !projected
+                - and current.scopes.is_not_empty
+                - and current.scopes[current.scopes.length - 1].has_replacements
+            )
+            const needs_elide = match {
+                !expression || projected => false,
+                _ => match expressions_tree.tags[raw.id] {
+                    E.Builtin =>
+                        expressions_tree.builtin_name[expressions_tree.offsets[raw.id]] ==
+                        ExpressionsBuiltinName.As,
+                    E.Field => isZeroFieldName(
+                        expressions_tree.field_name[expressions_tree.offsets[raw.id]]
+                    ),
+                    E.Block => true,
+                    E.Identifier => has_repl,
+                    E.Object => raw.flags == binding_target,
+                    _ => false
+                }
             }
+            const typed_flag: u8 = raw.flags & typed_ctx
             const resolved = match {
-                expression && !projected => elideAs({
+                !expression || projected => raw,
+                needs_elide => elideAs({
                     ast,
                     frame: raw,
-                    breaks,
+                    breaks: match {
+                        current.scopes.is_empty => empty,
+                        _ => current.scopes[current.scopes.length - 1].breaks
+                    },
                     scopes: current.scopes
                 }),
-                _ => raw
+                typed_flag == raw.flags => raw,
+                _ => { ...raw, flags: typed_flag }
             }
 
-            const identifier = match {
-                resolved.action != Action.Expression => false,
-                _ => expressions_tree.tags[resolved.id] == ExpressionsKind.Identifier
+            const expr_leaf = resolved.action == Action.Expression && !projected
+            const erow = expr_leaf ? expressions_tree.offsets[resolved.id] : 0
+            const etag = expr_leaf ? expressions_tree.tags[resolved.id] : E.Unit
+            const is_true = etag == E.Boolean && expressions_tree.boolean[erow]
+            const leaf_token: Token? = match {
+                !expr_leaf => null,
+                _ => match etag {
+                    E.Boolean => is_true ? Token.True : Token.False,
+                    E.NullValue => Token.Null,
+                    E.Unit => Token.Unit,
+                    E.UndefinedValue => Token.Undefined,
+                    E.UnreachableValue => Token.Unreachable,
+                    E.OpaqueType => Token.Opaque,
+                    E.Primitive => primitive(expressions_tree.primitive[erow]),
+                    _ => null
+                }
             }
-            const frame = match {
-                identifier && !projected => {
+            const frame: Frame = match {
+                expr_leaf && etag == E.Identifier => {
                     ...resolved,
                     action: Action.Identifier,
                     bytes: ByteSource.ExpressionIdentifier,
-                    id: expressions_tree.offsets[resolved.id]
+                    id: erow
                 },
                 _ => resolved
             }
@@ -114,26 +157,51 @@ export default function (in: Input): Output {
 
             if (projected) {
                 current.stack = pushProjection(current.stack, frame)
+            } else if (leaf_token.is_not_null) {
+                current.output = current.output.concat(token(leaf_token).bytes).value
+            } else if (expr_leaf && etag == E.Integer) {
+                current.output = integer({
+                    output: current.output,
+                    value: expressions_tree.integer[erow]
+                })
+            } else if (expr_leaf && etag == E.Float) {
+                current.output = floatLiteral({
+                    output: current.output,
+                    bits: expressions_tree.float[erow]
+                })
+            } else if (expr_leaf && etag == E.String) {
+                current.output = quoted({
+                    output: current.output,
+                    text: expressions_tree.string[erow]
+                })
+            } else if (expr_leaf && etag == E.EnumLiteral) {
+                current.output = emitName({
+                    output: current.output.push(ascii_dot).value,
+                    name: expressions_tree.enum_literal[erow],
+                    binding: false
+                })
             } else if (frame.action == Action.Text) {
                 if (frame.token == Token.Newline) {
                     current.output = current.output.push(ascii_line_feed).value
                 } else {
-                    const text = token(frame.token)
-
-                    current.output = current.output.concat(text.bytes).value
+                    current.output = current.output.concat(token(frame.token).bytes).value
                 }
             } else {
-                const condition = (
-                    match frame.action {
-                        Action.Identifier => true,
-                        Action.BindingIdentifier => true,
-                        Action.Quoted => true,
-                        _ => false
-                    }
-                )
+                const condition = match frame.action {
+                    Action.Identifier => true,
+                    Action.BindingIdentifier => true,
+                    Action.Quoted => true,
+                    _ => false
+                }
 
                 if (condition) {
-                    const name = source({ ast, frame })
+                    const name = match frame.bytes {
+                        ByteSource.ExpressionIdentifier =>
+                            expressions_tree.identifier[frame.id],
+                        ByteSource.FieldName => expressions_tree.field_name[frame.id],
+                        ByteSource.ExpressionString => expressions_tree.string[frame.id],
+                        _ => source({ ast, frame })
+                    }
 
                     if (frame.action == Action.Quoted) {
                         current.output = quoted({ output: current.output, text: name })
@@ -147,11 +215,26 @@ export default function (in: Input): Output {
                             _ => false
                         }
                         const shorten = active && is_compact && local
-
+                        const candidate = shorten && name.is_not_empty
+                        const min_len: u32 = match {
+                            shorten => current.functions[top].facts.short_min_len,
+                            _ => 0
+                        }
+                        const mask: u32 = match {
+                            shorten => current.functions[top].facts.short_first_mask,
+                            _ => 0
+                        }
+                        const hit = (
+                            - candidate
+                            - and name.length >= min_len
+                            - and (mask & firstBit(name[0])).is_not_zero
+                        )
                         const printed = match {
-                            shorten =>
-                                printedName(name, current.functions[top].facts),
-                            _ => name
+                            !hit => name,
+                            current.functions[top].facts.short_names.is_empty => name,
+                            _ => current.functions[top].facts.short_names.get(
+                                try! encoding.decodeUtf8(name)
+                            ) ?? name
                         }
 
                         current.output = emitName({
@@ -216,7 +299,7 @@ export default function (in: Input): Output {
                     const small = active && current.functions[top].small_error_return
 
                     const failure =
-                        expressions_tree.tags[frame.id] == ExpressionsKind.ErrorValue
+                        expressions_tree.tags[frame.id] == E.ErrorValue
 
                     current.stack = errorReturnFrames({
                         stack: current.stack,
@@ -236,6 +319,10 @@ export default function (in: Input): Output {
                         })
                     }
                 } else {
+                    const breaks = match {
+                        current.scopes.is_empty => empty,
+                        _ => current.scopes[current.scopes.length - 1].breaks
+                    }
                     const next = pushNode({
                         ast,
                         frame,
@@ -261,16 +348,6 @@ export default function (in: Input): Output {
     return result.output
 }
 
-function printedName(name: u8[], facts: Facts): u8[] {
-    if (facts.short_names.is_empty || name.length < facts.short_min_len) {
-        return name
-    }
-
-    if ((facts.short_first_mask & firstBit(name[0])).is_zero) {
-        return name
-    }
-
-    const key = try! encoding.decodeUtf8(name)
-
-    return facts.short_names.get(key) ?? name
+function isZeroFieldName(name: u8[]): bool {
+    return name.is_single && name[0] == '0'
 }

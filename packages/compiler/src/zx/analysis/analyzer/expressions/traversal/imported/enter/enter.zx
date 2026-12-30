@@ -230,8 +230,10 @@ export default function (in: Input): Output {
         import_index: in.index
     })
 
-    const tables = { base: work.state.types.context.base, delta: work.state.types.delta }
-    const has_tp = hasAnyTypeParam(tables)
+    const has_tp = hasAnyTypeParam(
+        work.state.types.context.base.kinds,
+        work.state.types.delta.kinds
+    )
 
     const no_generics: { subst: u32?[]?, names: string[]?, expected: u32? } = {
         subst: null,
@@ -241,7 +243,10 @@ export default function (in: Input): Output {
 
     const gen = match has_tp {
         true => resolveGenerics({
-            tables,
+            tables: {
+                base: work.state.types.context.base,
+                delta: work.state.types.delta
+            },
             input,
             output_type: imported.output_type,
             expected: work.expected

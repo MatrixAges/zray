@@ -5,6 +5,7 @@ import shared from "../value/shares_aggregate"
 import collectGrownCalls from "./grown_calls"
 import scanTable from "./grown_table"
 
+import type { Table } from "core/type_table/model"
 import type { Boundaries, Program } from "../model"
 
 export type Input = {
@@ -82,20 +83,62 @@ export default function (in: Input): Output {
                     state.exported[state.index - 1]
                 )
             }
-            const in_object = kind(in.program.types.kinds[in_row]) == Kind.Object
-            const out_object = kind(in.program.types.kinds[out_row]) == Kind.Object
+            const in_kind = kind(in.program.types.kinds[in_row])
+            const out_kind = kind(in.program.types.kinds[out_row])
 
             const in_need = uses_cap || (mutates && state.has_list[out_row])
             const out_need = uses_cap || mutates
             const has_cap_list = in_need && state.has_list[in_row]
             const out_cap_list = out_need && state.has_list[out_row]
 
-            if (has_cap_list && in_object) {
+            const mark_in_obj = has_cap_list && in_kind == Kind.Object
+            const mark_out_obj = out_cap_list && out_kind == Kind.Object
+
+            if (mark_in_obj && !state.grown[in_row]) {
                 state.grown[in_row] = true
             }
 
-            if (out_cap_list && out_object) {
+            if (mark_out_obj && !state.grown[out_row]) {
                 state.grown[out_row] = true
+            }
+
+            const mark_in_tuple = has_cap_list && in_kind == Kind.Tuple
+            const mark_out_tuple = out_cap_list && out_kind == Kind.Tuple
+
+            if (mark_in_tuple || mark_out_tuple) {
+                const types = in.program.types
+                const start0: u64 = mark_in_tuple ? types.first[in_row] : 0
+                const len0: u64 = mark_in_tuple ? types.second[in_row] : 0
+                const start1: u64 = mark_out_tuple ? types.first[out_row] : 0
+                const len1: u64 = mark_out_tuple ? types.second[out_row] : 0
+                const end0 = start0 + len0
+                const end1 = start1 + len1
+
+                state.grown = loop({ grown: state.grown, p0: start0, p1: start1 }, {
+                    while: s => s.p0 < end0 || s.p1 < end1,
+                    next: s => {
+                        const pos = s.p0 < end0 ? s.p0 : s.p1
+                        const crow: u64 = in.program.types.children[pos]
+                        const ok = (
+                            - crow < in.program.types.kinds.length
+                            - and kind(in.program.types.kinds[crow]) == Kind.Object
+                            - and crow < state.has_list.length
+                            - and state.has_list[crow]
+                            - and !s.grown[crow]
+                        )
+
+                        if (ok) {
+                            s.grown[crow] = true
+                        }
+
+                        if (s.p0 < end0) {
+                            s.p0 += 1
+                        } else {
+                            s.p1 += 1
+                        }
+                    },
+                    return: s => s.grown
+                })
             }
 
             if (state.built[in_row]) {
@@ -161,8 +204,9 @@ export default function (in: Input): Output {
             const out_row: u64 = output_id
 
             const local = state.functions.externals[pos].is_null
-            const is_object = kind(in.program.types.kinds[row]) == Kind.Object
-            const out_object = kind(in.program.types.kinds[out_row]) == Kind.Object
+            const in_kind = kind(in.program.types.kinds[row])
+            const out_kind = kind(in.program.types.kinds[out_row])
+            const in_agg = in_kind == Kind.Object || in_kind == Kind.Tuple
             const fn_cap = (
                 - pos < cap_calls.fn_flags.length
                 - and cap_calls.fn_flags[pos]
@@ -178,26 +222,65 @@ export default function (in: Input): Output {
             const threaded = (
                 - local
                 - and in.has_list[row]
-                - and is_object
+                - and in_agg
             )
 
-            const needs_state = match in_active {
-                true => true,
-                _ => shared({
-                    types: in.program.types,
-                    input: input_id,
-                    output: output_id
-                })
+            const needs_state = match {
+                !threaded => false,
+                in_active => true,
+                _ => tupleSharesOutput(in.program.types, input_id, output_id)
             }
 
-            if (threaded && needs_state) {
+            const mark_in_obj = needs_state && in_kind == Kind.Object
+
+            if (mark_in_obj && !state.grown[row]) {
                 state.grown[row] = true
             }
 
             const out_needs_state = local && out_active && in.has_list[out_row]
+            const mark_out_obj = out_needs_state && out_kind == Kind.Object
 
-            if (out_needs_state && out_object) {
+            if (mark_out_obj && !state.grown[out_row]) {
                 state.grown[out_row] = true
+            }
+
+            const mark_in_tuple = needs_state && in_kind == Kind.Tuple
+            const mark_out_tuple = out_needs_state && out_kind == Kind.Tuple
+
+            if (mark_in_tuple || mark_out_tuple) {
+                const types = in.program.types
+                const start0: u64 = mark_in_tuple ? types.first[row] : 0
+                const len0: u64 = mark_in_tuple ? types.second[row] : 0
+                const start1: u64 = mark_out_tuple ? types.first[out_row] : 0
+                const len1: u64 = mark_out_tuple ? types.second[out_row] : 0
+                const end0 = start0 + len0
+                const end1 = start1 + len1
+
+                state.grown = loop({ grown: state.grown, p0: start0, p1: start1 }, {
+                    while: s => s.p0 < end0 || s.p1 < end1,
+                    next: s => {
+                        const pos = s.p0 < end0 ? s.p0 : s.p1
+                        const crow: u64 = in.program.types.children[pos]
+                        const ok = (
+                            - crow < in.program.types.kinds.length
+                            - and kind(in.program.types.kinds[crow]) == Kind.Object
+                            - and crow < in.has_list.length
+                            - and in.has_list[crow]
+                            - and !s.grown[crow]
+                        )
+
+                        if (ok) {
+                            s.grown[crow] = true
+                        }
+
+                        if (s.p0 < end0) {
+                            s.p0 += 1
+                        } else {
+                            s.p1 += 1
+                        }
+                    },
+                    return: s => s.grown
+                })
             }
 
             state.grown = scanTable({
@@ -235,4 +318,31 @@ function hasExportedFlag(flags: bool[], fn_id: u32): bool {
     }
 
     return false
+}
+
+function tupleSharesOutput(types: Table, input_id: u32, output_id: u32): bool {
+    const row: u64 = input_id
+
+    if (kind(types.kinds[row]) == Kind.Tuple) {
+        const first: u64 = types.first[row]
+        const end = first + types.second[row]
+
+        return loop({ pos: first, found: false }, {
+            while: s => !s.found && s.pos < end,
+            next: s => {
+                const cid = types.children[s.pos]
+
+                if (cid == output_id) {
+                    s.found = true
+                } else {
+                    s.found = shared({ types, input: cid, output: output_id })
+                }
+
+                s.pos += 1
+            },
+            return: s => s.found
+        })
+    }
+
+    return shared({ types, input: input_id, output: output_id })
 }

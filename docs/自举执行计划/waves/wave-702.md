@@ -1,0 +1,11 @@
+# Wave 702 — `KIT-6B`: Tuple `.cap` Preservation, Placement/Printer/Generics Fast-Paths, `DX-113`, and Code-Size Wall Curve
+
+- **结论**：按 [plan-702.md](../plans/plan-702.md) 完成 `KIT-6B`（纯 `.zx`/`.rx`，`PROD_ZIG=+0`，零改动 `packages/kit/` 与 `packages/website/`）：补齐多参数 `Kind.Tuple` `.cap` 保留、放置与打印/泛型热路径加速、单遍 `@import("` 扫描、`DX-113` IR 解包收敛，并按用户要求将 `smoke_stage1.py` 固定 12s 墙钟改为按代码量归一化的 `wall_curve`（严格 `rss_curve` 保持不变）；登记 `DX-114`，`cow_prelude`/`stack_arrays`/循环边界外提延至下一阶段 `plan-703.md`。
+- **Metrics**：`kit suites=7/7 (14/14)` | `compiler/genz suites=5/5` | `smoke_stage1=11.92s, 273MB, 15.81MB, mods=12125 fns=7126, PASS` | `rss_curve=+7MB/+2.7% (vs w690, PASS)` | `wall_curve=+0.08s/+0.7% (vs w694, PASS)` | `test_repo_rules=40/40 PASS` | `bench=37/37 PASS (failures=0 checksum_mismatches=0)` | `suffix_array_lcp 2.31->1.53x vs Blood (0.096ms)` | `linked_list_churn safe=0.963ms vs Blood 1.107ms` | `matrix_ikj_mul 1.01x vs Zig`
+- **核心改动**：
+    - `packages/genz/src/analysis/state/{grown,grown_calls}.zx`：保留多参数 `Kind.Tuple` 内 `Kind.Object` 列表的 `.cap` 并收敛 `pending` 列表，消除 `suffix_array_lcp` 整数组复制。
+    - `packages/genz/src/analysis/uniqueness/order/`、`bounds/{is_bounds_access,prove_engine}.zx` 与 `function_init.zx`：优化放置分析精度与早退剪枝（`no_scratch_scope`、`skip_mut_mask`、`uses` 去重、`call_safe` 记忆化、原地 `param_bindings`）、修复非二元组 `Call` 边界误报并内联候选快判。
+    - `packages/genz/src/printer/{expand_chunks,chunks/push_node,simplify/{elide_as,model,scan_function,scan_expr,scan_statement}}.zx`（删除 `expression_traits.zx`）：快路径跳过无谓 `elideAs` 与叶节点 `pushNode`，按 `has_discard || has_assign` 与 `synth_first_mask` 门控扫描，消除高频 `Expressions`/`Breaks`/`Facts` 拷贝。
+    - `packages/genz/src/analysis/ir/{index,unwrap_scopes}.zx`、`function_files/write.zx` 与 `generics/has_any_type_param.zx`：收口 `DX-113` 共享解包辅助、`write.zx` 改为单遍 `@import("` 扫描、`hasAnyTypeParam` 入参由 256B `Tables` 收窄至 32B `[u8[], u8[]]`。
+    - `scripts/{smoke_stage1,test_repo_rules}.py`、`AGENTS.md` 与 `docs/todos_self_hosted.md`：落地按代码量归一化的 `wall_curve`（40/40 单测全绿，保留严格 `rss_curve`），勾选 `[x] DX-113` 并登记 `DX-114`。
+- **Diff 摘要**：`PROD_ZIG=+0`、`SEED_NET=+0`、`packages/kit/` 与 `packages/website/` 零改动；下一步执行 `plan-703.md`（`DX-114` 按参数 `*const` 借用 + 三阶段 `stage0` 晋升 + 合入已归档的 `cow_prelude` 与 `stack_arrays`）。

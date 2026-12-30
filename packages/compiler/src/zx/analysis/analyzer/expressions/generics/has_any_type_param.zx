@@ -1,12 +1,16 @@
 import bytes from "std:bytes"
 import { kind_type_param } from "core/type_table/const"
 
-import type { Tables } from "core/type_table/model"
+export type Input = [u8[], u8[]]
 
-export default function hasAnyTypeParam(tables: Tables): bool {
-    if (bytes.indexOfScalar(tables.base.kinds, 0, kind_type_param).is_not_null) {
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [base_kinds, delta_kinds] = in
+
+    if (bytes.indexOfScalar(base_kinds, 0, kind_type_param).is_not_null) {
         return true
     }
 
-    return bytes.indexOfScalar(tables.delta.kinds, 0, kind_type_param).is_not_null
+    return bytes.indexOfScalar(delta_kinds, 0, kind_type_param).is_not_null
 }

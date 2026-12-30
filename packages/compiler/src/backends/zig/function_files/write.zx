@@ -7,39 +7,75 @@ export default function (in: Input): Output {
     const { registry } = source
 
     const body = registry.sources[selected.position]
-    const standard_import = "@import(\"zxc_standard\")"
+    const raw = body.bytes
+    const natives = source.native_names
     const standard_module = "zxc_standard"
+    const prefix = "@import(\""
+    const empty_found: string[] = []
 
-    const has_standard = bytes.indexOfText(body.bytes, 0, standard_import).is_not_null
-    const missing_standard = !dependencies.includes(standard_module)
-    const needs_standard = has_standard && missing_standard
+    const scanned = loop({ pos: 0, has_standard: false, found: empty_found }, {
+        while: s => s.pos < raw.length,
+        next: s => {
+            const hit = bytes.indexOfText(raw, s.pos, prefix)
+
+            if (hit.is_null) {
+                s.pos = raw.length
+            } else {
+                const start = hit + prefix.length
+                const close = bytes.indexOfScalar(raw, start, '"')
+
+                if (close.is_null) {
+                    s.pos = raw.length
+                } else if (close + 1 < raw.length && raw[close + 1] == ')') {
+                    const name = body.slice(start, close)
+
+                    if (name == standard_module) {
+                        s.has_standard = true
+                    } else if (
+                        - natives.includes(name)
+                        - and !s.found.includes(name)
+                    ) {
+                        s.found = s.found.push(name).value
+                    }
+
+                    s.pos = close + 2
+                } else {
+                    s.pos = start
+                }
+            }
+        }
+    })
+
+    const needs_standard = (
+        - scanned.has_standard
+        - and !dependencies.includes(standard_module)
+    )
 
     const base_imports = match {
         needs_standard => copy(dependencies).push(standard_module).value,
         _ => dependencies
     }
 
-    const imports = loop({
-        cur: base_imports,
-        idx: 0,
-        body: body.bytes,
-        natives: source.native_names
-    }, {
-        while: s => s.idx < s.natives.length,
-        next: s => {
-            const mod_name = s.natives[s.idx]
-            const needle = `@import("${mod_name}")`
-            const missing = !s.cur.includes(mod_name)
-            const present = bytes.indexOfText(s.body, 0, needle).is_not_null
+    const imports = match scanned.found.is_empty {
+        true => base_imports,
+        _ => loop({ cur: base_imports, idx: 0 }, {
+            while: s => s.idx < natives.length,
+            next: s => {
+                const mod_name = natives[s.idx]
+                const want = (
+                    - scanned.found.includes(mod_name)
+                    - and !s.cur.includes(mod_name)
+                )
 
-            if (missing && present) {
-                s.cur = copy(s.cur).push(mod_name).value
-            }
+                if (want) {
+                    s.cur = copy(s.cur).push(mod_name).value
+                }
 
-            s.idx += 1
-        },
-        return: s => s.cur
-    })
+                s.idx += 1
+            },
+            return: s => s.cur
+        })
+    }
 
     return files.push({
         name: source.names[selected.id],

@@ -1,13 +1,16 @@
 import encoding from "std:encoding"
 
 import {
+    call_list_view,
     call_regular,
+    ExpressionsBinaryOperator as Binary,
     ExpressionsBuiltinName as B,
     ExpressionsKind as E,
+    ExpressionsUnaryOperator as Unary,
     StatementsKind as S
 } from "../model"
 import children from "./children"
-import expressionTraits from "./expression_traits"
+import firstBit from "./first_bit"
 import mutationRoot from "./mutation_root"
 import register from "./register"
 
@@ -21,6 +24,7 @@ export type Input = {
     mut_tick: u32,
     compact: bool,
     labels: Breaks.Omit("jumps"),
+    track_discard_uses: bool,
     scan: Scan
 }
 
@@ -52,37 +56,51 @@ export default function (in: Input): Output {
                 s.weight += 1
 
                 if (kind == E.Identifier) {
-                    const name = try! encoding.decodeUtf8(tree.identifier[row])
+                    const raw_ident = tree.identifier[row]
+                    const want_synth = (
+                        - s.synthetics.is_not_empty
+                        - and raw_ident.is_not_empty
+                        - and (s.synth_first_mask & firstBit(raw_ident[0])).is_not_zero
+                    )
 
-                    if (tag == S.Discard) {
-                        s.discarded = s.discarded.add(name).value
-                    } else {
-                        const count = s.outside_discard_uses.get(name).or_zero
+                    if (in.track_discard_uses || want_synth) {
+                        const name = try! encoding.decodeUtf8(raw_ident)
 
-                        s.outside_discard_uses =
-                            s.outside_discard_uses.set(name, count + 1).value
-                    }
+                        if (in.track_discard_uses) {
+                            if (tag == S.Discard) {
+                                s.discarded = s.discarded.add(name).value
+                            } else {
+                                const count = s.outside_discard_uses.get(name).or_zero
 
-                    if (s.synthetics.is_not_empty && s.synthetics.has(name)) {
-                        const prev = s.uses.get(name)
-                        const count: u32 = prev.is_null ? 1 : prev.count + 1
-                        const order = prev.is_null ? s.weight : prev.order
-                        const blocked = node.blocked || (prev.is_not_null && prev.blocked)
-                        const ordered = s.ordered && (prev.is_null || prev.ordered)
-                        const conditional = (
-                            - node.conditional
-                            - or (prev.is_not_null && prev.conditional)
-                        )
+                                s.outside_discard_uses =
+                                    s.outside_discard_uses.set(name, count + 1).value
+                            }
+                        }
 
-                        s.uses = s.uses.set(name, {
-                            stmt,
-                            id,
-                            count,
-                            order,
-                            blocked,
-                            ordered,
-                            conditional
-                        }).value
+                        if (want_synth && s.synthetics.has(name)) {
+                            const prev = s.uses.get(name)
+                            const count: u32 = prev.is_null ? 1 : prev.count + 1
+                            const order = prev.is_null ? s.weight : prev.order
+                            const blocked = (
+                                - node.blocked
+                                - or (prev.is_not_null && prev.blocked)
+                            )
+                            const ordered = s.ordered && (prev.is_null || prev.ordered)
+                            const conditional = (
+                                - node.conditional
+                                - or (prev.is_not_null && prev.conditional)
+                            )
+
+                            s.uses = s.uses.set(name, {
+                                stmt,
+                                id,
+                                count,
+                                order,
+                                blocked,
+                                ordered,
+                                conditional
+                            }).value
+                        }
                     }
                 } else if (kind == E.AddressOf || kind == E.Call) {
                     const target: u32? = match {
@@ -160,35 +178,75 @@ export default function (in: Input): Output {
                     })
                 }
 
-                const traits = expressionTraits(tree, id)
+                const leaf = match kind {
+                    E.Identifier => true,
+                    E.Integer => true,
+                    E.Float => true,
+                    E.String => true,
+                    E.EnumLiteral => true,
+                    E.Boolean => true,
+                    E.Primitive => true,
+                    _ => false
+                }
 
-                if (s.read_only && !traits.leaf) {
-                    s.read_only = match kind {
-                        E.Field => true,
-                        E.Binary => true,
-                        E.Unary => true,
-                        E.Index => true,
+                if (!leaf) {
+                    const container = kind == E.NamespaceType || kind == E.ContainerType
+                    const simple = match kind {
+                        E.Call => tree.call_kind[row] == call_list_view,
+                        E.Unary => isSimpleUnary(tree.unary_operator[row]),
+                        E.Binary => isSimpleBinary(tree.binary_operator[row]),
+                        E.ErrorValue => true,
+                        E.NullValue => true,
+                        E.Unit => true,
+                        E.UndefinedValue => true,
+                        E.Pointer => true,
+                        E.ConstPointer => true,
+                        E.ConstSlice => true,
+                        E.AlignedConstSlice => true,
+                        E.MutableSlice => true,
+                        E.ManyPointer => true,
+                        E.OptionalType => true,
+                        E.FixedArrayType => true,
+                        E.Field => match tree.tags[tree.field_target[row]] {
+                            E.Identifier => true,
+                            E.Field => true,
+                            E.Call =>
+                                tree.call_kind[tree.offsets[tree.field_target[row]]] ==
+                                call_list_view,
+                            _ => false
+                        },
                         E.Tuple => true,
                         E.Object => true,
-                        E.NullValue => true,
-                        E.ErrorValue => true,
                         E.Builtin => tree.builtin_name[row] == B.As,
                         _ => false
                     }
-                }
 
-                s.complete = s.complete && !traits.container
-                s.clean = s.clean && traits.simple
+                    if (s.read_only) {
+                        s.read_only = match kind {
+                            E.Field => true,
+                            E.Binary => true,
+                            E.Unary => true,
+                            E.Index => true,
+                            E.Tuple => true,
+                            E.Object => true,
+                            E.NullValue => true,
+                            E.ErrorValue => true,
+                            E.Builtin => tree.builtin_name[row] == B.As,
+                            _ => false
+                        }
+                    }
 
-                if (kind == E.AddressOf || kind == E.ComptimeValue) {
-                    s.ordered = false
-                }
+                    s.complete = s.complete && !container
+                    s.clean = s.clean && simple
 
-                if (!traits.leaf) {
+                    if (kind == E.AddressOf || kind == E.ComptimeValue) {
+                        s.ordered = false
+                    }
+
                     s.stack = children({
                         ast,
                         node,
-                        simple: traits.simple,
+                        simple,
                         stack: s.stack,
                         breaks: { ...labels, jumps: s.jumps }
                     })
@@ -201,4 +259,28 @@ export default function (in: Input): Output {
         },
         return: s => s.omit("weight", "clean", "ordered")
     })
+}
+
+function isSimpleUnary(op: Unary): bool {
+    return op == Unary.Not || op == Unary.BitNot
+}
+
+function isSimpleBinary(op: Binary): bool {
+    return match op {
+        Binary.Equal => true,
+        Binary.NotEqual => true,
+        Binary.Less => true,
+        Binary.LessEqual => true,
+        Binary.Greater => true,
+        Binary.GreaterEqual => true,
+        Binary.BitAnd => true,
+        Binary.BitOr => true,
+        Binary.BitXor => true,
+        Binary.WrapAdd => true,
+        Binary.WrapSub => true,
+        Binary.WrapMul => true,
+        Binary.SaturatingAdd => true,
+        Binary.SaturatingSubtract => true,
+        _ => false
+    }
 }

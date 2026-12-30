@@ -1,5 +1,6 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import { unwrapScopes } from "@/analysis/ir"
 import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
 
 import type { Control } from "core/control_table/model"
@@ -43,7 +44,7 @@ export default function (in: Input): Output {
         },
         ObjectQuery.UnwrapScopes(q) => {
             ok: true,
-            expr: unwrapScopes(q.table, q.start, q.limit ?? 16)
+            expr: unwrapScopes({ table: q.table, start: q.start, limit: q.limit })
         }
     }
 }
@@ -64,22 +65,6 @@ function resolveObjectOutput(q: {
     const expr = resolveObject(q)
 
     return { ok: expr.is_not_null, expr }
-}
-
-function unwrapScopes(table: Expressions, start: u32, limit: u64): u32 {
-    return loop({ cur: start, depth: 0 }, {
-        while: s =>
-            (
-                - s.depth < limit
-                - and s.cur < table.kinds.length
-                - and table.kinds[s.cur] == ExpressionKind.Scope
-            ),
-        next: s => {
-            s.cur = table.extra[table.lhs[s.cur]]
-            s.depth += 1
-        },
-        return: s => s.cur
-    })
 }
 
 function objectField(table: Expressions, obj: u32, field_id: u32): u32? {

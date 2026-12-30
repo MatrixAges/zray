@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-701.md](waves/wave-701.md)：完成 `KIT-6A`（通用化跨 arena 查询暂存分析、无符号 `BitAnd` 掩码边界证明、`mut` 写冷分支提示、`DX-106` 与 `DX-111` 修复；**7/7** kit 套件、**5/5** 编译器/genz 套件、`smoke_stage1=11.94s/273MB` 与 **37/37** 基准全绿；`interval_tree_stab` RSS `11.09→2.36MiB`、`inverted_index_gallop` `7.05→3.41MiB`、`bk_tree_hamming` `4.41→2.19MiB`、`vp_tree_metric` `3.56→2.28MiB`、`kd_tree_knn` `3.30→2.31MiB`；登记 `DX-112`）。
+- [wave-702.md](waves/wave-702.md)：完成 `KIT-6B`（`Kind.Tuple` `.cap` 保留、放置/打印/泛型热路径加速、单遍 `@import("` 扫描、`DX-113` 收敛、`smoke_stage1.py` 代码量归一化 `wall_curve` + 严格 `rss_curve`；**7/7** kit 套件 **14/14**、**5/5** 编译器/genz 套件、`smoke_stage1=11.92s/273MB/15.81MB PASS`、**40/40** 规则单测与 **37/37** 基准全绿；`suffix_array_lcp 2.31→1.53×` Blood、`linked_list_churn safe=0.963ms`；登记 `DX-114`）。
 
 ## Next Queue
 
-1. **`KIT-6B`（[zx_kit_data_structures_plan.md](../../zx_kit_data_structures_plan.md)，独立编译器/`genz` 优化提交）**：基于 post-`KIT-6A` 37 项隔离基准数据，攻坚剩余耗时 `> 1.06x` 与 RSS `> 1.50x` 项（循环外提 `cap==0` COW 检查与复合下标边界去重、`suffix_array_lcp` 保留 `Slice.cap`、`persistent_{vec,map,set}`/`history`/`skip_list_ordered` 局部临时分配走栈/scratch 缓冲），随后复测并视需要晋升三阶段 `stage0`。
+1. **`DX-114` + 三阶段 `stage0` 晋升 + `KIT-6C`（`plan-703.md`）**：补齐按函数参数维度的只读大结构体/元组 `*const` 借用并移除 3 处重复 `isStorageFree`（统一复用 `placement_storage_free.zx`），晋升三阶段 `stage0` 并合入归档的 `cow_prelude` 与 `stack_arrays` + 循环边界外提，继续收敛剩余耗时与 RSS 差距（`vp_tree_metric`/`graph_csr_algos`/`persistent_stack_share`/`interval_tree_stab`/`deque_window`/`segment_tree_lazy`/`linked_list_churn` fast）。
 2. **`KIT-7` / `GS-1..4` / `DX-97..101, DX-105, DX-107..110, DX-112` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

@@ -38,6 +38,29 @@ export default function (in: Input): Output {
     }
 
     if (frame.action == Action.Expression) {
+        const kind = ast[0].expressions.tags[id]
+
+        const postfix_kind = match kind {
+            E.Field => true,
+            E.Builtin => true,
+            E.Call => true,
+            _ => false
+        }
+
+        if (postfix_kind && frame.prec <= 90) {
+            return {
+                stack: pushExpr({
+                    ast,
+                    breaks,
+                    stack,
+                    id,
+                    compact,
+                    scopes
+                }),
+                output
+            }
+        }
+
         const tree = ast[0].expressions
 
         if (frame.prec.is_not_zero && needsParens(tree, frame)) {
@@ -51,16 +74,8 @@ export default function (in: Input): Output {
             return { stack: wrapped, output }
         }
 
-        const kind = tree.tags[id]
         const row = tree.offsets[id]
-
-        const direct = match kind {
-            E.Field => true,
-            E.Binary => true,
-            E.Builtin => true,
-            E.Call => true,
-            _ => false
-        }
+        const direct = postfix_kind || kind == E.Binary
 
         if (direct) {
             return {

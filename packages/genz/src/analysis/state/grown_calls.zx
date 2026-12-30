@@ -21,65 +21,101 @@ export type Output = { fn_flags: bool[], root: bool }
 
 export default function (in: Input): Output {
     const empty_flags: bool[] = []
+    const empty_pending: u32[] = []
 
-    const pass0 = loop({ flags: empty_flags, any_set: false, f: 0 }, {
-        while: s => s.f < in.functions.expressions.length,
-        next: s => {
-            const is_local = in.functions.externals[s.f].is_null
-            const hit = match is_local {
-                true => exprDirectMatches(in.functions.expressions[s.f], in.mut_mode),
-                _ => false
-            }
-
-            s.flags = s.flags.push(hit).value
-            if (hit) {
-                s.any_set = true
-            }
-            s.f += 1
+    const pass0 = loop(
+        {
+            flags: empty_flags,
+            pending: empty_pending,
+            any_set: false,
+            f: 0
         },
-        return: s => s
-    })
+        {
+            while: s => s.f < in.functions.expressions.length,
+            next: s => {
+                const is_local = in.functions.externals[s.f].is_null
+                const hit = match is_local {
+                    true => exprDirectMatches(in.functions.expressions[s.f], in.mut_mode),
+                    _ => false
+                }
 
-    if (!pass0.any_set) {
-        return { fn_flags: pass0.flags, root: exprDirectMatches(in.root, in.mut_mode) }
+                s.flags = s.flags.push(hit).value
+                if (hit) {
+                    s.any_set = true
+                } else if (is_local) {
+                    const exprs = in.functions.expressions[s.f]
+
+                    if (exprs.kinds.includes(ExpressionKind.Call)) {
+                        s.pending = s.pending.push(integers.narrow(s.f)).value
+                    }
+                }
+                s.f += 1
+            },
+            return: s => s
+        }
+    )
+
+    if (!pass0.any_set || pass0.pending.is_empty) {
+        const root_direct = exprDirectMatches(in.root, in.mut_mode)
+        const root_call = pass0.any_set && exprCallsFlagged(in.root, pass0.flags)
+
+        return { fn_flags: pass0.flags, root: root_direct || root_call }
     }
 
-    const fn_flags = loop({ flags: pass0.flags, pass: 0, changed: true }, {
-        while: p => p.changed && p.pass < 64,
-        next: p => {
-            const empty_new: u32[] = []
-            const newly_set = loop({ f: 0, list: empty_new }, {
-                while: s => s.f < in.functions.expressions.length,
-                next: s => {
-                    if (!p.flags[s.f] && in.functions.externals[s.f].is_null) {
-                        if (
-                            exprCallsFlagged(
-                                in.functions.expressions[s.f],
-                                p.flags
-                            )
-                        ) {
-                            s.list = s.list.push(integers.narrow(s.f)).value
-                        }
-                    }
-                    s.f += 1
-                },
-                return: s => s.list
-            })
-
-            p.flags = loop({ i: 0, flags: p.flags }, {
-                while: a => a.i < newly_set.length,
-                next: a => {
-                    a.flags[newly_set[a.i]] = true
-                    a.i += 1
-                },
-                return: a => a.flags
-            })
-
-            p.changed = newly_set.is_not_empty
-            p.pass += 1
+    const fn_flags = loop(
+        {
+            flags: pass0.flags,
+            pending: pass0.pending,
+            pass: 0,
+            changed: true
         },
-        return: p => p.flags
-    })
+        {
+            while: p => p.changed && p.pass < 64,
+            next: p => {
+                const empty_new: u32[] = []
+                const empty_next: u32[] = []
+
+                const step = loop(
+                    { i: 0, newly_set: empty_new, next_pending: empty_next },
+                    {
+                        while: s => s.i < p.pending.length,
+                        next: s => {
+                            const fn_id = p.pending[s.i]
+                            const f: u64 = fn_id
+
+                            if (
+                                exprCallsFlagged(
+                                    in.functions.expressions[f],
+                                    p.flags
+                                )
+                            ) {
+                                s.newly_set = s.newly_set.push(fn_id).value
+                            } else {
+                                s.next_pending = s.next_pending.push(fn_id).value
+                            }
+
+                            s.i += 1
+                        },
+                        return: s => s
+                    }
+                )
+
+                p.flags = loop({ i: 0, flags: p.flags }, {
+                    while: a => a.i < step.newly_set.length,
+                    next: a => {
+                        a.flags[step.newly_set[a.i]] = true
+                        a.i += 1
+                    },
+                    return: a => a.flags
+                })
+
+                p.pending = step.next_pending
+                p.changed = step.newly_set.is_not_empty && p.pending.is_not_empty
+                p.pass += 1
+            },
+            return: p => p.flags
+        }
+    )
 
     const root = (
         - exprDirectMatches(in.root, in.mut_mode)

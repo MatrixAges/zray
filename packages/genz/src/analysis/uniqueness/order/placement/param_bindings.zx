@@ -36,11 +36,12 @@ export default function (in: Input): Output {
 }
 
 function collectBindings(ctrl: Control, exprs: Expressions, sym_count: u64): Bindings {
-    const base_kind: BindKind[] = Array.filled(sym_count, BindKind.Unset)
+    const kind_init: BindKind[] = Array.filled(sym_count, BindKind.Unset)
 
-    const kind_init: BindKind[] = match {
-        sym_count.is_positive => base_kind.with(0, BindKind.Multi),
-        _ => base_kind
+    mut seeded_kind = kind_init
+
+    if (sym_count.is_positive) {
+        seeded_kind[0] = BindKind.Multi
     }
 
     const base: Bindings = {
@@ -55,76 +56,6 @@ function collectBindings(ctrl: Control, exprs: Expressions, sym_count: u64): Bin
     return collectExprBindings(exprs, from_ctrl, sym_count)
 }
 
-function bindExpr(b: Bindings, sym: u64, val: u32): Bindings {
-    if (b.kind[sym] == BindKind.Unset) {
-        return {
-            ...b,
-            kind: b.kind.with(sym, BindKind.Expr),
-            expr: b.expr.with(sym, val)
-        }
-    } else if (b.kind[sym] != BindKind.Expr || b.expr[sym] != val) {
-        return { ...b, kind: b.kind.with(sym, BindKind.Multi) }
-    }
-
-    return b
-}
-
-function bindPart(
-    b: Bindings,
-    sym: u64,
-    src: u32,
-    pz: bool
-): Bindings {
-    if (b.kind[sym] == BindKind.Unset) {
-        return {
-            ...b,
-            kind: b.kind.with(sym, BindKind.Part),
-            expr: b.expr.with(sym, src),
-            part_zero: b.part_zero.with(sym, pz)
-        }
-    }
-
-    const mismatch = (
-        - b.kind[sym] != BindKind.Part
-        - or b.expr[sym] != src
-        - or b.part_zero[sym] != pz
-    )
-
-    if (mismatch) {
-        return { ...b, kind: b.kind.with(sym, BindKind.Multi) }
-    }
-
-    return b
-}
-
-function bindIter(
-    b: Bindings,
-    sym: u64,
-    init_e: u32,
-    body_e: u32
-): Bindings {
-    if (b.kind[sym] == BindKind.Unset) {
-        return {
-            ...b,
-            kind: b.kind.with(sym, BindKind.Iter),
-            expr: b.expr.with(sym, init_e),
-            next: b.next.with(sym, body_e)
-        }
-    }
-
-    const mismatch = (
-        - b.kind[sym] != BindKind.Iter
-        - or b.expr[sym] != init_e
-        - or b.next[sym] != body_e
-    )
-
-    if (mismatch) {
-        return { ...b, kind: b.kind.with(sym, BindKind.Multi) }
-    }
-
-    return b
-}
-
 function collectControlBindings(ctrl: Control, init: Bindings, limit: u64): Bindings {
     return loop({ pos: 0, b: init }, {
         while: s => s.pos < ctrl.statement_kinds.length,
@@ -136,7 +67,15 @@ function collectControlBindings(ctrl: Control, init: Bindings, limit: u64): Bind
                 const sym: u64 = ctrl.constant_symbols[p]
 
                 if (sym < limit) {
-                    s.b = bindExpr(s.b, sym, ctrl.constant_values[p])
+                    const val = ctrl.constant_values[p]
+                    const cur_k = s.b.kind[sym]
+
+                    if (cur_k == BindKind.Unset) {
+                        s.b.kind[sym] = BindKind.Expr
+                        s.b.expr[sym] = val
+                    } else if (cur_k != BindKind.Expr || s.b.expr[sym] != val) {
+                        s.b.kind[sym] = BindKind.Multi
+                    }
                 }
             } else if (sk == StatementKind.Destructure) {
                 const first: u64 = ctrl.destructure_first[p]
@@ -149,12 +88,24 @@ function collectControlBindings(ctrl: Control, init: Bindings, limit: u64): Bind
                         const sym_opt = ctrl.destructure_symbols[first + d.i]
 
                         if (sym_opt.is_not_null && sym_opt < limit) {
-                            d.b = bindPart(
-                                d.b,
-                                sym_opt,
-                                val,
-                                d.i.is_zero
-                            )
+                            const pz = d.i.is_zero
+                            const cur_k = d.b.kind[sym_opt]
+
+                            if (cur_k == BindKind.Unset) {
+                                d.b.kind[sym_opt] = BindKind.Part
+                                d.b.expr[sym_opt] = val
+                                d.b.part_zero[sym_opt] = pz
+                            } else {
+                                const mismatch = (
+                                    - cur_k != BindKind.Part
+                                    - or d.b.expr[sym_opt] != val
+                                    - or d.b.part_zero[sym_opt] != pz
+                                )
+
+                                if (mismatch) {
+                                    d.b.kind[sym_opt] = BindKind.Multi
+                                }
+                            }
                         }
 
                         d.i += 1
@@ -208,8 +159,17 @@ function collectExprBindings(exprs: Expressions, init: Bindings, limit: u64): Bi
 
                         if (sym_opt.is_not_null && sym_opt < limit) {
                             const val = exprs.extra[first + 1 + count + d.i]
+                            const cur_k = d.b.kind[sym_opt]
 
-                            d.b = bindExpr(d.b, sym_opt, val)
+                            if (cur_k == BindKind.Unset) {
+                                d.b.kind[sym_opt] = BindKind.Expr
+                                d.b.expr[sym_opt] = val
+                            } else if (
+                                - cur_k != BindKind.Expr
+                                - or d.b.expr[sym_opt] != val
+                            ) {
+                                d.b.kind[sym_opt] = BindKind.Multi
+                            }
                         }
 
                         d.i += 1
@@ -223,21 +183,43 @@ function collectExprBindings(exprs: Expressions, init: Bindings, limit: u64): Bi
                 const body_expr = exprs.extra[first + 5]
 
                 if (cond_sym < limit) {
-                    s.b = bindIter(
-                        s.b,
-                        cond_sym,
-                        init_expr,
-                        body_expr
-                    )
+                    const cur_k = s.b.kind[cond_sym]
+
+                    if (cur_k == BindKind.Unset) {
+                        s.b.kind[cond_sym] = BindKind.Iter
+                        s.b.expr[cond_sym] = init_expr
+                        s.b.next[cond_sym] = body_expr
+                    } else {
+                        const mismatch = (
+                            - cur_k != BindKind.Iter
+                            - or s.b.expr[cond_sym] != init_expr
+                            - or s.b.next[cond_sym] != body_expr
+                        )
+
+                        if (mismatch) {
+                            s.b.kind[cond_sym] = BindKind.Multi
+                        }
+                    }
                 }
 
                 if (param_sym < limit) {
-                    s.b = bindIter(
-                        s.b,
-                        param_sym,
-                        init_expr,
-                        body_expr
-                    )
+                    const cur_k = s.b.kind[param_sym]
+
+                    if (cur_k == BindKind.Unset) {
+                        s.b.kind[param_sym] = BindKind.Iter
+                        s.b.expr[param_sym] = init_expr
+                        s.b.next[param_sym] = body_expr
+                    } else {
+                        const mismatch = (
+                            - cur_k != BindKind.Iter
+                            - or s.b.expr[param_sym] != init_expr
+                            - or s.b.next[param_sym] != body_expr
+                        )
+
+                        if (mismatch) {
+                            s.b.kind[param_sym] = BindKind.Multi
+                        }
+                    }
                 }
             } else if (ek == ExpressionKind.UnionMatch) {
                 const subj = exprs.extra[first]
@@ -249,12 +231,23 @@ function collectExprBindings(exprs: Expressions, init: Bindings, limit: u64): Bi
                             decodeOptional(exprs.extra[first + 2 + count + d.i])
 
                         if (sym_opt.is_not_null && sym_opt < limit) {
-                            d.b = bindPart(
-                                d.b,
-                                sym_opt,
-                                subj,
-                                false
-                            )
+                            const cur_k = d.b.kind[sym_opt]
+
+                            if (cur_k == BindKind.Unset) {
+                                d.b.kind[sym_opt] = BindKind.Part
+                                d.b.expr[sym_opt] = subj
+                                d.b.part_zero[sym_opt] = false
+                            } else {
+                                const mismatch = (
+                                    - cur_k != BindKind.Part
+                                    - or d.b.expr[sym_opt] != subj
+                                    - or d.b.part_zero[sym_opt]
+                                )
+
+                                if (mismatch) {
+                                    d.b.kind[sym_opt] = BindKind.Multi
+                                }
+                            }
                         }
 
                         d.i += 1
@@ -287,33 +280,56 @@ function collectExprBindings(exprs: Expressions, init: Bindings, limit: u64): Bi
 
                             if (is_red_acc) {
                                 if (ctx_opt.is_not_null) {
-                                    d.b = bindIter(
-                                        d.b,
-                                        sym,
-                                        ctx_opt,
-                                        body_expr
-                                    )
+                                    const cur_k = d.b.kind[sym]
+
+                                    if (cur_k == BindKind.Unset) {
+                                        d.b.kind[sym] = BindKind.Iter
+                                        d.b.expr[sym] = ctx_opt
+                                        d.b.next[sym] = body_expr
+                                    } else {
+                                        const mismatch = (
+                                            - cur_k != BindKind.Iter
+                                            - or d.b.expr[sym] != ctx_opt
+                                            - or d.b.next[sym] != body_expr
+                                        )
+
+                                        if (mismatch) {
+                                            d.b.kind[sym] = BindKind.Multi
+                                        }
+                                    }
                                 } else {
                                     d.b.kind[sym] = BindKind.Multi
                                 }
-                            } else if (is_ctx_slot) {
-                                if (ctx_opt.is_not_null) {
-                                    d.b = bindExpr(d.b, sym, ctx_opt)
-                                } else {
-                                    d.b = bindPart(
-                                        d.b,
-                                        sym,
-                                        src_expr,
-                                        false
-                                    )
+                            } else if (is_ctx_slot && ctx_opt.is_not_null) {
+                                const cur_k = d.b.kind[sym]
+
+                                if (cur_k == BindKind.Unset) {
+                                    d.b.kind[sym] = BindKind.Expr
+                                    d.b.expr[sym] = ctx_opt
+                                } else if (
+                                    - cur_k != BindKind.Expr
+                                    - or d.b.expr[sym] != ctx_opt
+                                ) {
+                                    d.b.kind[sym] = BindKind.Multi
                                 }
                             } else {
-                                d.b = bindPart(
-                                    d.b,
-                                    sym,
-                                    src_expr,
-                                    false
-                                )
+                                const cur_k = d.b.kind[sym]
+
+                                if (cur_k == BindKind.Unset) {
+                                    d.b.kind[sym] = BindKind.Part
+                                    d.b.expr[sym] = src_expr
+                                    d.b.part_zero[sym] = false
+                                } else {
+                                    const mismatch = (
+                                        - cur_k != BindKind.Part
+                                        - or d.b.expr[sym] != src_expr
+                                        - or d.b.part_zero[sym]
+                                    )
+
+                                    if (mismatch) {
+                                        d.b.kind[sym] = BindKind.Multi
+                                    }
+                                }
                             }
                         }
 

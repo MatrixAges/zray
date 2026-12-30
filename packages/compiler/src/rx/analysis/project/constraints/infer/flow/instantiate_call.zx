@@ -27,9 +27,12 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const tables = in.state.meta.env.tables
-
-    if (!hasAnyTypeParam(tables)) {
+    if (
+        !hasAnyTypeParam(
+            in.state.meta.env.tables.base.kinds,
+            in.state.meta.env.tables.delta.kinds
+        )
+    ) {
         return {
             generic: false,
             state: in.state,
@@ -37,6 +40,8 @@ export default function (in: Input): Output {
             output_node: 0
         }
     }
+
+    const tables = in.state.meta.env.tables
 
     const info = countParams({
         tables,

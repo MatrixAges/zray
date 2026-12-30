@@ -20,6 +20,16 @@ DEFAULT_WAVES_DIR = ROOT / "docs" / "自举执行计划" / "waves"
 _WAVE_FILE_RE = re.compile(r"^wave-(\d+)\.md$")
 _RSS_MB = r"([0-9]+(?:\.[0-9]+)?(?:\s*/\s*[0-9]+(?:\.[0-9]+)?)*)\s*(?:MB|MiB)\b"
 _MAX_RSS_RE = re.compile(r"\bmax_rss(?:\s*[=:]\s*|\s+)" + _RSS_MB)
+_WALL_EXPLICIT_RE = re.compile(r"\bwall\s*[=:]\s*([0-9]+(?:\.[0-9]+)?)s\b")
+_WALL_SAMPLE_RE = re.compile(
+    r"(?<![+\-\d.])([0-9]+(?:\.[0-9]+)?)(?:\s*[–-]\s*([0-9]+(?:\.[0-9]+)?))?s\b"
+)
+_WALL_DIFF_RE = re.compile(r"\d(?:\.\d+)?s\s*(?:->|–)\s*\d+(?:\.\d+)?s\b")
+_BOOTSTRAP_COUNTS_RE = re.compile(
+    r"bootstrap:.*?(\d+)\s+modules\s+analyzed.*?(\d+)\s+generated"
+)
+_MODS_RE = re.compile(r"\bmods=(\d+)\b|\b(\d{4,6})\s+modules\b")
+_FNS_RE = re.compile(r"\bfns=(\d+)\b|\b(\d{4,6})\s+generated\b")
 _SMOKE_CLAUSE_RE = re.compile(r"\bsmoke_stage1(?:\.py)?\b(?:\([^)\n]*\))?[^;；(（\n|]*")
 _SMOKE_RSS_FALLBACK_RE = re.compile(r"(?<![+\-\d.])" + _RSS_MB)
 _RSS_COMPARISON_RE = re.compile(r"\d(?:\s*Mi?B)?\s*(?:->|–)\s*[\d.]+\s*Mi?B\b")
@@ -143,10 +153,15 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Skip historical RSS curve upward-trend check.",
     )
     parser.add_argument(
+        "--skip-wall-curve",
+        action="store_true",
+        help="Skip historical code-size-normalized wall-clock curve check.",
+    )
+    parser.add_argument(
         "--max-wall-s",
         type=float,
-        default=12.0,
-        help="Hard wall-clock ceiling in seconds for main.pkg.yaml smoke (default: 12; 0 disables).",
+        default=0.0,
+        help="Optional explicit wall-clock ceiling in seconds (default: 0 disables fixed ceiling; wall time is checked via code-size-normalized historical curve).",
     )
     parser.add_argument(
         "--max-bin-mb",
@@ -298,6 +313,137 @@ def classify_wave_profile(text: str) -> str:
         part = "mono"
 
     return f"{opt}-{part}"
+
+
+def _parse_bootstrap_counts(text: str) -> tuple[int | None, int | None]:
+    match = _BOOTSTRAP_COUNTS_RE.search(text)
+    if not match:
+        return None, None
+    return int(match.group(1)), int(match.group(2))
+
+
+def _wall_samples(text: str) -> list[float]:
+    explicit = _WALL_EXPLICIT_RE.search(text)
+    if explicit:
+        return [float(explicit.group(1))]
+
+    samples: list[float] = []
+    for clause in _SMOKE_CLAUSE_RE.findall(text):
+        if _WALL_DIFF_RE.search(clause):
+            continue
+        values: list[float] = []
+        for m in _WALL_SAMPLE_RE.finditer(clause):
+            lo = float(m.group(1))
+            if m.group(2) is not None:
+                hi = float(m.group(2))
+                values.append((lo + hi) / 2.0)
+            else:
+                values.append(lo)
+        if len(values) > len(samples):
+            samples = values
+    return samples
+
+
+def _extract_code_counts(text: str) -> tuple[int | None, int | None]:
+    mods: int | None = None
+    fns: int | None = None
+    mm = _MODS_RE.search(text)
+    if mm:
+        mods = int(mm.group(1) or mm.group(2))
+    fm = _FNS_RE.search(text)
+    if fm:
+        fns = int(fm.group(1) or fm.group(2))
+    return mods, fns
+
+
+def load_wall_history(
+    waves_dir: Path,
+    profile: str | None = None,
+) -> list[tuple[int, float, int | None, int | None]]:
+    """Extract historical smoke_stage1 wall seconds and optional code counts from wave-*.md."""
+    if not waves_dir.is_dir():
+        return []
+    matched_files: list[tuple[int, Path]] = []
+    with os.scandir(waves_dir) as entries:
+        for entry in entries:
+            if not entry.is_file(follow_symlinks=False):
+                continue
+            m = _WAVE_FILE_RE.match(entry.name)
+            if m:
+                matched_files.append((int(m.group(1)), Path(entry.path)))
+    matched_files.sort(key=lambda item: item[0])
+
+    points: list[tuple[int, float, int | None, int | None]] = []
+    for wid, path in matched_files:
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        if profile and classify_wave_profile(text) != profile:
+            continue
+        nums = _wall_samples(text)
+        if nums:
+            mods, fns = _extract_code_counts(text)
+            points.append((wid, sum(nums) / len(nums), mods, fns))
+    return points
+
+
+def evaluate_wall_curve(
+    wall_s: float,
+    modules: int | None,
+    funcs: int | None,
+    history: list[tuple[int, float, int | None, int | None]],
+    profile: str | None = None,
+) -> tuple[str | None, str | None]:
+    """Summarize wall-time trajectory normalized by code size and detect abnormal climbs/spikes."""
+    if not history:
+        return None, None
+    prev_wid, prev_wall, prev_mods, _prev_fns = history[-1]
+    delta_s = wall_s - prev_wall
+    delta_pct = (delta_s / prev_wall * 100.0) if prev_wall > 0 else 0.0
+
+    if modules and prev_mods and modules > 0 and prev_mods > 0:
+        expected_s = prev_wall * (modules / prev_mods)
+        excess_s = wall_s - expected_s
+        excess_pct = (excess_s / expected_s * 100.0) if expected_s > 0 else 0.0
+        norm_note = f", norm_vs_w{prev_wid}: {excess_pct:+.1f}% ({modules}/{prev_mods} mods)"
+    else:
+        expected_s = prev_wall
+        excess_s = delta_s
+        excess_pct = delta_pct
+        norm_note = ""
+
+    trail = "->".join(f"{item[1]:.2f}" for item in [*history[-5:], (0, wall_s, modules, funcs)])
+    prefix = f"[smoke_stage1] wall_curve[{profile}]: " if profile else "[smoke_stage1] wall_curve: "
+    summary = (
+        f"{prefix}{trail}s "
+        f"(vs w{prev_wid}: {delta_s:+.2f}s/{delta_pct:+.1f}%{norm_note})"
+    )
+
+    if excess_s > 1.2 and excess_pct > 12.0:
+        return summary, (
+            f"wall_curve_spike({wall_s:.2f}s vs expected={expected_s:.2f}s from w{prev_wid}, "
+            f"{excess_s:+.2f}s/{excess_pct:+.1f}%)"
+        )
+
+    if len(history) >= 3:
+        series = [*history[-3:], (0, wall_s, modules, funcs)]
+        growths: list[float] = []
+        for idx in range(3):
+            _, w_a, m_a, _ = series[idx]
+            _, w_b, m_b, _ = series[idx + 1]
+            if w_a <= 0:
+                growths = []
+                break
+            if m_a and m_b and m_a > 0 and m_b > 0:
+                r_a = w_a / m_a
+                r_b = w_b / m_b
+                growths.append((r_b - r_a) / r_a * 100.0)
+            else:
+                growths.append((w_b - w_a) / w_a * 100.0)
+        if len(growths) == 3 and all(g >= 5.0 for g in growths):
+            return summary, (
+                f"wall_curve_monotonic_climb({growths[0]:+.1f}%->{growths[1]:+.1f}%->{growths[2]:+.1f}%)"
+            )
+
+    return summary, None
 
 
 def load_rss_history(waves_dir: Path, profile: str | None = None) -> list[tuple[int, float]]:
@@ -482,6 +628,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[smoke_stage1] bin={bin_path} ({bin_mb:.2f}MB)")
     print(f"[smoke_stage1] manifest={manifest_path}")
     start = time.monotonic()
+    mods_analyzed: int | None = None
+    fns_generated: int | None = None
     try:
         res = subprocess.run(
             cmd,
@@ -498,6 +646,7 @@ def main(argv: list[str] | None = None) -> int:
                 sys.stdout.write(res.stdout)
             stderr_text = res.stderr or ""
             max_rss_mb = _parse_time_l_rss_mb(stderr_text)
+            mods_analyzed, fns_generated = _parse_bootstrap_counts(stderr_text)
             for line in stderr_text.splitlines():
                 if line.strip().startswith("bootstrap:") or "error:" in line.lower():
                     sys.stderr.write(line + "\n")
@@ -518,7 +667,15 @@ def main(argv: list[str] | None = None) -> int:
             return res.returncode
 
         rss_label = f"{max_rss_mb:.0f}MB" if max_rss_mb is not None else "unknown"
-        print(f"[smoke_stage1] wall={elapsed:.2f}s max_rss={rss_label} bin={bin_mb:.2f}MB")
+        if mods_analyzed and fns_generated:
+            ms_per_k_mod = elapsed * 1000.0 / (mods_analyzed / 1000.0)
+            ms_per_k_fn = elapsed * 1000.0 / (fns_generated / 1000.0)
+            print(
+                f"[smoke_stage1] wall={elapsed:.2f}s max_rss={rss_label} bin={bin_mb:.2f}MB "
+                f"mods={mods_analyzed} fns={fns_generated} ({ms_per_k_mod:.0f}ms/k-mod, {ms_per_k_fn:.0f}ms/k-fn)"
+            )
+        else:
+            print(f"[smoke_stage1] wall={elapsed:.2f}s max_rss={rss_label} bin={bin_mb:.2f}MB")
 
         if not args.skip_ast_check and not check_generated(out_dir, env):
             print("STAGE1_SMOKE=FAIL")
@@ -539,9 +696,26 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"[smoke_stage1] rss_curve[{active_profile}]: no matching historical waves")
 
+    wall_curve_breach: str | None = None
+    if not args.skip_wall_curve and args.rss_waves_dir:
+        wall_history = load_wall_history(Path(args.rss_waves_dir), profile=active_profile)
+        wall_summary, wall_curve_breach = evaluate_wall_curve(
+            elapsed,
+            mods_analyzed,
+            fns_generated,
+            wall_history,
+            profile=active_profile,
+        )
+        if wall_summary:
+            print(wall_summary)
+        else:
+            print(f"[smoke_stage1] wall_curve[{active_profile}]: no matching historical waves")
+
     breaches: list[str] = []
     if rss_curve_breach is not None:
         breaches.append(rss_curve_breach)
+    if wall_curve_breach is not None:
+        breaches.append(wall_curve_breach)
     if args.max_rss_mb > 0 and max_rss_mb is not None and max_rss_mb > args.max_rss_mb:
         breaches.append(f"max_rss={max_rss_mb:.0f}MB > {args.max_rss_mb:.0f}MB")
     if args.max_wall_s > 0 and elapsed > args.max_wall_s:

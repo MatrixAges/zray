@@ -24,7 +24,6 @@ export default function (in: Input): Output {
     const { ast, id, in_defer } = in
 
     const stmts = ast[0].statements
-    const tree = ast[0].expressions
 
     const kind = stmts.tags[id]
     const row = stmts.offsets[id]
@@ -100,11 +99,11 @@ export default function (in: Input): Output {
         S.ErrdeferExpression => true,
         S.Discard => match {
             root.is_null => true,
-            _ => tree.tags[root] == E.Identifier
+            _ => ast[0].expressions.tags[root] == E.Identifier
         },
         S.Expression => match {
             root.is_null => true,
-            _ => tree.tags[root] == E.Identifier
+            _ => ast[0].expressions.tags[root] == E.Identifier
         },
         _ => false
     }

@@ -1,7 +1,12 @@
 import { ExpressionKind } from "core/expression_table/kinds"
+import { mut_multi_param_bit } from "core/function_table/const"
 
 import evalExprTaint from "./expr_taint"
 import { taint_both, taint_none } from "./expr_taint"
+
+export { taint_buf } from "./expr_taint"
+export { default as valueFree } from "./value_free"
+
 import collectParamBindings from "./param_bindings"
 import { BindKind } from "./param_bindings"
 import valueFree from "./value_free"
@@ -10,7 +15,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Source } from "../placement_model"
 import type { Bindings } from "./param_bindings"
 
-export type Input = { source: Source, fn_id: u64 }
+export type Input = { source: Source, fn_id: u64, skip_mut_mask?: u64 }
 
 export type Output = u8[]?
 
@@ -51,7 +56,15 @@ export default function (in: Input): Output {
         return []
     }
 
-    const init_sym = seedSymTaint(source, meta.types, bindings.kind)
+    const skip_mut_mask = in.skip_mut_mask.or_zero
+
+    const init_sym = seedSymTaint(
+        source,
+        meta.types,
+        bindings.kind,
+        skip_mut_mask
+    )
+
     const max_passes: u8 = 12
 
     return loop({
@@ -88,7 +101,8 @@ export default function (in: Input): Output {
                 binds: bindings,
                 expr_taint: expr_step.taint,
                 sym_taint: s.sym_taint,
-                changed: expr_step.changed
+                changed: expr_step.changed,
+                skip_mut_mask
             })
 
             s.expr_taint = expr_step.taint
@@ -100,16 +114,27 @@ export default function (in: Input): Output {
     })
 }
 
-function seedSymTaint(source: Source, sym_types: u32?[], kind: BindKind[]): u8[] {
+function seedSymTaint(
+    source: Source,
+    sym_types: u32?[],
+    kind: BindKind[],
+    skip_mut_mask: u64
+): u8[] {
     const out: u8[] = Array.filled(kind.length, taint_none)
+
+    const skip_single_root = (
+        - skip_mut_mask.is_not_zero
+        - and skip_mut_mask < mut_multi_param_bit
+    )
 
     return loop({ s: 0, out }, {
         while: cur => cur.s < kind.length,
         next: cur => {
             const k = kind[cur.s]
             const unknown = k == BindKind.Unset || k == BindKind.Multi
+            const skip_mut = skip_single_root && cur.s.is_zero
 
-            if (unknown) {
+            if (unknown && !skip_mut) {
                 const ty = cur.s < sym_types.length ? sym_types[cur.s] : null
 
                 const free = match {
@@ -133,7 +158,8 @@ function propagateSyms(arg: {
     binds: Bindings,
     expr_taint: u8[],
     sym_taint: u8[],
-    changed: bool
+    changed: bool,
+    skip_mut_mask: u64
 }): { sym_taint: u8[], changed: bool } {
     const { exprs, binds, expr_taint } = arg
 
@@ -143,7 +169,10 @@ function propagateSyms(arg: {
             const k = binds.kind[cur.s]
             const src: u64 = binds.expr[cur.s]
             const derived = match k {
-                BindKind.Expr => expr_taint[src],
+                BindKind.Expr => match {
+                    isSkippedMutParam(exprs, src, arg.skip_mut_mask) => taint_none,
+                    _ => expr_taint[src]
+                },
                 BindKind.Part => match {
                     (
                         - binds.part_zero[cur.s]
@@ -168,4 +197,27 @@ function propagateSyms(arg: {
         },
         return: cur => cur.omit("s")
     })
+}
+
+function isSkippedMutParam(exprs: Expressions, src: u64, skip_mut_mask: u64): bool {
+    const multi_mask = skip_mut_mask >= mut_multi_param_bit
+
+    if (!multi_mask || exprs.kinds[src] != ExpressionKind.TupleField) {
+        return false
+    }
+
+    const base: u64 = exprs.lhs[src]
+
+    const is_root = (
+        - exprs.kinds[base] == ExpressionKind.Reference
+        - and exprs.lhs[base].is_zero
+    )
+
+    if (!is_root) {
+        return false
+    }
+
+    const k: u64 = exprs.rhs[src]
+
+    return k < 31 && ((skip_mut_mask >> k) & 1).is_not_zero
 }

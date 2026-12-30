@@ -18,6 +18,7 @@ import {
 } from "../model"
 import assignmentPlan from "./assignment_plan"
 import deadAssign from "./dead_assign"
+import firstBit from "./first_bit"
 import mutationRoot from "./mutation_root"
 import register from "./register"
 import scanExpr from "./scan_expr"
@@ -72,6 +73,9 @@ export default function (in: Input): Output {
     const label_defs: Map<string, u32> = Map.empty()
     const fixed_labels: Set<string> = Set.empty()
     const synthetics: Set<string> = Set.empty()
+    const has_discard = stmts.tags.includes(S.Discard)
+    const has_assign = stmts.tags.includes(S.Assignment)
+    const track_discard_uses = has_discard || has_assign
     const uses: Map<string, Use> = Map.empty()
     const pure: Map<u64, u64> = Map.empty()
 
@@ -89,6 +93,7 @@ export default function (in: Input): Output {
         label_defs,
         fixed_labels,
         synthetics,
+        synth_first_mask: 0,
         candidates: [],
         uses,
         pure,
@@ -174,6 +179,11 @@ export default function (in: Input): Output {
 
                         if (track) {
                             s.scan.synthetics = s.scan.synthetics.add(name).value
+
+                            if (name.bytes.is_not_empty) {
+                                s.scan.synth_first_mask =
+                                    s.scan.synth_first_mask | firstBit(name.bytes[0])
+                            }
                         }
 
                         if (compact && prefix.is_not_null) {
@@ -255,6 +265,7 @@ export default function (in: Input): Output {
                         mut_tick,
                         compact,
                         labels,
+                        track_discard_uses,
                         scan: s.scan
                     })
                 }
@@ -288,6 +299,7 @@ export default function (in: Input): Output {
             "ranges",
             "stack",
             "synthetics",
+            "synth_first_mask",
             "candidates",
             "label_defs",
             "fixed_labels"

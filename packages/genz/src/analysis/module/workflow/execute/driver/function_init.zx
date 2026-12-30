@@ -1,7 +1,16 @@
+import { type_id_string } from "core/const"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+import { kind_vector } from "core/type_table/const"
+
+import isBoundsAccess from "@/analysis/bounds/is_bounds_access"
+
 import buildEntryBody from "./build_entry_body"
 import emptyOperation from "./empty_operation"
 import initEmit from "./init_emit"
 
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 import type { FunctionDriverInput } from "@/analysis/lower_state"
 import type { FunctionLoopState } from "./model"
 
@@ -10,10 +19,31 @@ export type Input = FunctionDriverInput
 export type Output = FunctionLoopState
 
 export default function (in: Input): Output {
+    const fn_idx: u64 = in.id
+    const fns = in.program.functions
+    const types = in.program.types
+
+    const in_bounds = (
+        - fn_idx < fns.expressions.length
+        - and fn_idx < fns.externals.length
+        - and fn_idx < in.program.internal_functions.length
+    )
+
+    const is_internal = (
+        - in_bounds
+        - and fns.externals[fn_idx].is_null
+        - and in.program.internal_functions[fn_idx]
+    )
+
+    const needs_caller = (
+        - is_internal
+        - and hasBoundsCandidate(fns.expressions[fn_idx], types)
+    )
+
     const emit = initEmit({
         program: in.program,
         function_count: 0,
-        build_caller_index: true,
+        build_caller_index: needs_caller,
         caller_target: in.id
     })
 
@@ -29,4 +59,36 @@ export default function (in: Input): Output {
         valid: true,
         running: true
     }
+}
+
+function hasBoundsCandidate(exprs: Expressions, types: Types): bool {
+    return exprs.kinds.some(
+        (kind, row) => match kind {
+            ExpressionKind.Index => true,
+            ExpressionKind.ListUpdate => true,
+            ExpressionKind.ListOperation => isSliceCandidate(exprs, row),
+            ExpressionKind.Call => isPairCallCandidate(exprs, row, types),
+            _ => false
+        }
+    )
+}
+
+function isSliceCandidate(exprs: Expressions, row: u64): bool {
+    if (exprs.rhs[row] != 2 || exprs.types[row] == type_id_string) {
+        return false
+    }
+
+    const first: u64 = exprs.lhs[row]
+
+    return decodeCollectionKind(exprs.extra[first]) == CollectionKind.Slice
+}
+
+function isPairCallCandidate(exprs: Expressions, row: u64, types: Types): bool {
+    const tid: u64 = exprs.types[row]
+
+    if (tid >= types.kinds.length || types.kinds[tid] != kind_vector) {
+        return false
+    }
+
+    return isBoundsAccess({ expressions: exprs, row, types }).pair_call
 }

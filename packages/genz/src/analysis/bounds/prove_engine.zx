@@ -1,6 +1,9 @@
+import { type_id_string } from "core/const"
 import terminates from "core/control_table/terminates"
 import child from "core/error_effects/expression/child"
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+import { kind_vector } from "core/type_table/const"
 
 import factIndex from "./fact_index"
 import { IndexAction } from "./fact_index"
@@ -54,14 +57,8 @@ export default function (in: Input): Output {
         (kind, row) => match kind {
             ExpressionKind.Index => true,
             ExpressionKind.ListUpdate => true,
-            ExpressionKind.ListOperation => isBoundsAccess({
-                expressions: in.expressions,
-                row
-            }).slice,
-            ExpressionKind.Call => isBoundsAccess({
-                expressions: in.expressions,
-                row
-            }).pair_call,
+            ExpressionKind.ListOperation => isSliceRow(in.expressions, row),
+            ExpressionKind.Call => isPairCallRow(in.expressions, row, in.types),
             _ => false
         }
     )
@@ -179,10 +176,16 @@ export default function (in: Input): Output {
                     }
                 } else if (top.kind == FrameKind.Expr) {
                     const ex = simpleExpr({ expressions, id: top.a })
-                    const access = (
-                        - ex.is_index
-                        - or isBoundsAccess({ expressions, row: top.a }).access
-                    )
+                    const kind = expressions.kinds[top.a]
+                    const access = match {
+                        ex.is_index => true,
+                        kind == ExpressionKind.ListUpdate => true,
+                        kind == ExpressionKind.ListOperation =>
+                            isSliceRow(expressions, top.a),
+                        kind == ExpressionKind.Call =>
+                            isPairCallRow(expressions, top.a, in.types),
+                        _ => false
+                    }
 
                     if (access) {
                         const res = proveAccess({
@@ -205,8 +208,6 @@ export default function (in: Input): Output {
                             s.witnesses = s.witnesses.push(res.witness).value
                         }
                     }
-
-                    const kind = expressions.kinds[top.a]
 
                     if (
                         - kind == ExpressionKind.MutWrite
@@ -323,4 +324,26 @@ export default function (in: Input): Output {
         },
         return: s => ({ proven: s.proven, witnesses: s.witnesses })
     })
+}
+
+function isSliceRow(expressions: Expressions, row: u64): bool {
+    if (expressions.rhs[row] != 2 || expressions.types[row] == type_id_string) {
+        return false
+    }
+
+    const first: u64 = expressions.lhs[row]
+
+    return decodeCollectionKind(expressions.extra[first]) == CollectionKind.Slice
+}
+
+function isPairCallRow(expressions: Expressions, row: u64, types: Types?): bool {
+    if (types.is_not_null) {
+        const tid: u64 = expressions.types[row]
+
+        if (tid >= types.kinds.length || types.kinds[tid] != kind_vector) {
+            return false
+        }
+    }
+
+    return isBoundsAccess({ expressions, row, types }).pair_call
 }

@@ -11,6 +11,7 @@ import {
 import storageFree from "../placement_storage_free"
 import { taint_buf } from "./expr_taint"
 import analyzeParamTaint from "./param_taint"
+import valueFree from "./value_free"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Source } from "../placement_model"
@@ -26,6 +27,19 @@ export default function (in: Input): Output {
 
     if (!isCleanCallee(source, callee)) {
         return false
+    }
+
+    if (callee < source.callee_allocates.length && !source.callee_allocates[callee]) {
+        return true
+    }
+
+    if (callee < source.functions.input_types.length) {
+        if (valueFree({
+            types: source.types,
+            id: source.functions.input_types[callee]
+        })) {
+            return true
+        }
     }
 
     return inputFreeSafe(source, callee)
@@ -187,10 +201,25 @@ function scanFnExprs(arg: {
                     - sub < source.callee_allocates.length
                     - and !source.callee_allocates[sub]
                 )
+
+                const no_mut = (
+                    - sub >= source.functions.mut_masks.length
+                    - or source.functions.mut_masks[sub].is_zero
+                )
+
+                const is_internal_clean = (
+                    - sub < source.externals.length
+                    - and source.externals[sub].is_null
+                    - and no_mut
+                    - and exprs.rhs[sc.row].is_zero
+                )
+
                 const arg_tainted = expr_taint[arg_id].is_not_zero
                 const needs_check = !known_non_alloc && (!sub_free || arg_tainted)
 
-                if (exprs.rhs[sc.row].is_not_zero || !isCleanCallee(source, sub)) {
+                if (known_non_alloc && is_internal_clean) {
+                    sc.safe = sc.safe
+                } else if (exprs.rhs[sc.row].is_not_zero || !isCleanCallee(source, sub)) {
                     sc.safe = false
                 } else if (needs_check && !sc.visited.includes(sub)) {
                     const at_depth = arg.depth >= max_bfs_depth

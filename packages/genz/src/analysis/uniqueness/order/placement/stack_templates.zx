@@ -27,6 +27,11 @@ export type Output = { stack_templates: u32[], skip_scratch: bool[] }
 export default function (in: Input): Output {
     const { source, order } = in.placement
     const { expressions, types } = source
+
+    if (!expressions.kinds.includes(ExpressionKind.Template)) {
+        return { stack_templates: [], skip_scratch: [] }
+    }
+
     const { repeated, time } = order.nodes
 
     const repeats = order.graph.repeated
@@ -82,8 +87,13 @@ export default function (in: Input): Output {
                         kinds: expressions.kinds
                     })
 
+                    const blocked = (
+                        - row < in.block_scratch.length
+                        - and in.block_scratch[row]
+                    )
+
                     const eligible = (
-                        - !in.block_scratch[row]
+                        - !blocked
                         - and !in.thread
                         - and in.live[row] != func_escape
                         - and in.live[row] == rep

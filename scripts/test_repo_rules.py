@@ -642,6 +642,61 @@ class AuditTests(unittest.TestCase):
         self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate", "--allow-retire-only", "--cap", "50"))
 
 
+class SmokeWallCurveTests(unittest.TestCase):
+    def test_load_wall_history_parses_formats_and_profiles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            waves = Path(tmp)
+            (waves / "wave-1.md").write_text(
+                "ReleaseSmall -Dgenerated-partitions=0 `smoke_stage1=11.94s, 273MB, 15.78MB, PASS`",
+                encoding="utf-8",
+            )
+            (waves / "wave-2.md").write_text(
+                "ReleaseSmall -Dgenerated-partitions=0 `smoke_stage1 3x=11.83–11.86s, 272–273MB`",
+                encoding="utf-8",
+            )
+            (waves / "wave-3.md").write_text(
+                "ReleaseFast -Dgenerated-partitions=0 `smoke_stage1=7.43s, 259MB, 21.46MB`",
+                encoding="utf-8",
+            )
+            (waves / "wave-4.md").write_text(
+                "ReleaseSmall -Dgenerated-partitions=0 `wall=12.12s max_rss=273MB mods=12125 fns=7126`",
+                encoding="utf-8",
+            )
+            history = smoke_stage1.load_wall_history(waves, profile="release-small-mono")
+            self.assertEqual(len(history), 3)
+            self.assertEqual(history[0], (1, 11.94, None, None))
+            self.assertAlmostEqual(history[1][1], 11.845, places=3)
+            self.assertEqual(history[2], (4, 12.12, 12125, 7126))
+
+    def test_wall_curve_allows_proportional_code_growth(self):
+        history = [(1, 10.0, 10000, 6000)]
+        summary, breach = smoke_stage1.evaluate_wall_curve(
+            12.0, 12000, 7200, history, profile="release-small-mono"
+        )
+        self.assertIsNone(breach)
+        self.assertIn("norm_vs_w1: +0.0%", summary)
+
+    def test_wall_curve_flags_spike_beyond_code_growth(self):
+        history = [(1, 10.0, 10000, 6000)]
+        _, breach = smoke_stage1.evaluate_wall_curve(
+            12.5, 10500, 6300, history, profile="release-small-mono"
+        )
+        self.assertIsNotNone(breach)
+        self.assertIn("wall_curve_spike", breach)
+
+    def test_wall_curve_flags_monotonic_rate_climb(self):
+        history = [
+            (1, 10.0, 10000, 6000),
+            (2, 10.6, 10000, 6000),
+            (3, 11.2, 10000, 6000),
+        ]
+        _, breach = smoke_stage1.evaluate_wall_curve(
+            11.9, 10000, 6000, history, profile="release-small-mono"
+        )
+        self.assertIsNotNone(breach)
+        self.assertIn("wall_curve_monotonic_climb", breach)
+
+
 class BootstrapDiagnosticsTests(unittest.TestCase):
     def test_bootstrap_tool_warns_on_seed_fallback(self):
         source = (REPO_ROOT / "packages/compiler/build/bootstrap_tool.zig").read_text(encoding="utf-8")

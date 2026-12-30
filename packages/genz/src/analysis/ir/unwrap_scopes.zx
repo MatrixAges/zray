@@ -1,0 +1,26 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { table: Expressions, start: u32, limit?: u64 }
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { table } = in
+
+    const max_depth = in.limit ?? 16
+
+    return loop({ cur: in.start, depth: 0 }, {
+        while: s => (
+            - s.depth < max_depth
+            - and s.cur < table.kinds.length
+            - and table.kinds[s.cur] == ExpressionKind.Scope
+        ),
+        next: s => {
+            s.cur = table.extra[table.lhs[s.cur]]
+            s.depth += 1
+        },
+        return: s => s.cur
+    })
+}

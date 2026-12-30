@@ -6,19 +6,23 @@ import {
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+import {
+    kind_enumeration,
+    kind_error_set,
+    kind_scalar,
+    scalar_string
+} from "core/type_table/const"
 
 import { Definition } from "../model"
 import { func_escape, func_local } from "../placement_const"
-import classify from "../placement_observes"
 import { Use } from "../placement_observes"
-import storageFree from "../placement_storage_free"
 import isScalarStringSafeCall from "./scalar_call_safe"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Input as Placement } from "../placement_model"
 import type { Definitions } from "../plan"
 
-export type Input = { placement: Placement, live: u32[] }
+export type Input = { placement: Placement, live: u32[], uses: Use[] }
 
 export type Output = { live: u32[], block_scratch: bool[] }
 
@@ -29,13 +33,14 @@ export default function (in: Input): Output {
     const { repeated, time } = order.nodes
 
     const n = expressions.kinds.length
-    const uses = edges.child.map((child, edge) => classify([in.placement, edge])).value
+    const uses = in.uses
 
     const prep = loop({
         has_storage: Array.filled(n, false),
         aliases: Array.filled(n, max_u32),
         live: in.live,
         owned: Array.filled(n, false),
+        any_escape: false,
         row: 0
     }, {
         while: state => state.row < n,
@@ -43,10 +48,7 @@ export default function (in: Input): Output {
             const row = state.row
             const active = match {
                 time[row] == max_u32 => false,
-                _ => !storageFree([
-                    types,
-                    expressions.types[row]
-                ])
+                _ => !isStorageFree(types.kinds, types.first, expressions.types[row])
             }
 
             state.has_storage[row] = active
@@ -73,6 +75,10 @@ export default function (in: Input): Output {
                 }
             }
 
+            if (state.live[row] == func_escape) {
+                state.any_escape = true
+            }
+
             state.row += 1
         }
     })
@@ -80,10 +86,18 @@ export default function (in: Input): Output {
     const has_storage = prep.has_storage
     const aliases = prep.aliases
 
+    if (!prep.any_escape) {
+        return { live: prep.live, block_scratch: [] }
+    }
+
+    const empty_u8: u8[] = []
+    const zero_u8: u8 = 0
+
     return loop({
         live: prep.live,
         owned: prep.owned,
         block: Array.filled(n, false),
+        call_safe: empty_u8,
         changed: true
     }, {
         while: state => state.changed,
@@ -92,6 +106,7 @@ export default function (in: Input): Output {
                 live: state.live,
                 owned: state.owned,
                 block: state.block,
+                call_safe: state.call_safe,
                 row: 0,
                 edge: 0,
                 changed: false
@@ -152,15 +167,42 @@ export default function (in: Input): Output {
                                 const is_call = pkind == ExpressionKind.Call
                                 const call_needs_block = has_storage[p] || use != Use.Read
 
-                                const safe_str_call = (
-                                    - is_call
-                                    - and isScalarStringSafeCall({ source, row: p })
+                                const call_escaped = (
+                                    - has_storage[p]
+                                    - and cur.live[p] == func_escape
+                                    - and cur.owned[p]
                                 )
 
-                                const call_blocks = (
+                                const need_call_check = (
                                     - is_call
                                     - and call_needs_block
-                                    - and !safe_str_call
+                                    - and !call_escaped
+                                    - and !cur.block[p]
+                                )
+
+                                if (need_call_check) {
+                                    const cached: u8 = match {
+                                        p < cur.call_safe.length => cur.call_safe[p],
+                                        _ => 0
+                                    }
+
+                                    if (cached.is_zero) {
+                                        if (cur.call_safe.is_empty) {
+                                            cur.call_safe = Array.filled(n, zero_u8)
+                                        }
+
+                                        const is_safe = isScalarStringSafeCall({
+                                            source,
+                                            row: p
+                                        })
+
+                                        cur.call_safe[p] = is_safe ? 1 : 2
+                                    }
+                                }
+
+                                const call_blocks = (
+                                    - need_call_check
+                                    - and cur.call_safe[p] != 1
                                 )
                                 const list_blocks = (
                                     - pkind == ExpressionKind.ListOperation
@@ -231,6 +273,7 @@ export default function (in: Input): Output {
             state.live = pass.live
             state.owned = pass.owned
             state.block = pass.block
+            state.call_safe = pass.call_safe
             state.changed = pass.changed
         },
         return: state => ({ live: state.live, block_scratch: state.block })
@@ -263,6 +306,17 @@ function isOwnedSeed(expressions: Expressions, definitions: Definitions, row: u6
         },
         ExpressionKind.Binary =>
             decodeBinaryOperator(expressions.rhs[row]) == BinaryOperator.ArrayFilled,
+        _ => false
+    }
+}
+
+function isStorageFree(kinds: u8[], first: u32[], id: u32): bool {
+    const row: u64 = id
+
+    return match kinds[row] {
+        kind_scalar => first[row] != scalar_string,
+        kind_enumeration => true,
+        kind_error_set => true,
         _ => false
     }
 }

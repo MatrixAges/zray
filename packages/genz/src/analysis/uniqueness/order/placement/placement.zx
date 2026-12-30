@@ -24,7 +24,29 @@ export default function (in: Input): Output {
     const { source, order } = in
 
     const expressions = source.expressions
-    const adjusted = crossArena({ placement: in, live: retained(in) })
+    const has_top_scope = hasTopScope({ source, time: order.nodes.time })
+
+    const no_scratch_scope = (
+        - in.store_count.is_zero
+        - and !in.thread
+        - and !has_top_scope
+        - and order.graph.repeated.owner.is_empty
+        - and !expressions.kinds.includes(ExpressionKind.Template)
+    )
+
+    if (no_scratch_scope) {
+        return {
+            sites: [],
+            iterations: [],
+            store_backed: backing(in),
+            ephemeral_getters: [],
+            stack_templates: []
+        }
+    }
+
+    const ret = retained(in)
+
+    const adjusted = crossArena({ placement: in, live: ret.live, uses: ret.uses })
     const live = adjusted.live
     const block_scratch = adjusted.block_scratch
 
@@ -35,21 +57,26 @@ export default function (in: Input): Output {
         thread: in.thread
     })
 
-    const has_top_scope = hasTopScope({ source, time: order.nodes.time })
     const no_target: u32? = null
 
-    const targets = expressions.kinds.map((kind, row) => match {
-        block_scratch[row] || tpl_plan.skip_scratch[row] => no_target,
-        _ => candidate({
-            kind,
-            row,
-            source,
-            order,
-            live_region: live[row],
-            store_count: in.store_count,
-            thread: in.thread,
-            has_top_scope
-        })
+    const targets = expressions.kinds.map((kind, row) => {
+        const skip_tpl = row < tpl_plan.skip_scratch.length && tpl_plan.skip_scratch[row]
+        const skip_block = row < block_scratch.length && block_scratch[row]
+        const skip = skip_block || skip_tpl
+
+        return match {
+            skip => no_target,
+            _ => candidate({
+                kind,
+                row,
+                source,
+                order,
+                live_region: live[row],
+                store_count: in.store_count,
+                thread: in.thread,
+                has_top_scope
+            })
+        }
     }).value
 
     const empty_threads: bool[] = []
@@ -137,7 +164,12 @@ export default function (in: Input): Output {
                 if (in_pm) {
                     current.sites[current.row] = false
                 } else if (!in_loop || !nested[target]) {
-                    current.sites[current.row] = in_loop || ephemeral[current.row]
+                    const is_ephemeral = (
+                        - current.row < ephemeral.length
+                        - and ephemeral[current.row]
+                    )
+
+                    current.sites[current.row] = in_loop || is_ephemeral
 
                     if (in_loop) {
                         const region: u64 = target
@@ -236,11 +268,31 @@ function ephemeralCalls(arg: {
     const n = arg.targets.length
 
     if (arg.store_count.is_not_zero || arg.thread) {
-        return Array.filled(n, false)
+        return []
     }
 
     const { edges } = arg.order.graph
     const { kinds, types } = arg.source.expressions
+
+    const has_top_call = loop({ row: 0, found: false }, {
+        while: s => !s.found && s.row < n,
+        next: s => {
+            const t = arg.targets[s.row]
+
+            if (t.is_not_null && t == max_u32) {
+                if (kinds[s.row] == ExpressionKind.Call) {
+                    s.found = true
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.found
+    })
+
+    if (!has_top_call) {
+        return []
+    }
 
     const scan = loop({
         has_top_bind: Array.filled(n, false),

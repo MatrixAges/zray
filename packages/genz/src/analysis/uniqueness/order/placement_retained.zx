@@ -13,7 +13,7 @@ import type { Input as Placement } from "./placement_model"
 
 export type Input = Placement
 
-export type Output = u32[]
+export type Output = { live: u32[], uses: Use[] }
 
 export default function (in: Input): Output {
     const { source, order } = in
@@ -303,7 +303,7 @@ export default function (in: Input): Output {
             state.live = joined.live
             state.changed = joined.changed
         },
-        return: state => state.live
+        return: state => ({ live: state.live, uses })
     })
 }
 

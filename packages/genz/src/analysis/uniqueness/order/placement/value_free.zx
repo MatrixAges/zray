@@ -20,6 +20,40 @@ export type Output = bool
 export default function (in: Input): Output {
     const { types, id } = in
 
+    const root: u64 = id
+
+    if (root >= types.kinds.length) {
+        return false
+    }
+
+    const root_kind = types.kinds[root]
+
+    if (root_kind == kind_scalar) {
+        return types.first[root] != scalar_string
+    }
+
+    const leaf_free = (
+        - root_kind == kind_enumeration
+        - or root_kind == kind_error_set
+        - or root_kind == kind_vector
+    )
+
+    if (leaf_free) {
+        return true
+    }
+
+    const needs_walk = (
+        - root_kind == kind_optional
+        - or root_kind == kind_fixed_array
+        - or root_kind == kind_tuple
+        - or root_kind == kind_object
+        - or root_kind == kind_tagged_union
+    )
+
+    if (!needs_walk) {
+        return false
+    }
+
     const init_stack: FixedArray<u32, 32> = FixedArray.filled(0)
     const seeded = pushOne(init_stack, 0, id)
 

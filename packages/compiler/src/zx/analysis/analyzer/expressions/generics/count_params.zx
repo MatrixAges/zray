@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         if (!known) {
             return { count: 0, used: empty_used, names: empty_names }
         }
-    } else if (!hasAnyTypeParam(in.tables)) {
+    } else if (!hasAnyTypeParam(in.tables.base.kinds, in.tables.delta.kinds)) {
         return { count: 0, used: empty_used, names: empty_names }
     }
 

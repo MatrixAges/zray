@@ -1,12 +1,14 @@
 import { type_id_string } from "core/const"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+import { kind_vector } from "core/type_table/const"
 
 import isUnsigned from "./unsigned"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 
-export type Input = { expressions: Expressions, row: u64 }
+export type Input = { expressions: Expressions, row: u64, types?: Types }
 
 export type Output = { access: bool, slice: bool, pair_call: bool }
 
@@ -30,6 +32,12 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Call) {
+        if (in.types.is_not_null) {
+            if (!isVectorType(in.types, expressions.types[row])) {
+                return { access: false, slice: false, pair_call: false }
+            }
+        }
+
         const first: u64 = expressions.lhs[row]
         const operand: u64 = expressions.extra[first + 1]
 
@@ -43,8 +51,14 @@ export default function (in: Input): Output {
             return { access: pair_call, slice: false, pair_call }
         }
 
-        return { access: true, slice: false, pair_call: false }
+        return { access: false, slice: false, pair_call: false }
     }
 
     return { access: false, slice: false, pair_call: false }
+}
+
+function isVectorType(types: Types, id: u32): bool {
+    const row: u64 = id
+
+    return row < types.kinds.length && types.kinds[row] == kind_vector
 }
