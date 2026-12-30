@@ -1,0 +1,16 @@
+import type { SparseMap } from "./model"
+
+export default function create<V>(capacity: u32): SparseMap<V> {
+    const empty_val: V? = null
+    const dense: u32[] = Array.filled(capacity, 0)
+    const sparse: u32[] = Array.filled(capacity, 0)
+    const values: V?[] = Array.filled(capacity, empty_val)
+
+    return {
+        dense,
+        sparse,
+        values,
+        count: 0,
+        capacity
+    }
+}

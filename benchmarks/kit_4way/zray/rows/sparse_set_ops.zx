@@ -1,0 +1,61 @@
+import { add, clear, create, has, iter, popQueued, remove } from "kit/sparse_set"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = void
+
+export type Output = u64
+
+export default function sparseSetOps(): Output {
+    const ss0 = create(8192)
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const done = loop({ i: 0, acc: init_acc, ss: ss0 }, {
+        while: s => s.i < 200000,
+        next: s => {
+            const r = mix(s.i +% 0x94d049bb133111eb)
+            const val: u32 = ((r >> 8) & 8191).trunc_u32
+
+            if ((s.i & 16383).is_zero && s.i.is_not_zero) {
+                clear(mut s.ss)
+                s.acc = fold({ acc: s.acc, x: s.i })
+            } else {
+                const op = r & 7
+
+                if (op < 4) {
+                    const added = add(mut s.ss, val)
+
+                    if (added) {
+                        s.acc = fold({ acc: s.acc, x: val })
+                    }
+                } else if (op < 6) {
+                    const present = has(s.ss, val)
+
+                    if (present) {
+                        s.acc = fold({ acc: s.acc, x: val })
+                    }
+                } else if (op == 6) {
+                    const removed = remove(mut s.ss, val)
+
+                    if (removed) {
+                        s.acc = fold({ acc: s.acc, x: val })
+                    }
+                } else {
+                    const q = popQueued(mut s.ss)
+
+                    if (q.is_not_null) {
+                        s.acc = fold({ acc: s.acc, x: q })
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, ss: s.ss })
+    })
+
+    const acc_items = iter(done.ss).reduce((acc, v) => fold({ acc, x: v }), done.acc)
+
+    return fold({ acc: acc_items, x: done.ss.count })
+}

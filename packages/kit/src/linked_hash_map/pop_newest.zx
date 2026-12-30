@@ -1,0 +1,25 @@
+import deleteKey from "./delete_key"
+import { none_slot } from "./model"
+
+import type { LinkedHashMap } from "./model"
+
+export default function popNewest<K, V>(mut map: LinkedHashMap<K, V>): [K, V]? {
+    if (map.tail == none_slot) {
+        return null
+    }
+
+    const slot = map.tail
+    const k = map.keys[slot]
+
+    if (k.is_null) {
+        return null
+    }
+
+    const v = deleteKey(map, k)
+
+    if (v.is_null) {
+        return null
+    }
+
+    return [k, v]
+}

@@ -1,0 +1,67 @@
+import type { TopK, TopKEntry } from "./model"
+
+export default function siftDown<T>(mut tk: TopK<T>, start_pos: u64): void {
+    const len = tk.entries.length
+
+    loop({ pos: start_pos, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const left = (s.pos << 1) + 1
+
+            if (left >= len) {
+                s.done = true
+            } else {
+                const cur_score = tk.entries[s.pos].score
+                const cur_seq = tk.entries[s.pos].seq
+                const cur_slot = tk.entries[s.pos].slot
+                const cur: TopKEntry = { score: cur_score, seq: cur_seq, slot: cur_slot }
+
+                const left_score = tk.entries[left].score
+                const left_seq = tk.entries[left].seq
+                const left_slot = tk.entries[left].slot
+                const left_entry: TopKEntry = {
+                    score: left_score,
+                    seq: left_seq,
+                    slot: left_slot
+                }
+
+                const right = left + 1
+                const pick = pickWorstChild(
+                    tk.entries,
+                    left,
+                    left_entry,
+                    right
+                )
+
+                if (isWorse(pick.entry, cur)) {
+                    tk.entries[s.pos] = pick.entry
+                    tk.entries[pick.pos] = cur
+                    s.pos = pick.pos
+                } else {
+                    s.done = true
+                }
+            }
+        }
+    })
+}
+
+function pickWorstChild(
+    entries: TopKEntry[],
+    left_pos: u64,
+    left_entry: TopKEntry,
+    right_pos: u64
+): { pos: u64, entry: TopKEntry } {
+    if (right_pos < entries.length) {
+        const right_entry = entries[right_pos]
+
+        if (isWorse(right_entry, left_entry)) {
+            return { pos: right_pos, entry: right_entry }
+        }
+    }
+
+    return { pos: left_pos, entry: left_entry }
+}
+
+function isWorse(a: TopKEntry, b: TopKEntry): bool {
+    return a.score != b.score ? a.score < b.score : a.seq > b.seq
+}

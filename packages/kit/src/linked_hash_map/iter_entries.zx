@@ -1,0 +1,20 @@
+import { none_slot } from "./model"
+
+import type { LinkedHashMap } from "./model"
+
+export default function iterEntries<K, V>(map: LinkedHashMap<K, V>): Seq<[K, V]> {
+    loop({ cur: map.head }, {
+        while: s => s.cur != none_slot,
+        next: s => {
+            const k = map.keys[s.cur]
+            const v = map.values[s.cur]
+            const next = map.nodes[s.cur].next
+
+            if (k.is_not_null && v.is_not_null) {
+                yield [k, v]
+            }
+
+            s.cur = next
+        }
+    })
+}

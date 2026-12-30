@@ -1,0 +1,23 @@
+import hashPair from "./hash_pair"
+
+import type { BloomFilter } from "./model"
+
+export default function addBytes(mut bf: BloomFilter, data: u8[]): void {
+    const [h1, h2] = hashPair(false, 0, data)
+
+    const block = h1 % bf.num_blocks
+    const base = block << 3
+    const one: u64 = 1
+
+    loop({ j: 0 }, {
+        while: s => s.j < bf.k_hashes,
+        next: s => {
+            const bit = ((h1 +% (s.j *% h2)) >> 23) & 511
+            const widx = base + (bit >> 6)
+            const mask = one << (bit & 63)
+
+            bf.words[widx] = bf.words[widx] | mask
+            s.j += 1
+        }
+    })
+}

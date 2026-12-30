@@ -638,6 +638,83 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
             ck = row_heap_d4_update()
             times.push(std.perf.now_ns() - t0)
         }
+    } else if name == "circular_buffer_ring" {
+        ck = row_circular_buffer_ring()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_circular_buffer_ring()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "linked_hash_map_order" {
+        ck = row_linked_hash_map_order()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_linked_hash_map_order()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "top_k_stream" {
+        ck = row_top_k_stream()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_top_k_stream()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "multi_map_chains" {
+        ck = row_multi_map_chains()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_multi_map_chains()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "multi_set_ops" {
+        ck = row_multi_set_ops()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_multi_set_ops()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "bi_map_churn" {
+        ck = row_bi_map_churn()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_bi_map_churn()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "disjoint_set_uf" {
+        ck = row_disjoint_set_uf()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_disjoint_set_uf()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "sparse_set_ops" {
+        ck = row_sparse_set_ops()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_sparse_set_ops()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "sparse_map_ops" {
+        ck = row_sparse_map_ops()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_sparse_map_ops()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "bit_vector_rank_select" {
+        ck = row_bit_vector_rank_select()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_bit_vector_rank_select()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "bloom_filter_blocked" {
+        ck = row_bloom_filter_blocked()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_bloom_filter_blocked()
+            times.push(std.perf.now_ns() - t0)
+        }
     } else {
         return 2u8
     }

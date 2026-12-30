@@ -1,4 +1,5 @@
 const std = @import("std");
+const kit2 = @import("kit2.zig");
 const fnv_init: u64 = 0xcbf29ce484222325;
 const fnv_prime: u64 = 0x100000001b3;
 const none_u32: u32 = std.math.maxInt(u32);
@@ -787,6 +788,138 @@ pub fn main(init: std.process.Init) !void {
             const t0 = nowNs(init.io);
 
             ck = try rowHeapD4Update(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "circular_buffer_ring")) {
+        ck = try kit2.rowCircularBufferRing(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit2.rowCircularBufferRing(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "linked_hash_map_order")) {
+        ck = try kit2.rowLinkedHashMapOrder(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit2.rowLinkedHashMapOrder(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "top_k_stream")) {
+        ck = try kit2.rowTopKStream(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit2.rowTopKStream(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "multi_map_chains")) {
+        ck = try kit2.rowMultiMapChains(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit2.rowMultiMapChains(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "multi_set_ops")) {
+        ck = try kit2.rowMultiSetOps(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit2.rowMultiSetOps(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "bi_map_churn")) {
+        ck = try kit2.rowBiMapChurn(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit2.rowBiMapChurn(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "disjoint_set_uf")) {
+        ck = try kit2.rowDisjointSetUf(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit2.rowDisjointSetUf(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "sparse_set_ops")) {
+        ck = try kit2.rowSparseSetOps(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit2.rowSparseSetOps(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "sparse_map_ops")) {
+        ck = try kit2.rowSparseMapOps(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit2.rowSparseMapOps(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "bit_vector_rank_select")) {
+        ck = try kit2.rowBitVectorRankSelect(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit2.rowBitVectorRankSelect(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "bloom_filter_blocked")) {
+        ck = try kit2.rowBloomFilterBlocked(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit2.rowBloomFilterBlocked(allocator);
 
             const t1 = nowNs(init.io);
 

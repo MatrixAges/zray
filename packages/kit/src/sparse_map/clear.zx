@@ -1,0 +1,15 @@
+import type { SparseMap } from "./model"
+
+export default function clear<V>(mut sm: SparseMap<V>): void {
+    const count = sm.count
+
+    loop({ i: 0 }, {
+        while: s => s.i < count,
+        next: s => {
+            sm.values[s.i] = null
+            s.i += 1
+        }
+    })
+
+    sm.count = 0
+}

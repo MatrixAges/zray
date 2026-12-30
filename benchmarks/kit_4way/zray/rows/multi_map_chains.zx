@@ -1,0 +1,54 @@
+import { add, countOf, empty, iterValues, removeAll } from "kit/multi_map"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { MultiMap } from "kit/multi_map"
+
+export type Input = void
+
+export type Output = u64
+
+export default function multiMapChains(): Output {
+    const mm0: MultiMap<u64, u64> = empty()
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const done = loop({ i: 0, acc: init_acc, mm: mm0 }, {
+        while: s => s.i < 120000,
+        next: s => {
+            const r = mix(s.i +% 0xbf58476d1ce4e5b9)
+            const key = (r >> 8) & 1023
+            const op = r & 7
+
+            if (op < 5) {
+                add(mut s.mm, key, r)
+            } else if (op < 7) {
+                const cnt: u64 = countOf(s.mm, key)
+
+                s.acc = fold({ acc: s.acc, x: cnt })
+            } else {
+                const rem: u64 = removeAll(mut s.mm, key)
+
+                s.acc = fold({ acc: s.acc, x: rem })
+            }
+
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, mm: s.mm })
+    })
+
+    const sampled = loop({ k: 0, acc: done.acc }, {
+        while: s => s.k < 1024,
+        next: s => {
+            s.acc = iterValues(done.mm, s.k).reduce(
+                (acc, v) => fold({ acc, x: v }),
+                s.acc
+            )
+
+            s.k += 16
+        },
+        return: s => s.acc
+    })
+
+    return fold({ acc: sampled, x: done.mm.total })
+}

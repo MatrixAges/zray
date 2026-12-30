@@ -1,0 +1,26 @@
+import has from "./has"
+
+import type { SparseMap } from "./model"
+
+export default function set<V>(mut sm: SparseMap<V>, key: u32, value: V): bool {
+    if (key >= sm.capacity) {
+        return false
+    }
+
+    if (has(sm, key)) {
+        const pos = sm.sparse[key]
+
+        sm.values[pos] = value
+
+        return true
+    }
+
+    const slot = sm.count
+
+    sm.dense[slot] = key
+    sm.sparse[key] = slot
+    sm.values[slot] = value
+    sm.count += 1
+
+    return false
+}

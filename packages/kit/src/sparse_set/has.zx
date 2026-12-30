@@ -1,0 +1,15 @@
+import type { SparseSet } from "./model"
+
+export default function has(ss: SparseSet, value: u32): bool {
+    if (value >= ss.capacity) {
+        return false
+    }
+
+    const pos = ss.sparse[value]
+
+    if (pos >= ss.count) {
+        return false
+    }
+
+    return ss.dense[pos] == value
+}

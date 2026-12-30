@@ -1,0 +1,13 @@
+import type { BiMap } from "./model"
+
+export default function deleteByLeft<A, B>(mut bm: BiMap<A, B>, left: A): B? {
+    const [next_forward, right] = bm.forward.delete(left)
+
+    bm.forward = next_forward
+
+    if (right.is_not_null) {
+        bm.inverse = bm.inverse.delete(right).value
+    }
+
+    return right
+}

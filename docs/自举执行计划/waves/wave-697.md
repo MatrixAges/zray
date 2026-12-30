@@ -1,0 +1,9 @@
+# Wave 697 — `KIT-2`: 域 I 6 类容器与域 III 5 类紧凑结构（累计 15 类 + 全量 15 项四方基准）
+
+- **结论**：按 [plan-697.md](../plans/plan-697.md) 完成 `KIT-2`：在 `packages/kit` 新增 **99** 个纯 `.zx` 文件（零 `.zig`/`.d.zx`/`zig:*`/注释/编译器修改），交付域 I 其余 6 类（`CircularBuffer<T>`、`LinkedHashMap<K, V>`、`TopK<T>`、`MultiMap<K, V>`、`MultiSet<K>`、`BiMap<A, B>`）与域 III 5 类（`DisjointSet`、`SparseSet`、`SparseMap<V>`、`BitVector`、`BloomFilter`），接通 `test-kit-containers` 与 11 项新四方基准；`test-kit-pilot` + `test-kit-containers` 全绿，15/15 项四方基准 `0` 校验和偏差（零触碰 `packages/website/`）。
+- **Metrics**：`test-kit-pilot + test-kit-containers=PASS (1m32s)` | `kit_4way 15/15: 0 checksum mismatches` (`bi_map_churn` 1.523ms `0.87x`/`0.47x`, `multi_set_ops` 1.054ms `0.82x`/`0.59x`, `multi_map_chains` 1.261ms `0.99x`/`0.86x`, `linked_hash_map_order` 1.355ms `1.02x`/`0.71x`, `top_k_stream` 0.202ms `0.70x`/`1.26x`, `circular_buffer_ring` 0.284ms `1.15x`/`1.02x`, `disjoint_set_uf` 1.221ms `0.99x`/`1.03x`, `sparse_set_ops` 1.431ms `1.03x`/`1.07x`, `sparse_map_ops` 1.408ms `1.14x`/`1.10x`, `bit_vector_rank_select` 3.715ms `1.02x`/`1.05x`, `bloom_filter_blocked` 0.707ms `0.95x`/`1.02x`; RSS `1.97–2.36 MiB`) | `AUDIT=PASS (EFF_RX_ZX=+940, PROD_ZIG=+0, SEED_NET=+0)` | `REPO_RULES=PASS`
+- **核心改动**：
+    - `packages/kit/src/{circular_buffer,linked_hash_map,top_k,multi_map,multi_set,bi_map}/`（54 `.zx`）：零扩容环形覆写、保序字典、反向最小堆流式 Top-K、扁平单链池、频次多重集（零 `copy` 只读视图集运算）与双表原子 `BiMap`。
+    - `packages/kit/src/{disjoint_set,sparse_set,sparse_map,bit_vector,bloom_filter}/`（45 `.zx`）：路径减半并查集、`O(1)` 免清零稀疏集/映射、512-bit 块预索引 `O(1) rank`/`select` 位向量与 64B 分块双哈希布隆过滤器。
+    - `benchmarks/kit_4way/{zray,blood,zig,rust}/`、`scripts/run_kit_bench.py` 与 `packages/test/tests/kit/containers/containers_test.ts`：新增 11 项同算法四方负载（`15` `.zig` 诊断文件全部导出），接入 `packages/kit/pkg.yaml`（15 项 exports）与 `packages/test/build.zig`（`test-kit-containers`）。
+- **Diff 摘要**：`125` 文件（`EFF_RX_ZX +940`, `new_files=99`, `PROD_ZIG +0`, 零触碰 `packages/website/`）；下一步规划 `KIT-3`（域 II 6 类有序/区间/矩阵结构）。

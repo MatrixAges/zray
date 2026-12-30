@@ -1,0 +1,78 @@
+import siftDown from "./sift_down"
+
+import type { TopK, TopKEntry } from "./model"
+
+export default function offer<T>(mut tk: TopK<T>, score: f64, value: T): bool {
+    if (tk.k.is_zero) {
+        return false
+    }
+
+    const seq = tk.next_seq
+
+    tk.next_seq += 1
+
+    if (tk.entries.length < tk.k) {
+        const pos = tk.entries.length
+
+        const [next_values, slot] = tk.values.append(value)
+
+        const entry: TopKEntry = { score, seq, slot }
+
+        tk.values = next_values
+        tk.entries = tk.entries.push(entry).value
+
+        siftUp(tk, pos)
+
+        return true
+    }
+
+    const root_score = tk.entries[0].score
+    const root_slot = tk.entries[0].slot
+
+    if (score > root_score) {
+        const replacement: TopKEntry = { score, seq, slot: root_slot }
+
+        tk.entries[0] = replacement
+        tk.values[root_slot] = value
+
+        siftDown(tk, 0)
+
+        return true
+    }
+
+    return false
+}
+
+function siftUp<T>(mut tk: TopK<T>, start_pos: u64): void {
+    loop({ pos: start_pos, done: false }, {
+        while: s => s.pos.is_not_zero && !s.done,
+        next: s => {
+            const parent_pos = (s.pos - 1) >> 1
+            const cur_score = tk.entries[s.pos].score
+            const cur_seq = tk.entries[s.pos].seq
+            const cur_slot = tk.entries[s.pos].slot
+            const cur: TopKEntry = { score: cur_score, seq: cur_seq, slot: cur_slot }
+
+            const parent_score = tk.entries[parent_pos].score
+            const parent_seq = tk.entries[parent_pos].seq
+            const parent_slot = tk.entries[parent_pos].slot
+            const parent: TopKEntry = {
+                score: parent_score,
+                seq: parent_seq,
+                slot: parent_slot
+            }
+
+            if (isWorse(cur, parent)) {
+                tk.entries[parent_pos] = cur
+                tk.entries[s.pos] = parent
+                s.pos = parent_pos
+            } else {
+                s.done = true
+            }
+        }
+    })
+}
+
+function isWorse(a: TopKEntry, b: TopKEntry): bool {
+    return a.score != b.score ? a.score < b.score : a.seq > b.seq
+}

@@ -1,0 +1,27 @@
+import has from "./has"
+
+import type { SparseMap } from "./model"
+
+export default function remove<V>(mut sm: SparseMap<V>, key: u32): V? {
+    if (!has(sm, key)) {
+        return null
+    }
+
+    const pos = sm.sparse[key]
+    const last_pos = sm.count - 1
+    const removed = sm.values[pos]
+
+    if (pos != last_pos) {
+        const last_key = sm.dense[last_pos]
+        const last_val = sm.values[last_pos]
+
+        sm.dense[pos] = last_key
+        sm.sparse[last_key] = pos
+        sm.values[pos] = last_val
+    }
+
+    sm.values[last_pos] = null
+    sm.count = last_pos
+
+    return removed
+}

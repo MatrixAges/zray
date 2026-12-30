@@ -1,0 +1,9 @@
+import type { CircularBuffer } from "./model"
+
+export default function get<T>(buf: CircularBuffer<T>, index: u64): T? {
+    if (index >= buf.count) {
+        return null
+    }
+
+    return buf.items[(buf.head + index) % buf.capacity]
+}

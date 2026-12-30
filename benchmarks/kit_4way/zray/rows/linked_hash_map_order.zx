@@ -1,0 +1,74 @@
+import {
+    deleteKey,
+    empty,
+    get,
+    iterEntries,
+    popNewest,
+    popOldest,
+    set
+} from "kit/linked_hash_map"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { LinkedHashMap } from "kit/linked_hash_map"
+
+export type Input = void
+
+export type Output = u64
+
+export default function linkedHashMapOrder(): Output {
+    const map0: LinkedHashMap<u64, u64> = empty()
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const done = loop({ i: 0, acc: init_acc, map: map0 }, {
+        while: s => s.i < 100000,
+        next: s => {
+            const r = mix(s.i +% 0x2545f4914f6cdd1d)
+            const key = (r >> 8) & 1023
+            const op = r & 15
+
+            if (op < 7) {
+                const prev = set(mut s.map, key, r)
+
+                if (prev.is_not_null) {
+                    s.acc = fold({ acc: s.acc, x: prev })
+                }
+            } else if (op < 11) {
+                const hit = get(s.map, key)
+
+                if (hit.is_not_null) {
+                    s.acc = fold({ acc: s.acc, x: hit })
+                }
+            } else if (op < 13) {
+                const del = deleteKey(mut s.map, key)
+
+                if (del.is_not_null) {
+                    s.acc = fold({ acc: s.acc, x: del })
+                }
+            } else if (op == 13) {
+                const old = popOldest(mut s.map)
+
+                if (old.is_not_null) {
+                    s.acc = fold({ acc: s.acc, x: old.value ^ old.part })
+                }
+            } else {
+                const newest = popNewest(mut s.map)
+
+                if (newest.is_not_null) {
+                    s.acc = fold({ acc: s.acc, x: newest.value ^ newest.part })
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, map: s.map })
+    })
+
+    const acc_items = iterEntries(done.map).reduce(
+        (acc, pair) => fold({ acc, x: pair.value ^ pair.part }),
+        done.acc
+    )
+
+    return fold({ acc: acc_items, x: done.map.count })
+}

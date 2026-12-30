@@ -1,0 +1,23 @@
+import type { MultiSet } from "./model"
+
+export default function diffWith<K>(a: MultiSet<K>, b: MultiSet<K>): MultiSet<K> {
+    const keys = a.counts.keys
+    const vals = a.counts.values
+    const init_counts: Map<K, u64> = Map.empty()
+
+    return loop({ i: 0, counts: init_counts, total: 0 }, {
+        while: s => s.i < keys.length,
+        next: s => {
+            const k = keys[s.i]
+            const rem = vals[s.i] -| b.counts.get(k).or_zero
+
+            if (rem.is_not_zero) {
+                s.counts = s.counts.set(k, rem).value
+                s.total += rem
+            }
+
+            s.i += 1
+        },
+        return: s => ({ counts: s.counts, total: s.total })
+    })
+}

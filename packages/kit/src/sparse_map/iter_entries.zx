@@ -1,0 +1,17 @@
+import type { SparseMap } from "./model"
+
+export default function iterEntries<V>(sm: SparseMap<V>): Seq<[u32, V]> {
+    loop({ i: 0 }, {
+        while: s => s.i < sm.count,
+        next: s => {
+            const key = sm.dense[s.i]
+            const val = sm.values[s.i]
+
+            if (val.is_not_null) {
+                yield [key, val]
+            }
+
+            s.i += 1
+        }
+    })
+}

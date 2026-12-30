@@ -636,6 +636,15 @@ pub fn build(b: *std.Build) void {
     kit_pilot_step.dependOn(&kit_pilot_run.step);
     test_step.dependOn(kit_pilot_step);
 
+    const kit_containers_step = b.step("test-kit-containers", "Validate packages/kit KIT-2 11 container and compact structures against zxc");
+    const kit_containers_run = b.addSystemCommand(&.{"node"});
+
+    kit_containers_run.addFileArg(b.path("tests/kit/containers/containers_test.ts"));
+    kit_containers_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_containers_run.addDirectoryArg(b.path("../.."));
+    kit_containers_step.dependOn(&kit_containers_run.step);
+    test_step.dependOn(kit_containers_step);
+
     const shortcut_lint_step = b.step("test-shortcut-lint", "Validate E6 syntax and semantic shortcut property lint rules with zero false positives");
 
     const shortcut_lint_mod = b.createModule(.{

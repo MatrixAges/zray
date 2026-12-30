@@ -1,0 +1,66 @@
+import {
+    buildIndex,
+    clearBit,
+    create,
+    rank0,
+    rank1,
+    select1,
+    setBit
+} from "kit/bit_vector"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = void
+
+export type Output = u64
+
+export default function bitVectorRankSelect(): Output {
+    const bv0 = create(65536)
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const bv = loop({ i: 0, bv: bv0 }, {
+        while: s => s.i < 65536,
+        next: s => {
+            const r = mix(s.i +% 0x517cc1b727220a95)
+
+            if ((r & 3).is_zero) {
+                setBit(mut s.bv, s.i)
+            } else if ((r & 31) == 4 && s.i >= 16) {
+                clearBit(mut s.bv, s.i - 16)
+            }
+
+            s.i += 1
+        },
+        return: s => s.bv
+    })
+
+    buildIndex(mut bv)
+
+    const total_ones = rank1(bv, 65536)
+    const acc0 = fold({ acc: init_acc, x: total_ones })
+
+    return loop({ i: 0, acc: acc0 }, {
+        while: s => s.i < 100000,
+        next: s => {
+            const r = mix(s.i +% 0x2545f4914f6cdd1d)
+            const limit = r & 65535
+            const r1 = rank1(bv, limit)
+            const r0 = rank0(bv, limit)
+            const a1 = fold({ acc: s.acc, x: r1 })
+            const a2 = fold({ acc: a1, x: r0 })
+
+            if (total_ones.is_not_zero) {
+                const target = (r >> 20) % total_ones
+                const sel = select1(bv, target)
+
+                s.acc = fold({ acc: a2, x: sel.or_zero })
+            } else {
+                s.acc = a2
+            }
+
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}

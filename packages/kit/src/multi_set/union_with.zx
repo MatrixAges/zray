@@ -1,0 +1,47 @@
+import type { MultiSet } from "./model"
+
+export default function unionWith<K>(a: MultiSet<K>, b: MultiSet<K>): MultiSet<K> {
+    const a_keys = a.counts.keys
+    const a_vals = a.counts.values
+    const init_counts: Map<K, u64> = Map.empty()
+
+    const after_a = loop({ i: 0, counts: init_counts, total: 0 }, {
+        while: s => s.i < a_keys.length,
+        next: s => {
+            const k = a_keys[s.i]
+            const av = a_vals[s.i]
+            const bv = b.counts.get(k).or_zero
+            const best = av > bv ? av : bv
+
+            if (best.is_not_zero) {
+                s.counts = s.counts.set(k, best).value
+                s.total += best
+            }
+
+            s.i += 1
+        },
+        return: s => ({ counts: s.counts, total: s.total })
+    })
+
+    const b_keys = b.counts.keys
+    const b_vals = b.counts.values
+
+    return loop({ i: 0, counts: after_a.counts, total: after_a.total }, {
+        while: s => s.i < b_keys.length,
+        next: s => {
+            const k = b_keys[s.i]
+
+            if (!a.counts.has(k)) {
+                const bv = b_vals[s.i]
+
+                if (bv.is_not_zero) {
+                    s.counts = s.counts.set(k, bv).value
+                    s.total += bv
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ counts: s.counts, total: s.total })
+    })
+}

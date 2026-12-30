@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-696.md](waves/wave-696.md)：完成 `KIT-1`（`packages/kit` 51 个纯 `.zx` 文件覆盖 `LinkedList<T>`/`Deque<T>`/`LruCache<K, V>`/4 叉索引 `MinHeap<T>`+`MaxHeap<T>`、端到端 `test-kit-pilot`、`zray`/`Blood`/`Zig`/`Rust` 四方基准实验室与 `--emit-zig`，并修复单态化后 `ownership` 自底向上全量刷新），`pilot_test` 2/2、`compiler test`、`test-kit-pilot`/`test-lg1`/`test-lg2`/`test-generators`/`test-state` 全绿；四方基准 0 校验和偏差（`lru_dual_bound` `1.03x` Blood / `0.87x` Zig，`heap_d4_update` `0.92x` Blood / `1.02x` Zig，登记 `DX-108`）。
+- [wave-697.md](waves/wave-697.md)：完成 `KIT-2`（新增 99 个纯 `.zx` 文件覆盖域 I 6 类与域 III 5 类共 11 类结构，`packages/kit` 累计 15 类 / 150 `.zx`；同步补齐 `test-kit-containers` 与 11 项四方基准），`test-kit-pilot` + `test-kit-containers` 全绿（1m32s），全部 **15/15** 项四方基准 `0` 校验和偏差（`bi_map_churn` `0.87x`/`0.47x`、`multi_set_ops` `0.82x`/`0.59x`、`multi_map_chains` `0.99x`/`0.86x`、`bloom_filter_blocked` `0.95x`/`1.02x`、`disjoint_set_uf` `0.99x`/`1.03x`、`bit_vector_rank_select` `1.02x`/`1.05x`）。
 
 ## Next Queue
 
-1. **`KIT-2`（[zx_kit_data_structures_plan.md](../../zx_kit_data_structures_plan.md)，不含官网）**：`KIT-1` 已完成；下一步规划 `plan-697.md` 启动 `KIT-2`（域 I 其余 6 类容器 `CircularBuffer`/`LinkedHashMap`/`TopK`/`MultiMap`/`MultiSet`/`BiMap` + 域 III 5 类 `DisjointSet`/`SparseSet`/`SparseMap`/`BitVector`/`BloomFilter` + 单测与四方基准）。
+1. **`KIT-3`（[zx_kit_data_structures_plan.md](../../zx_kit_data_structures_plan.md)，不含官网）**：`KIT-1..2` 已完成（15 类）；下一步规划 `plan-698.md` 启动 `KIT-3`（域 II 6 类：`OrderedMap<K, V>`/`OrderedSet<K>`/`SkipList<K, V>`/`FenwickTree`/`SegmentTree`/`Matrix` + 单测与四方基准）。
 2. **`KIT-1..7` / `GS-1..4` / `DX-97..101` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

@@ -1,0 +1,24 @@
+import find from "./find"
+
+import type { DisjointSet } from "./model"
+
+export default function unite(mut ds: DisjointSet, a: u32, b: u32): bool {
+    const ra = find(ds, a)
+    const rb = find(ds, b)
+
+    if (ra == rb) {
+        return false
+    }
+
+    if (ds.sizes[ra] < ds.sizes[rb]) {
+        ds.parent[ra] = rb
+        ds.sizes[rb] += ds.sizes[ra]
+    } else {
+        ds.parent[rb] = ra
+        ds.sizes[ra] += ds.sizes[rb]
+    }
+
+    ds.components -= 1
+
+    return true
+}

@@ -1,0 +1,26 @@
+import { none_slot } from "./model"
+import unlink from "./unlink"
+
+import type { LinkedHashMap, LinkedMapNode } from "./model"
+
+export default function deleteKey<K, V>(mut map: LinkedHashMap<K, V>, key: K): V? {
+    const slot = map.index.get(key)
+
+    if (slot.is_null) {
+        return null
+    }
+
+    const out = map.values[slot]
+    const empty_node: LinkedMapNode = { prev: none_slot, next: none_slot, active: false }
+
+    unlink(map, slot)
+
+    map.keys[slot] = null
+    map.values[slot] = null
+    map.nodes[slot] = empty_node
+    map.index = map.index.delete(key).value
+    map.count -= 1
+    map.free = map.free.push(slot).value
+
+    return out
+}

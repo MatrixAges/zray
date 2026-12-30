@@ -1,7 +1,23 @@
 import process from "std:process"
 import time from "std:time"
 
-import { dequeWindow, heapD4Update, linkedListChurn, lruDualBound } from "./rows"
+import {
+    biMapChurn,
+    bitVectorRankSelect,
+    bloomFilterBlocked,
+    circularBufferRing,
+    dequeWindow,
+    disjointSetUf,
+    heapD4Update,
+    linkedHashMapOrder,
+    linkedListChurn,
+    lruDualBound,
+    multiMapChains,
+    multiSetOps,
+    sparseMapOps,
+    sparseSetOps,
+    topKStream
+} from "./rows"
 
 export type Input = void
 
@@ -45,6 +61,28 @@ function runRow(name: string): u64 {
             return lruDualBound()
         case "heap_d4_update":
             return heapD4Update()
+        case "circular_buffer_ring":
+            return circularBufferRing()
+        case "linked_hash_map_order":
+            return linkedHashMapOrder()
+        case "top_k_stream":
+            return topKStream()
+        case "multi_map_chains":
+            return multiMapChains()
+        case "multi_set_ops":
+            return multiSetOps()
+        case "bi_map_churn":
+            return biMapChurn()
+        case "disjoint_set_uf":
+            return disjointSetUf()
+        case "sparse_set_ops":
+            return sparseSetOps()
+        case "sparse_map_ops":
+            return sparseMapOps()
+        case "bit_vector_rank_select":
+            return bitVectorRankSelect()
+        case "bloom_filter_blocked":
+            return bloomFilterBlocked()
         default:
             throw error.UnknownRow
     }

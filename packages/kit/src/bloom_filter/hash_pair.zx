@@ -1,0 +1,36 @@
+export default function hashPair(kind_u64: bool, key: u64, data: u8[]): [u64, u64] {
+    if (kind_u64) {
+        const h1 = mix64(key +% 0x9e3779b97f4a7c15)
+        const h2 = mix64(key ^ 0x517cc1b727220a95) | 1
+
+        return [h1, h2]
+    }
+
+    const acc = fnv1a64(data)
+    const h1 = mix64(acc)
+    const h2 = mix64(acc ^ 0x517cc1b727220a95) | 1
+
+    return [h1, h2]
+}
+
+function mix64(x0: u64): u64 {
+    const a = (x0 ^ (x0 >> 30)) *% 0xbf58476d1ce4e5b9
+    const b = (a ^ (a >> 27)) *% 0x94d049bb133111eb
+
+    return b ^ (b >> 31)
+}
+
+function fnv1a64(data: u8[]): u64 {
+    const len = data.length
+
+    return loop({ i: 0, acc: 0xcbf29ce484222325 }, {
+        while: s => s.i < len,
+        next: s => {
+            const byte: u64 = data[s.i]
+
+            s.acc = (s.acc ^ byte) *% 0x100000001b3
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}

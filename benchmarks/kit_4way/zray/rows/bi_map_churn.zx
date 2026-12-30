@@ -1,0 +1,83 @@
+import {
+    deleteByLeft,
+    deleteByRight,
+    empty,
+    getByLeft,
+    getByRight,
+    set
+} from "kit/bi_map"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { BiMap } from "kit/bi_map"
+
+export type Input = void
+
+export type Output = u64
+
+export default function biMapChurn(): Output {
+    const bm0: BiMap<u64, u64> = empty()
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const done = loop({ i: 0, acc: init_acc, bm: bm0 }, {
+        while: s => s.i < 100000,
+        next: s => {
+            const r = mix(s.i +% 0x2545f4914f6cdd1d)
+            const left = (r >> 8) & 1023
+            const right = ((r >> 20) & 1023) + 10000
+            const op = r & 7
+
+            if (op < 4) {
+                set(mut s.bm, left, right)
+            } else if (op == 4) {
+                const v = getByLeft(s.bm, left)
+
+                if (v.is_not_null) {
+                    s.acc = fold({ acc: s.acc, x: v })
+                }
+            } else if (op == 5) {
+                const v = getByRight(s.bm, right)
+
+                if (v.is_not_null) {
+                    s.acc = fold({ acc: s.acc, x: v })
+                }
+            } else if (op == 6) {
+                const v = deleteByLeft(mut s.bm, left)
+
+                if (v.is_not_null) {
+                    s.acc = fold({ acc: s.acc, x: v })
+                }
+            } else {
+                const v = deleteByRight(mut s.bm, right)
+
+                if (v.is_not_null) {
+                    s.acc = fold({ acc: s.acc, x: v })
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, bm: s.bm })
+    })
+
+    const probed = loop({ k: 0, acc: done.acc, live: 0 }, {
+        while: s => s.k < 1024,
+        next: s => {
+            const v = getByLeft(done.bm, s.k)
+
+            if (v.is_not_null) {
+                s.live += 1
+                s.acc = fold({ acc: s.acc, x: (s.k << 16) ^ v })
+            }
+
+            s.k += 1
+        },
+        return: s => ({ acc: s.acc, live: s.live })
+    })
+
+    const acc_fwd = fold({ acc: probed.acc, x: done.bm.forward.size })
+    const acc_inv = fold({ acc: acc_fwd, x: done.bm.inverse.size })
+
+    return fold({ acc: acc_inv, x: probed.live })
+}

@@ -1,0 +1,36 @@
+import type { MultiSet } from "./model"
+
+export default function intersectWith<K>(a: MultiSet<K>, b: MultiSet<K>): MultiSet<K> {
+    if (a.counts.size <= b.counts.size) {
+        return intersectOrdered(a, b)
+    }
+
+    return intersectOrdered(b, a)
+}
+
+function intersectOrdered<K>(small: MultiSet<K>, large: MultiSet<K>): MultiSet<K> {
+    const keys = small.counts.keys
+    const vals = small.counts.values
+    const init_counts: Map<K, u64> = Map.empty()
+
+    return loop({ i: 0, counts: init_counts, total: 0 }, {
+        while: s => s.i < keys.length,
+        next: s => {
+            const k = keys[s.i]
+            const lv = large.counts.get(k).or_zero
+
+            if (lv.is_not_zero) {
+                const sv = vals[s.i]
+                const shared = sv < lv ? sv : lv
+
+                if (shared.is_not_zero) {
+                    s.counts = s.counts.set(k, shared).value
+                    s.total += shared
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ counts: s.counts, total: s.total })
+    })
+}

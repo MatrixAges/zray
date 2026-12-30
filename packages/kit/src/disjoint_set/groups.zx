@@ -1,0 +1,33 @@
+import find from "./find"
+
+import type { DisjointSet } from "./model"
+
+export default function groups(mut ds: DisjointSet): u32[][] {
+    const total = ds.parent.length
+    const start: u32 = 0
+    const root_to_group: Map<u32, u32> = Map.empty()
+    const out: u32[][] = []
+
+    return loop({ i: start, root_to_group, out }, {
+        while: s => s.i < total,
+        next: s => {
+            const root = find(ds, s.i)
+            const existing = s.root_to_group.get(root)
+
+            if (existing.is_not_null) {
+                mut bucket = s.out[existing]
+
+                bucket = bucket.push(s.i).value
+            } else {
+                const initial_group: u32[] = [s.i]
+                const [next_out, next_idx] = s.out.append(initial_group)
+
+                s.out = next_out
+                s.root_to_group = s.root_to_group.set(root, next_idx).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

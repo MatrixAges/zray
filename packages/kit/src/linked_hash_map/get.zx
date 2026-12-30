@@ -1,0 +1,11 @@
+import type { LinkedHashMap } from "./model"
+
+export default function get<K, V>(map: LinkedHashMap<K, V>, key: K): V? {
+    const slot = map.index.get(key)
+
+    if (slot.is_null) {
+        return null
+    }
+
+    return map.values[slot]
+}

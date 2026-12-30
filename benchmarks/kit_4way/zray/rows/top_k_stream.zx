@@ -1,0 +1,50 @@
+import { create, offer, toSortedDesc } from "kit/top_k"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { TopK } from "kit/top_k"
+
+export type Input = void
+
+export type Output = u64
+
+export default function topKStream(): Output {
+    const tk0: TopK<u64> = create(64)
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const done = loop({
+        i: 0,
+        acc: init_acc,
+        accepted: 0,
+        tk: tk0
+    }, {
+        while: s => s.i < 200000,
+        next: s => {
+            const r = mix(s.i +% 0x94d049bb133111eb)
+            const score = ((r & 1023) + (s.i >> 10)).to_f64
+            const accepted = offer(mut s.tk, score, r)
+
+            if (accepted) {
+                s.accepted += 1
+            }
+
+            s.i += 1
+        },
+        return: s => ({ acc: fold({ acc: s.acc, x: s.accepted }), tk: s.tk })
+    })
+
+    const sorted = toSortedDesc(done.tk)
+
+    return loop({ idx: 0, acc: done.acc }, {
+        while: s => s.idx < sorted.length,
+        next: s => {
+            const item = sorted[s.idx]
+            const a1 = fold({ acc: s.acc, x: item.score.try_u64.or_zero })
+
+            s.acc = fold({ acc: a1, x: item.value })
+            s.idx += 1
+        },
+        return: s => fold({ acc: s.acc, x: sorted.length })
+    })
+}

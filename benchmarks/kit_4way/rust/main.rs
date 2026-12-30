@@ -1,3 +1,5 @@
+mod kit2;
+
 use std::collections::HashMap;
 use std::env;
 use std::time::Instant;
@@ -685,6 +687,21 @@ fn main() {
         "deque_window" => run_row("deque_window", row_deque_window),
         "lru_dual_bound" => run_row("lru_dual_bound", row_lru_dual_bound),
         "heap_d4_update" => run_row("heap_d4_update", row_heap_d4_update),
+        "circular_buffer_ring" => run_row("circular_buffer_ring", kit2::row_circular_buffer_ring),
+        "linked_hash_map_order" => {
+            run_row("linked_hash_map_order", kit2::row_linked_hash_map_order)
+        }
+        "top_k_stream" => run_row("top_k_stream", kit2::row_top_k_stream),
+        "multi_map_chains" => run_row("multi_map_chains", kit2::row_multi_map_chains),
+        "multi_set_ops" => run_row("multi_set_ops", kit2::row_multi_set_ops),
+        "bi_map_churn" => run_row("bi_map_churn", kit2::row_bi_map_churn),
+        "disjoint_set_uf" => run_row("disjoint_set_uf", kit2::row_disjoint_set_uf),
+        "sparse_set_ops" => run_row("sparse_set_ops", kit2::row_sparse_set_ops),
+        "sparse_map_ops" => run_row("sparse_map_ops", kit2::row_sparse_map_ops),
+        "bit_vector_rank_select" => {
+            run_row("bit_vector_rank_select", kit2::row_bit_vector_rank_select)
+        }
+        "bloom_filter_blocked" => run_row("bloom_filter_blocked", kit2::row_bloom_filter_blocked),
         other => {
             eprintln!("unknown row: {}", other);
             std::process::exit(2);

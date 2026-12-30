@@ -1,0 +1,14 @@
+import type { BitVector } from "./model"
+
+export default function create(bit_len: u64): BitVector {
+    const word_count = (bit_len + 63) >> 6
+    const words: u64[] = Array.filled(word_count, 0)
+    const blocks: u64[] = []
+
+    return {
+        words,
+        blocks,
+        bit_len,
+        indexed: false
+    }
+}

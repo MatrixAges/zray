@@ -1,0 +1,11 @@
+import type { MultiMap } from "./model"
+
+export default function countOf<K, V>(mm: MultiMap<K, V>, key: K): u32 {
+    const span = mm.spans.get(key)
+
+    if (span.is_null) {
+        return 0
+    }
+
+    return span.count
+}

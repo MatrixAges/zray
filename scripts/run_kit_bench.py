@@ -23,6 +23,17 @@ ALL_ROWS = [
     "deque_window",
     "lru_dual_bound",
     "heap_d4_update",
+    "circular_buffer_ring",
+    "linked_hash_map_order",
+    "top_k_stream",
+    "multi_map_chains",
+    "multi_set_ops",
+    "bi_map_churn",
+    "disjoint_set_uf",
+    "sparse_set_ops",
+    "sparse_map_ops",
+    "bit_vector_rank_select",
+    "bloom_filter_blocked",
 ]
 
 ROW_FILES = {
@@ -30,6 +41,17 @@ ROW_FILES = {
     "deque_window": "rows/deque_window.zx",
     "lru_dual_bound": "rows/lru_dual_bound.zx",
     "heap_d4_update": "rows/heap_d4_update.zx",
+    "circular_buffer_ring": "rows/circular_buffer_ring.zx",
+    "linked_hash_map_order": "rows/linked_hash_map_order.zx",
+    "top_k_stream": "rows/top_k_stream.zx",
+    "multi_map_chains": "rows/multi_map_chains.zx",
+    "multi_set_ops": "rows/multi_set_ops.zx",
+    "bi_map_churn": "rows/bi_map_churn.zx",
+    "disjoint_set_uf": "rows/disjoint_set_uf.zx",
+    "sparse_set_ops": "rows/sparse_set_ops.zx",
+    "sparse_map_ops": "rows/sparse_map_ops.zx",
+    "bit_vector_rank_select": "rows/bit_vector_rank_select.zx",
+    "bloom_filter_blocked": "rows/bloom_filter_blocked.zx",
 }
 
 ROW_RE = re.compile(r"^ROW\s+(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$", re.MULTILINE)

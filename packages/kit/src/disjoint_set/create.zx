@@ -1,0 +1,16 @@
+import type { DisjointSet } from "./model"
+
+export default function create(count: u32): DisjointSet {
+    const start: u32 = 0
+    const parent: u32[] = Array.filled(count, 0)
+    const sizes: u32[] = Array.filled(count, 1)
+
+    return loop({ i: start, parent }, {
+        while: s => s.i < count,
+        next: s => {
+            s.parent[s.i] = s.i
+            s.i += 1
+        },
+        return: s => ({ parent: s.parent, sizes, components: count })
+    })
+}
