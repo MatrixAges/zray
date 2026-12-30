@@ -1,0 +1,48 @@
+import allocBranch from "./alloc_branch"
+import { none_node } from "./model"
+
+import type { VecTriePool } from "./model"
+
+export default function copyBranch<T>(
+    mut pool: VecTriePool<T>,
+    spec: {
+        old_id: u32,
+        level: u32,
+        tx: u32,
+        slot: u32,
+        replacement: u32
+    }
+): u32 {
+    const new_id = allocBranch(pool, spec.tx)
+    const old_id64: u64 = spec.old_id
+    const new_id64: u64 = new_id
+    const old_off = old_id64 << 5
+    const new_off = new_id64 << 5
+    const zero_u32: u32 = 0
+    const children_are_branches = spec.level > 5
+
+    loop({ j: zero_u32 }, {
+        while: st => st.j < 32,
+        next: st => {
+            if (st.j == spec.slot) {
+                pool.branch_children[new_off + st.j] = spec.replacement
+            } else {
+                const ch = pool.branch_children[old_off + st.j]
+
+                pool.branch_children[new_off + st.j] = ch
+
+                if (ch != none_node) {
+                    if (children_are_branches) {
+                        pool.branch_rc[ch] += 1
+                    } else {
+                        pool.leaf_rc[ch] += 1
+                    }
+                }
+            }
+
+            st.j += 1
+        }
+    })
+
+    return new_id
+}

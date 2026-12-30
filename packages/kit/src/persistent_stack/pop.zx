@@ -1,0 +1,21 @@
+import { none_node } from "./model"
+
+import type { StackPopResult, StackPool, StackSnap } from "./model"
+
+export default function pop<T>(
+    mut pool: StackPool<T>,
+    snap: StackSnap
+): StackPopResult<T> {
+    if (snap.head == none_node) {
+        return { snap: pool.empty_snap, value: null }
+    }
+
+    const val = pool.values[snap.head]
+    const next_head = pool.next_node[snap.head]
+
+    if (next_head != none_node) {
+        pool.rc[next_head] += 1
+    }
+
+    return { snap: { head: next_head, len: snap.len - 1 }, value: val }
+}

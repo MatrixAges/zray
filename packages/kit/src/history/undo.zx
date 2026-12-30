@@ -1,0 +1,19 @@
+import type { History } from "./model"
+
+export default function undo<S>(mut h: History<S>): bool {
+    if (h.count.is_zero) {
+        return false
+    }
+
+    h.future = h.future.push(h.present).value
+    h.count -= 1
+
+    const h64: u64 = h.head
+    const c64: u64 = h.count
+    const max64: u64 = h.max_history
+    const idx = ((h64 + c64) % max64).try_u32.or_zero
+
+    h.present = h.past[idx]
+
+    return true
+}

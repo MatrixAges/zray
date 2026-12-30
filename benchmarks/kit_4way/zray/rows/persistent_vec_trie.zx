@@ -1,0 +1,144 @@
+import {
+    beginBatch,
+    commitBatch,
+    createPool,
+    get,
+    pop,
+    push,
+    pushMut,
+    releaseSnap,
+    set
+} from "kit/persistent_vec"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { VecSnap, VecTriePool } from "kit/persistent_vec"
+
+export type Input = void
+
+export type Output = u64
+
+export default function persistentVecTrie(): Output {
+    const init_acc: u64 = 0xcbf29ce484222325
+    const base_count: u64 = 32768
+    const set_count: u64 = 1000
+    const pp_count: u64 = 500
+    const read_count: u64 = 4000
+    const pool0: VecTriePool<u64> = createPool()
+    const empty = copy(pool0.empty_snap)
+
+    mut p_init = pool0
+
+    const batch0 = beginBatch(mut p_init, empty)
+
+    const base_res = loop({ pool: p_init, batch: batch0, i: 0 }, {
+        while: s => s.i < base_count,
+        next: s => {
+            pushMut(mut s.pool, mut s.batch, mix(s.i + 202))
+            s.i += 1
+        },
+        return: s => {
+            const snap = commitBatch(mut s.pool, s.batch)
+
+            return { pool: s.pool, snap }
+        }
+    })
+
+    const snaps0: VecSnap[] = Array.withCapacity(set_count + pp_count)
+
+    const after_sets = loop({
+        pool: base_res.pool,
+        cur: base_res.snap,
+        snaps: snaps0,
+        i: 0,
+        acc: fold({ acc: init_acc, x: base_res.snap.len })
+    }, {
+        while: s => s.i < set_count,
+        next: s => {
+            const idx = (mix(s.i +% 0x9e3779b97f4a7c15) % base_count).trunc_u32
+            const next = set(
+                mut s.pool,
+                s.cur,
+                idx,
+                mix(s.i + 50000)
+            )
+
+            s.acc = fold({ acc: s.acc, x: next.len })
+            s.snaps = s.snaps.appendAssumeCapacity(next)
+            s.cur = next
+            s.i += 1
+        },
+        return: s => ({
+            pool: s.pool,
+            cur: s.cur,
+            snaps: s.snaps,
+            acc: s.acc
+        })
+    })
+
+    const after_pp = loop({
+        pool: after_sets.pool,
+        cur: after_sets.cur,
+        snaps: after_sets.snaps,
+        i: 0,
+        acc: after_sets.acc
+    }, {
+        while: s => s.i < pp_count,
+        next: s => {
+            if (s.i.is_even) {
+                const next = push(mut s.pool, s.cur, mix(s.i + 60000))
+
+                s.acc = fold({ acc: s.acc, x: next.len })
+                s.snaps = s.snaps.appendAssumeCapacity(next)
+                s.cur = next
+            } else {
+                const res = pop(mut s.pool, s.cur)
+                const a1 = fold({ acc: s.acc, x: res.snap.len })
+
+                s.acc = fold({ acc: a1, x: res.value.or_zero })
+                s.snaps = s.snaps.appendAssumeCapacity(res.snap)
+                s.cur = res.snap
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            pool: s.pool,
+            cur: s.cur,
+            snaps: s.snaps,
+            acc: s.acc
+        })
+    })
+
+    const after_reads = loop({ q: 0, acc: after_pp.acc }, {
+        while: s => s.q < read_count,
+        next: s => {
+            const idx = (mix(s.q +% 0x2545f4914f6cdd1d) % base_count).trunc_u32
+            const v_base = get(after_pp.pool, base_res.snap, idx)
+            const v_cur = get(after_pp.pool, after_pp.cur, idx)
+            const a1 = fold({ acc: s.acc, x: v_base.or_zero })
+
+            s.acc = fold({ acc: a1, x: v_cur.or_zero })
+            s.q += 1
+        },
+        return: s => s.acc
+    })
+
+    const freed = loop({ pool: after_pp.pool, i: 0 }, {
+        while: s => s.i < after_pp.snaps.length,
+        next: s => {
+            releaseSnap(mut s.pool, after_pp.snaps[s.i])
+            s.i += 1
+        },
+        return: s => {
+            releaseSnap(mut s.pool, base_res.snap)
+
+            return s.pool
+        }
+    })
+
+    const with_br = fold({ acc: after_reads, x: freed.live_branches })
+
+    return fold({ acc: with_br, x: freed.live_leaves })
+}

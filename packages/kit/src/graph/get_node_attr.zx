@@ -1,0 +1,9 @@
+import type { Graph } from "./model"
+
+export default function getNodeAttr<K, N, E>(g: Graph<K, N, E>, id: u32): N? {
+    if (id >= g.node_active.length || !g.node_active[id]) {
+        return null
+    }
+
+    return g.node_attrs[id]
+}

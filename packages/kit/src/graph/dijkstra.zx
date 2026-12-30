@@ -1,0 +1,94 @@
+import { emptyMin, none_pos, pop, push, updatePriority } from "../heap"
+import { none_id } from "./model"
+
+import type { MinHeap } from "../heap"
+import type { CsrGraph, DijkstraResult } from "./model"
+
+export default function dijkstra(csr: CsrGraph, start: u32): DijkstraResult {
+    const n: u64 = csr.node_count
+    const dist_init: f64[] = Array.filled(n, 1e300)
+    const prev_init: u32[] = Array.filled(n, none_id)
+    const slot_init: u32[] = Array.filled(n, none_pos)
+    const pq_init: MinHeap<u32> = emptyMin()
+
+    if (start >= csr.node_count) {
+        return { dist: dist_init, prev: prev_init }
+    }
+
+    mut dist = dist_init
+    mut heap_slot = slot_init
+    mut pq = pq_init
+
+    dist[start] = 0.0
+    heap_slot[start] = push(mut pq, 0.0, start)
+
+    return loop({
+        pq,
+        dist,
+        prev: prev_init,
+        heap_slot
+    }, {
+        while: s => s.pq.entries.is_not_empty,
+        next: s => {
+            const item = pop(mut s.pq)
+
+            if (item.is_not_null) {
+                const u = item.value
+                const popped_dist = item.priority
+
+                s.heap_slot[u] = none_pos
+
+                if (popped_dist <= s.dist[u]) {
+                    relaxNeighbors(csr, u, mut s)
+                }
+            }
+        },
+        return: s => ({ dist: s.dist, prev: s.prev })
+    })
+}
+
+function relaxNeighbors(
+    csr: CsrGraph,
+    u: u32,
+    mut st: {
+        pq: MinHeap<u32>,
+        dist: f64[],
+        prev: u32[],
+        heap_slot: u32[]
+    }
+): void {
+    const start_edge = csr.offsets[u]
+    const end_edge = csr.offsets[u + 1]
+    const base_dist = st.dist[u]
+
+    loop({ e: start_edge }, {
+        while: s => s.e < end_edge,
+        next: s => {
+            const v = csr.targets[s.e]
+            const w = csr.weights[s.e]
+
+            if (w >= 0.0) {
+                const cand = base_dist + w
+
+                if (cand < st.dist[v]) {
+                    st.dist[v] = cand
+                    st.prev[v] = u
+
+                    const slot = st.heap_slot[v]
+
+                    if (slot == none_pos) {
+                        st.heap_slot[v] = push(st.pq, cand, v)
+                    } else {
+                        const updated = updatePriority(st.pq, slot, cand)
+
+                        if (!updated) {
+                            st.heap_slot[v] = push(st.pq, cand, v)
+                        }
+                    }
+                }
+            }
+
+            s.e += 1
+        }
+    })
+}

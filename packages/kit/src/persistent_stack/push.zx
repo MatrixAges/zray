@@ -1,0 +1,37 @@
+import { none_node } from "./model"
+
+import type { StackPool, StackSnap } from "./model"
+
+export default function push<T>(
+    mut pool: StackPool<T>,
+    snap: StackSnap,
+    value: T
+): StackSnap {
+    if (snap.head != none_node) {
+        pool.rc[snap.head] += 1
+    }
+
+    if (pool.free_nodes.is_not_empty) {
+        const [next_free, recycled] = pool.free_nodes.pop()
+
+        pool.free_nodes = next_free
+
+        if (recycled.is_not_null) {
+            pool.values[recycled] = value
+            pool.next_node[recycled] = snap.head
+            pool.rc[recycled] = 1
+            pool.live_nodes += 1
+
+            return { head: recycled, len: snap.len + 1 }
+        }
+    }
+
+    const [next_vals, id] = pool.values.append(value)
+
+    pool.values = next_vals
+    pool.next_node = pool.next_node.push(snap.head).value
+    pool.rc = pool.rc.push(1).value
+    pool.live_nodes += 1
+
+    return { head: id, len: snap.len + 1 }
+}

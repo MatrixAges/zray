@@ -1,0 +1,66 @@
+import freeBlock from "./free_block"
+import { none_node } from "./model"
+import readChild from "./read_child"
+
+import type { HamtSetPool } from "./model"
+
+export default function releaseNode<K>(mut pool: HamtSetPool<K>, node: u32): void {
+    if (node == none_node) {
+        return
+    }
+
+    const stack: u32[] = [node]
+
+    loop({ stack }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [next_stack, cur] = s.stack.pop()
+
+            s.stack = next_stack
+
+            if (cur.is_not_null && cur != none_node) {
+                const cur_rc = pool.rc[cur]
+
+                if (cur_rc.is_positive) {
+                    const next_rc = cur_rc - 1
+
+                    pool.rc[cur] = next_rc
+
+                    if (next_rc.is_zero) {
+                        if (pool.is_leaf[cur]) {
+                            pool.free_nodes = pool.free_nodes.push(cur).value
+                            pool.live_nodes -= 1
+                        } else {
+                            const bm = pool.bitmap[cur]
+                            const cls = pool.child_class[cur]
+                            const base = pool.child_base[cur]
+                            const count = bm.ones_count
+                            const zero_idx: u32 = 0
+
+                            s.stack = loop({ i: zero_idx, out: s.stack }, {
+                                while: st => st.i < count,
+                                next: st => {
+                                    const ch = readChild(
+                                        pool,
+                                        cls,
+                                        base,
+                                        st.i
+                                    )
+
+                                    st.out = st.out.push(ch).value
+                                    st.i += 1
+                                },
+                                return: st => st.out
+                            })
+                            freeBlock(pool, cls, base)
+                            pool.bitmap[cur] = 0
+                            pool.child_base[cur] = none_node
+                            pool.free_nodes = pool.free_nodes.push(cur).value
+                            pool.live_nodes -= 1
+                        }
+                    }
+                }
+            }
+        }
+    })
+}

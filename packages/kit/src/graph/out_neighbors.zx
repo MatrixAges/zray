@@ -1,0 +1,42 @@
+import { none_id } from "./model"
+
+import type { Graph } from "./model"
+
+export default function outNeighbors<K, N, E>(g: Graph<K, N, E>, u: u32): Seq<u32> {
+    if (u < g.node_active.length && g.node_active[u]) {
+        loop({
+            cur: g.out_head[u]
+        }, {
+            while: s => s.cur != none_id,
+            next: s => {
+                const e = g.edges[s.cur]
+
+                if (e.active) {
+                    yield e.to
+                }
+
+                s.cur = e.next_out
+            }
+        })
+
+        loop({
+            cur: g.in_head[u]
+        }, {
+            while: s => s.cur != none_id,
+            next: s => {
+                const e = g.edges[s.cur]
+                const emit = (
+                    - e.active
+                    - and !e.directed
+                    - and e.from != u
+                )
+
+                if (emit) {
+                    yield e.from
+                }
+
+                s.cur = e.next_in
+            }
+        })
+    }
+}

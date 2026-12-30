@@ -1,0 +1,199 @@
+import allocBlock from "./alloc_block"
+import allocInternal from "./alloc_internal"
+import freeBlock from "./free_block"
+import readChild from "./read_child"
+import rebuildPath from "./rebuild_path"
+import releaseNode from "./release_node"
+import writeChild from "./write_child"
+
+import type { HamtSetPool, SetBatch } from "./model"
+
+export default function removeChild<K>(
+    mut pool: HamtSetPool<K>,
+    mut batch: SetBatch,
+    spec: {
+        parent: u32,
+        slot: u32,
+        bit: u32,
+        path_nodes: u32[],
+        path_slots: u32[]
+    }
+): void {
+    const old_bm = pool.bitmap[spec.parent]
+    const old_cls = pool.child_class[spec.parent]
+    const old_base = pool.child_base[spec.parent]
+    const old_owner = pool.owner_tx[spec.parent]
+    const old_rc = pool.rc[spec.parent]
+    const old_count = old_bm.ones_count
+    const new_bm = old_bm ^ spec.bit
+    const new_count = old_count - 1
+    const new_cls = classForCount(new_count)
+    const owned = old_owner == batch.tx && old_rc == 1
+
+    if (owned) {
+        const old_ch = readChild(
+            pool,
+            old_cls,
+            old_base,
+            spec.slot
+        )
+
+        if (new_cls == old_cls) {
+            shiftLeft(pool, {
+                cls: old_cls,
+                base: old_base,
+                new_count,
+                slot: spec.slot
+            })
+
+            pool.bitmap[spec.parent] = new_bm
+        } else {
+            const new_base = allocBlock(pool, new_cls)
+
+            copyRemoving(pool, {
+                old_cls,
+                old_base,
+                new_cls,
+                new_base,
+                old_count,
+                slot: spec.slot,
+                retain: false
+            })
+
+            freeBlock(pool, old_cls, old_base)
+
+            pool.bitmap[spec.parent] = new_bm
+            pool.child_class[spec.parent] = new_cls
+            pool.child_base[spec.parent] = new_base
+        }
+
+        releaseNode(pool, old_ch)
+
+        return
+    }
+
+    const new_base = allocBlock(pool, new_cls)
+
+    copyRemoving(pool, {
+        old_cls,
+        old_base,
+        new_cls,
+        new_base,
+        old_count,
+        slot: spec.slot,
+        retain: true
+    })
+
+    const new_parent = allocInternal(
+        pool,
+        {
+            bm: new_bm,
+            cls: new_cls,
+            base: new_base,
+            tx: batch.tx
+        }
+    )
+
+    rebuildPath(
+        pool,
+        batch,
+        { nodes: spec.path_nodes, slots: spec.path_slots },
+        new_parent
+    )
+}
+
+function shiftLeft<K>(
+    mut pool: HamtSetPool<K>,
+    spec: {
+        cls: u8,
+        base: u32,
+        new_count: u32,
+        slot: u32
+    }
+): void {
+    loop({ i: spec.slot }, {
+        while: st => st.i < spec.new_count,
+        next: st => {
+            const ch = readChild(
+                pool,
+                spec.cls,
+                spec.base,
+                st.i + 1
+            )
+
+            writeChild(
+                pool,
+                spec.cls,
+                spec.base,
+                st.i,
+                ch
+            )
+            st.i += 1
+        }
+    })
+}
+
+function copyRemoving<K>(
+    mut pool: HamtSetPool<K>,
+    spec: {
+        old_cls: u8,
+        old_base: u32,
+        new_cls: u8,
+        new_base: u32,
+        old_count: u32,
+        slot: u32,
+        retain: bool
+    }
+): void {
+    const zero_idx: u32 = 0
+
+    loop({ j: zero_idx, dst: zero_idx }, {
+        while: st => st.j < spec.old_count,
+        next: st => {
+            if (st.j != spec.slot) {
+                const ch = readChild(
+                    pool,
+                    spec.old_cls,
+                    spec.old_base,
+                    st.j
+                )
+
+                writeChild(
+                    pool,
+                    spec.new_cls,
+                    spec.new_base,
+                    st.dst,
+                    ch
+                )
+
+                if (spec.retain) {
+                    pool.rc[ch] += 1
+                }
+
+                st.dst += 1
+            }
+
+            st.j += 1
+        }
+    })
+}
+
+function classForCount(count: u32): u8 {
+    if (count <= 2) {
+        return 0
+    }
+
+    if (count <= 4) {
+        return 1
+    }
+
+    if (count <= 8) {
+        return 2
+    }
+
+    if (count <= 16) {
+        return 3
+    }
+
+    return 4
+}

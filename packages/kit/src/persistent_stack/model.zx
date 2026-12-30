@@ -1,0 +1,14 @@
+export const none_node: u32 = u32.max
+
+export type StackSnap = { head: u32, len: u32 }
+
+export type StackPopResult<T> = { snap: StackSnap, value: T? }
+
+export type StackPool<T> = {
+    values: T?[],
+    next_node: u32[],
+    rc: u32[],
+    free_nodes: u32[],
+    live_nodes: u64,
+    empty_snap: StackSnap
+}

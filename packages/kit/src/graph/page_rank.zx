@@ -1,0 +1,101 @@
+import type { CsrGraph } from "./model"
+
+export default function pageRank(csr: CsrGraph, damping: f64, iters: u32): f64[] {
+    const n: u64 = csr.node_count
+
+    if (n.is_zero) {
+        return []
+    }
+
+    const n_f = n.to_f64
+    const base = (1.0 - damping) / n_f
+    const rank_init: f64[] = Array.filled(n, 1.0 / n_f)
+    const incoming_init: f64[] = Array.filled(n, 0.0)
+
+    return loop({ iter: 0, rank: rank_init, incoming: incoming_init }, {
+        while: s => s.iter < iters,
+        next: s => {
+            const step = distributeRank(csr, s.rank, s.incoming)
+            const dangling_share = step.dangling_sum / n_f
+            const updated = finalizeRank(
+                s.rank,
+                step.incoming,
+                base + damping * dangling_share,
+                damping
+            )
+
+            s.rank = updated.rank
+            s.incoming = updated.incoming
+            s.iter += 1
+        },
+        return: s => s.rank
+    })
+}
+
+function distributeRank(
+    csr: CsrGraph,
+    rank: f64[],
+    incoming_init: f64[]
+): { incoming: f64[], dangling_sum: f64 } {
+    const n: u64 = csr.node_count
+
+    return loop({
+        u: 0,
+        e: csr.offsets[0],
+        e_end: csr.offsets[1],
+        share: 0.0,
+        dangling_sum: 0.0,
+        incoming: incoming_init
+    }, {
+        while: s => s.u < n,
+        next: s => {
+            if (s.e == csr.offsets[s.u] && s.e == s.e_end) {
+                s.dangling_sum += rank[s.u]
+                s.u += 1
+
+                if (s.u < n) {
+                    s.e = csr.offsets[s.u]
+                    s.e_end = csr.offsets[s.u + 1]
+                }
+            } else if (s.e < s.e_end) {
+                if (s.e == csr.offsets[s.u]) {
+                    const deg = (s.e_end - s.e).to_f64
+
+                    s.share = rank[s.u] / deg
+                }
+
+                const v = csr.targets[s.e]
+
+                s.incoming[v] += s.share
+                s.e += 1
+            } else {
+                s.u += 1
+
+                if (s.u < n) {
+                    s.e = csr.offsets[s.u]
+                    s.e_end = csr.offsets[s.u + 1]
+                }
+            }
+        },
+        return: s => ({ incoming: s.incoming, dangling_sum: s.dangling_sum })
+    })
+}
+
+function finalizeRank(
+    rank_init: f64[],
+    incoming_init: f64[],
+    offset: f64,
+    damping: f64
+): { rank: f64[], incoming: f64[] } {
+    const n = rank_init.length
+
+    return loop({ i: 0, rank: rank_init, incoming: incoming_init }, {
+        while: s => s.i < n,
+        next: s => {
+            s.rank[s.i] = offset + damping * s.incoming[s.i]
+            s.incoming[s.i] = 0.0
+            s.i += 1
+        },
+        return: s => ({ rank: s.rank, incoming: s.incoming })
+    })
+}

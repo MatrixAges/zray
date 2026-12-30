@@ -1,0 +1,37 @@
+import redo from "./redo"
+import undo from "./undo"
+
+import type { History } from "./model"
+
+export default function jumpTo<S>(mut h: History<S>, step_index: u32): bool {
+    const count64: u64 = h.count
+    const total = count64 + 1 + h.future.length
+    const target64: u64 = step_index
+
+    if (target64 >= total) {
+        return false
+    }
+
+    loop({ done: false }, {
+        while: st => !st.done,
+        next: st => {
+            if (step_index < h.count) {
+                const ok = undo(h)
+
+                if (!ok) {
+                    st.done = true
+                }
+            } else if (step_index > h.count) {
+                const ok = redo(h)
+
+                if (!ok) {
+                    st.done = true
+                }
+            } else {
+                st.done = true
+            }
+        }
+    })
+
+    return true
+}

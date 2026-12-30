@@ -1,0 +1,18 @@
+import type { HamtPool } from "./model"
+
+export default function readChild<K, V>(
+    pool: HamtPool<K, V>,
+    cls: u8,
+    base: u32,
+    idx: u32
+): u32 {
+    const pos = base + idx
+
+    return match cls {
+        0 => pool.c2[pos],
+        1 => pool.c4[pos],
+        2 => pool.c8[pos],
+        3 => pool.c16[pos],
+        _ => pool.c32[pos]
+    }
+}

@@ -1,0 +1,31 @@
+import type { History } from "./model"
+
+export default function redo<S>(mut h: History<S>): bool {
+    if (h.future.is_empty) {
+        return false
+    }
+
+    const [next_future, next_item] = h.future.pop()
+
+    h.future = next_future
+
+    if (next_item.is_null) {
+        return false
+    }
+
+    const h64: u64 = h.head
+    const c64: u64 = h.count
+    const max64: u64 = h.max_history
+    const idx = (h64 + c64) % max64
+
+    if (idx < h.past.length) {
+        h.past[idx] = h.present
+    } else {
+        h.past = h.past.push(h.present).value
+    }
+
+    h.count += 1
+    h.present = next_item
+
+    return true
+}

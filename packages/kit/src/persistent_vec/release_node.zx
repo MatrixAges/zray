@@ -1,0 +1,67 @@
+import { none_node } from "./model"
+import releaseLeaf from "./release_leaf"
+
+import type { VecTriePool } from "./model"
+
+export default function releaseNode<T>(
+    mut pool: VecTriePool<T>,
+    root_id: u32,
+    root_level: u32
+): void {
+    if (root_id == none_node) {
+        return
+    }
+
+    const stack: { id: u32, level: u32 }[] = [{ id: root_id, level: root_level }]
+
+    loop({ stack }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [next_stack, entry] = s.stack.pop()
+
+            s.stack = next_stack
+
+            if (entry.is_not_null && entry.id != none_node) {
+                if (entry.level.is_zero) {
+                    releaseLeaf(pool, entry.id)
+                } else {
+                    const cur_rc = pool.branch_rc[entry.id]
+
+                    if (cur_rc.is_positive) {
+                        const next_rc = cur_rc - 1
+
+                        pool.branch_rc[entry.id] = next_rc
+
+                        if (next_rc.is_zero) {
+                            const id64: u64 = entry.id
+                            const off = id64 << 5
+                            const child_level = entry.level - 5
+                            const zero_u64: u64 = 0
+
+                            s.stack = loop({ j: zero_u64, out: s.stack }, {
+                                while: st => st.j < 32,
+                                next: st => {
+                                    const pos = off + st.j
+                                    const ch = pool.branch_children[pos]
+
+                                    if (ch != none_node) {
+                                        st.out = st.out.push({
+                                            id: ch,
+                                            level: child_level
+                                        }).value
+                                        pool.branch_children[pos] = none_node
+                                    }
+
+                                    st.j += 1
+                                },
+                                return: st => st.out
+                            })
+                            pool.free_branches = pool.free_branches.push(entry.id).value
+                            pool.live_branches -= 1
+                        }
+                    }
+                }
+            }
+        }
+    })
+}

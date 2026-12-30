@@ -1,0 +1,100 @@
+import {
+    createPool,
+    pop,
+    push,
+    releaseSnap
+} from "kit/persistent_stack"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { StackPool } from "kit/persistent_stack"
+
+export type Input = void
+
+export type Output = u64
+
+export default function persistentStackShare(): Output {
+    const init_acc: u64 = 0xcbf29ce484222325
+    const base_depth: u64 = 4096
+    const fork_count: u64 = 512
+    const push_count: u64 = 32
+    const pop_count: u64 = 16
+    const pool0: StackPool<u64> = createPool()
+    const empty = copy(pool0.empty_snap)
+
+    const base_res = loop({ pool: pool0, cur: empty, i: 0 }, {
+        while: s => s.i < base_depth,
+        next: s => {
+            const prev = s.cur
+            const next = push(mut s.pool, prev, mix(s.i + 303))
+
+            releaseSnap(mut s.pool, prev)
+            s.cur = next
+            s.i += 1
+        },
+        return: s => ({ pool: s.pool, snap: s.cur })
+    })
+
+    const done = loop({
+        pool: base_res.pool,
+        f: 0,
+        acc: fold({ acc: init_acc, x: base_res.snap.len })
+    }, {
+        while: s => s.f < fork_count,
+        next: s => {
+            const pushed = loop({ pool: s.pool, cur: base_res.snap, p: 0 }, {
+                while: st => st.p < push_count,
+                next: st => {
+                    const prev = st.cur
+                    const seed = (s.f *% 64) + st.p + 10000
+                    const next = push(mut st.pool, prev, mix(seed))
+
+                    if (st.p.is_not_zero) {
+                        releaseSnap(mut st.pool, prev)
+                    }
+
+                    st.cur = next
+                    st.p += 1
+                },
+                return: st => ({ pool: st.pool, cur: st.cur })
+            })
+
+            const popped = loop({
+                pool: pushed.pool,
+                cur: pushed.cur,
+                p: 0,
+                acc: s.acc
+            }, {
+                while: st => st.p < pop_count,
+                next: st => {
+                    const prev = st.cur
+                    const res = pop(mut st.pool, prev)
+
+                    releaseSnap(mut st.pool, prev)
+                    st.acc = fold({ acc: st.acc, x: res.value.or_zero })
+                    st.cur = res.snap
+                    st.p += 1
+                },
+                return: st => {
+                    const final_len = st.cur.len
+
+                    releaseSnap(mut st.pool, st.cur)
+
+                    return { pool: st.pool, acc: fold({ acc: st.acc, x: final_len }) }
+                }
+            })
+
+            s.pool = popped.pool
+            s.acc = popped.acc
+            s.f += 1
+        },
+        return: s => {
+            releaseSnap(mut s.pool, base_res.snap)
+
+            return { pool: s.pool, acc: s.acc }
+        }
+    })
+
+    return fold({ acc: done.acc, x: done.pool.live_nodes })
+}

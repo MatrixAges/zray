@@ -1,0 +1,166 @@
+import mixHash from "./mix_hash"
+import { none_node } from "./model"
+import readChild from "./read_child"
+import rebuildPath from "./rebuild_path"
+import releaseNode from "./release_node"
+import removeChild from "./remove_child"
+
+import type { HamtSetPool, SetBatch } from "./model"
+
+export default function deleteMut<K>(
+    mut pool: HamtSetPool<K>,
+    mut batch: SetBatch,
+    key: K
+): bool {
+    if (batch.root == none_node) {
+        return false
+    }
+
+    const key_id = pool.key_to_id.get(key)
+
+    if (key_id.is_null) {
+        return false
+    }
+
+    const hash = mixHash(key_id)
+    const path_nodes: u32[] = Array.withCapacity(13)
+    const path_slots: u32[] = Array.withCapacity(13)
+    const path_bits: u32[] = Array.withCapacity(13)
+    const zero_depth: u32 = 0
+    const one_u32: u32 = 1
+
+    const res = loop({
+        cur: batch.root,
+        depth: zero_depth,
+        found: false,
+        done: false,
+        path_nodes,
+        path_slots,
+        path_bits
+    }, {
+        while: st => !st.done,
+        next: st => {
+            if (pool.is_leaf[st.cur]) {
+                st.found = pool.leaf_key_id[st.cur] == key_id
+                st.done = true
+            } else {
+                const chunk = chunkAt(hash, st.depth)
+                const bit = one_u32 << chunk
+                const bm = pool.bitmap[st.cur]
+
+                if ((bm & bit).is_zero) {
+                    st.done = true
+                } else {
+                    const slot = (bm & (bit - 1)).ones_count
+                    const cls = pool.child_class[st.cur]
+                    const base = pool.child_base[st.cur]
+
+                    st.path_nodes = st.path_nodes.appendAssumeCapacity(st.cur)
+                    st.path_slots = st.path_slots.appendAssumeCapacity(slot)
+                    st.path_bits = st.path_bits.appendAssumeCapacity(bit)
+                    st.cur = readChild(
+                        pool,
+                        cls,
+                        base,
+                        slot
+                    )
+                    st.depth += 1
+                }
+            }
+        },
+        return: st => st
+    })
+
+    if (!res.found) {
+        return false
+    }
+
+    batch.size -= 1
+
+    if (res.path_nodes.is_empty) {
+        batch.root = none_node
+
+        releaseNode(pool, res.cur)
+
+        return true
+    }
+
+    const parent_idx = res.path_nodes.length - 1
+    const parent = res.path_nodes[parent_idx]
+    const slot = res.path_slots[parent_idx]
+    const bit = res.path_bits[parent_idx]
+    const p_bm = pool.bitmap[parent]
+    const p_cls = pool.child_class[parent]
+    const p_base = pool.child_base[parent]
+    const p_count = p_bm.ones_count
+
+    if (p_count == 2) {
+        const rem_slot: u32 = slot.is_zero ? 1 : 0
+
+        const rem_child = readChild(
+            pool,
+            p_cls,
+            p_base,
+            rem_slot
+        )
+
+        if (pool.is_leaf[rem_child]) {
+            const replace_idx = findCollapseIndex(pool, res.path_nodes, parent_idx)
+
+            pool.rc[rem_child] += 1
+
+            rebuildPath(
+                pool,
+                batch,
+                {
+                    nodes: res.path_nodes.slice(0, replace_idx),
+                    slots: res.path_slots.slice(0, replace_idx)
+                },
+                rem_child
+            )
+
+            return true
+        }
+    }
+
+    removeChild(pool, batch, {
+        parent,
+        slot,
+        bit,
+        path_nodes: res.path_nodes.slice(0, parent_idx),
+        path_slots: res.path_slots.slice(0, parent_idx)
+    })
+
+    return true
+}
+
+function findCollapseIndex<K>(
+    pool: HamtSetPool<K>,
+    path_nodes: u32[],
+    start_idx: u64
+): u64 {
+    return loop({ idx: start_idx, done: false }, {
+        while: st => !st.done,
+        next: st => {
+            if (st.idx.is_zero) {
+                st.done = true
+            } else {
+                const above = path_nodes[st.idx - 1]
+
+                if (pool.bitmap[above].ones_count == 1) {
+                    st.idx -= 1
+                } else {
+                    st.done = true
+                }
+            }
+        },
+        return: st => st.idx
+    })
+}
+
+function chunkAt(hash: u64, depth: u32): u32 {
+    const shift: u32 = depth * 5
+    const mask: u64 = 31
+
+    return ((hash >> shift) & mask).try_u32.or_zero
+}

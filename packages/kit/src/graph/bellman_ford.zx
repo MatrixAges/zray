@@ -1,0 +1,102 @@
+import { none_id } from "./model"
+
+import type { BellmanFordResult, CsrGraph } from "./model"
+
+export default function bellmanFord(csr: CsrGraph, start: u32): BellmanFordResult {
+    const n: u64 = csr.node_count
+    const dist_init: f64[] = Array.filled(n, 1e300)
+    const prev_init: u32[] = Array.filled(n, none_id)
+
+    if (start >= csr.node_count) {
+        return { has_neg_cycle: false, dist: dist_init, prev: prev_init }
+    }
+
+    mut dist = dist_init
+
+    dist[start] = 0.0
+
+    const max_passes = n - 1
+
+    const relaxed = loop({
+        pass: 0,
+        u: 0,
+        e: csr.offsets[0],
+        changed: false,
+        done: false,
+        dist,
+        prev: prev_init
+    }, {
+        while: s => !s.done && s.pass < max_passes,
+        next: s => {
+            if (s.u < n) {
+                const edge_end = csr.offsets[s.u + 1]
+
+                if (s.e < edge_end) {
+                    const base_dist = s.dist[s.u]
+
+                    if (base_dist < 1e299) {
+                        const v = csr.targets[s.e]
+                        const cand = base_dist + csr.weights[s.e]
+
+                        if (cand < s.dist[v]) {
+                            s.dist[v] = cand
+                            s.prev[v] = s.u.trunc_u32
+                            s.changed = true
+                        }
+                    }
+
+                    s.e += 1
+                } else {
+                    s.u += 1
+
+                    if (s.u < n) {
+                        s.e = csr.offsets[s.u]
+                    }
+                }
+            } else if (!s.changed) {
+                s.done = true
+            } else {
+                s.pass += 1
+                s.u = 0
+                s.e = csr.offsets[0]
+                s.changed = false
+            }
+        },
+        return: s => ({ dist: s.dist, prev: s.prev })
+    })
+
+    const has_neg_cycle = loop({
+        u: 0,
+        e: csr.offsets[0],
+        neg: false
+    }, {
+        while: s => !s.neg && s.u < n,
+        next: s => {
+            const edge_end = csr.offsets[s.u + 1]
+
+            if (s.e < edge_end) {
+                const base_dist = relaxed.dist[s.u]
+
+                if (base_dist < 1e299) {
+                    const v = csr.targets[s.e]
+                    const cand = base_dist + csr.weights[s.e]
+
+                    if (cand < relaxed.dist[v]) {
+                        s.neg = true
+                    }
+                }
+
+                s.e += 1
+            } else {
+                s.u += 1
+
+                if (s.u < n) {
+                    s.e = csr.offsets[s.u]
+                }
+            }
+        },
+        return: s => s.neg
+    })
+
+    return { has_neg_cycle, dist: relaxed.dist, prev: relaxed.prev }
+}

@@ -1,27 +1,31 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-30 03:05`
-- **当前状态**：**健康推进中（`6c62c18b` 已连续交付 `LG-1` 与 `LG-2` 两个完整里程碑，当前推进 `plan-694` / `LG-3` 排查单条边界测试越界；附磁盘缓存翻倍预警 `55.5 GB` 与 3 项新 `(g)` 待办 `DX-105..107` 已直接排入 `docs/todos_self_hosted.md`）**
+- **最新更新时间**：`2026-12-30 05:05`
+- **当前状态**：**健康推进中（`6c62c18b` 两小时内连续交付 `LG-3`、`LG-4`、`KIT-1..4` 共 6 个完整里程碑，当前推进 `plan-700` / `KIT-5`；磁盘缓存已回落 `-19.0 GB` 至 `36.5 GB`；附 `smoke_stage1` 墙钟余量收窄至 `0.14s` 轻度预警，已修订 `DX-105` 并新增 `DX-110`）**
 - **目标会话**：`6c62c18b-576d-42b3-a638-561c9ebc0930`（用户手动开启的 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`）。
 
 ## 1. 本周期核查结论与实证变化
 
-1. **【健康推进】自 `01:05` 上轮巡检以来连续完成 2 个完整里程碑（`packages/website/` 零改动）**：
-    - `01:32` 提交 `c6e6fdfdb`（`wave-692` / `LG-1`）：落地 `Kind.TypeParam`/`Kind.TypeTemplate`、具名多参/零参默认导出、Barrel `Seq`/`Cursor` 生成器再导出、泛型 `lint`/`format` 检查、`DX-102` 试点（`import_order.zig`）与 `DX-103` 主症豁免；`AUDIT=PASS (EFF_RX_ZX=+2242, SEED_NET=+0)`，`test-lg1=4/4`、`test-state=149/149`、`test-zx-import-order=141/141`、`compiler test=36s`。
-    - `02:54` 提交 `3aba55edc`（`wave-693` / `LG-2` + `DX-104`）：落地刚性模板预检、双向合一 `unify`、`.zxcir` 模板持久化、全局去重单态化与后序拓扑裁剪、RX `<Call>` 泛型接入、`checkFiltered` UAF 修复及 `DX-104`；`AUDIT=PASS (EFF_RX_ZX=+3550, PROD_ZIG=+849/-22 NET=+827, SEED_NET=+0)`，`compiler test=50s`、`test-lg2=6/6`、`test-state=149/149`、`format:zray:check=PASS`。
-    - 当前正在推进 `plan-694` / `LG-3`：子代理均已通过 `manage_subagents(kill_all)` 正常回收（`07:45Z` 与 `07:58Z`），正定位新边界测试 `188/189` 中唯一一处数组越界（跨 `.zxcir` 去重已一次通过）。
-2. **【中度预警 / `(d)`】`.zig-cache` 磁盘占用翻倍至 `55.5 GB`（较 `21:05` 的 `28.2 GB` 增 `+27.3 GB`）**：
-    - `packages/compiler/.zig-cache` `29G`（`o/` `19G` + `tmp/` `8.4G`）、`packages/test/.zig-cache` `18G`（`o/` `14G` + `tmp/` `2.4G`）、根 `.zig-cache` `5.9G`、`packages/cli/.zig-cache` `2.6G`。
-    - 请在 `LG-3` 三阶段冷自编译与收口完成后按 `skills/build-artifact-cleanup/SKILL.md` 清理 `tmp/`（`10.8G`）与过期 `o/` 产物（切勿在运行中删除）。
-3. **【轻度预警 / `(b)`】单分区 `smoke_stage1` 墙钟余量窄**：
-    - `LG-1` 与 `LG-2` 未单跑 `smoke_stage1`（按计划留至 `LG-3` 晋升统一测）；上次 `w690` 基线 `11.58–11.65s / 265–266MB` 距 `12.0s` 仅余 `0.35s`。`LG-3` 已加 `kind_type_param` 快扫防退化，晋升时必须严格 3× 空载实测过线，不得放宽阈值或传 `--allow-perf-regression`。
-4. **【`(g)` 源码级深挖，已直接更新 `docs/todos_self_hosted.md`】**：
-    - **`DX-103`（原地修订）**：`expression_policy.zx:69-78,115-133` 已豁免 6 个内建 Hooks 使 `test-state` `149/149` 全绿，仅余按词法名匹配而未核验导入来源的尾项待语义层收口。
-    - **`DX-105`（新增）**：`monomorphize/validate_copy.zx:82,102-157` 在自身 BFS 循环内重复调用 `containsOwnedRef` 造成 `O(V*(V+E))` 重复子图扫描，且重复手写 `is_unary`/`directChildSlice`。
-    - **`DX-106`（新增）**：`imported/enter/enter.zx:237-243` 与 `count_params.zx:18-24` 重复扫描 `kind_type_param`，且 `count_params.zx`/`has_type_param.zx` 使用堆上 `u32[]` 线性 `includes` 查重。
-    - **`DX-107`（新增）**：`monomorphize.zig:257-421` 新增 `+421` 行纯手写 Facade 深拷贝胶水（`LG-1` + `LG-2` 合计净增 `+1,001` 行生产 Zig 胶水；核心逻辑仍在 `.rx`/`.zx`，未退回手写 Zig），后续收敛为统一 `ir` 克隆辅助或随 `SH-4` 消解。
+1. **【健康推进】自 `03:05` 上轮巡检以来连续交付 6 个完整里程碑（`packages/website/` 零改动）**：
+    - `03:38` `9ab0ffb1d`（`LG-3`）：单分区 `ReleaseSmall` 三阶段逐字节一致（`16,526,320 B`），3× 空载 `smoke_stage1` `11.83–11.86s` / `272–273MB` 通过并晋升 `stage0`。
+    - `03:44` `0fe94e83e`（`LG-4`）：仓内极简泛型规范同步、`doc_examples_drift_test` 7/7 全绿，正式收口 `AR-14`。
+    - `04:09` `e149615b4`（`KIT-1`）：交付 `packages/kit` 4 类核心泛型试点（51 `.zx`）、四方基准实验室，并修复单态化后调用方与纯 `.zx` 根所有权刷新遗漏。
+    - `04:18` `4c1e93375`（`KIT-2`）：新增 11 类域 I/III 结构（99 `.zx`），15/15 项四方基准零校验和偏差。
+    - `04:34` `883552ee4`（`KIT-3`）：新增 6 类域 II 有序/区间/矩阵结构（113 `.zx`），21/21 项四方基准零偏差。
+    - `04:53` `a746943b5`（`KIT-4`）：新增 10 类域 IV/V 文本/空间结构（94 `.zx`，累计 31 类 / 357 `.zx`），31/31 项四方基准零偏差。
+    - 当前 `plan-700`（`KIT-5`）：图论轨已完成并清理，持久化 HAMT/Vec/Stack/History 轨与基准/测试轨正常推进中；子代理严格遵循 `Gemini Helium (XHigh)` 与 `Workspace="inherit"`，已按期回收。
+2. **【显著改善】`.zig-cache` 磁盘占用回落 `-19.0 GB`**：
+    - 从 `03:05` 的 `55.5 GB` 降至 `36.5 GB`（`packages/compiler/.zig-cache` `20G`、`packages/test/.zig-cache` `12G`、根 `.zig-cache` `4.5G`、`packages/lint/.zig-cache` `11M`）。
+3. **【轻度预警 / `(b)`】单分区 `smoke_stage1` 墙钟余量仅余 `0.14s`**：
+    - 轨迹：`w685` `11.25–11.33s / 264–265MB` → `w690` `11.58–11.65s / 265–266MB` → `w694` `11.83–11.86s / 272–273MB`（距 `12.0s` 硬红线仅剩 `0.14s`，较 `w685` 上浮 `+0.55s`、`+8MB`）。
+    - 下一次涉及 `stage0` 重建前，建议先合入仍未完成的 `DX-106`（消除 `enter.zx`/`count_params.zx` 重复快扫与堆上 `seen`），严禁放宽 `12.0s` 阈值。
+4. **【`(g)` 源码级核实与待办更新（已直接写入 `docs/todos_self_hosted.md`）】**：
+    - **`DX-105`（原地修订）**：`validate_copy.zx:71-74,111` 已在 `LG-3` 改为单遍 `O(V+E)` 内联判定并复用 `isUnary`；条目已收窄为清理 `validate_copy.zx`、`contains_owned_ref.zx`、`has_type_param.zx` 三处重复子切片/单参判定。
+    - **`DX-110`（新增，放宽隐式窄化规则部分标注“待用户确认后启动实现”）**：`packages/kit/src/` 出现 16 处 `.try_u32.or_zero`（`persistent_map`/`persistent_set` 重复 8 份 `chunkAt`，外加 `history`/`heap`），`packages/std/src/bitset/` 15+ 处、`packages/genz/src/analysis/owned_ref/` 4 处；根因是 `integer_mismatch.zx:43-56` 与 `scalar_builtin.zx:117-160` 仅后端 `bounds/` 做区间/位掩码证明（`AR-16`），前端仍迫使开发者对静态不越界值写 `.try_u32.or_zero`（也会把如 `entries.length` 这类真实潜在越界静默吞为 `0`）。
+    - **已排除误报**：`packages/kit/src/` 中 `encoding.decodeUtf8(copy(...))` 经核对 `packages/std/src/encoding_std/decode_utf8.zx:7-13` 确为零拷贝视图，循环内复用可变字节缓冲时 `copy` 具有语义与所有权依据。
+    - **`KIT-6` 探针关注点**（已有任务覆盖，不重复立项）：`interval_tree_stab` 峰值 RSS `11.09` vs `2.50 MiB` Blood（`4.4x`，源码 `stab_indices.zx:10-41` 每次查询在 Arena 内堆叠临时 `stack`/`out` 切片）、`inverted_index_gallop` `7.06` vs `2.30 MiB`、`matrix_ikj_mul` `2.92x` Blood / `1.43x` Zig、`suffix_array_lcp` `2.44x` / `2.82x`、`vp_tree_metric` `1.97x` / `2.01x`。
 
 ## 2. 轻量收口提醒
 
-1. 当前 `LG-3` 定位完边界测试越界后直接推进三阶段不动点与 3× 空载 `smoke_stage1.py`；若墙钟吃紧可顺手按 `DX-105` 把 `validate_copy.zx:82` 改为循环内直判 `Kind.NativeReference && (second & 1) != 0`（单遍 `O(V+E)`）。
-2. `LG-3` 收口后及时清理 `packages/compiler/.zig-cache/tmp`（`8.4G`）与 `packages/test/.zig-cache/tmp`（`2.4G`）及过期 `o/` 产物，保持工作区与磁盘健康。
+1. 当前 `KIT-5` 正常推进即可，无需中断；在 `KIT-5` 中如修改 `heap`/`history` 不再新增无范围证明的静默 `.try_u32.or_zero` 兜底（改用 `integers.narrow` 或明确错误处理）。
+2. 下次重建并晋升 `stage0` 前，优先消化 `DX-106` 守住 `smoke_stage1 <= 12.0s` 预算。

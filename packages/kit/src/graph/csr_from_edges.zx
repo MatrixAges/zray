@@ -1,0 +1,111 @@
+import type { CsrGraph } from "./model"
+
+export default function csrFromEdges(
+    node_count: u32,
+    directed: bool,
+    froms: u32[],
+    tos: u32[],
+    weights: f64[]
+): CsrGraph {
+    if (node_count.is_zero) {
+        return {
+            node_count: 0,
+            directed,
+            offsets: [0],
+            targets: [],
+            weights: []
+        }
+    }
+
+    const n: u64 = node_count
+    const min_ft = froms.length < tos.length ? froms.length : tos.length
+    const edge_len = min_ft < weights.length ? min_ft : weights.length
+    const counts_init: u32[] = Array.filled(n, 0)
+    const offsets_init: u32[] = Array.filled(n + 1, 0)
+
+    const counts = loop({ i: 0, counts: counts_init }, {
+        while: s => s.i < edge_len,
+        next: s => {
+            const u = froms[s.i]
+            const v = tos[s.i]
+
+            if (u < node_count && v < node_count) {
+                s.counts[u] += 1
+
+                if (!directed && u != v) {
+                    s.counts[v] += 1
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.counts
+    })
+
+    const acc_zero: u32 = 0
+
+    const prefix = loop({
+        i: 0,
+        acc: acc_zero,
+        counts,
+        offsets: offsets_init
+    }, {
+        while: s => s.i <= n,
+        next: s => {
+            if (s.i < n) {
+                const c = s.counts[s.i]
+
+                s.counts[s.i] = s.acc
+                s.offsets[s.i] = s.acc
+                s.acc += c
+            } else {
+                s.offsets[n] = s.acc
+            }
+
+            s.i += 1
+        },
+        return: s => ({ counts: s.counts, offsets: s.offsets, total: s.acc })
+    })
+
+    const targets_init: u32[] = Array.filled(prefix.total, 0)
+    const out_weights_init: f64[] = Array.filled(prefix.total, 0.0)
+
+    return loop({
+        i: 0,
+        cursor: prefix.counts,
+        targets: targets_init,
+        out_weights: out_weights_init
+    }, {
+        while: s => s.i < edge_len,
+        next: s => {
+            const u = froms[s.i]
+            const v = tos[s.i]
+            const w = weights[s.i]
+
+            if (u < node_count && v < node_count) {
+                const pos = s.cursor[u]
+
+                s.targets[pos] = v
+                s.out_weights[pos] = w
+                s.cursor[u] = pos + 1
+
+                if (!directed && u != v) {
+                    const rpos = s.cursor[v]
+
+                    s.targets[rpos] = u
+                    s.out_weights[rpos] = w
+                    s.cursor[v] = rpos + 1
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            node_count,
+            directed,
+            offsets: prefix.offsets,
+            targets: s.targets,
+            weights: s.out_weights
+        })
+    })
+}

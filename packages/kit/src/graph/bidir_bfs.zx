@@ -1,0 +1,268 @@
+import { none_id } from "./model"
+
+import type { CsrGraph, PathResult } from "./model"
+
+export default function bidirBfs(csr: CsrGraph, start: u32, goal: u32): PathResult {
+    if (start >= csr.node_count || goal >= csr.node_count) {
+        return { found: false, cost: 1e300, nodes: [] }
+    }
+
+    if (start == goal) {
+        return { found: true, cost: 0.0, nodes: [start] }
+    }
+
+    if (csr.directed) {
+        const rev = buildReverseCsr(csr)
+
+        return runBidir(
+            csr,
+            rev.offsets,
+            rev.targets,
+            start,
+            goal
+        )
+    }
+
+    return runBidir(
+        csr,
+        csr.offsets,
+        csr.targets,
+        start,
+        goal
+    )
+}
+
+function buildReverseCsr(csr: CsrGraph): { offsets: u32[], targets: u32[] } {
+    const n: u64 = csr.node_count
+    const counts_init: u32[] = Array.filled(n, 0)
+    const offsets_init: u32[] = Array.filled(n + 1, 0)
+
+    const counts = loop({ i: 0, counts: counts_init }, {
+        while: s => s.i < csr.targets.length,
+        next: s => {
+            s.counts[csr.targets[s.i]] += 1
+            s.i += 1
+        },
+        return: s => s.counts
+    })
+
+    const acc_zero: u32 = 0
+
+    const prefix = loop({
+        i: 0,
+        acc: acc_zero,
+        counts,
+        offsets: offsets_init
+    }, {
+        while: s => s.i <= n,
+        next: s => {
+            if (s.i < n) {
+                const c = s.counts[s.i]
+
+                s.counts[s.i] = s.acc
+                s.offsets[s.i] = s.acc
+                s.acc += c
+            } else {
+                s.offsets[n] = s.acc
+            }
+
+            s.i += 1
+        },
+        return: s => ({ cursor: s.counts, offsets: s.offsets, total: s.acc })
+    })
+
+    const targets_init: u32[] = Array.filled(prefix.total, 0)
+
+    return loop({
+        u: 0,
+        e: csr.offsets[0],
+        cursor: prefix.cursor,
+        targets: targets_init
+    }, {
+        while: s => s.u < n,
+        next: s => {
+            const edge_end = csr.offsets[s.u + 1]
+
+            if (s.e < edge_end) {
+                const v = csr.targets[s.e]
+                const pos = s.cursor[v]
+
+                s.targets[pos] = s.u.trunc_u32
+                s.cursor[v] = pos + 1
+                s.e += 1
+            } else {
+                s.u += 1
+
+                if (s.u < n) {
+                    s.e = csr.offsets[s.u]
+                }
+            }
+        },
+        return: s => ({ offsets: prefix.offsets, targets: s.targets })
+    })
+}
+
+function runBidir(
+    csr: CsrGraph,
+    rev_offsets: u32[],
+    rev_targets: u32[],
+    start: u32,
+    goal: u32
+): PathResult {
+    const n: u64 = csr.node_count
+    const dist_f_init: u32[] = Array.filled(n, none_id)
+    const dist_b_init: u32[] = Array.filled(n, none_id)
+    const parent_f_init: u32[] = Array.filled(n, none_id)
+    const parent_b_init: u32[] = Array.filled(n, none_id)
+
+    mut dist_f = dist_f_init
+    mut dist_b = dist_b_init
+
+    dist_f[start] = 0
+    dist_b[goal] = 0
+
+    const init_state = {
+        dist_f,
+        dist_b,
+        parent_f: parent_f_init,
+        parent_b: parent_b_init,
+        frontier_f: [start],
+        frontier_b: [goal],
+        meet: none_id
+    }
+
+    const res = loop(init_state, {
+        while: s => {
+            const has_frontiers = (
+                - s.frontier_f.is_not_empty
+                - and s.frontier_b.is_not_empty
+            )
+
+            return s.meet == none_id && has_frontiers
+        },
+        next: s => {
+            if (s.frontier_f.length <= s.frontier_b.length) {
+                const step = expandLevel(
+                    csr.offsets,
+                    csr.targets,
+                    s.frontier_f,
+                    s.dist_b,
+                    { dist: s.dist_f, parent: s.parent_f }
+                )
+
+                s.dist_f = step.dist
+                s.parent_f = step.parent
+                s.frontier_f = step.next_frontier
+                s.meet = step.meet
+            } else {
+                const step = expandLevel(
+                    rev_offsets,
+                    rev_targets,
+                    s.frontier_b,
+                    s.dist_f,
+                    { dist: s.dist_b, parent: s.parent_b }
+                )
+
+                s.dist_b = step.dist
+                s.parent_b = step.parent
+                s.frontier_b = step.next_frontier
+                s.meet = step.meet
+            }
+        },
+        return: s => ({ meet: s.meet, parent_f: s.parent_f, parent_b: s.parent_b })
+    })
+
+    if (res.meet == none_id) {
+        return { found: false, cost: 1e300, nodes: [] }
+    }
+
+    const nodes = reconstructPath(res.meet, res.parent_f, res.parent_b)
+
+    return { found: true, cost: (nodes.length - 1).to_f64, nodes }
+}
+
+function expandLevel(
+    offsets: u32[],
+    targets: u32[],
+    frontier: u32[],
+    other_dist: u32[],
+    own: { dist: u32[], parent: u32[] }
+): {
+    dist: u32[],
+    parent: u32[],
+    next_frontier: u32[],
+    meet: u32
+} {
+    const first = frontier[0]
+    const next_init: u32[] = []
+
+    return loop({
+        idx: 0,
+        e: offsets[first],
+        e_end: offsets[first + 1],
+        dist: own.dist,
+        parent: own.parent,
+        next_frontier: next_init,
+        meet: none_id
+    }, {
+        while: s => {
+            const more = s.e < s.e_end || s.idx + 1 < frontier.length
+
+            return s.meet == none_id && more
+        },
+        next: s => {
+            if (s.e < s.e_end) {
+                const u = frontier[s.idx]
+                const v = targets[s.e]
+
+                s.e += 1
+
+                if (s.dist[v] == none_id) {
+                    s.dist[v] = s.dist[u] + 1
+                    s.parent[v] = u
+                    s.next_frontier = s.next_frontier.push(v).value
+
+                    if (other_dist[v] != none_id) {
+                        s.meet = v
+                    }
+                }
+            } else {
+                s.idx += 1
+
+                const u = frontier[s.idx]
+
+                s.e = offsets[u]
+                s.e_end = offsets[u + 1]
+            }
+        },
+        return: s => ({
+            dist: s.dist,
+            parent: s.parent,
+            next_frontier: s.next_frontier,
+            meet: s.meet
+        })
+    })
+}
+
+function reconstructPath(meet: u32, parent_f: u32[], parent_b: u32[]): u32[] {
+    const left_rev = loop({ cur: meet, buf: [] }, {
+        while: s => s.cur != none_id,
+        next: s => {
+            s.buf = s.buf.push(s.cur).value
+            s.cur = parent_f[s.cur]
+        },
+        return: s => s.buf.reverse().value
+    })
+
+    return loop({
+        cur: parent_b[meet],
+        buf: left_rev
+    }, {
+        while: s => s.cur != none_id,
+        next: s => {
+            s.buf = s.buf.push(s.cur).value
+            s.cur = parent_b[s.cur]
+        },
+        return: s => s.buf
+    })
+}

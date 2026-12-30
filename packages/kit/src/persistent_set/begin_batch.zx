@@ -1,0 +1,13 @@
+import retainSnap from "./retain_snap"
+
+import type { HamtSetPool, SetBatch, SetSnap } from "./model"
+
+export default function beginBatch<K>(mut pool: HamtSetPool<K>, snap: SetSnap): SetBatch {
+    const tx = pool.next_tx
+
+    pool.next_tx += 1
+
+    retainSnap(pool, snap)
+
+    return { root: snap.root, size: snap.size, tx }
+}

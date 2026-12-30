@@ -1,0 +1,15 @@
+import addMut from "./add_mut"
+import beginBatch from "./begin_batch"
+import commitBatch from "./commit_batch"
+
+import type { HamtSetPool, SetSnap } from "./model"
+
+export default function add<K>(mut pool: HamtSetPool<K>, snap: SetSnap, key: K): SetSnap {
+    const batch = beginBatch(pool, snap)
+
+    mut local_batch = batch
+
+    addMut(pool, local_batch, key)
+
+    return commitBatch(pool, local_batch)
+}

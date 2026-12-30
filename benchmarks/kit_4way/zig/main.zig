@@ -2,6 +2,7 @@ const std = @import("std");
 const kit2 = @import("kit2.zig");
 const kit3 = @import("kit3.zig");
 const kit4 = @import("kit4.zig");
+const kit5 = @import("kit5.zig");
 const fnv_init: u64 = 0xcbf29ce484222325;
 const fnv_prime: u64 = 0x100000001b3;
 const none_u32: u32 = std.math.maxInt(u32);
@@ -1114,6 +1115,78 @@ pub fn main(init: std.process.Init) !void {
             const t0 = nowNs(init.io);
 
             ck = try kit4.rowVpTreeMetric(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "graph_csr_algos")) {
+        ck = try kit5.rowGraphCsrAlgos(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit5.rowGraphCsrAlgos(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "persistent_map_hamt")) {
+        ck = try kit5.rowPersistentMapHamt(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit5.rowPersistentMapHamt(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "persistent_set_hamt")) {
+        ck = try kit5.rowPersistentSetHamt(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit5.rowPersistentSetHamt(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "persistent_vec_trie")) {
+        ck = try kit5.rowPersistentVecTrie(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit5.rowPersistentVecTrie(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "persistent_stack_share")) {
+        ck = try kit5.rowPersistentStackShare(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit5.rowPersistentStackShare(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "history_time_travel")) {
+        ck = try kit5.rowHistoryTimeTravel(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit5.rowHistoryTimeTravel(allocator);
 
             const t1 = nowNs(init.io);
 

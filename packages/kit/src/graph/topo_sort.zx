@@ -1,0 +1,74 @@
+import type { CsrGraph, TopoResult } from "./model"
+
+export default function topoSort(csr: CsrGraph): TopoResult {
+    const n: u64 = csr.node_count
+
+    if (n.is_zero) {
+        return { is_dag: true, order: [] }
+    }
+
+    const indeg_init: u32[] = Array.filled(n, 0)
+
+    const indeg = loop({ i: 0, indeg: indeg_init }, {
+        while: s => s.i < csr.targets.length,
+        next: s => {
+            const v = csr.targets[s.i]
+
+            s.indeg[v] += 1
+            s.i += 1
+        },
+        return: s => s.indeg
+    })
+
+    const order_raw: u32[] = Array.withCapacity(n)
+
+    const order_init = loop({ i: 0, order: order_raw }, {
+        while: s => s.i < n,
+        next: s => {
+            if (indeg[s.i].is_zero) {
+                s.order = s.order.appendAssumeCapacity(s.i.trunc_u32)
+            }
+
+            s.i += 1
+        },
+        return: s => s.order
+    })
+
+    if (order_init.is_empty) {
+        return { is_dag: false, order: [] }
+    }
+
+    const first = order_init[0]
+
+    const order = loop({
+        head: 0,
+        edge: csr.offsets[first],
+        edge_end: csr.offsets[first + 1],
+        indeg,
+        order: order_init
+    }, {
+        while: s => s.edge < s.edge_end || s.head + 1 < s.order.length,
+        next: s => {
+            if (s.edge < s.edge_end) {
+                const v = csr.targets[s.edge]
+
+                s.edge += 1
+                s.indeg[v] -= 1
+
+                if (s.indeg[v].is_zero) {
+                    s.order = s.order.appendAssumeCapacity(v)
+                }
+            } else {
+                s.head += 1
+
+                const u = s.order[s.head]
+
+                s.edge = csr.offsets[u]
+                s.edge_end = csr.offsets[u + 1]
+            }
+        },
+        return: s => s.order
+    })
+
+    return { is_dag: order.length == n, order }
+}

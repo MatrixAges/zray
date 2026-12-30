@@ -1,0 +1,22 @@
+import insertEdgeCore from "./insert_edge_core"
+import { GraphMode } from "./model"
+
+import type { Graph } from "./model"
+
+export default function addEdge<K, N, E>(
+    mut g: Graph<K, N, E>,
+    from_key: K,
+    to_key: K,
+    weight: f64,
+    attr: E
+): u32 {
+    const directed = g.mode != GraphMode.Undirected
+
+    return insertEdgeCore(g, {
+        from_key,
+        to_key,
+        weight,
+        attr,
+        directed
+    })
+}

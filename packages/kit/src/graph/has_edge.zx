@@ -1,0 +1,67 @@
+import { none_id } from "./model"
+
+import type { Graph } from "./model"
+
+export default function hasEdge<K, N, E>(
+    g: Graph<K, N, E>,
+    from_key: K,
+    to_key: K
+): bool {
+    const from_opt = g.key_to_id.get(from_key)
+
+    if (from_opt.is_null) {
+        return false
+    }
+
+    const to_opt = g.key_to_id.get(to_key)
+
+    if (to_opt.is_null) {
+        return false
+    }
+
+    const u = from_opt
+    const v = to_opt
+
+    const out_hit = loop({
+        cur: g.out_head[u],
+        found: false
+    }, {
+        while: s => !s.found && s.cur != none_id,
+        next: s => {
+            const e = g.edges[s.cur]
+
+            if (e.active && e.to == v) {
+                s.found = true
+            } else {
+                s.cur = e.next_out
+            }
+        },
+        return: s => s.found
+    })
+
+    if (out_hit) {
+        return true
+    }
+
+    return loop({
+        cur: g.in_head[u],
+        found: false
+    }, {
+        while: s => !s.found && s.cur != none_id,
+        next: s => {
+            const e = g.edges[s.cur]
+            const hit = (
+                - e.active
+                - and !e.directed
+                - and e.from == v
+            )
+
+            if (hit) {
+                s.found = true
+            } else {
+                s.cur = e.next_in
+            }
+        },
+        return: s => s.found
+    })
+}

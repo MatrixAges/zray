@@ -1,0 +1,31 @@
+export const none_node: u32 = u32.max
+
+export type SetSnap = { root: u32, size: u64, tx: u32 }
+
+export type SetBatch = { root: u32, size: u64, tx: u32 }
+
+export type HamtSetPool<K> = {
+    key_to_id: Map<K, u32>,
+    next_key_id: u32,
+    c2: u32[],
+    c4: u32[],
+    c8: u32[],
+    c16: u32[],
+    c32: u32[],
+    free_c2: u32[],
+    free_c4: u32[],
+    free_c8: u32[],
+    free_c16: u32[],
+    free_c32: u32[],
+    bitmap: u32[],
+    child_class: u8[],
+    child_base: u32[],
+    owner_tx: u32[],
+    rc: u32[],
+    is_leaf: bool[],
+    leaf_key_id: u32[],
+    free_nodes: u32[],
+    live_nodes: u64,
+    next_tx: u32,
+    empty_snap: SetSnap
+}

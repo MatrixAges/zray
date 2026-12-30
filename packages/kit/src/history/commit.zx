@@ -1,0 +1,55 @@
+import type { History } from "./model"
+
+export default function commit<S>(mut h: History<S>, next: S): S[] {
+    const evicted_start: S[] = []
+    const zero_idx: u64 = 0
+
+    const drained = loop({ i: zero_idx, out: evicted_start }, {
+        while: st => st.i < h.future.length,
+        next: st => {
+            st.out = st.out.push(h.future[st.i]).value
+            st.i += 1
+        },
+        return: st => st.out
+    })
+
+    h.future = []
+
+    if (h.max_history.is_zero) {
+        const out = drained.push(h.present).value
+
+        h.present = next
+
+        return out
+    }
+
+    if (h.count < h.max_history) {
+        const h64: u64 = h.head
+        const c64: u64 = h.count
+        const max64: u64 = h.max_history
+        const idx = (h64 + c64) % max64
+
+        if (idx < h.past.length) {
+            h.past[idx] = h.present
+        } else {
+            h.past = h.past.push(h.present).value
+        }
+
+        h.count += 1
+        h.present = next
+
+        return drained
+    }
+
+    const evicted = drained.push(h.past[h.head]).value
+
+    h.past[h.head] = h.present
+
+    const h64: u64 = h.head
+    const max64: u64 = h.max_history
+
+    h.head = ((h64 + 1) % max64).try_u32.or_zero
+    h.present = next
+
+    return evicted
+}

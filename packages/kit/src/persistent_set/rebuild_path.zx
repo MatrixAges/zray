@@ -1,0 +1,125 @@
+import allocBlock from "./alloc_block"
+import allocInternal from "./alloc_internal"
+import readChild from "./read_child"
+import releaseNode from "./release_node"
+import writeChild from "./write_child"
+
+import type { HamtSetPool, SetBatch } from "./model"
+
+export default function rebuildPath<K>(
+    mut pool: HamtSetPool<K>,
+    mut batch: SetBatch,
+    path: { nodes: u32[], slots: u32[] },
+    initial_child: u32
+): void {
+    loop({ i: path.nodes.length, child: initial_child, done: false }, {
+        while: st => !st.done,
+        next: st => {
+            if (st.i.is_zero) {
+                const old_root = batch.root
+
+                batch.root = st.child
+                releaseNode(pool, old_root)
+                st.done = true
+            } else {
+                const next_i = st.i - 1
+                const parent = path.nodes[next_i]
+                const slot = path.slots[next_i]
+                const p_owner = pool.owner_tx[parent]
+                const p_rc = pool.rc[parent]
+                const p_cls = pool.child_class[parent]
+                const p_base = pool.child_base[parent]
+                const p_bm = pool.bitmap[parent]
+                const owned = p_owner == batch.tx && p_rc == 1
+
+                if (owned) {
+                    const old_ch = readChild(
+                        pool,
+                        p_cls,
+                        p_base,
+                        slot
+                    )
+
+                    writeChild(
+                        pool,
+                        p_cls,
+                        p_base,
+                        slot,
+                        st.child
+                    )
+                    releaseNode(pool, old_ch)
+                    st.done = true
+                } else {
+                    const count = p_bm.ones_count
+                    const new_base = allocBlock(pool, p_cls)
+
+                    copyReplacingChild(pool, {
+                        cls: p_cls,
+                        old_base: p_base,
+                        new_base,
+                        count,
+                        slot,
+                        child: st.child
+                    })
+                    st.child = allocInternal(
+                        pool,
+                        {
+                            bm: p_bm,
+                            cls: p_cls,
+                            base: new_base,
+                            tx: batch.tx
+                        }
+                    )
+                    st.i = next_i
+                }
+            }
+        }
+    })
+}
+
+function copyReplacingChild<K>(
+    mut pool: HamtSetPool<K>,
+    spec: {
+        cls: u8,
+        old_base: u32,
+        new_base: u32,
+        count: u32,
+        slot: u32,
+        child: u32
+    }
+): void {
+    const zero_idx: u32 = 0
+
+    loop({ j: zero_idx }, {
+        while: st => st.j < spec.count,
+        next: st => {
+            if (st.j == spec.slot) {
+                writeChild(
+                    pool,
+                    spec.cls,
+                    spec.new_base,
+                    st.j,
+                    spec.child
+                )
+            } else {
+                const ch = readChild(
+                    pool,
+                    spec.cls,
+                    spec.old_base,
+                    st.j
+                )
+
+                writeChild(
+                    pool,
+                    spec.cls,
+                    spec.new_base,
+                    st.j,
+                    ch
+                )
+                pool.rc[ch] += 1
+            }
+
+            st.j += 1
+        }
+    })
+}

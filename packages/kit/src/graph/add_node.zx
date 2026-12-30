@@ -1,0 +1,52 @@
+import { none_id } from "./model"
+
+import type { Graph } from "./model"
+
+export default function addNode<K, N, E>(mut g: Graph<K, N, E>, key: K, attr: N): u32 {
+    const existing = g.key_to_id.get(key)
+
+    if (existing.is_not_null) {
+        g.node_attrs[existing] = attr
+
+        return existing
+    }
+
+    const id = allocateNode(g, key, attr)
+
+    g.key_to_id = g.key_to_id.set(key, id).value
+    g.node_count += 1
+
+    return id
+}
+
+function allocateNode<K, N, E>(mut g: Graph<K, N, E>, key: K, attr: N): u32 {
+    if (g.free_nodes.is_not_empty) {
+        const [next_free, recycled] = g.free_nodes.pop()
+
+        g.free_nodes = next_free
+
+        if (recycled.is_not_null) {
+            g.node_keys[recycled] = key
+            g.node_attrs[recycled] = attr
+            g.node_active[recycled] = true
+            g.out_head[recycled] = none_id
+            g.out_tail[recycled] = none_id
+            g.in_head[recycled] = none_id
+            g.in_tail[recycled] = none_id
+
+            return recycled
+        }
+    }
+
+    const [next_keys, id] = g.node_keys.append(key)
+
+    g.node_keys = next_keys
+    g.node_attrs = g.node_attrs.push(attr).value
+    g.node_active = g.node_active.push(true).value
+    g.out_head = g.out_head.push(none_id).value
+    g.out_tail = g.out_tail.push(none_id).value
+    g.in_head = g.in_head.push(none_id).value
+    g.in_tail = g.in_tail.push(none_id).value
+
+    return id
+}

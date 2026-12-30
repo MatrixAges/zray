@@ -1,0 +1,145 @@
+import { none_id } from "./model"
+
+import type { CsrGraph, SccResult } from "./model"
+
+export default function tarjanScc(csr: CsrGraph): SccResult {
+    const n: u64 = csr.node_count
+
+    if (n.is_zero) {
+        return { count: 0, comp_of: [] }
+    }
+
+    const disc: u32[] = Array.filled(n, none_id)
+    const low: u32[] = Array.filled(n, 0)
+    const on_stack: bool[] = Array.filled(n, false)
+    const comp_of: u32[] = Array.filled(n, none_id)
+    const scc_stack: u32[] = Array.withCapacity(n)
+    const frame_nodes: u32[] = Array.withCapacity(n)
+    const frame_edges: u32[] = Array.withCapacity(n)
+
+    const zero_u32: u32 = 0
+
+    const init_state = {
+        disc,
+        low,
+        on_stack,
+        comp_of,
+        scc_stack,
+        frame_nodes,
+        frame_edges,
+        timer: zero_u32,
+        comp_count: zero_u32
+    }
+
+    return loop({ st: init_state, start: 0 }, {
+        while: s => s.st.frame_nodes.is_not_empty || s.start < n,
+        next: s => {
+            if (s.st.frame_nodes.is_empty) {
+                const node = s.start.trunc_u32
+
+                s.start += 1
+
+                if (s.st.disc[node] == none_id) {
+                    pushNode(mut s.st, node, csr.offsets[node])
+                }
+            } else {
+                const top = s.st.frame_nodes.length - 1
+                const u = s.st.frame_nodes[top]
+                const e = s.st.frame_edges[top]
+                const edge_end = csr.offsets[u + 1]
+
+                if (e < edge_end) {
+                    s.st.frame_edges[top] = e + 1
+
+                    const v = csr.targets[e]
+
+                    if (s.st.disc[v] == none_id) {
+                        pushNode(mut s.st, v, csr.offsets[v])
+                    } else if (s.st.on_stack[v] && s.st.disc[v] < s.st.low[u]) {
+                        s.st.low[u] = s.st.disc[v]
+                    }
+                } else {
+                    s.st.frame_nodes = s.st.frame_nodes.pop().value
+                    s.st.frame_edges = s.st.frame_edges.pop().value
+
+                    if (s.st.low[u] == s.st.disc[u]) {
+                        popScc(mut s.st, u)
+                    }
+
+                    if (s.st.frame_nodes.is_not_empty) {
+                        const parent_idx = s.st.frame_nodes.length - 1
+                        const parent = s.st.frame_nodes[parent_idx]
+
+                        if (s.st.low[u] < s.st.low[parent]) {
+                            s.st.low[parent] = s.st.low[u]
+                        }
+                    }
+                }
+            }
+        },
+        return: s => ({ count: s.st.comp_count, comp_of: s.st.comp_of })
+    })
+}
+
+function pushNode(
+    mut st: {
+        disc: u32[],
+        low: u32[],
+        on_stack: bool[],
+        comp_of: u32[],
+        scc_stack: u32[],
+        frame_nodes: u32[],
+        frame_edges: u32[],
+        timer: u32,
+        comp_count: u32
+    },
+    node: u32,
+    start_edge: u32
+): void {
+    const t = st.timer
+
+    st.disc[node] = t
+    st.low[node] = t
+    st.timer = t + 1
+    st.on_stack[node] = true
+    st.scc_stack = st.scc_stack.appendAssumeCapacity(node)
+    st.frame_nodes = st.frame_nodes.appendAssumeCapacity(node)
+    st.frame_edges = st.frame_edges.appendAssumeCapacity(start_edge)
+}
+
+function popScc(
+    mut st: {
+        disc: u32[],
+        low: u32[],
+        on_stack: bool[],
+        comp_of: u32[],
+        scc_stack: u32[],
+        frame_nodes: u32[],
+        frame_edges: u32[],
+        timer: u32,
+        comp_count: u32
+    },
+    root: u32
+): void {
+    const comp = st.comp_count
+
+    loop({ done: false }, {
+        while: s => !s.done && st.scc_stack.is_not_empty,
+        next: s => {
+            const [next_stack, popped] = st.scc_stack.pop()
+
+            st.scc_stack = next_stack
+
+            if (popped.is_not_null) {
+                st.on_stack[popped] = false
+                st.comp_of[popped] = comp
+
+                if (popped == root) {
+                    s.done = true
+                }
+            }
+        }
+    })
+
+    st.comp_count = comp + 1
+}

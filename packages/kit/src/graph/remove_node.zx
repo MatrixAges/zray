@@ -1,0 +1,56 @@
+import { none_id } from "./model"
+import removeEdge from "./remove_edge"
+
+import type { Graph } from "./model"
+
+export default function removeNode<K, N, E>(mut g: Graph<K, N, E>, key: K): bool {
+    const found = g.key_to_id.get(key)
+
+    if (found.is_null) {
+        return false
+    }
+
+    const id = found
+
+    unlinkAllOut(g, id)
+    unlinkAllIn(g, id)
+
+    g.key_to_id = g.key_to_id.delete(key).value
+    g.node_keys[id] = null
+    g.node_attrs[id] = null
+    g.node_active[id] = false
+    g.out_head[id] = none_id
+    g.out_tail[id] = none_id
+    g.in_head[id] = none_id
+    g.in_tail[id] = none_id
+    g.free_nodes = g.free_nodes.push(id).value
+    g.node_count -= 1
+
+    return true
+}
+
+function unlinkAllOut<K, N, E>(mut g: Graph<K, N, E>, id: u32): void {
+    loop({
+        cur: g.out_head[id]
+    }, {
+        while: s => s.cur != none_id,
+        next: s => {
+            const removed = removeEdge(g, s.cur)
+
+            s.cur = removed ? g.out_head[id] : none_id
+        }
+    })
+}
+
+function unlinkAllIn<K, N, E>(mut g: Graph<K, N, E>, id: u32): void {
+    loop({
+        cur: g.in_head[id]
+    }, {
+        while: s => s.cur != none_id,
+        next: s => {
+            const removed = removeEdge(g, s.cur)
+
+            s.cur = removed ? g.in_head[id] : none_id
+        }
+    })
+}

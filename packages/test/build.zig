@@ -672,6 +672,24 @@ pub fn build(b: *std.Build) void {
     kit_spatial_step.dependOn(&kit_spatial_run.step);
     test_step.dependOn(kit_spatial_step);
 
+    const kit_graph_step = b.step("test-kit-graph", "Validate packages/kit KIT-5 Domain VI graph container and CSR algorithms against zxc");
+    const kit_graph_run = b.addSystemCommand(&.{"node"});
+
+    kit_graph_run.addFileArg(b.path("tests/kit/graph/graph_test.ts"));
+    kit_graph_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_graph_run.addDirectoryArg(b.path("../.."));
+    kit_graph_step.dependOn(&kit_graph_run.step);
+    test_step.dependOn(kit_graph_step);
+
+    const kit_persistent_step = b.step("test-kit-persistent", "Validate packages/kit KIT-5 persistent HAMT, vector trie, stack, and history against zxc");
+    const kit_persistent_run = b.addSystemCommand(&.{"node"});
+
+    kit_persistent_run.addFileArg(b.path("tests/kit/persistent/persistent_test.ts"));
+    kit_persistent_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_persistent_run.addDirectoryArg(b.path("../.."));
+    kit_persistent_step.dependOn(&kit_persistent_run.step);
+    test_step.dependOn(kit_persistent_step);
+
     const shortcut_lint_step = b.step("test-shortcut-lint", "Validate E6 syntax and semantic shortcut property lint rules with zero false positives");
 
     const shortcut_lint_mod = b.createModule(.{

@@ -1,0 +1,7 @@
+export default function mixHash(key_id: u32): u64 {
+    const x0: u64 = key_id
+    const x1 = (x0 ^ (x0 >> 30)) *% 0xbf58476d1ce4e5b9
+    const x2 = (x1 ^ (x1 >> 27)) *% 0x94d049bb133111eb
+
+    return x2 ^ (x2 >> 31)
+}

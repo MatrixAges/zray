@@ -50,6 +50,12 @@ ALL_ROWS = [
     "kd_tree_knn",
     "bk_tree_hamming",
     "vp_tree_metric",
+    "graph_csr_algos",
+    "persistent_map_hamt",
+    "persistent_set_hamt",
+    "persistent_vec_trie",
+    "persistent_stack_share",
+    "history_time_travel",
 ]
 
 ROW_FILES = {
@@ -84,6 +90,12 @@ ROW_FILES = {
     "kd_tree_knn": "rows/kd_tree_knn.zx",
     "bk_tree_hamming": "rows/bk_tree_hamming.zx",
     "vp_tree_metric": "rows/vp_tree_metric.zx",
+    "graph_csr_algos": "rows/graph_csr_algos.zx",
+    "persistent_map_hamt": "rows/persistent_map_hamt.zx",
+    "persistent_set_hamt": "rows/persistent_set_hamt.zx",
+    "persistent_vec_trie": "rows/persistent_vec_trie.zx",
+    "persistent_stack_share": "rows/persistent_stack_share.zx",
+    "history_time_travel": "rows/history_time_travel.zx",
 }
 
 ROW_RE = re.compile(r"^ROW\s+(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$", re.MULTILINE)

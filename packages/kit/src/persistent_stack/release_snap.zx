@@ -1,0 +1,32 @@
+import { none_node } from "./model"
+
+import type { StackPool, StackSnap } from "./model"
+
+export default function releaseSnap<T>(mut pool: StackPool<T>, snap: StackSnap): void {
+    loop({ cur: snap.head }, {
+        while: s => s.cur != none_node,
+        next: s => {
+            const cur_rc = pool.rc[s.cur]
+
+            if (cur_rc.is_zero) {
+                s.cur = none_node
+            } else {
+                const next_rc = cur_rc - 1
+
+                pool.rc[s.cur] = next_rc
+
+                if (next_rc.is_zero) {
+                    const next_head = pool.next_node[s.cur]
+
+                    pool.values[s.cur] = null
+                    pool.next_node[s.cur] = none_node
+                    pool.free_nodes = pool.free_nodes.push(s.cur).value
+                    pool.live_nodes -= 1
+                    s.cur = next_head
+                } else {
+                    s.cur = none_node
+                }
+            }
+        }
+    })
+}

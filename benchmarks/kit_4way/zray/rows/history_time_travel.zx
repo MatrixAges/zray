@@ -1,0 +1,163 @@
+import {
+    clearHistory,
+    commit,
+    createHistory,
+    jumpTo,
+    redo,
+    timelineLength,
+    undo
+} from "kit/history"
+import {
+    beginBatch,
+    commitBatch,
+    createPool,
+    get,
+    pushMut,
+    releaseSnap,
+    setMut
+} from "kit/persistent_vec"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { History } from "kit/history"
+import type { VecSnap, VecTriePool } from "kit/persistent_vec"
+
+export type Input = void
+
+export type Output = u64
+
+export default function historyTimeTravel(): Output {
+    const init_acc: u64 = 0xcbf29ce484222325
+    const base_len: u64 = 128
+    const step_count: u64 = 2000
+    const pool0: VecTriePool<u64> = createPool()
+    const empty = copy(pool0.empty_snap)
+
+    mut p_init = pool0
+
+    const batch0 = beginBatch(mut p_init, empty)
+
+    const base_res = loop({ pool: p_init, batch: batch0, i: 0 }, {
+        while: s => s.i < base_len,
+        next: s => {
+            pushMut(mut s.pool, mut s.batch, mix(s.i + 404))
+            s.i += 1
+        },
+        return: s => {
+            const snap = commitBatch(mut s.pool, s.batch)
+
+            return { pool: s.pool, snap }
+        }
+    })
+
+    const hist0: History<VecSnap> = createHistory(base_res.snap, 64)
+
+    const done = loop({
+        pool: base_res.pool,
+        hist: hist0,
+        step: 0,
+        acc: init_acc
+    }, {
+        while: s => s.step < step_count,
+        next: s => {
+            const phase = s.step & 63
+
+            if (phase == 16) {
+                const did_u = undo(mut s.hist)
+
+                s.acc = fold({ acc: s.acc, x: did_u.to_u64 })
+            } else if (phase == 17) {
+                const did_r = redo(mut s.hist)
+
+                s.acc = fold({ acc: s.acc, x: did_r.to_u64 })
+            } else if (phase == 48) {
+                const tl = timelineLength(s.hist)
+
+                if (tl.is_not_zero) {
+                    const target = (mix(s.step) % tl).trunc_u32
+                    const did_j = jumpTo(mut s.hist, target)
+
+                    s.acc = fold({ acc: s.acc, x: did_j.to_u64 })
+                }
+            } else {
+                const cur_present = s.hist.present
+                const cur_len: u64 = cur_present.len
+                const batch_start = beginBatch(mut s.pool, cur_present)
+                const i0 = (mix((s.step * 4) + 1) % cur_len).trunc_u32
+                const i1 = (mix((s.step * 4) + 2) % cur_len).trunc_u32
+                const i2 = (mix((s.step * 4) + 3) % cur_len).trunc_u32
+
+                mut b = batch_start
+                setMut(
+                    mut s.pool,
+                    mut b,
+                    i0,
+                    mix((s.step * 4) + 1001)
+                )
+                setMut(
+                    mut s.pool,
+                    mut b,
+                    i1,
+                    mix((s.step * 4) + 1002)
+                )
+                setMut(
+                    mut s.pool,
+                    mut b,
+                    i2,
+                    mix((s.step * 4) + 1003)
+                )
+
+                pushMut(mut s.pool, mut b, mix((s.step * 4) + 1004))
+
+                const next_snap = commitBatch(mut s.pool, b)
+                const evicted = commit(mut s.hist, next_snap)
+                const pool_after_evict = loop({ pool: s.pool, e: 0 }, {
+                    while: st => st.e < evicted.length,
+                    next: st => {
+                        releaseSnap(mut st.pool, evicted[st.e])
+                        st.e += 1
+                    },
+                    return: st => st.pool
+                })
+
+                s.pool = pool_after_evict
+                const ok_bits: u64 = 7
+
+                s.acc = fold({ acc: s.acc, x: ok_bits })
+            }
+
+            const now_present = s.hist.present
+            const probe_idx =
+                (mix(s.step +% 0x9e3779b97f4a7c15) % now_present.len).trunc_u32
+            const sample = get(s.pool, now_present, probe_idx)
+            const a2 = fold({ acc: s.acc, x: now_present.len })
+
+            s.acc = fold({ acc: a2, x: sample.or_zero })
+            s.step += 1
+        },
+        return: s => ({ pool: s.pool, hist: s.hist, acc: s.acc })
+    })
+
+    mut final_hist = done.hist
+
+    const dropped = clearHistory(mut final_hist)
+    const final_present = final_hist.present
+
+    const freed = loop({ pool: done.pool, i: 0 }, {
+        while: s => s.i < dropped.length,
+        next: s => {
+            releaseSnap(mut s.pool, dropped[s.i])
+            s.i += 1
+        },
+        return: s => {
+            releaseSnap(mut s.pool, final_present)
+
+            return s.pool
+        }
+    })
+
+    const with_br = fold({ acc: done.acc, x: freed.live_branches })
+
+    return fold({ acc: with_br, x: freed.live_leaves })
+}

@@ -1,0 +1,135 @@
+import allocLeaf from "./alloc_leaf"
+import insertInternal from "./insert_internal"
+import mixHash from "./mix_hash"
+import { none_node } from "./model"
+import readChild from "./read_child"
+import splitLeaf from "./split_leaf"
+
+import type { HamtSetPool, SetBatch } from "./model"
+
+export default function addMut<K>(
+    mut pool: HamtSetPool<K>,
+    mut batch: SetBatch,
+    key: K
+): void {
+    const key_id = internKey(pool, key)
+
+    if (batch.root == none_node) {
+        batch.root = allocLeaf(pool, key_id, batch.tx)
+        batch.size = 1
+
+        return
+    }
+
+    const new_hash = mixHash(key_id)
+    const path_nodes: u32[] = Array.withCapacity(13)
+    const path_slots: u32[] = Array.withCapacity(13)
+    const zero_depth: u32 = 0
+    const zero_slot: u32 = 0
+    const zero_bit: u32 = 0
+    const one_u32: u32 = 1
+
+    const res = loop({
+        cur: batch.root,
+        depth: zero_depth,
+        slot: zero_slot,
+        bit: zero_bit,
+        hit_empty: false,
+        done: false,
+        path_nodes,
+        path_slots
+    }, {
+        while: st => !st.done,
+        next: st => {
+            if (pool.is_leaf[st.cur]) {
+                st.done = true
+            } else {
+                const chunk = chunkAt(new_hash, st.depth)
+                const bit = one_u32 << chunk
+                const bm = pool.bitmap[st.cur]
+                const slot = (bm & (bit - 1)).ones_count
+
+                if ((bm & bit).is_zero) {
+                    st.slot = slot
+                    st.bit = bit
+                    st.hit_empty = true
+                    st.done = true
+                } else {
+                    const cls = pool.child_class[st.cur]
+                    const base = pool.child_base[st.cur]
+
+                    st.path_nodes = st.path_nodes.appendAssumeCapacity(st.cur)
+                    st.path_slots = st.path_slots.appendAssumeCapacity(slot)
+                    st.cur = readChild(
+                        pool,
+                        cls,
+                        base,
+                        slot
+                    )
+                    st.depth += 1
+                }
+            }
+        },
+        return: st => st
+    })
+
+    if (res.hit_empty) {
+        const new_leaf = allocLeaf(pool, key_id, batch.tx)
+
+        batch.size += 1
+
+        insertInternal(pool, batch, {
+            node: res.cur,
+            slot: res.slot,
+            bit: res.bit,
+            new_leaf,
+            path_nodes: res.path_nodes,
+            path_slots: res.path_slots
+        })
+
+        return
+    }
+
+    const old_key_id = pool.leaf_key_id[res.cur]
+
+    if (old_key_id == key_id) {
+        return
+    }
+
+    const new_leaf = allocLeaf(pool, key_id, batch.tx)
+    const old_hash = mixHash(old_key_id)
+
+    batch.size += 1
+
+    splitLeaf(pool, batch, {
+        old_leaf: res.cur,
+        old_hash,
+        new_leaf,
+        new_hash,
+        depth: res.depth,
+        path_nodes: res.path_nodes,
+        path_slots: res.path_slots
+    })
+}
+
+function internKey<K>(mut pool: HamtSetPool<K>, key: K): u32 {
+    const existing = pool.key_to_id.get(key)
+
+    if (existing.is_not_null) {
+        return existing
+    }
+
+    const next_id = pool.next_key_id
+
+    pool.next_key_id += 1
+    pool.key_to_id = pool.key_to_id.set(key, next_id).value
+
+    return next_id
+}
+
+function chunkAt(hash: u64, depth: u32): u32 {
+    const shift: u32 = depth * 5
+    const mask: u64 = 31
+
+    return ((hash >> shift) & mask).try_u32.or_zero
+}

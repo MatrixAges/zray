@@ -1,0 +1,19 @@
+import beginBatch from "./begin_batch"
+import commitBatch from "./commit_batch"
+import pushMut from "./push_mut"
+
+import type { VecSnap, VecTriePool } from "./model"
+
+export default function push<T>(
+    mut pool: VecTriePool<T>,
+    snap: VecSnap,
+    value: T
+): VecSnap {
+    const batch = beginBatch(pool, snap)
+
+    mut local_batch = batch
+
+    pushMut(pool, local_batch, value)
+
+    return commitBatch(pool, local_batch)
+}

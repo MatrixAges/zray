@@ -1,0 +1,116 @@
+import {
+    bfs,
+    csrFromEdges,
+    dfs,
+    dijkstra,
+    kCore,
+    pageRank,
+    tarjanScc,
+    weakComponents
+} from "kit/graph"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = void
+
+export type Output = u64
+
+export default function graphCsrAlgos(): Output {
+    const init_acc: u64 = 0xcbf29ce484222325
+    const n: u32 = 1024
+    const m: u64 = 5120
+    const froms0: u32[] = Array.withCapacity(m)
+    const tos0: u32[] = Array.withCapacity(m)
+    const weights0: f64[] = Array.withCapacity(m)
+
+    const edges = loop({
+        i: 0,
+        froms: froms0,
+        tos: tos0,
+        weights: weights0
+    }, {
+        while: s => s.i < m,
+        next: s => {
+            const u = (mix(s.i) % n).trunc_u32
+            const v = (mix(s.i +% 0x9e3779b97f4a7c15) % n).trunc_u32
+            const w = ((mix(s.i +% 0x517cc1b727220a95) & 255) + 1).to_f64
+
+            s.froms = s.froms.appendAssumeCapacity(u)
+            s.tos = s.tos.appendAssumeCapacity(v)
+            s.weights = s.weights.appendAssumeCapacity(w)
+            s.i += 1
+        },
+        return: s => ({ froms: s.froms, tos: s.tos, weights: s.weights })
+    })
+
+    const csr = csrFromEdges(
+        n,
+        true,
+        edges.froms,
+        edges.tos,
+        edges.weights
+    )
+
+    const bfs_order = bfs(csr, 0)
+    const dfs_order = dfs(csr, 0)
+    const wcc = weakComponents(csr)
+    const scc = tarjanScc(csr)
+    const core = kCore(csr)
+    const dijk = dijkstra(csr, 0)
+    const ranks = pageRank(csr, 0.85, 8)
+
+    const a1 = foldU32Slice(init_acc, bfs_order)
+    const a2 = foldU32Slice(a1, dfs_order)
+    const a3 = foldU32Slice(fold({ acc: a2, x: wcc.count }), wcc.comp_of)
+    const a4 = foldU32Slice(fold({ acc: a3, x: scc.count }), scc.comp_of)
+    const a5 = foldU32Slice(a4, core)
+
+    const a6 = loop({ i: 0, acc: fold({ acc: a5, x: dijk.dist.length }) }, {
+        while: s => s.i < dijk.dist.length,
+        next: s => {
+            const scaled = scaleFloat(dijk.dist[s.i], u64.max)
+            const with_d = fold({ acc: s.acc, x: scaled })
+
+            s.acc = fold({
+                acc: with_d,
+                x: dijk.prev[s.i]
+            })
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+
+    return loop({ i: 0, acc: fold({ acc: a6, x: ranks.length }) }, {
+        while: s => s.i < ranks.length,
+        next: s => {
+            const scaled = scaleFloat(ranks[s.i], 0)
+
+            s.acc = fold({ acc: s.acc, x: scaled })
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function foldU32Slice(acc: u64, xs: u32[]): u64 {
+    return loop({ i: 0, acc: fold({ acc, x: xs.length }) }, {
+        while: s => s.i < xs.length,
+        next: s => {
+            s.acc = fold({
+                acc: s.acc,
+                x: xs[s.i]
+            })
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function scaleFloat(v: f64, fallback: u64): u64 {
+    if (v.is_finite && v < 1000000000000.0) {
+        return (v * 10000.0).round.try_u64.or_zero
+    }
+
+    return fallback
+}

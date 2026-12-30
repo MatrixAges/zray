@@ -1,0 +1,16 @@
+import type { VecBatch, VecSnap, VecTriePool } from "./model"
+
+export default function commitBatch<T>(
+    mut pool: VecTriePool<T>,
+    batch: VecBatch
+): VecSnap {
+    pool.next_tx += 1
+
+    return {
+        root: batch.root,
+        tail: batch.tail,
+        len: batch.len,
+        shift: batch.shift,
+        tx: batch.tx
+    }
+}

@@ -827,6 +827,48 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
             ck = row_vp_tree_metric()
             times.push(std.perf.now_ns() - t0)
         }
+    } else if name == "graph_csr_algos" {
+        ck = row_graph_csr_algos()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_graph_csr_algos()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "persistent_map_hamt" {
+        ck = row_persistent_map_hamt()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_persistent_map_hamt()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "persistent_set_hamt" {
+        ck = row_persistent_set_hamt()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_persistent_set_hamt()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "persistent_vec_trie" {
+        ck = row_persistent_vec_trie()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_persistent_vec_trie()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "persistent_stack_share" {
+        ck = row_persistent_stack_share()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_persistent_stack_share()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "history_time_travel" {
+        ck = row_history_time_travel()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_history_time_travel()
+            times.push(std.perf.now_ns() - t0)
+        }
     } else {
         return 2u8
     }

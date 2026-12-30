@@ -1,0 +1,36 @@
+import type { History } from "./model"
+
+export default function clearHistory<S>(mut h: History<S>): S[] {
+    const evicted_start: S[] = []
+    const zero_u32: u32 = 0
+    const zero_u64: u64 = 0
+    const h64: u64 = h.head
+    const max64: u64 = h.max_history
+
+    const after_past = loop({ i: zero_u32, out: evicted_start }, {
+        while: st => st.i < h.count,
+        next: st => {
+            const idx = ((h64 + st.i) % max64).try_u32.or_zero
+
+            st.out = st.out.push(h.past[idx]).value
+            st.i += 1
+        },
+        return: st => st.out
+    })
+
+    const evicted = loop({ i: zero_u64, out: after_past }, {
+        while: st => st.i < h.future.length,
+        next: st => {
+            st.out = st.out.push(h.future[st.i]).value
+            st.i += 1
+        },
+        return: st => st.out
+    })
+
+    h.past = []
+    h.head = 0
+    h.count = 0
+    h.future = []
+
+    return evicted
+}

@@ -1,0 +1,9 @@
+import releaseLeaf from "./release_leaf"
+import releaseNode from "./release_node"
+
+import type { VecSnap, VecTriePool } from "./model"
+
+export default function releaseSnap<T>(mut pool: VecTriePool<T>, snap: VecSnap): void {
+    releaseLeaf(pool, snap.tail)
+    releaseNode(pool, snap.root, snap.shift)
+}

@@ -1,6 +1,7 @@
 mod kit2;
 mod kit3;
 mod kit4;
+mod kit5;
 
 use std::collections::HashMap;
 use std::env;
@@ -722,6 +723,14 @@ fn main() {
         "kd_tree_knn" => run_row("kd_tree_knn", kit4::row_kd_tree_knn),
         "bk_tree_hamming" => run_row("bk_tree_hamming", kit4::row_bk_tree_hamming),
         "vp_tree_metric" => run_row("vp_tree_metric", kit4::row_vp_tree_metric),
+        "graph_csr_algos" => run_row("graph_csr_algos", kit5::row_graph_csr_algos),
+        "persistent_map_hamt" => run_row("persistent_map_hamt", kit5::row_persistent_map_hamt),
+        "persistent_set_hamt" => run_row("persistent_set_hamt", kit5::row_persistent_set_hamt),
+        "persistent_vec_trie" => run_row("persistent_vec_trie", kit5::row_persistent_vec_trie),
+        "persistent_stack_share" => {
+            run_row("persistent_stack_share", kit5::row_persistent_stack_share)
+        }
+        "history_time_travel" => run_row("history_time_travel", kit5::row_history_time_travel),
         other => {
             eprintln!("unknown row: {}", other);
             std::process::exit(2);

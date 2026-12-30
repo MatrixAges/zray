@@ -1,0 +1,28 @@
+import { GraphMode } from "./model"
+
+import type { Graph } from "./model"
+
+export default function createMixed<K, N, E>(
+    allow_multi: bool,
+    allow_self_loops: bool
+): Graph<K, N, E> {
+    return {
+        mode: GraphMode.Mixed,
+        allow_multi,
+        allow_self_loops,
+        key_to_id: Map.empty(),
+        node_keys: [],
+        node_attrs: [],
+        node_active: [],
+        out_head: [],
+        out_tail: [],
+        in_head: [],
+        in_tail: [],
+        free_nodes: [],
+        node_count: 0,
+        edges: [],
+        edge_attrs: [],
+        free_edges: [],
+        edge_count: 0
+    }
+}

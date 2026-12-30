@@ -1,0 +1,11 @@
+import { none_node } from "./model"
+
+import type { StackPool, StackSnap } from "./model"
+
+export default function peek<T>(pool: StackPool<T>, snap: StackSnap): T? {
+    if (snap.head == none_node) {
+        return null
+    }
+
+    return pool.values[snap.head]
+}

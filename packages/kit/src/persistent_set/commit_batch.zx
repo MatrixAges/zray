@@ -1,0 +1,10 @@
+import type { HamtSetPool, SetBatch, SetSnap } from "./model"
+
+export default function commitBatch<K>(
+    mut pool: HamtSetPool<K>,
+    batch: SetBatch
+): SetSnap {
+    pool.next_tx += 1
+
+    return { root: batch.root, size: batch.size, tx: batch.tx }
+}

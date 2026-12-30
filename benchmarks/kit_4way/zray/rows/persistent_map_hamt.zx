@@ -1,0 +1,156 @@
+import {
+    beginBatch,
+    commitBatch,
+    createPool,
+    get,
+    releaseSnap,
+    set,
+    setMut
+} from "kit/persistent_map"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { HamtPool, MapSnap } from "kit/persistent_map"
+
+export type Input = void
+
+export type Output = u64
+
+export default function persistentMapHamt(): Output {
+    const init_acc: u64 = 0xcbf29ce484222325
+    const base_count: u64 = 16384
+    const step_count: u64 = 500
+    const probe_count: u64 = 2000
+    const pool0: HamtPool<u64, u64> = createPool()
+    const empty = copy(pool0.empty_snap)
+
+    mut p_init = pool0
+
+    const batch0 = beginBatch(mut p_init, empty)
+
+    const base_res = loop({ pool: p_init, batch: batch0, i: 0 }, {
+        while: s => s.i < base_count,
+        next: s => {
+            const key = mix(s.i + 1)
+            const val = (s.i * 3) + 7
+
+            setMut(
+                mut s.pool,
+                mut s.batch,
+                key,
+                val
+            )
+            s.i += 1
+        },
+        return: s => {
+            const snap = commitBatch(mut s.pool, s.batch)
+
+            return { pool: s.pool, snap }
+        }
+    })
+
+    const snaps0: MapSnap[] = Array.withCapacity(step_count)
+
+    const stepped = loop({
+        pool: base_res.pool,
+        cur: base_res.snap,
+        snaps: snaps0,
+        i: 0,
+        acc: fold({ acc: init_acc, x: base_res.snap.size })
+    }, {
+        while: s => s.i < step_count,
+        next: s => {
+            const key = mix(s.i + base_count + 1)
+            const val = (s.i * 11) + 3
+            const next = set(
+                mut s.pool,
+                s.cur,
+                key,
+                val
+            )
+
+            s.acc = fold({ acc: s.acc, x: next.size })
+            s.snaps = s.snaps.appendAssumeCapacity(next)
+            s.cur = next
+            s.i += 1
+        },
+        return: s => ({ pool: s.pool, snaps: s.snaps, acc: s.acc })
+    })
+
+    mut drag_init = stepped.pool
+
+    const drag_batch0 = beginBatch(mut drag_init, base_res.snap)
+
+    const dragged = loop({ pool: drag_init, batch: drag_batch0, i: 0 }, {
+        while: s => s.i < step_count,
+        next: s => {
+            const key = mix(s.i + 1)
+            const val = (s.i * 17) + 19
+
+            setMut(
+                mut s.pool,
+                mut s.batch,
+                key,
+                val
+            )
+            s.i += 1
+        },
+        return: s => {
+            const snap = commitBatch(mut s.pool, s.batch)
+
+            return { pool: s.pool, snap }
+        }
+    })
+
+    const probed = loop({ q: 0, acc: stepped.acc }, {
+        while: s => s.q < probe_count,
+        next: s => {
+            const idx = mix(s.q +% 0x9e3779b97f4a7c15) % (base_count + step_count)
+            const key = mix(idx + 1)
+            const v_base = get(dragged.pool, base_res.snap, key)
+            const v_drag = get(dragged.pool, dragged.snap, key)
+            const a1 = fold({ acc: s.acc, x: v_base.is_not_null.to_u64 })
+            const a2 = fold({ acc: a1, x: v_base.or_zero })
+            const a3 = fold({ acc: a2, x: v_drag.is_not_null.to_u64 })
+
+            s.acc = fold({ acc: a3, x: v_drag.or_zero })
+            s.q += 1
+        },
+        return: s => s.acc
+    })
+
+    const verified = loop({ i: 0, bad: 0 }, {
+        while: s => s.i < step_count,
+        next: s => {
+            const key = mix(s.i + 1)
+            const expected = (s.i * 3) + 7
+            const got = get(dragged.pool, base_res.snap, key)
+
+            if (got.is_null || got != expected) {
+                s.bad += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.bad
+    })
+
+    const freed = loop({ pool: dragged.pool, i: 0 }, {
+        while: s => s.i < stepped.snaps.length,
+        next: s => {
+            releaseSnap(mut s.pool, stepped.snaps[s.i])
+            s.i += 1
+        },
+        return: s => {
+            releaseSnap(mut s.pool, dragged.snap)
+            releaseSnap(mut s.pool, base_res.snap)
+
+            return s.pool
+        }
+    })
+
+    const after_verify = fold({ acc: probed, x: verified })
+
+    return fold({ acc: after_verify, x: freed.live_nodes })
+}

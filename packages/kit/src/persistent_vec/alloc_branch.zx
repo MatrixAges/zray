@@ -1,0 +1,31 @@
+import { none_node } from "./model"
+
+import type { VecTriePool } from "./model"
+
+export default function allocBranch<T>(mut pool: VecTriePool<T>, tx: u32): u32 {
+    if (pool.free_branches.is_not_empty) {
+        const [next_free, recycled] = pool.free_branches.pop()
+
+        pool.free_branches = next_free
+
+        if (recycled.is_not_null) {
+            pool.branch_rc[recycled] = 1
+            pool.branch_tx[recycled] = tx
+            pool.live_branches += 1
+
+            return recycled
+        }
+    }
+
+    const [next_rc, id] = pool.branch_rc.append(1)
+
+    const stride: u64 = 32
+    const empty_slots: u32[] = Array.filled(stride, none_node)
+
+    pool.branch_rc = next_rc
+    pool.branch_tx = pool.branch_tx.push(tx).value
+    pool.branch_children = pool.branch_children.concat(empty_slots).value
+    pool.live_branches += 1
+
+    return id
+}

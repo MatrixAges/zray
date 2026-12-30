@@ -1,0 +1,11 @@
+import { none_node } from "./model"
+
+import type { StackPool, StackSnap } from "./model"
+
+export default function retainSnap<T>(mut pool: StackPool<T>, snap: StackSnap): void {
+    if (snap.head == none_node) {
+        return
+    }
+
+    pool.rc[snap.head] += 1
+}

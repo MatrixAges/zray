@@ -1,0 +1,63 @@
+import copyBranch from "./copy_branch"
+import { none_node } from "./model"
+import releaseNode from "./release_node"
+
+import type { VecBatch, VecTriePool } from "./model"
+
+export default function rebuildPath<T>(
+    mut pool: VecTriePool<T>,
+    mut batch: VecBatch,
+    path: { nodes: u32[], levels: u32[], slots: u32[] },
+    spec: { initial_child: u32, collapse_empty: bool }
+): void {
+    loop({ i: path.nodes.length, child: spec.initial_child, done: false }, {
+        while: st => !st.done,
+        next: st => {
+            if (st.i.is_zero) {
+                const old_root = batch.root
+                const old_shift = batch.shift
+
+                batch.root = st.child
+                releaseNode(pool, old_root, old_shift)
+                st.done = true
+            } else {
+                const next_i = st.i - 1
+                const parent = path.nodes[next_i]
+                const level = path.levels[next_i]
+                const slot = path.slots[next_i]
+                const drop_empty = (
+                    - spec.collapse_empty
+                    - and st.child == none_node
+                    - and slot.is_zero
+                )
+
+                if (drop_empty) {
+                    st.i = next_i
+                } else {
+                    const p_rc = pool.branch_rc[parent]
+                    const p_tx = pool.branch_tx[parent]
+                    const owned = p_rc == 1 && p_tx == batch.tx
+
+                    if (owned) {
+                        const p64: u64 = parent
+                        const pos = (p64 << 5) + slot
+                        const old_ch = pool.branch_children[pos]
+
+                        pool.branch_children[pos] = st.child
+                        releaseNode(pool, old_ch, level - 5)
+                        st.done = true
+                    } else {
+                        st.child = copyBranch(pool, {
+                            old_id: parent,
+                            level,
+                            tx: batch.tx,
+                            slot,
+                            replacement: st.child
+                        })
+                        st.i = next_i
+                    }
+                }
+            }
+        }
+    })
+}
