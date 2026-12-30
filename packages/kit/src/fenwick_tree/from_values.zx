@@ -1,0 +1,31 @@
+import type { FenwickTree } from "./model"
+
+export default function fromValues(values: i64[]): FenwickTree {
+    const len = values.length
+    const tree: i64[] = Array.filled(len + 1, 0)
+
+    const filled = loop({ i: 0, tree }, {
+        while: s => s.i < len,
+        next: s => {
+            s.tree[s.i + 1] = values[s.i]
+            s.i += 1
+        },
+        return: s => s.tree
+    })
+
+    const built = loop({ idx: 1, tree: filled }, {
+        while: s => s.idx <= len,
+        next: s => {
+            const parent = s.idx + (s.idx & (0 -% s.idx))
+
+            if (parent <= len) {
+                s.tree[parent] += s.tree[s.idx]
+            }
+
+            s.idx += 1
+        },
+        return: s => s.tree
+    })
+
+    return { tree: built, len }
+}

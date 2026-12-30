@@ -1,0 +1,61 @@
+import findPos from "./find_pos"
+import { child_stride, key_stride, none_node } from "./model"
+
+import type { OrderedSet } from "./model"
+
+export default function rankOf(set: OrderedSet, key: i64): u64 {
+    if (set.root == none_node) {
+        return 0
+    }
+
+    return loop({ cur: set.root, acc: 0, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const meta = set.node_meta[s.cur]
+            const pos = findPos(
+                set.node_keys,
+                s.cur,
+                meta.len,
+                key
+            )
+            const cur_wide: u64 = s.cur
+            const kbase = cur_wide * key_stride
+            const cbase = cur_wide * child_stride
+
+            s.acc += sumBefore(set, { cbase, pos, is_leaf: meta.is_leaf })
+
+            if (pos < meta.len && set.node_keys[kbase + pos] == key) {
+                s.acc += childSize(set, cbase + pos, meta.is_leaf)
+                s.done = true
+            } else if (meta.is_leaf) {
+                s.done = true
+            } else {
+                s.cur = set.node_children[cbase + pos]
+            }
+        },
+        return: s => s.acc
+    })
+}
+
+function sumBefore(set: OrderedSet, args: { cbase: u64, pos: u32, is_leaf: bool }): u64 {
+    const start: u32 = 0
+
+    return loop({ i: start, total: 0 }, {
+        while: s => s.i < args.pos,
+        next: s => {
+            s.total += 1 + childSize(set, args.cbase + s.i, args.is_leaf)
+            s.i += 1
+        },
+        return: s => s.total
+    })
+}
+
+function childSize(set: OrderedSet, child_slot: u64, is_leaf: bool): u64 {
+    if (is_leaf) {
+        return 0
+    }
+
+    const child = set.node_children[child_slot]
+
+    return child == none_node ? 0 : set.node_meta[child].subtree_size
+}

@@ -1,0 +1,16 @@
+import { none_node } from "./model"
+
+import type { SkipList } from "./model"
+
+export default function freeVal<V>(mut list: SkipList<V>, slot: u32): V? {
+    if (slot == none_node) {
+        return null
+    }
+
+    const old = list.values[slot]
+
+    list.values[slot] = null
+    list.free_vals = list.free_vals.push(slot).value
+
+    return old
+}

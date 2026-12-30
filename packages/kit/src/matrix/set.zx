@@ -1,0 +1,16 @@
+import type { Matrix } from "./model"
+
+export default function set(
+    mut m: Matrix,
+    row: u64,
+    col: u64,
+    value: f64
+): bool {
+    if (row >= m.rows || col >= m.cols) {
+        return false
+    }
+
+    m.data[row * m.cols + col] = value
+
+    return true
+}

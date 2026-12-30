@@ -1,0 +1,285 @@
+import borrowNext from "./borrow_next"
+import borrowPrev from "./borrow_prev"
+import findPos from "./find_pos"
+import freeVal from "./free_val"
+import mergeChildren from "./merge_children"
+import { child_stride, key_stride, min_keys, none_node } from "./model"
+
+import type { OrderedMap } from "./model"
+
+export default function deleteKey<V>(mut tree: OrderedMap<V>, key: i64): V? {
+    if (tree.root == none_node) {
+        return null
+    }
+
+    const path: u32[] = []
+    const removed_val: V? = null
+
+    return loop({
+        cur: tree.root,
+        path,
+        target_key: key,
+        removing_moved: false,
+        removed_val,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const meta = tree.node_meta[s.cur]
+            const cur_len = meta.len
+            const cur_is_leaf = meta.is_leaf
+            const pos = findPos(
+                tree.node_keys,
+                s.cur,
+                cur_len,
+                s.target_key
+            )
+            const cur_wide: u64 = s.cur
+            const kbase = cur_wide * key_stride
+            const hit = pos < cur_len && tree.node_keys[kbase + pos] == s.target_key
+
+            if (cur_is_leaf) {
+                if (hit) {
+                    const vslot = removeLeafEntry(tree, s.cur, pos)
+
+                    if (!s.removing_moved) {
+                        s.removed_val = freeVal(tree, vslot)
+                    }
+
+                    shrinkAncestors(tree, s.path)
+
+                    tree.size -= 1
+
+                    if (s.cur == tree.root && tree.node_meta[s.cur].len.is_zero) {
+                        tree.free_nodes = tree.free_nodes.push(s.cur).value
+                        tree.root = none_node
+                    }
+                }
+
+                s.done = true
+            } else if (hit) {
+                const step = handleInternalHit(
+                    tree,
+                    { cur: s.cur, pos, removing_moved: s.removing_moved }
+                )
+
+                if (!s.removing_moved && step.freed_val.is_not_null) {
+                    s.removed_val = step.freed_val
+                }
+
+                if (step.shrunk_root) {
+                    s.path = []
+                } else {
+                    s.path = s.path.push(s.cur).value
+                }
+
+                if (step.moved_key.is_not_null) {
+                    s.target_key = step.moved_key
+                    s.removing_moved = true
+                }
+
+                s.cur = step.next_cur
+            } else {
+                const step = ensureAndDescend(tree, { cur: s.cur, pos, len: cur_len })
+
+                if (step.shrunk_root) {
+                    s.path = []
+                } else {
+                    s.path = s.path.push(s.cur).value
+                }
+
+                s.cur = step.next_cur
+            }
+        },
+        return: s => s.removed_val
+    })
+}
+
+function handleInternalHit<V>(
+    mut tree: OrderedMap<V>,
+    args: { cur: u32, pos: u32, removing_moved: bool }
+): {
+    next_cur: u32,
+    shrunk_root: bool,
+    moved_key: i64?,
+    freed_val: V?
+} {
+    const cur_wide: u64 = args.cur
+    const kbase = cur_wide * key_stride
+    const cbase = cur_wide * child_stride
+    const left = tree.node_children[cbase + args.pos]
+    const right = tree.node_children[cbase + args.pos + 1]
+    const no_key: i64? = null
+    const no_val: V? = null
+
+    if (tree.node_meta[left].len > min_keys) {
+        const [pred_key, pred_val] = peekExtreme(tree, left, true)
+
+        const old_vslot = tree.node_vals[kbase + args.pos]
+        const freed = args.removing_moved ? no_val : freeVal(tree, old_vslot)
+
+        tree.node_keys[kbase + args.pos] = pred_key
+        tree.node_vals[kbase + args.pos] = pred_val
+
+        return {
+            next_cur: left,
+            shrunk_root: false,
+            moved_key: pred_key,
+            freed_val: freed
+        }
+    }
+
+    if (tree.node_meta[right].len > min_keys) {
+        const [succ_key, succ_val] = peekExtreme(tree, right, false)
+
+        const old_vslot = tree.node_vals[kbase + args.pos]
+        const freed = args.removing_moved ? no_val : freeVal(tree, old_vslot)
+
+        tree.node_keys[kbase + args.pos] = succ_key
+        tree.node_vals[kbase + args.pos] = succ_val
+
+        return {
+            next_cur: right,
+            shrunk_root: false,
+            moved_key: succ_key,
+            freed_val: freed
+        }
+    }
+
+    mergeChildren(tree, args.cur, args.pos)
+
+    if (args.cur == tree.root && tree.node_meta[args.cur].len.is_zero) {
+        tree.root = left
+        tree.free_nodes = tree.free_nodes.push(args.cur).value
+
+        return {
+            next_cur: left,
+            shrunk_root: true,
+            moved_key: no_key,
+            freed_val: no_val
+        }
+    }
+
+    return {
+        next_cur: left,
+        shrunk_root: false,
+        moved_key: no_key,
+        freed_val: no_val
+    }
+}
+
+function ensureAndDescend<V>(
+    mut tree: OrderedMap<V>,
+    args: { cur: u32, pos: u32, len: u32 }
+): { next_cur: u32, shrunk_root: bool } {
+    const cur_wide: u64 = args.cur
+    const cbase = cur_wide * child_stride
+    const child = tree.node_children[cbase + args.pos]
+
+    if (tree.node_meta[child].len > min_keys) {
+        return { next_cur: child, shrunk_root: false }
+    }
+
+    const has_prev = args.pos.is_positive && hasSpare(tree, cbase + args.pos - 1)
+
+    if (has_prev) {
+        borrowPrev(tree, args.cur, args.pos)
+
+        return {
+            next_cur: tree.node_children[cbase + args.pos],
+            shrunk_root: false
+        }
+    }
+
+    const has_next = args.pos < args.len && hasSpare(tree, cbase + args.pos + 1)
+
+    if (has_next) {
+        borrowNext(tree, args.cur, args.pos)
+
+        return {
+            next_cur: tree.node_children[cbase + args.pos],
+            shrunk_root: false
+        }
+    }
+
+    const merge_idx = args.pos < args.len ? args.pos : args.pos - 1
+
+    mergeChildren(tree, args.cur, merge_idx)
+
+    const merged = tree.node_children[cbase + merge_idx]
+
+    if (args.cur == tree.root && tree.node_meta[args.cur].len.is_zero) {
+        tree.root = merged
+        tree.free_nodes = tree.free_nodes.push(args.cur).value
+
+        return { next_cur: merged, shrunk_root: true }
+    }
+
+    return { next_cur: merged, shrunk_root: false }
+}
+
+function peekExtreme<V>(tree: OrderedMap<V>, start: u32, go_right: bool): [i64, u32] {
+    return loop({ cur: start }, {
+        while: s => !tree.node_meta[s.cur].is_leaf,
+        next: s => {
+            const cur_wide: u64 = s.cur
+            const cbase = cur_wide * child_stride
+            const idx: u32 = go_right ? tree.node_meta[s.cur].len : 0
+
+            s.cur = tree.node_children[cbase + idx]
+        },
+        return: s => {
+            const cur_wide: u64 = s.cur
+            const kbase = cur_wide * key_stride
+            const idx: u32 = go_right ? tree.node_meta[s.cur].len - 1 : 0
+
+            return [
+                tree.node_keys[kbase + idx],
+                tree.node_vals[kbase + idx]
+            ]
+        }
+    })
+}
+
+function removeLeafEntry<V>(mut tree: OrderedMap<V>, node: u32, pos: u32): u32 {
+    const node_wide: u64 = node
+    const kbase = node_wide * key_stride
+    const vslot = tree.node_vals[kbase + pos]
+    const len = tree.node_meta[node].len
+
+    loop({ i: pos }, {
+        while: s => s.i + 1 < len,
+        next: s => {
+            tree.node_keys[kbase + s.i] = tree.node_keys[kbase + s.i + 1]
+            tree.node_vals[kbase + s.i] = tree.node_vals[kbase + s.i + 1]
+            s.i += 1
+        }
+    })
+
+    const last_k: u64 = len - 1
+
+    tree.node_keys[kbase + last_k] = 0
+    tree.node_vals[kbase + last_k] = none_node
+    tree.node_meta[node].len = len - 1
+    tree.node_meta[node].subtree_size -= 1
+
+    return vslot
+}
+
+function shrinkAncestors<V>(mut tree: OrderedMap<V>, path: u32[]): void {
+    loop({ i: 0 }, {
+        while: s => s.i < path.length,
+        next: s => {
+            const p = path[s.i]
+
+            tree.node_meta[p].subtree_size -= 1
+            s.i += 1
+        }
+    })
+}
+
+function hasSpare<V>(tree: OrderedMap<V>, child_slot: u64): bool {
+    const child = tree.node_children[child_slot]
+
+    return tree.node_meta[child].len > min_keys
+}

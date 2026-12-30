@@ -1,5 +1,6 @@
 const std = @import("std");
 const kit2 = @import("kit2.zig");
+const kit3 = @import("kit3.zig");
 const fnv_init: u64 = 0xcbf29ce484222325;
 const fnv_prime: u64 = 0x100000001b3;
 const none_u32: u32 = std.math.maxInt(u32);
@@ -920,6 +921,78 @@ pub fn main(init: std.process.Init) !void {
             const t0 = nowNs(init.io);
 
             ck = try kit2.rowBloomFilterBlocked(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "ordered_map_btree")) {
+        ck = try kit3.rowOrderedMapBtree(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit3.rowOrderedMapBtree(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "ordered_set_rank")) {
+        ck = try kit3.rowOrderedSetRank(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit3.rowOrderedSetRank(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "skip_list_ordered")) {
+        ck = try kit3.rowSkipListOrdered(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit3.rowSkipListOrdered(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "fenwick_prefix")) {
+        ck = try kit3.rowFenwickPrefix(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit3.rowFenwickPrefix(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "segment_tree_lazy")) {
+        ck = try kit3.rowSegmentTreeLazy(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit3.rowSegmentTreeLazy(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "matrix_ikj_mul")) {
+        ck = try kit3.rowMatrixIkjMul(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit3.rowMatrixIkjMul(allocator);
 
             const t1 = nowNs(init.io);
 

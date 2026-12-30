@@ -1,0 +1,180 @@
+import allocNode from "./alloc_node"
+import allocVal from "./alloc_val"
+import { level_stride, none_node } from "./model"
+import randomLevel from "./random_level"
+
+import type { SkipList } from "./model"
+
+export default function put<V>(mut list: SkipList<V>, key: i64, value: V): bool {
+    const update: u32[] = Array.filled(level_stride, 0)
+    const rank: u32[] = Array.filled(level_stride, 0)
+    const start_cur: u32 = 0
+
+    const search = loop({
+        i: list.level,
+        cur: start_cur,
+        update,
+        rank
+    }, {
+        while: s => s.i.is_not_zero,
+        next: s => {
+            const lvl = s.i - 1
+            const start_dist: u32 = lvl + 1 == list.level ? 0 : s.rank[lvl + 1]
+            const walked = walkLevel(list, {
+                cur: s.cur,
+                lvl,
+                key,
+                dist: start_dist
+            })
+
+            s.cur = walked.cur
+            s.update[lvl] = walked.cur
+            s.rank[lvl] = walked.dist
+            s.i = lvl
+        },
+        return: s => ({ cur: s.cur, update: s.update, rank: s.rank })
+    })
+
+    const cur_wide: u64 = search.cur
+    const cand = list.forward[cur_wide * level_stride]
+
+    if (cand != none_node && list.keys[cand] == key) {
+        const vslot = list.val_slots[cand]
+
+        list.values[vslot] = value
+
+        return true
+    }
+
+    const new_lvl = randomLevel(list)
+    const old_lvl = list.level
+
+    const raised = raiseLevels(list, {
+        old_lvl,
+        new_lvl,
+        update: search.update,
+        rank: search.rank
+    })
+
+    if (new_lvl > old_lvl) {
+        list.level = new_lvl
+    }
+
+    const vslot = allocVal(list, value)
+
+    const node = allocNode(
+        list,
+        key,
+        vslot,
+        new_lvl
+    )
+
+    linkNewNode(list, {
+        node,
+        new_lvl,
+        update: raised.update,
+        rank: raised.rank
+    })
+
+    list.size += 1
+
+    return false
+}
+
+function walkLevel<V>(
+    list: SkipList<V>,
+    args: {
+        cur: u32,
+        lvl: u32,
+        key: i64,
+        dist: u32
+    }
+): { cur: u32, dist: u32 } {
+    return loop({ cur: args.cur, dist: args.dist, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const cur_wide: u64 = s.cur
+            const idx = cur_wide * level_stride + args.lvl
+            const fwd = list.forward[idx]
+
+            if (fwd != none_node && list.keys[fwd] < args.key) {
+                s.dist += list.span[idx]
+                s.cur = fwd
+            } else {
+                s.done = true
+            }
+        },
+        return: s => ({ cur: s.cur, dist: s.dist })
+    })
+}
+
+function raiseLevels<V>(
+    mut list: SkipList<V>,
+    args: {
+        old_lvl: u32,
+        new_lvl: u32,
+        update: u32[],
+        rank: u32[]
+    }
+): { update: u32[], rank: u32[] } {
+    const size_u32 = list.size.trunc_u32
+
+    return loop({ i: args.old_lvl, update: args.update, rank: args.rank }, {
+        while: s => s.i < args.new_lvl,
+        next: s => {
+            s.rank[s.i] = 0
+            s.update[s.i] = 0
+            list.span[s.i] = size_u32
+            s.i += 1
+        },
+        return: s => ({ update: s.update, rank: s.rank })
+    })
+}
+
+function linkNewNode<V>(
+    mut list: SkipList<V>,
+    args: {
+        node: u32,
+        new_lvl: u32,
+        update: u32[],
+        rank: u32[]
+    }
+): void {
+    const node_wide: u64 = args.node
+    const base_rank = args.rank[0]
+    const zero: u32 = 0
+
+    loop({ i: zero }, {
+        while: s => s.i < args.new_lvl,
+        next: s => {
+            const u = args.update[s.i]
+            const u_wide: u64 = u
+            const ubase = u_wide * level_stride + s.i
+            const nbase = node_wide * level_stride + s.i
+            const old_fwd = list.forward[ubase]
+            const old_span = list.span[ubase]
+            const diff = base_rank - args.rank[s.i]
+
+            list.forward[nbase] = old_fwd
+            list.forward[ubase] = args.node
+            list.span[nbase] = old_fwd == none_node ? 0 : old_span - diff
+            list.span[ubase] = diff + 1
+            s.i += 1
+        }
+    })
+
+    loop({ i: args.new_lvl }, {
+        while: s => s.i < list.level,
+        next: s => {
+            const u = args.update[s.i]
+            const u_wide: u64 = u
+            const ubase = u_wide * level_stride + s.i
+
+            if (list.forward[ubase] != none_node) {
+                list.span[ubase] += 1
+            }
+
+            s.i += 1
+        }
+    })
+}

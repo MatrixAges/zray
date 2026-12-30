@@ -1,0 +1,52 @@
+import { level_stride, none_node } from "./model"
+
+import type { SkipList } from "./model"
+
+export default function rankOf<V>(list: SkipList<V>, key: i64): u64 {
+    const start_cur: u32 = 0
+
+    return loop({ i: list.level, cur: start_cur, traversed: 0 }, {
+        while: s => s.i.is_not_zero,
+        next: s => {
+            const lvl = s.i - 1
+            const stepped = stepLevel(list, {
+                cur: s.cur,
+                lvl,
+                key,
+                traversed: s.traversed
+            })
+
+            s.cur = stepped.cur
+            s.traversed = stepped.traversed
+            s.i = lvl
+        },
+        return: s => s.traversed
+    })
+}
+
+function stepLevel<V>(
+    list: SkipList<V>,
+    args: {
+        cur: u32,
+        lvl: u32,
+        key: i64,
+        traversed: u64
+    }
+): { cur: u32, traversed: u64 } {
+    return loop({ cur: args.cur, traversed: args.traversed, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const cur_wide: u64 = s.cur
+            const idx = cur_wide * level_stride + args.lvl
+            const fwd = list.forward[idx]
+
+            if (fwd != none_node && list.keys[fwd] < args.key) {
+                s.traversed += list.span[idx]
+                s.cur = fwd
+            } else {
+                s.done = true
+            }
+        },
+        return: s => ({ cur: s.cur, traversed: s.traversed })
+    })
+}

@@ -1,0 +1,64 @@
+import findPos from "./find_pos"
+import { child_stride, key_stride, none_node } from "./model"
+
+import type { OrderedMap } from "./model"
+
+export default function rankOf<V>(tree: OrderedMap<V>, key: i64): u64 {
+    if (tree.root == none_node) {
+        return 0
+    }
+
+    return loop({ cur: tree.root, acc: 0, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const meta = tree.node_meta[s.cur]
+            const pos = findPos(
+                tree.node_keys,
+                s.cur,
+                meta.len,
+                key
+            )
+            const cur_wide: u64 = s.cur
+            const kbase = cur_wide * key_stride
+            const cbase = cur_wide * child_stride
+
+            s.acc += sumBefore(tree, { cbase, pos, is_leaf: meta.is_leaf })
+
+            if (pos < meta.len && tree.node_keys[kbase + pos] == key) {
+                s.acc += childSize(tree, cbase + pos, meta.is_leaf)
+                s.done = true
+            } else if (meta.is_leaf) {
+                s.done = true
+            } else {
+                s.cur = tree.node_children[cbase + pos]
+            }
+        },
+        return: s => s.acc
+    })
+}
+
+function sumBefore<V>(
+    tree: OrderedMap<V>,
+    args: { cbase: u64, pos: u32, is_leaf: bool }
+): u64 {
+    const start: u32 = 0
+
+    return loop({ i: start, total: 0 }, {
+        while: s => s.i < args.pos,
+        next: s => {
+            s.total += 1 + childSize(tree, args.cbase + s.i, args.is_leaf)
+            s.i += 1
+        },
+        return: s => s.total
+    })
+}
+
+function childSize<V>(tree: OrderedMap<V>, child_slot: u64, is_leaf: bool): u64 {
+    if (is_leaf) {
+        return 0
+    }
+
+    const child = tree.node_children[child_slot]
+
+    return child == none_node ? 0 : tree.node_meta[child].subtree_size
+}

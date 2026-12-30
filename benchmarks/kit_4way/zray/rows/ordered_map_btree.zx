@@ -1,0 +1,78 @@
+import {
+    deleteKey,
+    empty,
+    get,
+    lowerBound,
+    put,
+    range,
+    rankOf,
+    selectByRank
+} from "kit/ordered_map"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { OrderedMap } from "kit/ordered_map"
+
+export type Input = void
+
+export type Output = u64
+
+export default function orderedMapBtree(): Output {
+    const m0: OrderedMap<u64> = empty()
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const done = loop({ i: 0, acc: init_acc, m: m0 }, {
+        while: s => s.i < 40000,
+        next: s => {
+            const r = mix(s.i +% 0x9e3779b97f4a7c15)
+            const key: i64 = (r & 32767).try_i64.or_zero - 16384
+            const op = r & 3
+
+            if (op < 2) {
+                const upd = put(mut s.m, key, r)
+
+                s.acc = fold({ acc: s.acc, x: upd ? 1 : 0 })
+            } else if (op == 2) {
+                const g = get(s.m, key)
+
+                s.acc = fold({ acc: s.acc, x: g.or_zero })
+            } else {
+                const d = deleteKey(mut s.m, key)
+
+                s.acc = fold({ acc: s.acc, x: d.or_zero })
+            }
+
+            if ((s.i & 31).is_zero && s.m.size.is_not_zero) {
+                const lb = lowerBound(s.m, key)
+
+                if (lb.is_not_null) {
+                    const lb_k = (lb.value + 65536).try_u64.or_zero
+
+                    s.acc = fold({ acc: s.acc, x: lb_k ^ lb.part })
+                }
+
+                const rk = (r >> 20) % s.m.size
+                const sel = selectByRank(s.m, rk)
+
+                if (sel.is_not_null) {
+                    const sel_k = (sel.value + 65536).try_u64.or_zero
+
+                    s.acc = fold({ acc: s.acc, x: sel_k ^ sel.part })
+                }
+
+                s.acc = fold({ acc: s.acc, x: rankOf(s.m, key) })
+            }
+
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, m: s.m })
+    })
+
+    const acc_items = range(done.m, -4096, 4096).reduce(
+        (acc, pair) => fold({ acc, x: (pair.value + 65536).try_u64.or_zero ^ pair.part }),
+        done.acc
+    )
+
+    return fold({ acc: acc_items, x: done.m.size })
+}

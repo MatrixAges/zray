@@ -1,4 +1,5 @@
 mod kit2;
+mod kit3;
 
 use std::collections::HashMap;
 use std::env;
@@ -702,6 +703,12 @@ fn main() {
             run_row("bit_vector_rank_select", kit2::row_bit_vector_rank_select)
         }
         "bloom_filter_blocked" => run_row("bloom_filter_blocked", kit2::row_bloom_filter_blocked),
+        "ordered_map_btree" => run_row("ordered_map_btree", kit3::row_ordered_map_btree),
+        "ordered_set_rank" => run_row("ordered_set_rank", kit3::row_ordered_set_rank),
+        "skip_list_ordered" => run_row("skip_list_ordered", kit3::row_skip_list_ordered),
+        "fenwick_prefix" => run_row("fenwick_prefix", kit3::row_fenwick_prefix),
+        "segment_tree_lazy" => run_row("segment_tree_lazy", kit3::row_segment_tree_lazy),
+        "matrix_ikj_mul" => run_row("matrix_ikj_mul", kit3::row_matrix_ikj_mul),
         other => {
             eprintln!("unknown row: {}", other);
             std::process::exit(2);

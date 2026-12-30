@@ -1,0 +1,94 @@
+import type { SegmentTree } from "./model"
+
+export default function create(len: u64): SegmentTree {
+    const [size, height] = computeSizeAndHeight(len)
+
+    const total = size << 1
+    const active_len: u32[] = Array.filled(total, 0)
+    const sum: i64[] = Array.filled(total, 0)
+    const min_val: i64[] = Array.filled(total, i64.max)
+    const max_val: i64[] = Array.filled(total, i64.min)
+    const lazy_add: i64[] = Array.filled(total, 0)
+    const lazy_set: i64[] = Array.filled(total, 0)
+    const has_set: bool[] = Array.filled(total, false)
+
+    const {
+        active_len: leaf_active,
+        sum: leaf_sum,
+        min_val: leaf_min,
+        max_val: leaf_max
+    } = loop({
+        i: 0,
+        active_len,
+        sum,
+        min_val,
+        max_val
+    }, {
+        while: s => s.i < len,
+        next: s => {
+            const node = size + s.i
+
+            s.active_len[node] = 1
+            s.sum[node] = 0
+            s.min_val[node] = 0
+            s.max_val[node] = 0
+            s.i += 1
+        },
+        return: s => ({
+            active_len: s.active_len,
+            sum: s.sum,
+            min_val: s.min_val,
+            max_val: s.max_val
+        })
+    })
+
+    return loop({
+        i: size - 1,
+        active_len: leaf_active,
+        sum: leaf_sum,
+        min_val: leaf_min,
+        max_val: leaf_max
+    }, {
+        while: s => s.i.is_positive,
+        next: s => {
+            const lc = s.i << 1
+            const rc = lc | 1
+            const lmin = s.min_val[lc]
+            const rmin = s.min_val[rc]
+            const lmax = s.max_val[lc]
+            const rmax = s.max_val[rc]
+
+            s.active_len[s.i] = s.active_len[lc] + s.active_len[rc]
+            s.sum[s.i] = s.sum[lc] + s.sum[rc]
+            s.min_val[s.i] = lmin < rmin ? lmin : rmin
+            s.max_val[s.i] = lmax > rmax ? lmax : rmax
+            s.i -= 1
+        },
+        return: s => ({
+            len,
+            size,
+            height,
+            active_len: s.active_len,
+            sum: s.sum,
+            min_val: s.min_val,
+            max_val: s.max_val,
+            lazy_add,
+            lazy_set,
+            has_set
+        })
+    })
+}
+
+function computeSizeAndHeight(len: u64): [u64, u32] {
+    const init_size: u64 = 1
+    const init_height: u32 = 0
+
+    return loop({ size: init_size, height: init_height }, {
+        while: s => s.size < len,
+        next: s => {
+            s.size = s.size << 1
+            s.height += 1
+        },
+        return: s => [s.size, s.height]
+    })
+}

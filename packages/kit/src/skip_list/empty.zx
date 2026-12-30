@@ -1,0 +1,22 @@
+import { init_rng_seed, level_stride, max_level, none_node } from "./model"
+
+import type { SkipList } from "./model"
+
+export default function empty<V>(): SkipList<V> {
+    const forward: u32[] = Array.filled(level_stride, none_node)
+    const span: u32[] = Array.filled(level_stride, 0)
+
+    return {
+        keys: [0],
+        val_slots: [none_node],
+        levels: [max_level],
+        forward,
+        span,
+        free_nodes: [],
+        values: [],
+        free_vals: [],
+        level: 1,
+        size: 0,
+        rng_state: init_rng_seed
+    }
+}

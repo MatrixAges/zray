@@ -1,0 +1,116 @@
+import type { Matrix } from "./model"
+
+export default function determinant(m: Matrix): f64 {
+    if (m.rows != m.cols) {
+        throw error.NotSquare
+    }
+
+    const n = m.rows
+
+    if (n.is_zero) {
+        return 1.0
+    }
+
+    if (n == 1) {
+        return m.data[0]
+    }
+
+    const work: f64[] = copy(m.data)
+
+    return eliminate(mut work, n)
+}
+
+function eliminate(mut work: f64[], n: u64): f64 {
+    const epsilon: f64 = 1e-12
+
+    return loop({
+        col: 0,
+        sign: 1.0,
+        det: 1.0,
+        singular: false
+    }, {
+        while: s => s.col < n && !s.singular,
+        next: s => {
+            const pivot_row = findPivotRow(work, n, s.col)
+            const pivot_abs = work[pivot_row * n + s.col].abs
+
+            if (pivot_abs < epsilon) {
+                s.singular = true
+            } else {
+                if (pivot_row != s.col) {
+                    swapRows(work, n, [s.col, pivot_row])
+                    s.sign = 0.0 - s.sign
+                }
+
+                const pivot = work[s.col * n + s.col]
+
+                eliminateBelow(work, n, s.col)
+                s.det *= pivot
+                s.col += 1
+            }
+        },
+        return: s => s.singular ? 0.0 : s.sign * s.det
+    })
+}
+
+function findPivotRow(work: f64[], n: u64, col: u64): u64 {
+    const init_abs = work[col * n + col].abs
+
+    return loop({ r: col + 1, best_row: col, best_abs: init_abs }, {
+        while: s => s.r < n,
+        next: s => {
+            const cand = work[s.r * n + col].abs
+
+            if (cand > s.best_abs) {
+                s.best_row = s.r
+                s.best_abs = cand
+            }
+
+            s.r += 1
+        },
+        return: s => s.best_row
+    })
+}
+
+function swapRows(mut work: f64[], n: u64, pair: [u64, u64]): void {
+    const [row_a, row_b] = pair
+
+    const base_a = row_a * n
+    const base_b = row_b * n
+
+    loop({ k: row_a }, {
+        while: s => s.k < n,
+        next: s => {
+            const tmp = work[base_a + s.k]
+
+            work[base_a + s.k] = work[base_b + s.k]
+            work[base_b + s.k] = tmp
+            s.k += 1
+        }
+    })
+}
+
+function eliminateBelow(mut work: f64[], n: u64, col: u64): void {
+    const pivot_base = col * n
+    const pivot = work[pivot_base + col]
+
+    loop({ r: col + 1 }, {
+        while: sr => sr.r < n,
+        next: sr => {
+            const row_base = sr.r * n
+            const factor = work[row_base + col] / pivot
+
+            work[row_base + col] = 0.0
+
+            loop({ k: col + 1 }, {
+                while: sk => sk.k < n,
+                next: sk => {
+                    work[row_base + sk.k] -= factor * work[pivot_base + sk.k]
+                    sk.k += 1
+                }
+            })
+
+            sr.r += 1
+        }
+    })
+}

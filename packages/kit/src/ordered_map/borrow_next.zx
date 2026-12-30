@@ -1,0 +1,87 @@
+import { child_stride, key_stride, none_node } from "./model"
+import recomputeSize from "./recompute_size"
+
+import type { OrderedMap } from "./model"
+
+export default function borrowNext<V>(
+    mut tree: OrderedMap<V>,
+    parent: u32,
+    idx: u32
+): void {
+    const parent_wide: u64 = parent
+    const pbase_k = parent_wide * key_stride
+    const pbase_c = parent_wide * child_stride
+    const child = tree.node_children[pbase_c + idx]
+    const right = tree.node_children[pbase_c + idx + 1]
+    const child_wide: u64 = child
+    const right_wide: u64 = right
+    const cbase_k = child_wide * key_stride
+    const cbase_c = child_wide * child_stride
+    const rbase_k = right_wide * key_stride
+    const rbase_c = right_wide * child_stride
+    const c_len = tree.node_meta[child].len
+    const r_len = tree.node_meta[right].len
+    const is_leaf = tree.node_meta[child].is_leaf
+
+    tree.node_keys[cbase_k + c_len] = tree.node_keys[pbase_k + idx]
+    tree.node_vals[cbase_k + c_len] = tree.node_vals[pbase_k + idx]
+    tree.node_keys[pbase_k + idx] = tree.node_keys[rbase_k]
+    tree.node_vals[pbase_k + idx] = tree.node_vals[rbase_k]
+
+    if (!is_leaf) {
+        tree.node_children[cbase_c + c_len + 1] = tree.node_children[rbase_c]
+    }
+
+    shiftRightLeft(tree, {
+        rbase_k,
+        rbase_c,
+        r_len,
+        is_leaf
+    })
+
+    tree.node_meta[child].len = c_len + 1
+    tree.node_meta[right].len = r_len - 1
+
+    recomputeSize(tree, child)
+    recomputeSize(tree, right)
+    recomputeSize(tree, parent)
+}
+
+function shiftRightLeft<V>(
+    mut tree: OrderedMap<V>,
+    args: {
+        rbase_k: u64,
+        rbase_c: u64,
+        r_len: u32,
+        is_leaf: bool
+    }
+): void {
+    const start: u32 = 0
+
+    loop({ i: start }, {
+        while: s => s.i + 1 < args.r_len,
+        next: s => {
+            tree.node_keys[args.rbase_k + s.i] = tree.node_keys[args.rbase_k + s.i + 1]
+            tree.node_vals[args.rbase_k + s.i] = tree.node_vals[args.rbase_k + s.i + 1]
+            s.i += 1
+        }
+    })
+
+    const last_k: u64 = args.r_len - 1
+
+    tree.node_keys[args.rbase_k + last_k] = 0
+    tree.node_vals[args.rbase_k + last_k] = none_node
+
+    if (!args.is_leaf) {
+        loop({ i: start }, {
+            while: s => s.i < args.r_len,
+            next: s => {
+                tree.node_children[args.rbase_c + s.i] =
+                    tree.node_children[args.rbase_c + s.i + 1]
+                s.i += 1
+            }
+        })
+
+        tree.node_children[args.rbase_c + args.r_len] = none_node
+    }
+}

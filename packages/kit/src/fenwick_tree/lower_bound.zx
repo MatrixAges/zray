@@ -1,0 +1,28 @@
+import type { FenwickTree } from "./model"
+
+export default function lowerBound(ft: FenwickTree, target: i64): u64 {
+    if (target.is_non_positive || ft.len.is_zero) {
+        return 0
+    }
+
+    const one: u64 = 1
+    const shift: u64 = 63 - ft.len.leading_zeros
+    const start_bit: u64 = one << shift
+    const init_pos: u64 = 0
+    const init_acc: i64 = 0
+
+    return loop({ bit: start_bit, pos: init_pos, acc: init_acc }, {
+        while: s => s.bit.is_positive,
+        next: s => {
+            const next = s.pos + s.bit
+
+            if (next <= ft.len && s.acc + ft.tree[next] < target) {
+                s.pos = next
+                s.acc += ft.tree[next]
+            }
+
+            s.bit = s.bit >> 1
+        },
+        return: s => s.pos
+    })
+}

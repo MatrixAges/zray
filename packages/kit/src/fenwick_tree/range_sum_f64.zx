@@ -1,0 +1,19 @@
+import prefixSumF64 from "./prefix_sum_f64"
+
+import type { FenwickTreeF64 } from "./model"
+
+export default function rangeSumF64(ft: FenwickTreeF64, left: u64, right: u64): f64 {
+    const invalid = (
+        - ft.len.is_zero
+        - or left > right
+        - or left >= ft.len
+    )
+
+    if (invalid) {
+        return 0.0
+    }
+
+    const hi = right < ft.len ? right : ft.len - 1
+
+    return prefixSumF64(ft, hi + 1) - prefixSumF64(ft, left)
+}

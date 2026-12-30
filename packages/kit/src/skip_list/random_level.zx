@@ -1,0 +1,23 @@
+import { init_rng_seed, max_level } from "./model"
+
+import type { SkipList } from "./model"
+
+export default function randomLevel<V>(mut list: SkipList<V>): u32 {
+    const s = list.rng_state +% init_rng_seed
+
+    list.rng_state = s
+
+    const z1 = (s ^ (s >> 30)) *% 0xbf58476d1ce4e5b9
+    const z2 = (z1 ^ (z1 >> 27)) *% 0x94d049bb133111eb
+    const r = z2 ^ (z2 >> 31)
+    const start_lvl: u32 = 1
+
+    return loop({ lvl: start_lvl, bits: r }, {
+        while: st => st.lvl < max_level && (st.bits & 3).is_zero,
+        next: st => {
+            st.lvl += 1
+            st.bits >>= 2
+        },
+        return: st => st.lvl
+    })
+}

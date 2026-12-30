@@ -1,0 +1,108 @@
+import { child_stride, key_stride, none_node } from "./model"
+
+import type { OrderedMap } from "./model"
+
+export default function selectByRank<V>(tree: OrderedMap<V>, rank: u64): [i64, V]? {
+    if (tree.root == none_node || rank >= tree.size) {
+        return null
+    }
+
+    const start_idx: u32 = 0
+
+    return loop({
+        cur: tree.root,
+        rem: rank,
+        hit_node: none_node,
+        hit_idx: start_idx,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const meta = tree.node_meta[s.cur]
+            const step = scanNode(tree, s.cur, s.rem)
+
+            if (step.found) {
+                s.hit_node = s.cur
+                s.hit_idx = step.idx
+                s.done = true
+            } else if (meta.is_leaf) {
+                s.done = true
+            } else {
+                const cur_wide: u64 = s.cur
+
+                s.rem = step.rem
+                s.cur = tree.node_children[cur_wide * child_stride + step.idx]
+            }
+        },
+        return: s => entryAt(tree, s.hit_node, s.hit_idx)
+    })
+}
+
+function scanNode<V>(
+    tree: OrderedMap<V>,
+    node: u32,
+    rem: u64
+): { found: bool, idx: u32, rem: u64 } {
+    const meta = tree.node_meta[node]
+    const node_wide: u64 = node
+    const cbase = node_wide * child_stride
+    const start_i: u32 = 0
+
+    return loop({
+        i: start_i,
+        rem,
+        found: false,
+        done: false
+    }, {
+        while: s => !s.done && s.i < meta.len,
+        next: s => {
+            const left_size = childSize(tree, cbase + s.i, meta.is_leaf)
+
+            if (s.rem < left_size) {
+                s.done = true
+            } else if (s.rem == left_size) {
+                s.found = true
+                s.done = true
+            } else {
+                s.rem -= left_size + 1
+                s.i += 1
+            }
+        },
+        return: s => ({ found: s.found, idx: s.i, rem: s.rem })
+    })
+}
+
+function childSize<V>(tree: OrderedMap<V>, child_slot: u64, is_leaf: bool): u64 {
+    if (is_leaf) {
+        return 0
+    }
+
+    const child = tree.node_children[child_slot]
+
+    return child == none_node ? 0 : tree.node_meta[child].subtree_size
+}
+
+function entryAt<V>(tree: OrderedMap<V>, node: u32, idx: u32): [i64, V]? {
+    if (node == none_node) {
+        return null
+    }
+
+    const node_wide: u64 = node
+    const kbase = node_wide * key_stride
+    const vslot = tree.node_vals[kbase + idx]
+
+    if (vslot == none_node) {
+        return null
+    }
+
+    const val = tree.values[vslot]
+
+    if (val.is_null) {
+        return null
+    }
+
+    return [
+        tree.node_keys[kbase + idx],
+        val
+    ]
+}

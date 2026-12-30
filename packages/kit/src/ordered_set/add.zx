@@ -1,0 +1,137 @@
+import allocNode from "./alloc_node"
+import findPos from "./find_pos"
+import { child_stride, key_stride, max_keys, none_node } from "./model"
+import splitChild from "./split_child"
+
+import type { OrderedSet } from "./model"
+
+export default function add(mut set: OrderedSet, key: i64): bool {
+    if (set.root == none_node) {
+        insertIntoEmpty(set, key)
+
+        return true
+    }
+
+    if (set.node_meta[set.root].len == max_keys) {
+        const old_root = set.root
+        const new_root = allocNode(set, false)
+        const nr_wide: u64 = new_root
+
+        set.node_children[nr_wide * child_stride] = old_root
+        set.root = new_root
+
+        splitChild(set, new_root, 0)
+    }
+
+    const path: u32[] = []
+
+    return loop({
+        cur: set.root,
+        path,
+        inserted: false,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const meta = set.node_meta[s.cur]
+            const pos = findPos(
+                set.node_keys,
+                s.cur,
+                meta.len,
+                key
+            )
+            const cur_wide: u64 = s.cur
+            const kbase = cur_wide * key_stride
+
+            if (pos < meta.len && set.node_keys[kbase + pos] == key) {
+                s.done = true
+            } else if (meta.is_leaf) {
+                insertInLeaf(set, { node: s.cur, pos, key })
+                bumpAncestors(set, s.path)
+
+                set.size += 1
+                s.inserted = true
+                s.done = true
+            } else {
+                const cbase = cur_wide * child_stride
+                const child = set.node_children[cbase + pos]
+                const next_pos = advanceChild(set, { node: s.cur, pos, key })
+
+                if (next_pos.is_null) {
+                    s.done = true
+                } else {
+                    s.path = s.path.push(s.cur).value
+                    s.cur = next_pos == pos ? child : set.node_children[cbase + next_pos]
+                }
+            }
+        },
+        return: s => s.inserted
+    })
+}
+
+function insertIntoEmpty(mut set: OrderedSet, key: i64): void {
+    const root = allocNode(set, true)
+    const root_wide: u64 = root
+
+    set.node_keys[root_wide * key_stride] = key
+    set.node_meta[root] = { len: 1, subtree_size: 1, is_leaf: true }
+    set.root = root
+    set.size = 1
+}
+
+function insertInLeaf(
+    mut set: OrderedSet,
+    args: { node: u32, pos: u32, key: i64 }
+): void {
+    const node_wide: u64 = args.node
+    const kbase = node_wide * key_stride
+    const len = set.node_meta[args.node].len
+
+    loop({ i: len }, {
+        while: s => s.i > args.pos,
+        next: s => {
+            set.node_keys[kbase + s.i] = set.node_keys[kbase + s.i - 1]
+            s.i -= 1
+        }
+    })
+
+    set.node_keys[kbase + args.pos] = args.key
+    set.node_meta[args.node].len = len + 1
+    set.node_meta[args.node].subtree_size += 1
+}
+
+function bumpAncestors(mut set: OrderedSet, path: u32[]): void {
+    loop({ i: 0 }, {
+        while: s => s.i < path.length,
+        next: s => {
+            const p = path[s.i]
+
+            set.node_meta[p].subtree_size += 1
+            s.i += 1
+        }
+    })
+}
+
+function advanceChild(
+    mut set: OrderedSet,
+    args: { node: u32, pos: u32, key: i64 }
+): u32? {
+    const node_wide: u64 = args.node
+    const cbase = node_wide * child_stride
+    const child = set.node_children[cbase + args.pos]
+
+    if (set.node_meta[child].len != max_keys) {
+        return args.pos
+    }
+
+    splitChild(set, args.node, args.pos)
+
+    const kbase = node_wide * key_stride
+    const promoted = set.node_keys[kbase + args.pos]
+
+    if (args.key == promoted) {
+        return null
+    }
+
+    return args.key > promoted ? args.pos + 1 : args.pos
+}

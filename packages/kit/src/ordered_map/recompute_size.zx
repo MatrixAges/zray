@@ -1,0 +1,33 @@
+import { child_stride, none_node } from "./model"
+
+import type { OrderedMap } from "./model"
+
+export default function recomputeSize<V>(mut tree: OrderedMap<V>, node: u32): void {
+    const meta = tree.node_meta[node]
+
+    if (meta.is_leaf) {
+        tree.node_meta[node].subtree_size = meta.len
+
+        return
+    }
+
+    const node_wide: u64 = node
+    const cbase = node_wide * child_stride
+    const child_count = meta.len + 1
+
+    const total = loop({ i: 0, acc: meta.len }, {
+        while: s => s.i < child_count,
+        next: s => {
+            const child = tree.node_children[cbase + s.i]
+
+            if (child != none_node) {
+                s.acc += tree.node_meta[child].subtree_size
+            }
+
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+
+    tree.node_meta[node].subtree_size = total
+}

@@ -34,6 +34,12 @@ ALL_ROWS = [
     "sparse_map_ops",
     "bit_vector_rank_select",
     "bloom_filter_blocked",
+    "ordered_map_btree",
+    "ordered_set_rank",
+    "skip_list_ordered",
+    "fenwick_prefix",
+    "segment_tree_lazy",
+    "matrix_ikj_mul",
 ]
 
 ROW_FILES = {
@@ -52,6 +58,12 @@ ROW_FILES = {
     "sparse_map_ops": "rows/sparse_map_ops.zx",
     "bit_vector_rank_select": "rows/bit_vector_rank_select.zx",
     "bloom_filter_blocked": "rows/bloom_filter_blocked.zx",
+    "ordered_map_btree": "rows/ordered_map_btree.zx",
+    "ordered_set_rank": "rows/ordered_set_rank.zx",
+    "skip_list_ordered": "rows/skip_list_ordered.zx",
+    "fenwick_prefix": "rows/fenwick_prefix.zx",
+    "segment_tree_lazy": "rows/segment_tree_lazy.zx",
+    "matrix_ikj_mul": "rows/matrix_ikj_mul.zx",
 }
 
 ROW_RE = re.compile(r"^ROW\s+(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$", re.MULTILINE)

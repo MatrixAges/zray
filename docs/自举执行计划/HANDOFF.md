@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-697.md](waves/wave-697.md)：完成 `KIT-2`（新增 99 个纯 `.zx` 文件覆盖域 I 6 类与域 III 5 类共 11 类结构，`packages/kit` 累计 15 类 / 150 `.zx`；同步补齐 `test-kit-containers` 与 11 项四方基准），`test-kit-pilot` + `test-kit-containers` 全绿（1m32s），全部 **15/15** 项四方基准 `0` 校验和偏差（`bi_map_churn` `0.87x`/`0.47x`、`multi_set_ops` `0.82x`/`0.59x`、`multi_map_chains` `0.99x`/`0.86x`、`bloom_filter_blocked` `0.95x`/`1.02x`、`disjoint_set_uf` `0.99x`/`1.03x`、`bit_vector_rank_select` `1.02x`/`1.05x`）。
+- [wave-698.md](waves/wave-698.md)：完成 `KIT-3`（新增 113 个纯 `.zx` 文件覆盖域 II 6 类有序/区间/矩阵结构，`packages/kit` 累计 21 类 / 263 `.zx`；同步补齐 `test-kit-ordered` 与 6 项四方基准），`test-kit-pilot` / `test-kit-containers` / `test-kit-ordered` 全绿，全部 **21/21** 项四方基准 `0` 校验和偏差（`fenwick_prefix` `0.65x`/`1.03x`、`ordered_map_btree` `1.06x`/`1.12x`、`matrix_ikj_mul` `2.92x`/`1.43x` 与 `skip_list_ordered` RSS `7.08MiB` 已锁定为 `KIT-6` 探针）。
 
 ## Next Queue
 
-1. **`KIT-3`（[zx_kit_data_structures_plan.md](../../zx_kit_data_structures_plan.md)，不含官网）**：`KIT-1..2` 已完成（15 类）；下一步规划 `plan-698.md` 启动 `KIT-3`（域 II 6 类：`OrderedMap<K, V>`/`OrderedSet<K>`/`SkipList<K, V>`/`FenwickTree`/`SegmentTree`/`Matrix` + 单测与四方基准）。
-2. **`KIT-1..7` / `GS-1..4` / `DX-97..101` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。
+1. **`KIT-4`（[zx_kit_data_structures_plan.md](../../zx_kit_data_structures_plan.md)，不含官网）**：`KIT-1..3` 已完成（21 类）；下一步规划 `plan-699.md` 启动 `KIT-4`（域 IV 6 类：`Trie`/`TrieMap`/`SuffixArray`/`InvertedIndex`/`SymSpell`/`FuzzyMap` + 域 V 4 类：`IntervalTree`/`KdTree`/`BkTree`/`VpTree` + 单测与四方基准）。
+2. **`KIT-4..7` / `GS-1..4` / `DX-97..101, DX-105..108` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

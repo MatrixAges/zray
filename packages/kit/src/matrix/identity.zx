@@ -1,0 +1,16 @@
+import type { Matrix } from "./model"
+
+export default function identity(n: u64): Matrix {
+    const data: f64[] = Array.filled(n * n, 0.0)
+
+    const filled = loop({ i: 0, data }, {
+        while: s => s.i < n,
+        next: s => {
+            s.data[s.i * n + s.i] = 1.0
+            s.i += 1
+        },
+        return: s => s.data
+    })
+
+    return { rows: n, cols: n, data: filled }
+}

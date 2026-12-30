@@ -1,0 +1,230 @@
+import borrowNext from "./borrow_next"
+import borrowPrev from "./borrow_prev"
+import findPos from "./find_pos"
+import mergeChildren from "./merge_children"
+import { child_stride, key_stride, min_keys, none_node } from "./model"
+
+import type { OrderedSet } from "./model"
+
+export default function deleteKey(mut set: OrderedSet, key: i64): bool {
+    if (set.root == none_node) {
+        return false
+    }
+
+    const path: u32[] = []
+
+    return loop({
+        cur: set.root,
+        path,
+        target_key: key,
+        removed: false,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const meta = set.node_meta[s.cur]
+            const cur_len = meta.len
+            const cur_is_leaf = meta.is_leaf
+            const pos = findPos(
+                set.node_keys,
+                s.cur,
+                cur_len,
+                s.target_key
+            )
+            const cur_wide: u64 = s.cur
+            const kbase = cur_wide * key_stride
+            const hit = pos < cur_len && set.node_keys[kbase + pos] == s.target_key
+
+            if (cur_is_leaf) {
+                if (hit) {
+                    removeLeafKey(set, s.cur, pos)
+                    shrinkAncestors(set, s.path)
+
+                    set.size -= 1
+                    s.removed = true
+
+                    if (s.cur == set.root && set.node_meta[s.cur].len.is_zero) {
+                        set.free_nodes = set.free_nodes.push(s.cur).value
+                        set.root = none_node
+                    }
+                }
+
+                s.done = true
+            } else if (hit) {
+                const step = handleInternalHit(set, s.cur, pos)
+
+                if (step.shrunk_root) {
+                    s.path = []
+                } else {
+                    s.path = s.path.push(s.cur).value
+                }
+
+                if (step.moved_key.is_not_null) {
+                    s.target_key = step.moved_key
+                    s.removed = true
+                }
+
+                s.cur = step.next_cur
+            } else {
+                const step = ensureAndDescend(set, { cur: s.cur, pos, len: cur_len })
+
+                if (step.shrunk_root) {
+                    s.path = []
+                } else {
+                    s.path = s.path.push(s.cur).value
+                }
+
+                s.cur = step.next_cur
+            }
+        },
+        return: s => s.removed
+    })
+}
+
+function handleInternalHit(
+    mut set: OrderedSet,
+    cur: u32,
+    pos: u32
+): { next_cur: u32, shrunk_root: bool, moved_key: i64? } {
+    const cur_wide: u64 = cur
+    const kbase = cur_wide * key_stride
+    const cbase = cur_wide * child_stride
+    const left = set.node_children[cbase + pos]
+    const right = set.node_children[cbase + pos + 1]
+    const no_key: i64? = null
+
+    if (set.node_meta[left].len > min_keys) {
+        const pred_key = peekExtreme(set, left, true)
+
+        set.node_keys[kbase + pos] = pred_key
+
+        return { next_cur: left, shrunk_root: false, moved_key: pred_key }
+    }
+
+    if (set.node_meta[right].len > min_keys) {
+        const succ_key = peekExtreme(set, right, false)
+
+        set.node_keys[kbase + pos] = succ_key
+
+        return { next_cur: right, shrunk_root: false, moved_key: succ_key }
+    }
+
+    mergeChildren(set, cur, pos)
+
+    if (cur == set.root && set.node_meta[cur].len.is_zero) {
+        set.root = left
+        set.free_nodes = set.free_nodes.push(cur).value
+
+        return { next_cur: left, shrunk_root: true, moved_key: no_key }
+    }
+
+    return { next_cur: left, shrunk_root: false, moved_key: no_key }
+}
+
+function ensureAndDescend(
+    mut set: OrderedSet,
+    args: { cur: u32, pos: u32, len: u32 }
+): { next_cur: u32, shrunk_root: bool } {
+    const cur_wide: u64 = args.cur
+    const cbase = cur_wide * child_stride
+    const child = set.node_children[cbase + args.pos]
+
+    if (set.node_meta[child].len > min_keys) {
+        return { next_cur: child, shrunk_root: false }
+    }
+
+    const has_prev = args.pos.is_positive && hasSpare(set, cbase + args.pos - 1)
+
+    if (has_prev) {
+        borrowPrev(set, args.cur, args.pos)
+
+        return {
+            next_cur: set.node_children[cbase + args.pos],
+            shrunk_root: false
+        }
+    }
+
+    const has_next = args.pos < args.len && hasSpare(set, cbase + args.pos + 1)
+
+    if (has_next) {
+        borrowNext(set, args.cur, args.pos)
+
+        return {
+            next_cur: set.node_children[cbase + args.pos],
+            shrunk_root: false
+        }
+    }
+
+    const merge_idx = args.pos < args.len ? args.pos : args.pos - 1
+
+    mergeChildren(set, args.cur, merge_idx)
+
+    const merged = set.node_children[cbase + merge_idx]
+
+    if (args.cur == set.root && set.node_meta[args.cur].len.is_zero) {
+        set.root = merged
+        set.free_nodes = set.free_nodes.push(args.cur).value
+
+        return { next_cur: merged, shrunk_root: true }
+    }
+
+    return { next_cur: merged, shrunk_root: false }
+}
+
+function peekExtreme(set: OrderedSet, start: u32, go_right: bool): i64 {
+    return loop({ cur: start }, {
+        while: s => !set.node_meta[s.cur].is_leaf,
+        next: s => {
+            const cur_wide: u64 = s.cur
+            const cbase = cur_wide * child_stride
+            const idx: u32 = go_right ? set.node_meta[s.cur].len : 0
+
+            s.cur = set.node_children[cbase + idx]
+        },
+        return: s => {
+            const cur_wide: u64 = s.cur
+            const kbase = cur_wide * key_stride
+            const idx: u32 = go_right ? set.node_meta[s.cur].len - 1 : 0
+
+            return set.node_keys[kbase + idx]
+        }
+    })
+}
+
+function removeLeafKey(mut set: OrderedSet, node: u32, pos: u32): void {
+    const node_wide: u64 = node
+    const kbase = node_wide * key_stride
+    const len = set.node_meta[node].len
+
+    loop({ i: pos }, {
+        while: s => s.i + 1 < len,
+        next: s => {
+            set.node_keys[kbase + s.i] = set.node_keys[kbase + s.i + 1]
+            s.i += 1
+        }
+    })
+
+    const last_k: u64 = len - 1
+
+    set.node_keys[kbase + last_k] = 0
+    set.node_meta[node].len = len - 1
+    set.node_meta[node].subtree_size -= 1
+}
+
+function shrinkAncestors(mut set: OrderedSet, path: u32[]): void {
+    loop({ i: 0 }, {
+        while: s => s.i < path.length,
+        next: s => {
+            const p = path[s.i]
+
+            set.node_meta[p].subtree_size -= 1
+            s.i += 1
+        }
+    })
+}
+
+function hasSpare(set: OrderedSet, child_slot: u64): bool {
+    const child = set.node_children[child_slot]
+
+    return set.node_meta[child].len > min_keys
+}

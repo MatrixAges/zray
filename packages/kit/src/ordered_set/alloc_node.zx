@@ -1,0 +1,59 @@
+import { child_stride, key_stride, none_node } from "./model"
+
+import type { OrderedSet, SetNodeMeta } from "./model"
+
+export default function allocNode(mut set: OrderedSet, is_leaf: bool): u32 {
+    const meta: SetNodeMeta = { len: 0, subtree_size: 0, is_leaf }
+
+    if (set.free_nodes.is_not_empty) {
+        const [next_free, recycled] = set.free_nodes.pop()
+
+        set.free_nodes = next_free
+
+        if (recycled.is_not_null) {
+            set.node_meta[recycled] = meta
+
+            resetNodeSlots(set, recycled)
+
+            return recycled
+        }
+    }
+
+    const [next_meta, slot] = set.node_meta.append(meta)
+
+    set.node_meta = next_meta
+
+    appendBlankSlots(set)
+
+    return slot
+}
+
+function resetNodeSlots(mut set: OrderedSet, node: u32): void {
+    const node_wide: u64 = node
+    const kbase = node_wide * key_stride
+    const cbase = node_wide * child_stride
+
+    loop({ i: 0 }, {
+        while: s => s.i < key_stride,
+        next: s => {
+            set.node_keys[kbase + s.i] = 0
+            set.node_children[cbase + s.i] = none_node
+            s.i += 1
+        }
+    })
+
+    set.node_children[cbase + key_stride] = none_node
+}
+
+function appendBlankSlots(mut set: OrderedSet): void {
+    loop({ i: 0 }, {
+        while: s => s.i < key_stride,
+        next: s => {
+            set.node_keys = set.node_keys.push(0).value
+            set.node_children = set.node_children.push(none_node).value
+            s.i += 1
+        }
+    })
+
+    set.node_children = set.node_children.push(none_node).value
+}

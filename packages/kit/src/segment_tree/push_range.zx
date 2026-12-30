@@ -1,0 +1,22 @@
+import pushNode from "./push_node"
+
+import type { SegmentTree } from "./model"
+
+export default function pushRange(mut st: SegmentTree, l0: u64, r0: u64): void {
+    const start: u32 = st.height
+
+    loop({ i: start }, {
+        while: s => s.i.is_positive,
+        next: s => {
+            if (((l0 >> s.i) << s.i) != l0) {
+                pushNode(st, l0 >> s.i)
+            }
+
+            if (((r0 >> s.i) << s.i) != r0) {
+                pushNode(st, (r0 - 1) >> s.i)
+            }
+
+            s.i -= 1
+        }
+    })
+}

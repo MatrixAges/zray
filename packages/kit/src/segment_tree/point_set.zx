@@ -1,0 +1,34 @@
+import applySet from "./apply_set"
+import pullNode from "./pull_node"
+import pushNode from "./push_node"
+
+import type { SegmentTree } from "./model"
+
+export default function pointSet(mut st: SegmentTree, index: u64, value: i64): void {
+    if (index >= st.len) {
+        return
+    }
+
+    const leaf = index + st.size
+    const top: u32 = st.height
+
+    loop({ i: top }, {
+        while: s => s.i.is_positive,
+        next: s => {
+            pushNode(st, leaf >> s.i)
+            s.i -= 1
+        }
+    })
+
+    applySet(st, leaf, value)
+
+    const bottom: u32 = 1
+
+    loop({ i: bottom }, {
+        while: s => s.i <= st.height,
+        next: s => {
+            pullNode(st, leaf >> s.i)
+            s.i += 1
+        }
+    })
+}

@@ -1,0 +1,61 @@
+import { child_stride, key_stride, none_node } from "./model"
+
+import type { BNodeMeta, OrderedMap } from "./model"
+
+export default function allocNode<V>(mut tree: OrderedMap<V>, is_leaf: bool): u32 {
+    const meta: BNodeMeta = { len: 0, subtree_size: 0, is_leaf }
+
+    if (tree.free_nodes.is_not_empty) {
+        const [next_free, recycled] = tree.free_nodes.pop()
+
+        tree.free_nodes = next_free
+
+        if (recycled.is_not_null) {
+            tree.node_meta[recycled] = meta
+
+            resetNodeSlots(tree, recycled)
+
+            return recycled
+        }
+    }
+
+    const [next_meta, slot] = tree.node_meta.append(meta)
+
+    tree.node_meta = next_meta
+
+    appendBlankSlots(tree)
+
+    return slot
+}
+
+function resetNodeSlots<V>(mut tree: OrderedMap<V>, node: u32): void {
+    const node_wide: u64 = node
+    const kbase = node_wide * key_stride
+    const cbase = node_wide * child_stride
+
+    loop({ i: 0 }, {
+        while: s => s.i < key_stride,
+        next: s => {
+            tree.node_keys[kbase + s.i] = 0
+            tree.node_vals[kbase + s.i] = none_node
+            tree.node_children[cbase + s.i] = none_node
+            s.i += 1
+        }
+    })
+
+    tree.node_children[cbase + key_stride] = none_node
+}
+
+function appendBlankSlots<V>(mut tree: OrderedMap<V>): void {
+    loop({ i: 0 }, {
+        while: s => s.i < key_stride,
+        next: s => {
+            tree.node_keys = tree.node_keys.push(0).value
+            tree.node_vals = tree.node_vals.push(none_node).value
+            tree.node_children = tree.node_children.push(none_node).value
+            s.i += 1
+        }
+    })
+
+    tree.node_children = tree.node_children.push(none_node).value
+}

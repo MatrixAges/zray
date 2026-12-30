@@ -1,0 +1,14 @@
+import type { FenwickTreeF64 } from "./model"
+
+export default function prefixSumF64(ft: FenwickTreeF64, count: u64): f64 {
+    const start = count < ft.len ? count : ft.len
+
+    return loop({ idx: start, acc: 0.0 }, {
+        while: s => s.idx.is_positive,
+        next: s => {
+            s.acc += ft.tree[s.idx]
+            s.idx -= s.idx & (0 -% s.idx)
+        },
+        return: s => s.acc
+    })
+}

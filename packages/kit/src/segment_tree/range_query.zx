@@ -1,0 +1,63 @@
+import pushRange from "./push_range"
+
+import type { RangeAggregate, SegmentTree } from "./model"
+
+export default function rangeQuery(
+    mut st: SegmentTree,
+    left: u64,
+    right: u64
+): RangeAggregate {
+    const invalid = (
+        - st.len.is_zero
+        - or left > right
+        - or left >= st.len
+    )
+
+    if (invalid) {
+        return { sum: 0, min_val: i64.max, max_val: i64.min }
+    }
+
+    const hi = right < st.len ? right : st.len - 1
+    const l0 = left + st.size
+    const r0 = hi + 1 + st.size
+
+    pushRange(st, l0, r0)
+
+    const init_sum: i64 = 0
+
+    return loop({
+        l: l0,
+        r: r0,
+        sum: init_sum,
+        min_val: i64.max,
+        max_val: i64.min
+    }, {
+        while: s => s.l < s.r,
+        next: s => {
+            if ((s.l & 1).is_not_zero) {
+                const lv = st.min_val[s.l]
+                const lm = st.max_val[s.l]
+
+                s.sum += st.sum[s.l]
+                s.min_val = lv < s.min_val ? lv : s.min_val
+                s.max_val = lm > s.max_val ? lm : s.max_val
+                s.l += 1
+            }
+
+            if ((s.r & 1).is_not_zero) {
+                s.r -= 1
+
+                const rv = st.min_val[s.r]
+                const rm = st.max_val[s.r]
+
+                s.sum += st.sum[s.r]
+                s.min_val = rv < s.min_val ? rv : s.min_val
+                s.max_val = rm > s.max_val ? rm : s.max_val
+            }
+
+            s.l = s.l >> 1
+            s.r = s.r >> 1
+        },
+        return: s => ({ sum: s.sum, min_val: s.min_val, max_val: s.max_val })
+    })
+}

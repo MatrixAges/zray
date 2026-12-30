@@ -1,0 +1,95 @@
+import { child_stride, key_stride, none_node } from "./model"
+
+import type { OrderedMap } from "./model"
+
+export default function iter<V>(tree: OrderedMap<V>): Seq<[i64, V]> {
+    if (tree.root != none_node) {
+        const stack_nodes: u32[] = []
+        const stack_idxs: u32[] = []
+
+        const seeded = pushLeftSpine(
+            tree,
+            tree.root,
+            { nodes: stack_nodes, idxs: stack_idxs }
+        )
+
+        loop({ nodes: seeded.nodes, idxs: seeded.idxs }, {
+            while: s => s.nodes.is_not_empty,
+            next: s => {
+                const [next_nodes, node_opt] = s.nodes.pop()
+                const [next_idxs, idx_opt] = s.idxs.pop()
+
+                s.nodes = next_nodes
+                s.idxs = next_idxs
+
+                if (node_opt.is_not_null && idx_opt.is_not_null) {
+                    const node_wide: u64 = node_opt
+                    const kbase = node_wide * key_stride
+                    const vslot = tree.node_vals[kbase + idx_opt]
+
+                    if (vslot != none_node) {
+                        const val = tree.values[vslot]
+
+                        if (val.is_not_null) {
+                            yield [
+                                tree.node_keys[kbase + idx_opt],
+                                val
+                            ]
+                        }
+                    }
+
+                    const meta = tree.node_meta[node_opt]
+                    const next_idx = idx_opt + 1
+
+                    if (next_idx < meta.len) {
+                        s.nodes = s.nodes.push(node_opt).value
+                        s.idxs = s.idxs.push(next_idx).value
+                    }
+
+                    if (!meta.is_leaf) {
+                        const cbase = node_wide * child_stride
+                        const child = tree.node_children[cbase + next_idx]
+                        const pushed = pushLeftSpine(
+                            tree,
+                            child,
+                            { nodes: s.nodes, idxs: s.idxs }
+                        )
+
+                        s.nodes = pushed.nodes
+                        s.idxs = pushed.idxs
+                    }
+                }
+            }
+        })
+    }
+}
+
+function pushLeftSpine<V>(
+    tree: OrderedMap<V>,
+    start: u32,
+    stack: { nodes: u32[], idxs: u32[] }
+): { nodes: u32[], idxs: u32[] } {
+    const zero: u32 = 0
+
+    return loop({
+        cur: start,
+        nodes: stack.nodes,
+        idxs: stack.idxs,
+        done: false
+    }, {
+        while: s => !s.done && s.cur != none_node,
+        next: s => {
+            s.nodes = s.nodes.push(s.cur).value
+            s.idxs = s.idxs.push(zero).value
+
+            if (tree.node_meta[s.cur].is_leaf) {
+                s.done = true
+            } else {
+                const cur_wide: u64 = s.cur
+
+                s.cur = tree.node_children[cur_wide * child_stride]
+            }
+        },
+        return: s => ({ nodes: s.nodes, idxs: s.idxs })
+    })
+}

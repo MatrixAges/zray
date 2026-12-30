@@ -645,6 +645,15 @@ pub fn build(b: *std.Build) void {
     kit_containers_step.dependOn(&kit_containers_run.step);
     test_step.dependOn(kit_containers_step);
 
+    const kit_ordered_step = b.step("test-kit-ordered", "Validate packages/kit KIT-3 6 Domain II ordered, range, and matrix structures against zxc");
+    const kit_ordered_run = b.addSystemCommand(&.{"node"});
+
+    kit_ordered_run.addFileArg(b.path("tests/kit/ordered/ordered_test.ts"));
+    kit_ordered_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_ordered_run.addDirectoryArg(b.path("../.."));
+    kit_ordered_step.dependOn(&kit_ordered_run.step);
+    test_step.dependOn(kit_ordered_step);
+
     const shortcut_lint_step = b.step("test-shortcut-lint", "Validate E6 syntax and semantic shortcut property lint rules with zero false positives");
 
     const shortcut_lint_mod = b.createModule(.{

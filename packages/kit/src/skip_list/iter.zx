@@ -1,0 +1,29 @@
+import { level_stride, none_node } from "./model"
+
+import type { SkipList } from "./model"
+
+export default function iter<V>(list: SkipList<V>): Seq<[i64, V]> {
+    loop({
+        cur: list.forward[0]
+    }, {
+        while: s => s.cur != none_node,
+        next: s => {
+            const vslot = list.val_slots[s.cur]
+
+            if (vslot != none_node) {
+                const val = list.values[vslot]
+
+                if (val.is_not_null) {
+                    yield [
+                        list.keys[s.cur],
+                        val
+                    ]
+                }
+            }
+
+            const cur_wide: u64 = s.cur
+
+            s.cur = list.forward[cur_wide * level_stride]
+        }
+    })
+}

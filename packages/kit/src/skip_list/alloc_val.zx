@@ -1,0 +1,21 @@
+import type { SkipList } from "./model"
+
+export default function allocVal<V>(mut list: SkipList<V>, value: V): u32 {
+    if (list.free_vals.is_not_empty) {
+        const [next_free, recycled] = list.free_vals.pop()
+
+        list.free_vals = next_free
+
+        if (recycled.is_not_null) {
+            list.values[recycled] = value
+
+            return recycled
+        }
+    }
+
+    const [next_vals, slot] = list.values.append(value)
+
+    list.values = next_vals
+
+    return slot
+}

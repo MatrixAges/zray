@@ -1,0 +1,37 @@
+import findPos from "./find_pos"
+import { child_stride, key_stride, none_node } from "./model"
+
+import type { OrderedMap } from "./model"
+
+export default function get<V>(tree: OrderedMap<V>, key: i64): V? {
+    if (tree.root == none_node) {
+        return null
+    }
+
+    return loop({ cur: tree.root, found: none_node, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const meta = tree.node_meta[s.cur]
+            const pos = findPos(
+                tree.node_keys,
+                s.cur,
+                meta.len,
+                key
+            )
+            const cur_wide: u64 = s.cur
+            const kbase = cur_wide * key_stride
+
+            if (pos < meta.len && tree.node_keys[kbase + pos] == key) {
+                s.found = tree.node_vals[kbase + pos]
+                s.done = true
+            } else if (meta.is_leaf) {
+                s.done = true
+            } else {
+                const cbase = cur_wide * child_stride
+
+                s.cur = tree.node_children[cbase + pos]
+            }
+        },
+        return: s => s.found == none_node ? null : tree.values[s.found]
+    })
+}

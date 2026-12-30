@@ -1,0 +1,76 @@
+import { add, fromValues, lowerBound, prefixSum, rangeSum } from "kit/fenwick_tree"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = void
+
+export type Output = u64
+
+export default function fenwickPrefix(): Output {
+    const n: u64 = 65536
+    const init_acc: u64 = 0xcbf29ce484222325
+    const vals0: i64[] = Array.withCapacity(n)
+
+    const vals = loop({ i: 0, vals: vals0 }, {
+        while: s => s.i < n,
+        next: s => {
+            const raw = 1 + (mix(s.i +% 0x94d049bb133111eb) & 15)
+
+            s.vals = s.vals.appendAssumeCapacity(raw.try_i64.or_zero)
+            s.i += 1
+        },
+        return: s => s.vals
+    })
+
+    const ft0 = fromValues(vals)
+
+    const done = loop({ i: 0, acc: init_acc, ft: ft0 }, {
+        while: s => s.i < 150000,
+        next: s => {
+            const r = mix(s.i +% 0x3c6ef372fe94f82b)
+            const idx = r & 65535
+            const op = r & 3
+
+            if (op.is_zero) {
+                const delta: i64 = ((r >> 16) & 15).try_i64.or_zero + 1
+
+                add(mut s.ft, idx, delta)
+            } else if (op == 1) {
+                const b = (r >> 16) & 65535
+                const lo = idx < b ? idx : b
+                const hi = idx < b ? b : idx
+
+                s.acc = fold({ acc: s.acc, x: signedToU64(rangeSum(s.ft, lo, hi)) })
+            } else if (op == 2) {
+                s.acc = fold({ acc: s.acc, x: signedToU64(prefixSum(s.ft, idx + 1)) })
+            } else {
+                const total = prefixSum(s.ft, n)
+                const total_u = signedToU64(total)
+                const target_u = total_u.is_not_zero ? ((r >> 16) % total_u) + 1 : 1
+                const target: i64 = target_u.try_i64.or_zero
+
+                s.acc = fold({ acc: s.acc, x: lowerBound(s.ft, target) })
+            }
+
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, ft: s.ft })
+    })
+
+    return fold({ acc: done.acc, x: signedToU64(prefixSum(done.ft, n)) })
+}
+
+function signedToU64(x: i64): u64 {
+    if (x.is_non_negative) {
+        return x.try_u64.or_zero
+    }
+
+    if (x == i64.min) {
+        return 0x8000000000000000
+    }
+
+    const mag: u64 = (-x).try_u64.or_zero
+
+    return 0 -% mag
+}

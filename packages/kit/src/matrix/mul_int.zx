@@ -1,0 +1,57 @@
+import type { IntMatrix } from "./model"
+
+export default function mulInt(a: IntMatrix, b: IntMatrix): IntMatrix {
+    if (a.cols != b.rows) {
+        throw error.DimensionMismatch
+    }
+
+    const out: i64[] = Array.filled(a.rows * b.cols, 0)
+
+    const empty_dim = (
+        - a.rows.is_zero
+        - or a.cols.is_zero
+        - or b.cols.is_zero
+    )
+
+    if (empty_dim) {
+        return { rows: a.rows, cols: b.cols, data: out }
+    }
+
+    mulIntInto(mut out, a, b)
+
+    return { rows: a.rows, cols: b.cols, data: out }
+}
+
+function mulIntInto(mut out: i64[], a: IntMatrix, b: IntMatrix): void {
+    const m_rows = a.rows
+    const k_len = a.cols
+    const n_cols = b.cols
+
+    loop({ i: 0 }, {
+        while: si => si.i < m_rows,
+        next: si => {
+            const a_row = si.i * k_len
+            const out_row = si.i * n_cols
+
+            loop({ k: 0 }, {
+                while: sk => sk.k < k_len,
+                next: sk => {
+                    const aik = a.data[a_row + sk.k]
+                    const b_row = sk.k * n_cols
+
+                    loop({ j: 0 }, {
+                        while: sj => sj.j < n_cols,
+                        next: sj => {
+                            out[out_row + sj.j] += aik * b.data[b_row + sj.j]
+                            sj.j += 1
+                        }
+                    })
+
+                    sk.k += 1
+                }
+            })
+
+            si.i += 1
+        }
+    })
+}

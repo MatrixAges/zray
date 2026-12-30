@@ -1,0 +1,84 @@
+import { child_stride, key_stride, none_node } from "./model"
+
+import type { OrderedSet } from "./model"
+
+export default function iter(set: OrderedSet): Seq<i64> {
+    if (set.root != none_node) {
+        const stack_nodes: u32[] = []
+        const stack_idxs: u32[] = []
+
+        const seeded = pushLeftSpine(
+            set,
+            set.root,
+            { nodes: stack_nodes, idxs: stack_idxs }
+        )
+
+        loop({ nodes: seeded.nodes, idxs: seeded.idxs }, {
+            while: s => s.nodes.is_not_empty,
+            next: s => {
+                const [next_nodes, node_opt] = s.nodes.pop()
+                const [next_idxs, idx_opt] = s.idxs.pop()
+
+                s.nodes = next_nodes
+                s.idxs = next_idxs
+
+                if (node_opt.is_not_null && idx_opt.is_not_null) {
+                    const node_wide: u64 = node_opt
+
+                    yield set.node_keys[node_wide * key_stride + idx_opt]
+
+                    const meta = set.node_meta[node_opt]
+                    const next_idx = idx_opt + 1
+
+                    if (next_idx < meta.len) {
+                        s.nodes = s.nodes.push(node_opt).value
+                        s.idxs = s.idxs.push(next_idx).value
+                    }
+
+                    if (!meta.is_leaf) {
+                        const child =
+                            set.node_children[node_wide * child_stride + next_idx]
+                        const pushed = pushLeftSpine(
+                            set,
+                            child,
+                            { nodes: s.nodes, idxs: s.idxs }
+                        )
+
+                        s.nodes = pushed.nodes
+                        s.idxs = pushed.idxs
+                    }
+                }
+            }
+        })
+    }
+}
+
+function pushLeftSpine(
+    set: OrderedSet,
+    start: u32,
+    stack: { nodes: u32[], idxs: u32[] }
+): { nodes: u32[], idxs: u32[] } {
+    const zero: u32 = 0
+
+    return loop({
+        cur: start,
+        nodes: stack.nodes,
+        idxs: stack.idxs,
+        done: false
+    }, {
+        while: s => !s.done && s.cur != none_node,
+        next: s => {
+            s.nodes = s.nodes.push(s.cur).value
+            s.idxs = s.idxs.push(zero).value
+
+            if (set.node_meta[s.cur].is_leaf) {
+                s.done = true
+            } else {
+                const cur_wide: u64 = s.cur
+
+                s.cur = set.node_children[cur_wide * child_stride]
+            }
+        },
+        return: s => ({ nodes: s.nodes, idxs: s.idxs })
+    })
+}

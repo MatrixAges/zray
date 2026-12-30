@@ -1,0 +1,81 @@
+import {
+    add,
+    deleteKey,
+    diffWith,
+    empty,
+    has,
+    intersectWith,
+    range,
+    rankOf,
+    unionWith,
+    upperBound
+} from "kit/ordered_set"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = void
+
+export type Output = u64
+
+export default function orderedSetRank(): Output {
+    const s0 = empty()
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const done = loop({ i: 0, acc: init_acc, s: s0 }, {
+        while: st => st.i < 40000,
+        next: st => {
+            const r = mix(st.i +% 0x517cc1b727220a95)
+            const key: i64 = (r & 16383).try_i64.or_zero - 8192
+            const op = r & 3
+
+            if (op < 2) {
+                const added = add(mut st.s, key)
+
+                st.acc = fold({ acc: st.acc, x: added ? 1 : 0 })
+            } else if (op == 2) {
+                const del = deleteKey(mut st.s, key)
+
+                st.acc = fold({ acc: st.acc, x: del ? 1 : 0 })
+            } else {
+                const present = has(st.s, key)
+
+                st.acc = fold({ acc: st.acc, x: present ? 1 : 0 })
+
+                const ub = upperBound(st.s, key)
+
+                if (ub.is_not_null) {
+                    st.acc = fold({ acc: st.acc, x: (ub + 65536).try_u64.or_zero })
+                }
+
+                st.acc = fold({ acc: st.acc, x: rankOf(st.s, key) })
+            }
+
+            st.i += 1
+        },
+        return: st => ({ acc: st.acc, s: st.s })
+    })
+
+    const s2 = loop({ j: 0, s: empty() }, {
+        while: st => st.j < 2000,
+        next: st => {
+            const rk = mix(st.j +% 0x123456789abcdef0)
+            const k2: i64 = (rk & 16383).try_i64.or_zero - 8192
+
+            const added = add(mut st.s, k2)
+            st.j += 1
+        },
+        return: st => st.s
+    })
+
+    const a_u = fold({ acc: done.acc, x: unionWith(done.s, s2).size })
+    const a_i = fold({ acc: a_u, x: intersectWith(done.s, s2).size })
+    const a_d = fold({ acc: a_i, x: diffWith(done.s, s2).size })
+
+    const acc_items = range(done.s, -2048, 2048).reduce(
+        (acc, k) => fold({ acc, x: (k + 65536).try_u64.or_zero }),
+        a_d
+    )
+
+    return fold({ acc: acc_items, x: done.s.size })
+}

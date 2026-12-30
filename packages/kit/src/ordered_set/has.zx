@@ -1,0 +1,37 @@
+import findPos from "./find_pos"
+import { child_stride, key_stride, none_node } from "./model"
+
+import type { OrderedSet } from "./model"
+
+export default function has(set: OrderedSet, key: i64): bool {
+    if (set.root == none_node) {
+        return false
+    }
+
+    return loop({ cur: set.root, found: false, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const meta = set.node_meta[s.cur]
+            const pos = findPos(
+                set.node_keys,
+                s.cur,
+                meta.len,
+                key
+            )
+            const cur_wide: u64 = s.cur
+            const kbase = cur_wide * key_stride
+
+            if (pos < meta.len && set.node_keys[kbase + pos] == key) {
+                s.found = true
+                s.done = true
+            } else if (meta.is_leaf) {
+                s.done = true
+            } else {
+                const cbase = cur_wide * child_stride
+
+                s.cur = set.node_children[cbase + pos]
+            }
+        },
+        return: s => s.found
+    })
+}

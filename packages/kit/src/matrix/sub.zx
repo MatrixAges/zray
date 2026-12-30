@@ -1,0 +1,21 @@
+import type { Matrix } from "./model"
+
+export default function sub(a: Matrix, b: Matrix): Matrix {
+    if (a.rows != b.rows || a.cols != b.cols) {
+        throw error.DimensionMismatch
+    }
+
+    const total = a.data.length
+    const out: f64[] = Array.withCapacity(total)
+
+    const data = loop({ i: 0, out }, {
+        while: s => s.i < total,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(a.data[s.i] - b.data[s.i])
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return { rows: a.rows, cols: a.cols, data }
+}

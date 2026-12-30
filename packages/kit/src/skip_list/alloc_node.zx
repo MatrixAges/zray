@@ -1,0 +1,61 @@
+import { level_stride, none_node } from "./model"
+
+import type { SkipList } from "./model"
+
+export default function allocNode<V>(
+    mut list: SkipList<V>,
+    key: i64,
+    val_slot: u32,
+    lvl: u32
+): u32 {
+    if (list.free_nodes.is_not_empty) {
+        const [next_free, recycled] = list.free_nodes.pop()
+
+        list.free_nodes = next_free
+
+        if (recycled.is_not_null) {
+            list.keys[recycled] = key
+            list.val_slots[recycled] = val_slot
+            list.levels[recycled] = lvl
+
+            resetLinks(list, recycled)
+
+            return recycled
+        }
+    }
+
+    const [next_keys, slot] = list.keys.append(key)
+
+    list.keys = next_keys
+    list.val_slots = list.val_slots.push(val_slot).value
+    list.levels = list.levels.push(lvl).value
+
+    appendBlankLinks(list)
+
+    return slot
+}
+
+function resetLinks<V>(mut list: SkipList<V>, node: u32): void {
+    const node_wide: u64 = node
+    const base = node_wide * level_stride
+
+    loop({ i: 0 }, {
+        while: s => s.i < level_stride,
+        next: s => {
+            list.forward[base + s.i] = none_node
+            list.span[base + s.i] = 0
+            s.i += 1
+        }
+    })
+}
+
+function appendBlankLinks<V>(mut list: SkipList<V>): void {
+    loop({ i: 0 }, {
+        while: s => s.i < level_stride,
+        next: s => {
+            list.forward = list.forward.push(none_node).value
+            list.span = list.span.push(0).value
+            s.i += 1
+        }
+    })
+}
