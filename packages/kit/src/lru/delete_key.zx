@@ -1,0 +1,34 @@
+import { none_slot } from "./model"
+import unlink from "./unlink"
+
+import type { LruCache, LruLink } from "./model"
+
+export default function deleteKey<K, V>(mut cache: LruCache<K, V>, key: K): V? {
+    const slot = cache.index.get(key)
+
+    if (slot.is_null) {
+        return null
+    }
+
+    const out = cache.values[slot]
+    const ev_bytes = cache.links[slot].entry_bytes
+
+    const empty_link: LruLink = {
+        prev: none_slot,
+        next: none_slot,
+        entry_bytes: 0,
+        active: false
+    }
+
+    unlink(cache, slot)
+
+    cache.keys[slot] = null
+    cache.values[slot] = null
+    cache.links[slot] = empty_link
+    cache.index = cache.index.delete(key).value
+    cache.bytes = cache.bytes -| ev_bytes
+    cache.count -= 1
+    cache.free = cache.free.push(slot).value
+
+    return out
+}

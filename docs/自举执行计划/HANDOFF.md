@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-695.md](waves/wave-695.md)：完成 `LG-4`（在 `SKILL.md`、`rules/代码规范.md`、`docs/zx_design_doc.md` 同步极简泛型四铁律、具名 `0..N` 直接参数与 Barrel `Seq`/`Cursor` 再导出说明，扩展 `doc_examples_drift_test.ts` 并修正文档中带标签联合限定变体模式），`test-doc-examples`（7/7，107 文档示例，1m28s）全绿，正式收口 `[x] LG-1..4` 与 `[x] AR-14`（零触碰 `packages/website/`）。
+- [wave-696.md](waves/wave-696.md)：完成 `KIT-1`（`packages/kit` 51 个纯 `.zx` 文件覆盖 `LinkedList<T>`/`Deque<T>`/`LruCache<K, V>`/4 叉索引 `MinHeap<T>`+`MaxHeap<T>`、端到端 `test-kit-pilot`、`zray`/`Blood`/`Zig`/`Rust` 四方基准实验室与 `--emit-zig`，并修复单态化后 `ownership` 自底向上全量刷新），`pilot_test` 2/2、`compiler test`、`test-kit-pilot`/`test-lg1`/`test-lg2`/`test-generators`/`test-state` 全绿；四方基准 0 校验和偏差（`lru_dual_bound` `1.03x` Blood / `0.87x` Zig，`heap_d4_update` `0.92x` Blood / `1.02x` Zig，登记 `DX-108`）。
 
 ## Next Queue
 
-1. **`KIT-1..7`（[zx_kit_data_structures_plan.md](../../zx_kit_data_structures_plan.md)，不含官网）**：`LG-1..4` 与 `AR-14` 已全部完成且 `w694-stage3` 已晋升；下一步规划 `plan-696.md` 启动 `KIT-1`（`packages/kit` 骨架、4 类核心泛型试点 `LinkedList<T>`/`Deque<T>`/`LruCache<K, V>`/`MinHeap<T>`+`MaxHeap<T>` 与四方同构基准实验室）。
+1. **`KIT-2`（[zx_kit_data_structures_plan.md](../../zx_kit_data_structures_plan.md)，不含官网）**：`KIT-1` 已完成；下一步规划 `plan-697.md` 启动 `KIT-2`（域 I 其余 6 类容器 `CircularBuffer`/`LinkedHashMap`/`TopK`/`MultiMap`/`MultiSet`/`BiMap` + 域 III 5 类 `DisjointSet`/`SparseSet`/`SparseMap`/`BitVector`/`BloomFilter` + 单测与四方基准）。
 2. **`KIT-1..7` / `GS-1..4` / `DX-97..101` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

@@ -1,0 +1,11 @@
+import type { LruCache } from "./model"
+
+export default function peek<K, V>(cache: LruCache<K, V>, key: K): V? {
+    const slot = cache.index.get(key)
+
+    if (slot.is_null) {
+        return null
+    }
+
+    return cache.values[slot]
+}

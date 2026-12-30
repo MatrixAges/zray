@@ -11,10 +11,12 @@ import type { Errors, Names, Table as ExternalTable } from "core/external_table/
 import type { Complete, StoreMode } from "core/function_table/complete"
 import type { Stores } from "core/store_table/model"
 import type { Ownership, Symbols } from "core/symbol_table/model"
-import type { CheckState, MonoOutput } from "./model"
+import type { Types } from "@zx_analysis/analyzer/types/state/model"
+import type { MonoOutput } from "./model"
 
 export type Input = {
-    checked: CheckState,
+    types: Types,
+    functions: Complete,
     is_generic: bool[],
     entry_fn?: u32,
     extra_roots: u32[],
@@ -26,9 +28,9 @@ export type Input = {
 export type Output = MonoOutput
 
 export default function (in: Input): Output {
-    const { checked, is_generic } = in
+    const { is_generic } = in
 
-    const src = checked.functions
+    const src = in.functions
     const order = topo({ functions: src, is_generic })
     const total = src.files.length
     const none_u32: u32? = null
@@ -60,7 +62,7 @@ export default function (in: Input): Output {
 
     return {
         changed: true,
-        types_delta: checked.types.delta,
+        types_delta: in.types.delta,
         functions: compacted,
         root_expressions: mapped_root,
         entry_fn: mapped_entry,

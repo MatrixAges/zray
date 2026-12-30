@@ -1,0 +1,69 @@
+import { create, get, iterMru, put } from "kit/lru"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { LruCache } from "kit/lru"
+
+export type Input = void
+
+export type Output = u64
+
+export default function lruDualBound(): Output {
+    const cache0: LruCache<u64, u64> = create(1024, 16384)
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const done = loop({ i: 0, acc: init_acc, cache: cache0 }, {
+        while: s => s.i < 120000,
+        next: s => {
+            const r = mix(s.i +% 0x2545f4914f6cdd1d)
+            const key = (r % 10) < 7 ? (r & 511) : ((r >> 12) & 4095)
+
+            if ((r & 3).is_zero) {
+                const eb = 8 + ((r >> 24) & 31)
+                const replaced = put(
+                    mut s.cache,
+                    key,
+                    r,
+                    eb
+                )
+
+                s.acc = fold({ acc: s.acc, x: replaced ? 1 : 0 })
+            } else {
+                const hit = get(mut s.cache, key)
+
+                if (hit.is_not_null) {
+                    s.acc = fold({ acc: s.acc, x: hit })
+                } else {
+                    const eb = 8 + ((r >> 24) & 31)
+
+                    const inserted = put(
+                        mut s.cache,
+                        key,
+                        r ^ key,
+                        eb
+                    )
+
+                    if (inserted) {
+                        s.acc = s.acc ^ 1
+                    }
+
+                    s.acc = fold({ acc: s.acc, x: key })
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, cache: s.cache })
+    })
+
+    const acc_items = iterMru(done.cache).reduce(
+        (acc, pair) => fold({ acc, x: pair.value ^ pair.part }),
+        done.acc
+    )
+
+    const acc_count = fold({ acc: acc_items, x: done.cache.count })
+    const acc_bytes = fold({ acc: acc_count, x: done.cache.bytes })
+
+    return fold({ acc: acc_bytes, x: done.cache.evictions })
+}

@@ -1,0 +1,137 @@
+import linkHead from "./link_head"
+import { none_slot } from "./model"
+import unlink from "./unlink"
+
+import type { LruCache, LruLink } from "./model"
+
+export default function put<K, V>(
+    mut cache: LruCache<K, V>,
+    key: K,
+    value: V,
+    entry_bytes: u64
+): bool {
+    const existing = cache.index.get(key)
+
+    if (existing.is_not_null) {
+        const old_bytes = cache.links[existing].entry_bytes
+
+        cache.bytes = (cache.bytes -| old_bytes) + entry_bytes
+        cache.links[existing].entry_bytes = entry_bytes
+        cache.values[existing] = value
+
+        if (cache.head != existing) {
+            unlink(cache, existing)
+            linkHead(cache, existing)
+        }
+
+        evictLoop(cache)
+
+        return true
+    }
+
+    const slot = allocateSlot(
+        cache,
+        key,
+        value,
+        entry_bytes
+    )
+
+    cache.index = cache.index.set(key, slot).value
+
+    linkHead(cache, slot)
+
+    cache.count += 1
+    cache.bytes += entry_bytes
+
+    evictLoop(cache)
+
+    return false
+}
+
+function allocateSlot<K, V>(
+    mut cache: LruCache<K, V>,
+    key: K,
+    value: V,
+    entry_bytes: u64
+): u32 {
+    const link: LruLink = {
+        prev: none_slot,
+        next: none_slot,
+        entry_bytes,
+        active: true
+    }
+
+    if (cache.free.is_not_empty) {
+        const [next_free, recycled] = cache.free.pop()
+
+        cache.free = next_free
+
+        if (recycled.is_not_null) {
+            cache.links[recycled] = link
+            cache.keys[recycled] = key
+            cache.values[recycled] = value
+
+            return recycled
+        }
+    }
+
+    const [next_links, slot] = cache.links.append(link)
+
+    cache.links = next_links
+    cache.keys = cache.keys.push(key).value
+    cache.values = cache.values.push(value).value
+
+    return slot
+}
+
+function shouldEvict<K, V>(cache: LruCache<K, V>): bool {
+    if (cache.tail == none_slot) {
+        return false
+    }
+
+    const over_entries = cache.max_entries.is_not_zero && cache.count > cache.max_entries
+    const over_bytes = cache.max_bytes.is_not_zero && cache.bytes > cache.max_bytes
+
+    return over_entries || over_bytes
+}
+
+function evictLoop<K, V>(mut cache: LruCache<K, V>): void {
+    loop({ running: true }, {
+        while: s => s.running && shouldEvict(cache),
+        next: s => {
+            const ev_slot = cache.tail
+
+            if (ev_slot == none_slot) {
+                s.running = false
+            } else {
+                evictTail(cache, ev_slot)
+            }
+        }
+    })
+}
+
+function evictTail<K, V>(mut cache: LruCache<K, V>, ev_slot: u32): void {
+    const ev_bytes = cache.links[ev_slot].entry_bytes
+    const ev_key = cache.keys[ev_slot]
+
+    const empty_link: LruLink = {
+        prev: none_slot,
+        next: none_slot,
+        entry_bytes: 0,
+        active: false
+    }
+
+    unlink(cache, ev_slot)
+
+    if (ev_key.is_not_null) {
+        cache.index = cache.index.delete(ev_key).value
+    }
+
+    cache.keys[ev_slot] = null
+    cache.values[ev_slot] = null
+    cache.links[ev_slot] = empty_link
+    cache.free = cache.free.push(ev_slot).value
+    cache.bytes = cache.bytes -| ev_bytes
+    cache.count -= 1
+    cache.evictions += 1
+}

@@ -1,0 +1,37 @@
+import type { HeapEntry, IndexedHeap } from "./model"
+
+export default function siftUp<T>(mut heap: IndexedHeap<T>, start_pos: u32): void {
+    loop({ pos: start_pos, done: false }, {
+        while: s => !s.done && s.pos.is_not_zero,
+        next: s => {
+            const parent = (s.pos - 1) >> 2
+            const child_priority = heap.entries[s.pos].priority
+            const child_slot = heap.entries[s.pos].slot
+            const parent_priority = heap.entries[parent].priority
+            const parent_slot = heap.entries[parent].slot
+            const child_entry: HeapEntry = { priority: child_priority, slot: child_slot }
+            const parent_entry: HeapEntry = {
+                priority: parent_priority,
+                slot: parent_slot
+            }
+
+            if (comesBefore(heap.is_max, child_entry, parent_entry)) {
+                heap.entries[parent] = child_entry
+                heap.entries[s.pos] = parent_entry
+                heap.pos_by_slot[child_slot] = parent
+                heap.pos_by_slot[parent_slot] = s.pos
+                s.pos = parent
+            } else {
+                s.done = true
+            }
+        }
+    })
+}
+
+function comesBefore(is_max: bool, a: HeapEntry, b: HeapEntry): bool {
+    if (a.priority != b.priority) {
+        return is_max ? a.priority > b.priority : a.priority < b.priority
+    }
+
+    return a.slot < b.slot
+}

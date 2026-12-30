@@ -1,0 +1,60 @@
+import { empty, get, iter, popBack, popFront, pushBack, pushFront } from "kit/deque"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { Deque } from "kit/deque"
+
+export type Input = void
+
+export type Output = u64
+
+export default function dequeWindow(): Output {
+    const dq0: Deque<u64> = empty()
+    const init_acc: u64 = 0xcbf29ce484222325
+
+    const done = loop({ i: 0, acc: init_acc, dq: dq0 }, {
+        while: s => s.i < 200000,
+        next: s => {
+            const r = mix(s.i +% 0x517cc1b727220a95)
+
+            if (s.dq.count < 512) {
+                if ((r & 1).is_zero) {
+                    pushBack(mut s.dq, r)
+                } else {
+                    pushFront(mut s.dq, r)
+                }
+            } else {
+                if ((r & 2).is_zero) {
+                    const popped = popFront(mut s.dq)
+
+                    s.acc = fold({ acc: s.acc, x: popped.or_zero })
+                } else {
+                    const popped = popBack(mut s.dq)
+
+                    s.acc = fold({ acc: s.acc, x: popped.or_zero })
+                }
+
+                if ((r & 1).is_zero) {
+                    pushBack(mut s.dq, r)
+                } else {
+                    pushFront(mut s.dq, r)
+                }
+            }
+
+            if ((s.i & 15).is_zero && s.dq.count.is_not_zero) {
+                const idx = (r >> 20) % s.dq.count
+                const g = get(s.dq, idx)
+
+                s.acc = fold({ acc: s.acc, x: g.or_zero })
+            }
+
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, dq: s.dq })
+    })
+
+    const acc_items = iter(done.dq).reduce((acc, v) => fold({ acc, x: v }), done.acc)
+
+    return fold({ acc: acc_items, x: done.dq.count })
+}

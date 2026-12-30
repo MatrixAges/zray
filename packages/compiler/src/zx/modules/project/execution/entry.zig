@@ -81,6 +81,15 @@ pub fn run(project: *Project, root: usize) zx.HostError!Analysis.Result {
             return .{ .arena = project.arena.*, .value = .{ .diagnostic = diag } };
 
         if (has_type_params) {
+            if (!prog.type_only) {
+                var own_reporter: zx.Reporter = .{};
+
+                prog.output_ownership = @import("../../../ownership/check.zig").analyze(project.allocator, prog.*, &own_reporter) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => return .{ .arena = project.arena.*, .value = .{ .diagnostic = own_reporter.diagnostic.? } },
+                };
+            }
+
             project.verified = .{};
 
             if (try Validate.validateProjectPrefix(scratch, prog.*, project.verified)) |issue|

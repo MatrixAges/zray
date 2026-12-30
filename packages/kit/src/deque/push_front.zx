@@ -1,0 +1,14 @@
+import ensureCapacity from "./ensure_capacity"
+
+import type { Deque } from "./model"
+
+export default function pushFront<T>(mut dq: Deque<T>, item: T): void {
+    ensureCapacity(dq)
+
+    const mask = dq.items.length - 1
+    const new_head = (dq.head -% 1) & mask
+
+    dq.items[new_head] = item
+    dq.head = new_head
+    dq.count += 1
+}

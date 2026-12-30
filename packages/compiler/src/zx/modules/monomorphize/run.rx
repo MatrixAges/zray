@@ -71,31 +71,11 @@
             />
         </If>
 
-        <Call fn="check_init" in={$ctx.worklist} />
-
-        <Call module="check_loop" />
-
-        <If on={$ctx.check_loop.diagnostic.message.is_not_empty}>
-            <Return
-                value={{
-                    mono: {
-                        changed: $ctx.worklist.changed,
-                        types_delta: $ctx.check_loop.types.delta,
-                        functions: $ctx.check_loop.functions,
-                        root_expressions: $ctx.worklist.root_expressions,
-                        entry_fn: $in.mono.entry_fn,
-                        extra_roots: $in.mono.extra_roots,
-                        rx_call_fns: $ctx.worklist.rx_call_fns,
-                        diagnostic: $ctx.check_loop.diagnostic
-                    }
-                }}
-            />
-        </If>
-
         <Call
             fn="compact"
             in={{
-                checked: $ctx.check_loop,
+                types: $ctx.worklist.types,
+                functions: $ctx.worklist.functions,
                 is_generic: $ctx.worklist.is_generic,
                 entry_fn: $in.mono.entry_fn,
                 extra_roots: $in.mono.extra_roots,
@@ -105,7 +85,44 @@
             }}
         />
 
-        <Return value={{ mono: $ctx.compact }} />
+        <Call
+            fn="check_init"
+            in={{ types: $ctx.worklist.types, functions: $ctx.compact.functions }}
+        />
+
+        <Call module="check_loop" />
+
+        <If on={$ctx.check_loop.diagnostic.message.is_not_empty}>
+            <Return
+                value={{
+                    mono: {
+                        changed: $ctx.compact.changed,
+                        types_delta: $ctx.compact.types_delta,
+                        functions: $ctx.check_loop.functions,
+                        root_expressions: $ctx.compact.root_expressions,
+                        entry_fn: $ctx.compact.entry_fn,
+                        extra_roots: $ctx.compact.extra_roots,
+                        rx_call_fns: $ctx.compact.rx_call_fns,
+                        diagnostic: $ctx.check_loop.diagnostic
+                    }
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                mono: {
+                    changed: $ctx.compact.changed,
+                    types_delta: $ctx.compact.types_delta,
+                    functions: $ctx.check_loop.functions,
+                    root_expressions: $ctx.compact.root_expressions,
+                    entry_fn: $ctx.compact.entry_fn,
+                    extra_roots: $ctx.compact.extra_roots,
+                    rx_call_fns: $ctx.compact.rx_call_fns,
+                    diagnostic: $ctx.compact.diagnostic
+                }
+            }}
+        />
     </If>
 
     <Return value={{}} />

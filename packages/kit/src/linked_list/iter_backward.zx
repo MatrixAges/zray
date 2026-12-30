@@ -1,0 +1,19 @@
+import { none_slot } from "./model"
+
+import type { LinkedList } from "./model"
+
+export default function iterBackward<T>(list: LinkedList<T>): Seq<T> {
+    loop({ cur: list.tail }, {
+        while: s => s.cur != none_slot,
+        next: s => {
+            const cur_idx: u64 = s.cur
+            const value = list.values[cur_idx]
+
+            if (value.is_not_null) {
+                yield value
+            }
+
+            s.cur = list.nodes[cur_idx].prev
+        }
+    })
+}

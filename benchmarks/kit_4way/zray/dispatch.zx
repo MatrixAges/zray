@@ -1,0 +1,57 @@
+import process from "std:process"
+import time from "std:time"
+
+import { dequeWindow, heapD4Update, linkedListChurn, lruDualBound } from "./rows"
+
+export type Input = void
+
+export type Output = void
+
+export default function (in: Input): Output {
+    const argv = process.argv()
+
+    if (argv.length < 2) {
+        throw error.MissingRowName
+    }
+
+    const name = argv[1]
+    const warm = runRow(name)
+    const times0: u64[] = Array.withCapacity(5)
+
+    const res = loop({ r: 0, ck: warm, times: times0 }, {
+        while: s => s.r < 5,
+        next: s => {
+            const t0 = time.monotonicNs()
+            const ck = runRow(name)
+            const t1 = time.monotonicNs()
+
+            s.ck = ck
+            s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+            s.r += 1
+        },
+        return: s => ({ ck: s.ck, times: s.times })
+    })
+
+    process.writeStdoutText(formatRow(name, res.ck, res.times))
+}
+
+function runRow(name: string): u64 {
+    switch (name) {
+        case "linked_list_churn":
+            return linkedListChurn()
+        case "deque_window":
+            return dequeWindow()
+        case "lru_dual_bound":
+            return lruDualBound()
+        case "heap_d4_update":
+            return heapD4Update()
+        default:
+            throw error.UnknownRow
+    }
+}
+
+function formatRow(name: string, ck: u64, times: u64[]): string {
+    const sorted = copy(times).sort().value
+
+    return `ROW ${name} ${ck} ${sorted[2]} ${sorted[0]}\n`
+}

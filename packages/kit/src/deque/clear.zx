@@ -1,0 +1,24 @@
+import type { Deque } from "./model"
+
+export default function clear<T>(mut dq: Deque<T>): void {
+    if (dq.count.is_zero) {
+        dq.head = 0
+
+        return
+    }
+
+    const mask = dq.items.length - 1
+    const head = dq.head
+    const count = dq.count
+
+    loop({ i: 0 }, {
+        while: s => s.i < count,
+        next: s => {
+            dq.items[(head + s.i) & mask] = null
+            s.i += 1
+        }
+    })
+
+    dq.head = 0
+    dq.count = 0
+}

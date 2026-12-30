@@ -1,0 +1,44 @@
+import { none_pos } from "./model"
+import siftDown from "./sift_down"
+import siftUp from "./sift_up"
+
+import type { HeapItem, IndexedHeap } from "./model"
+
+export default function remove<T>(mut heap: IndexedHeap<T>, slot: u32): HeapItem<T>? {
+    if (slot >= heap.pos_by_slot.length) {
+        return null
+    }
+
+    const pos = heap.pos_by_slot[slot]
+
+    if (pos == none_pos) {
+        return null
+    }
+
+    const removed_priority = heap.entries[pos].priority
+    const val = heap.values[slot]
+
+    const [next_entries, last] = heap.entries.pop()
+
+    heap.entries = next_entries
+    heap.values[slot] = null
+    heap.pos_by_slot[slot] = none_pos
+    heap.free = heap.free.push(slot).value
+
+    if (pos < heap.entries.length && last.is_not_null) {
+        heap.entries[pos] = last
+        heap.pos_by_slot[last.slot] = pos
+
+        siftUp(heap, pos)
+
+        const cur_pos = heap.pos_by_slot[last.slot]
+
+        siftDown(heap, cur_pos)
+    }
+
+    if (val.is_null) {
+        return null
+    }
+
+    return { priority: removed_priority, slot, value: val }
+}

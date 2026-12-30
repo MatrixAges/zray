@@ -1,0 +1,22 @@
+import empty from "./empty"
+
+import type { Deque } from "./model"
+
+export default function withCapacity<T>(min_cap: u64): Deque<T> {
+    if (min_cap.is_zero) {
+        return empty()
+    }
+
+    const cap = loop({ cap: 8 }, {
+        while: s => s.cap < min_cap,
+        next: s => {
+            s.cap *= 2
+        },
+        return: s => s.cap
+    })
+
+    const empty_item: T? = null
+    const items: T?[] = Array.filled(cap, empty_item)
+
+    return { items, head: 0, count: 0 }
+}

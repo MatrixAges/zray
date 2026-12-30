@@ -1,0 +1,17 @@
+import type { Deque } from "./model"
+
+export default function popFront<T>(mut dq: Deque<T>): T? {
+    if (dq.count.is_zero) {
+        return null
+    }
+
+    const head = dq.head
+    const mask = dq.items.length - 1
+    const val = dq.items[head]
+
+    dq.items[head] = null
+    dq.head = (head + 1) & mask
+    dq.count -= 1
+
+    return val
+}

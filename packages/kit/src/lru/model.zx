@@ -1,0 +1,23 @@
+export const none_slot: u32 = u32.max
+
+export type LruLink = {
+    prev: u32,
+    next: u32,
+    entry_bytes: u64,
+    active: bool
+}
+
+export type LruCache<K, V> = {
+    index: Map<K, u32>,
+    links: LruLink[],
+    keys: K?[],
+    values: V?[],
+    free: u32[],
+    head: u32,
+    tail: u32,
+    count: u32,
+    max_entries: u32,
+    bytes: u64,
+    max_bytes: u64,
+    evictions: u64
+}

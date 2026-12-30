@@ -1,0 +1,46 @@
+import { none_slot } from "./model"
+
+import type { LinkNode, LinkedList } from "./model"
+
+export default function pushFront<T>(mut list: LinkedList<T>, item: T): u32 {
+    const old_head = list.head
+    const node: LinkNode = { prev: none_slot, next: old_head, active: true }
+    const slot = allocSlot(list, node, item)
+
+    if (old_head == none_slot) {
+        list.tail = slot
+    } else {
+        const head_idx: u64 = old_head
+
+        list.nodes[head_idx].prev = slot
+    }
+
+    list.head = slot
+    list.count += 1
+
+    return slot
+}
+
+function allocSlot<T>(mut list: LinkedList<T>, node: LinkNode, item: T): u32 {
+    if (list.free.is_not_empty) {
+        const [next_free, reused] = list.free.pop()
+
+        list.free = next_free
+
+        if (reused.is_not_null) {
+            const slot_idx: u64 = reused
+
+            list.nodes[slot_idx] = node
+            list.values[slot_idx] = item
+
+            return reused
+        }
+    }
+
+    const [next_nodes, slot] = list.nodes.append(node)
+
+    list.nodes = next_nodes
+    list.values = list.values.push(item).value
+
+    return slot
+}

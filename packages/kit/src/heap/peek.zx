@@ -1,0 +1,16 @@
+import type { HeapItem, IndexedHeap } from "./model"
+
+export default function peek<T>(heap: IndexedHeap<T>): HeapItem<T>? {
+    if (heap.entries.is_empty) {
+        return null
+    }
+
+    const top = heap.entries[0]
+    const val = heap.values[top.slot]
+
+    if (val.is_null) {
+        return null
+    }
+
+    return { priority: top.priority, slot: top.slot, value: val }
+}

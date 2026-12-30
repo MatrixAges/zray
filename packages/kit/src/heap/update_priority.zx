@@ -1,0 +1,34 @@
+import { none_pos } from "./model"
+import siftDown from "./sift_down"
+import siftUp from "./sift_up"
+
+import type { HeapEntry, IndexedHeap } from "./model"
+
+export default function updatePriority<T>(
+    mut heap: IndexedHeap<T>,
+    slot: u32,
+    new_priority: f64
+): bool {
+    if (slot >= heap.pos_by_slot.length) {
+        return false
+    }
+
+    const pos = heap.pos_by_slot[slot]
+
+    if (pos == none_pos) {
+        return false
+    }
+
+    const old_entry = heap.entries[pos]
+    const new_entry: HeapEntry = { priority: new_priority, slot: old_entry.slot }
+
+    heap.entries[pos] = new_entry
+
+    siftUp(heap, pos)
+
+    const cur_pos = heap.pos_by_slot[slot]
+
+    siftDown(heap, cur_pos)
+
+    return true
+}
