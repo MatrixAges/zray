@@ -696,6 +696,31 @@ class SmokeWallCurveTests(unittest.TestCase):
         self.assertIsNotNone(breach)
         self.assertIn("wall_curve_monotonic_climb", breach)
 
+    def test_comma_triple_without_profile_label(self):
+        record = (
+            "- **Metrics**：`smoke_stage1=11.92s, 273MB, 15.81MB, "
+            "mods=12125 fns=7126, PASS`"
+        )
+        self.assertEqual(smoke_stage1.classify_wave_profile(record), "release-small-mono")
+        self.assertEqual(smoke_stage1._rss_samples(record), [273.0])
+        self.assertEqual(smoke_stage1._wall_samples(record), [11.92])
+        self.assertEqual(smoke_stage1._extract_code_counts(record), (12125, 7126))
+
+    def test_en_dash_rss_range_and_arrow_comparison(self):
+        self.assertEqual(
+            smoke_stage1._rss_samples("`smoke_stage1 3x=11.83–11.86s, 272–273MB, ast_check=PASS`"),
+            [272.5],
+        )
+        self.assertEqual(smoke_stage1._rss_samples("smoke_stage1: 278MB -> 266MB"), [])
+        self.assertEqual(smoke_stage1._rss_samples("smoke_stage1: 278MB → 266MB"), [])
+
+    def test_metrics_line_preferred_over_conclusion_prose(self):
+        record = (
+            "- **结论**：将 `smoke_stage1.py` 固定 12s 墙钟改为按代码量归一化的 `wall_curve`。\n"
+            "- **Metrics**：`smoke_stage1=11.92s, 273MB, 15.81MB, PASS`"
+        )
+        self.assertEqual(smoke_stage1._wall_samples(record), [11.92])
+
 
 class BootstrapDiagnosticsTests(unittest.TestCase):
     def test_bootstrap_tool_warns_on_seed_fallback(self):

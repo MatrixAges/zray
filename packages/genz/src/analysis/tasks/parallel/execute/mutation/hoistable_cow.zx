@@ -1,0 +1,349 @@
+import prefix expr_decode from "core/expression_table/decode"
+
+import integers from "std:integer"
+import {
+    BinaryOperator,
+    CollectionKind,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import { children, unwrapMutRef } from "@/analysis/ir"
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeCollectionKind from "@expr_decode/collection_kind"
+import decodeUnaryOperator from "@expr_decode/unary_operator"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { table: Expressions, sym: u32, field_pos?: u32 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { table, sym, field_pos } = in
+
+    const kinds = table.kinds
+    const n = kinds.length
+
+    if (kinds.includes(ExpressionKind.Capture)) {
+        return false
+    }
+
+    const has_mut_ref = kinds.includes(ExpressionKind.MutRef)
+    const empty_bools: bool[] = []
+    const skipped_refs = has_mut_ref ? markSkippedRefs(table, n) : empty_bools
+    const zero_u32: u32 = 0
+
+    const scan = loop({
+        row: 0,
+        elem_writes: 0,
+        first_write: zero_u32,
+        ok: true
+    }, {
+        while: s => s.ok && s.row < n,
+        next: s => {
+            const k = kinds[s.row]
+
+            if (k == ExpressionKind.MutRef && !skipped_refs[s.row]) {
+                const inner = table.lhs[s.row]
+                const idx_node = peelToIndex(table, inner)
+
+                if (idx_node.is_not_null) {
+                    if (matchesTarget(
+                        table,
+                        table.lhs[idx_node],
+                        sym,
+                        field_pos
+                    )) {
+                        s.elem_writes += 1
+
+                        if (s.elem_writes == 1) {
+                            s.first_write = integers.narrow(s.row)
+                        }
+                    }
+                } else if (matchesOrWhole(
+                    table,
+                    inner,
+                    sym,
+                    field_pos
+                )) {
+                    s.ok = false
+                }
+            } else if (k == ExpressionKind.MutProject) {
+                if (matchesOrWhole(
+                    table,
+                    table.extra[table.lhs[s.row]],
+                    sym,
+                    field_pos
+                )) {
+                    s.ok = false
+                }
+            } else if (k == ExpressionKind.MutWrite) {
+                const dst = unwrapMutRef({
+                    table,
+                    id: table.lhs[s.row]
+                })
+                const idx_node = peelToIndex(table, dst)
+
+                if (idx_node.is_not_null) {
+                    if (matchesTarget(
+                        table,
+                        table.lhs[idx_node],
+                        sym,
+                        field_pos
+                    )) {
+                        s.elem_writes += 1
+
+                        if (s.elem_writes == 1) {
+                            s.first_write = integers.narrow(s.row)
+                        }
+                    }
+                } else if (matchesOrWhole(
+                    table,
+                    dst,
+                    sym,
+                    field_pos
+                )) {
+                    if (!isExclusiveRhs(
+                        table,
+                        table.rhs[s.row],
+                        sym,
+                        field_pos
+                    )) {
+                        s.ok = false
+                    }
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s
+    })
+
+    if (!scan.ok || scan.elem_writes.is_zero) {
+        return false
+    }
+
+    if (scan.elem_writes >= 2) {
+        return true
+    }
+
+    if (!kinds.includes(ExpressionKind.Iteration)) {
+        return false
+    }
+
+    return isRowInIteration(table, n, scan.first_write)
+}
+
+function peelToIndex(table: Expressions, id: u32): u32? {
+    const res = loop({ cur: id }, {
+        while: s => match table.kinds[s.cur] {
+            ExpressionKind.MutRef => true,
+            ExpressionKind.Field => true,
+            ExpressionKind.TupleField => true,
+            _ => false
+        },
+        next: s => {
+            s.cur = table.lhs[s.cur]
+        },
+        return: s => s.cur
+    })
+
+    return table.kinds[res] == ExpressionKind.Index ? res : null
+}
+
+function matchesTarget(
+    table: Expressions,
+    raw_id: u32,
+    sym: u32,
+    field_pos: u32?
+): bool {
+    const id = unwrapMutRef({ table, id: raw_id })
+
+    if (field_pos.is_null) {
+        return table.kinds[id] == ExpressionKind.Reference && table.lhs[id] == sym
+    }
+
+    if (table.kinds[id] != ExpressionKind.Field || table.rhs[id] != field_pos) {
+        return false
+    }
+
+    const owner = unwrapMutRef({
+        table,
+        id: table.lhs[id]
+    })
+
+    return table.kinds[owner] == ExpressionKind.Reference && table.lhs[owner] == sym
+}
+
+function matchesOrWhole(
+    table: Expressions,
+    raw_id: u32,
+    sym: u32,
+    field_pos: u32?
+): bool {
+    if (matchesTarget(
+        table,
+        raw_id,
+        sym,
+        field_pos
+    )) {
+        return true
+    }
+
+    const id = unwrapMutRef({ table, id: raw_id })
+
+    return (
+        - field_pos.is_not_null
+        - and table.kinds[id] == ExpressionKind.Reference
+        - and table.lhs[id] == sym
+    )
+}
+
+function isExclusiveRhs(
+    table: Expressions,
+    rhs_id: u32,
+    sym: u32,
+    field_pos: u32?
+): bool {
+    const k = table.kinds[rhs_id]
+
+    if (k == ExpressionKind.Unary) {
+        return decodeUnaryOperator(table.rhs[rhs_id]) == UnaryOperator.ArrayWithCapacity
+    }
+
+    if (k == ExpressionKind.Binary) {
+        return decodeBinaryOperator(table.rhs[rhs_id]) == BinaryOperator.ArrayFilled
+    }
+
+    if (k == ExpressionKind.List) {
+        return table.rhs[rhs_id].is_zero
+    }
+
+    if (k == ExpressionKind.ListUpdate) {
+        return matchesTarget(
+            table,
+            table.rhs[rhs_id],
+            sym,
+            field_pos
+        )
+    }
+
+    if (k != ExpressionKind.ListOperation) {
+        return false
+    }
+
+    const first: u64 = table.lhs[rhs_id]
+    const op = decodeCollectionKind(table.extra[first])
+
+    const preserves = match op {
+        CollectionKind.Push => true,
+        CollectionKind.Pop => true,
+        CollectionKind.Append => true,
+        CollectionKind.Concat => true,
+        CollectionKind.AppendAssumeCapacity => true,
+        CollectionKind.AppendSliceAssumeCapacity => true,
+        _ => false
+    }
+
+    if (!preserves) {
+        return false
+    }
+
+    return matchesTarget(
+        table,
+        table.extra[first + 1],
+        sym,
+        field_pos
+    )
+}
+
+function isRowInIteration(table: Expressions, n: u64, target: u32): bool {
+    const in_iter: bool[] = Array.filled(n, false)
+    const stack: u32[] = []
+
+    const seeded = loop({
+        r: 0,
+        in_iter,
+        stack,
+        found: false
+    }, {
+        while: s => !s.found && s.r < n,
+        next: s => {
+            if (table.kinds[s.r] == ExpressionKind.Iteration) {
+                const body = table.extra[table.lhs[s.r] + 5]
+
+                if (body == target) {
+                    s.found = true
+                } else if (!s.in_iter[body]) {
+                    s.in_iter[body] = true
+                    s.stack = s.stack.push(body).value
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => s
+    })
+
+    if (seeded.found) {
+        return true
+    }
+
+    return loop({ in_iter: seeded.in_iter, stack: seeded.stack, found: false }, {
+        while: s => !s.found && s.stack.is_not_empty,
+        next: s => {
+            const cur = s.stack[s.stack.length - 1]
+
+            s.stack = s.stack.pop().value
+            const kids = children({ table, id: cur })
+
+            const pushed = loop({
+                i: 0,
+                in_iter: s.in_iter,
+                stack: s.stack,
+                found: false
+            }, {
+                while: a => !a.found && a.i < kids.length,
+                next: a => {
+                    const kid = kids[a.i]
+
+                    if (kid == target) {
+                        a.found = true
+                    } else if (!a.in_iter[kid]) {
+                        a.in_iter[kid] = true
+                        a.stack = a.stack.push(kid).value
+                    }
+
+                    a.i += 1
+                },
+                return: a => ({ in_iter: a.in_iter, stack: a.stack, found: a.found })
+            })
+
+            s.in_iter = pushed.in_iter
+            s.stack = pushed.stack
+            s.found = pushed.found
+        },
+        return: s => s.found
+    })
+}
+
+function markSkippedRefs(table: Expressions, n: u64): bool[] {
+    const flags: bool[] = Array.filled(n, false)
+
+    return loop({ r: 0, flags }, {
+        while: s => s.r < n,
+        next: s => {
+            const k = table.kinds[s.r]
+            const lhs = table.lhs[s.r]
+            const hit = k == ExpressionKind.Index || k == ExpressionKind.MutWrite
+
+            if (hit && table.kinds[lhs] == ExpressionKind.MutRef) {
+                s.flags[lhs] = true
+            }
+
+            s.r += 1
+        },
+        return: s => s.flags
+    })
+}

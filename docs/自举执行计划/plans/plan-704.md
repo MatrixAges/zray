@@ -1,0 +1,23 @@
+# Plan 704: `KIT-6C` (`cow_prelude` + `stack_arrays`) & `DX-115` (`smoke_stage1.py` History Parser)
+
+- [x] **Track A (`COW Prelude Engineer`)** — `--owns`: `packages/genz/src/analysis/functions/body/execute/cow_prelude.zx` (new), `packages/genz/src/analysis/tasks/parallel/execute/mutation/hoistable_cow.zx` (new), `packages/genz/src/analysis/lower_state/ops/record_hoisted_cow.zx` (new), `packages/genz/src/analysis/tasks/parallel/execute/mutation/index_address.zx`, `packages/genz/src/analysis/tasks/parallel/execute/mutation/place.zx`, `packages/genz/src/analysis/functions/body/execute/driver/prepare_step.zx`, `packages/genz/src/analysis/lower_state/empty_placement.zx`, `packages/genz/src/analysis/lower_state/index.zx`, `packages/genz/src/analysis/lower_state/ops/index.zx`, `packages/genz/src/analysis/lower_state/model.zx`, `packages/genz/src/analysis/functions/body/execute/tpl_bufs.zx`, `packages/compiler/src/backends/zig/fingerprint/const.zx`:
+    - [x] Copy `cow_prelude.zx`, `hoistable_cow.zx`, and `record_hoisted_cow.zx` from archived scratch dir
+    - [x] Export missing `unwrapMutRef` in `packages/genz/src/analysis/ir/unwrap_mut_ref.zx` and `packages/genz/src/analysis/ir/index.zx`
+    - [x] Apply `cow_prelude.diff` to `index_address.zx`, `place.zx`, `prepare_step.zx` (preserving `DX-114` `fieldBorrowSymbols`/`const_borrowed`), `empty_placement.zx`, `lower_state/index.zx`, `lower_state/ops/index.zx`
+    - [x] Apply combined `cow_prelude` + `stack_arrays` edits to shared `lower_state/model.zx` and `functions/body/execute/tpl_bufs.zx`
+    - [x] Bump Zig fingerprint domain `zxc.zig.input.v108` -> `zxc.zig.input.v109`
+- [x] **Track B (`Stack Arrays Engineer`)** — `--owns`: `packages/genz/src/analysis/uniqueness/order/placement/stack_arrays.zx` (new), `packages/genz/src/analysis/uniqueness/order/placement/stack_arrays_no_grow.zx` (new), `packages/genz/src/analysis/expressions/evaluate/allocate_array_result.zx` (new), `packages/genz/src/analysis/expressions/evaluate/allocate_array.zx`, `packages/genz/src/analysis/expressions/evaluate/operator.zx`, `packages/genz/src/analysis/uniqueness/order/placement/placement.zx`, `packages/genz/src/analysis/uniqueness/order/placement_prefilter.zx`:
+    - [x] Copy `stack_arrays.zx`, `stack_arrays_no_grow.zx`, and `allocate_array_result.zx` from archived scratch dir
+    - [x] Apply `stack_arrays.diff` to `allocate_array.zx`, `operator.zx`, and `placement_prefilter.zx`
+    - [x] Merge `existing: tpl_plan.stack_templates` inside `stack_arrays.zx` and wire into `placement.zx` keeping both files `<= 360L`
+- [x] **Track C (`Smoke Parser Engineer` — `DX-115`)** — `--owns`: `scripts/smoke_stage1.py`, `scripts/test_repo_rules.py`:
+    - [x] Prefer `- **Metrics**:` lines in `_rss_samples` and `_wall_samples`
+    - [x] Support comma triples without `bin=` prefix in `_STAGE_BIN_PATTERNS` and strip binary sizes via `_SMOKE_COMMA_WITH_BIN_RE` (plus `< 50.0` MB floor on fallback RSS)
+    - [x] Parse en-dash RSS ranges (`272–273MB`) as midpoint while keeping arrow/`to` comparisons excluded
+    - [x] Add regression tests in `scripts/test_repo_rules.py` (43/43 PASS) and verify parsing across `wave-694/701/702/703.md`
+- [x] Rebuild `ReleaseFast` `zxc` with pinned `w703-stage3`
+- [x] Verify generated Zig codegen on `linked_list_churn`, `deque_window`, `vp_tree_metric`, and `fuzzy_map_myers` (confirmed prelude-hoisted `if (input_0.nodes.cap==0 and input_0.nodes.len>0)` with `@branchHint(.cold)`)
+- [x] Build monolithic `ReleaseSmall -Dgenerated-partitions=0` `w704-stage1`, cool 20s, pass `smoke_stage1.py` (`12.00s / 273MB / 15.65MB`, `norm_vs_w703: -1.0%`, `w701/702/703` included)
+- [x] Run `scripts/test_repo_rules.py` (43/43), `packages/compiler` `zig build test`, and 14 `packages/test` suites (14/14 PASS)
+- [x] Run isolated 37-workload 4-way kit benchmark (`failures=0, checksum_mismatches=0`)
+- [x] Clean temp `w704-stage1` / `w704-cold-cache`, mark `[x] DX-115` in `docs/todos_self_hosted.md`, write `wave-704.md`, update `HANDOFF.md`, pass `check_repo_rules.py` and `audit_wave.py`, commit & push `origin/master`

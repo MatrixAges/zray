@@ -1,11 +1,14 @@
+import bytes from "std:bytes"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { kind_list } from "core/type_table/const"
 
 import { name as memberName } from "@/analysis/access/projection/read"
+import { recordHoistedCow } from "@/analysis/lower_state"
 import { address, dereference, field, identifier, initialize } from "@/ast/context"
 import { emitOrigin, publishContext } from "@lower_state/emit"
 import { materializeType } from "@state_analysis/elements"
 
+import hoistableCow from "./hoistable_cow"
 import indexAddress from "./index_address"
 
 import type { Expressions } from "core/expression_table/model"
@@ -59,6 +62,13 @@ export default function (in: Input): Output {
     const lower = emit.lower
     const indirect = lower.symbols.mut_pointer_symbols[sym]
     const shadow = lower.symbols.mut_entry_shadows[sym]
+
+    const is_param = match {
+        lower.symbols.unpacked_params.is_not_empty =>
+            lower.symbols.unpacked_params.includes(sym),
+        _ => sym.is_zero
+    }
+
     const name = lower.names[sym]
     const first = identifier({ state: initialize(emitOrigin(emit)), name })
 
@@ -122,6 +132,67 @@ export default function (in: Input): Output {
                     - and in.proven_bounds[step_row]
                 )
 
+                const is_direct = parent == root.id
+                const is_single_field = (
+                    - root.path.length >= 2
+                    - and s.i + 1 == root.path.length - 1
+                    - and table.kinds[parent] == ExpressionKind.Field
+                    - and table.lhs[parent] == root.id
+                )
+
+                const simple_mut = (
+                    - indirect
+                    - and is_param
+                    - and shadow.is_empty
+                    - and (is_direct || is_single_field)
+                )
+
+                const field_pos: u32? = match {
+                    is_single_field => table.rhs[parent],
+                    _ => null
+                }
+
+                const existing_cows = item.state.lower.placement.hoisted_cows
+
+                const candidate_field: u8[] = match {
+                    list && simple_mut && is_single_field => memberName({
+                        names: types.field_names,
+                        first: types.first[table.types[root.id]],
+                        position: table.rhs[parent],
+                        tuple: false
+                    }),
+                    _ => []
+                }
+
+                const already_hoisted = match {
+                    list && simple_mut => existing_cows.some(g => (
+                        - g.sym == sym
+                        - and bytes.equals(g.field_name, candidate_field)
+                    )),
+                    _ => false
+                }
+
+                const hoist_cow = match {
+                    !list || !simple_mut => false,
+                    already_hoisted => true,
+                    _ => hoistableCow({ table, sym, field_pos })
+                }
+
+                const next_lower = match {
+                    hoist_cow && !already_hoisted => recordHoistedCow({
+                        state: item.state.lower,
+                        guard: {
+                            sym,
+                            field_name: candidate_field,
+                            list_type_id: type_id,
+                            element: item.id
+                        }
+                    }),
+                    _ => item.state.lower
+                }
+
+                const elem_emit: EmitState = { ...item.state, lower: next_lower }
+
                 const elem = indexAddress({
                     state: parent_ptr.state,
                     base: parent_ptr.id,
@@ -130,10 +201,11 @@ export default function (in: Input): Output {
                     proven,
                     element: list ? item.id : null,
                     entry: match { parent == root.id => shadow, _ => [] },
-                    shared: item.state.lower.flags.shared_types
+                    shared: item.state.lower.flags.shared_types,
+                    skip_reserve: hoist_cow
                 })
 
-                s.emit = publishContext({ emit: item.state, context: elem.state })
+                s.emit = publishContext({ emit: elem_emit, context: elem.state })
                 s.emit.lower.flags.uses_allocator = (
                     - s.emit.lower.flags.uses_allocator
                     - or list

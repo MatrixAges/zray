@@ -1,0 +1,22 @@
+import bytes from "std:bytes"
+
+import type { HoistedCowGuard, LowerState } from "../model"
+
+export type Input = { state: LowerState, guard: HoistedCowGuard }
+
+export type Output = LowerState
+
+export default function (in: Input): Output {
+    const existing = in.state.placement.hoisted_cows
+
+    if (
+        existing.some(item => (
+            - item.sym == in.guard.sym
+            - and bytes.equals(item.field_name, in.guard.field_name)
+        ))
+    ) {
+        return in.state
+    }
+
+    return { ...in.state, placement.hoisted_cows: copy(existing).push(in.guard).value }
+}

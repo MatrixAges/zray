@@ -1,0 +1,102 @@
+import {
+    builtin,
+    constSlice,
+    field,
+    integer,
+    slice
+} from "@/ast/context"
+import { empty } from "@/ast/fields"
+import { ExpressionsBuiltinName as F } from "@/printer/model"
+
+import { head } from "../../state/list"
+import { len_field, ptr_field } from "../../types/state"
+
+import type { State } from "@/ast/context"
+import type { Columns } from "@/ast/fields"
+
+export type Input = {
+    context: State,
+    first: u32,
+    layout: u32,
+    selected: bool,
+    raw_id: u32,
+    has_fill: bool,
+    exact?: { element: u32, cap: u32 }
+}
+
+export type Output = { context: State, fields: Columns, root: u32 }
+
+export default function (in: Input): Output {
+    if (in.exact.is_not_null) {
+        return buildExact(in, in.exact.element, in.exact.cap)
+    }
+
+    const length = field({ state: in.context, target: in.raw_id, name: len_field.bytes })
+
+    const used = match {
+        !in.has_fill => integer({ state: length.state, value: 0 }),
+        _ => length
+    }
+
+    const ptr = field({ state: used.state, target: in.raw_id, name: ptr_field.bytes })
+
+    const native = match {
+        !in.selected && !in.has_fill => slice({
+            state: ptr.state,
+            target: in.raw_id,
+            end: used.id
+        }),
+        _ => ({ state: ptr.state, id: in.raw_id })
+    }
+
+    if (in.selected) {
+        return head({
+            context: native.state,
+            fields: empty({}),
+            first: in.first,
+            layout: in.layout,
+            ptr: ptr.id,
+            len: used.id,
+            cap: length.id
+        })
+    }
+
+    return { context: native.state, fields: empty({}), root: native.id }
+}
+
+function buildExact(arg: Input, element: u32, cap: u32): Output {
+    const cap_u64: u64 = cap
+    const length = integer({ state: arg.context, value: cap_u64 })
+    const used = integer({ state: length.state, value: arg.has_fill ? cap_u64 : 0 })
+
+    if (arg.selected) {
+        return head({
+            context: used.state,
+            fields: empty({}),
+            first: arg.first,
+            layout: arg.layout,
+            ptr: arg.raw_id,
+            len: used.id,
+            cap: length.id
+        })
+    }
+
+    const cs = constSlice({ state: used.state, value: element })
+
+    const as_slice = builtin({
+        state: cs.state,
+        name: F.As,
+        arguments: [cs.id, arg.raw_id]
+    })
+
+    const native = match {
+        !arg.has_fill => slice({
+            state: as_slice.state,
+            target: as_slice.id,
+            end: used.id
+        }),
+        _ => as_slice
+    }
+
+    return { context: native.state, fields: empty({}), root: native.id }
+}

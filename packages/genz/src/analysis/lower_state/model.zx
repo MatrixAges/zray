@@ -65,7 +65,14 @@ export type LowerFlags = {
     loop_state_in_place: bool
 }
 
-export type TplStackBuf = { row: u32, cap: u32 }
+export type TplStackBuf = { row: u32, cap: u32, element?: u32 }
+
+export type HoistedCowGuard = {
+    sym: u32,
+    field_name: u8[],
+    list_type_id: u32,
+    element: u32
+}
 
 export type PlacementState = {
     scratch_sites: bool?[],
@@ -75,6 +82,7 @@ export type PlacementState = {
     proven_bounds: bool[],
     stack_templates: u32[],
     used_tpl_bufs: TplStackBuf[],
+    hoisted_cows: HoistedCowGuard[],
     used: u32
 }
 

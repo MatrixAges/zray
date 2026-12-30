@@ -18,6 +18,7 @@ DEFAULT_BIN = ROOT / "packages" / "compiler" / "zig-out" / "bin" / "zxc-bootstra
 DEFAULT_CACHE_O = ROOT / "packages" / "compiler" / ".zig-cache" / "o"
 DEFAULT_WAVES_DIR = ROOT / "docs" / "自举执行计划" / "waves"
 _WAVE_FILE_RE = re.compile(r"^wave-(\d+)\.md$")
+_METRICS_LINE_RE = re.compile(r"(?im)^\s*-\s*\*\*Metrics\*\*\s*[:：].*$")
 _RSS_MB = r"([0-9]+(?:\.[0-9]+)?(?:\s*/\s*[0-9]+(?:\.[0-9]+)?)*)\s*(?:MB|MiB)\b"
 _MAX_RSS_RE = re.compile(r"\bmax_rss(?:\s*[=:]\s*|\s+)" + _RSS_MB)
 _WALL_EXPLICIT_RE = re.compile(r"\bwall\s*[=:]\s*([0-9]+(?:\.[0-9]+)?)s\b")
@@ -31,9 +32,19 @@ _BOOTSTRAP_COUNTS_RE = re.compile(
 _MODS_RE = re.compile(r"\bmods=(\d+)\b|\b(\d{4,6})\s+modules\b")
 _FNS_RE = re.compile(r"\bfns=(\d+)\b|\b(\d{4,6})\s+generated\b")
 _SMOKE_CLAUSE_RE = re.compile(r"\bsmoke_stage1(?:\.py)?\b(?:\([^)\n]*\))?[^;；(（\n|]*")
-_SMOKE_RSS_FALLBACK_RE = re.compile(r"(?<![+\-\d.])" + _RSS_MB)
-_RSS_COMPARISON_RE = re.compile(r"\d(?:\s*Mi?B)?\s*(?:->|–)\s*[\d.]+\s*Mi?B\b")
+_SMOKE_RSS_FALLBACK_RE = re.compile(
+    r"(?<![+\-\d.])([0-9]+(?:\.[0-9]+)?(?:\s*(?:/|[–-])\s*[0-9]+(?:\.[0-9]+)?)*)\s*(?:MB|MiB)\b"
+)
+_RSS_COMPARISON_RE = re.compile(
+    r"\d(?:\s*Mi?B)?\s*(?:->|→|\bto\b)\s*[\d.]+(?:\s*[–-]\s*[\d.]+)?\s*Mi?B\b"
+)
 _SMOKE_WITH_BIN_RE = re.compile(r"(\d+s\s*/\s*[\d.]+\s*Mi?B)\s*/\s*[\d.]+\s*Mi?B\b")
+_SMOKE_COMMA_WITH_BIN_RE = re.compile(
+    r"([0-9]+(?:\.[0-9]+)?(?:\s*[–-]\s*[0-9]+(?:\.[0-9]+)?)?s"
+    r"\s*,\s*[0-9]+(?:\.[0-9]+)?(?:\s*[–-]\s*[0-9]+(?:\.[0-9]+)?)?\s*Mi?B)"
+    r"\s*,\s*[0-9]+(?:\.[0-9]+)?\s*Mi?B\b",
+    re.IGNORECASE,
+)
 
 PROFILE_CHOICES = (
     "auto",
@@ -85,6 +96,12 @@ _STAGE_BIN_PATTERNS = (
     re.compile(r"\bbin\s*=\s*(?P<mib>[0-9]+(?:\.[0-9]+)?)\s*Mi?B\b", re.IGNORECASE),
     re.compile(
         r"(?P<mib>[0-9]+(?:\.[0-9]+)?)\s*Mi?B\s+(?:\d+x\s+(?:idle\s+)?)?smoke_stage1\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bsmoke_stage1\b[^;\n|]*?[0-9]+(?:\.[0-9]+)?(?:\s*[–-]\s*[0-9]+(?:\.[0-9]+)?)?s"
+        r"\s*,\s*[0-9]+(?:\.[0-9]+)?(?:\s*[–-]\s*[0-9]+(?:\.[0-9]+)?)?\s*Mi?B"
+        r"\s*,\s*(?P<mib>[0-9]+(?:\.[0-9]+)?)\s*Mi?B\b",
         re.IGNORECASE,
     ),
 )
@@ -200,27 +217,46 @@ def _parse_time_l_rss_mb(stderr_text: str) -> float | None:
     return raw / 1024.0
 
 
-def _rss_samples(text: str) -> list[float]:
-    explicit = _MAX_RSS_RE.search(text)
+def _metrics_lines(text: str) -> str:
+    return "\n".join(m.group(0) for m in _METRICS_LINE_RE.finditer(text))
+
+
+def _rss_samples_from(src: str) -> list[float]:
+    explicit = _MAX_RSS_RE.search(src)
     if explicit:
         return [float(value) for value in explicit.group(1).split("/")]
 
     # A summary may quote just the low before the full set of measurements.
-    samples = []
-    for clause in _SMOKE_CLAUSE_RE.findall(text):
+    samples: list[float] = []
+    for clause in _SMOKE_CLAUSE_RE.findall(src):
         if _RSS_COMPARISON_RE.search(clause):
             continue
 
-        # Legacy wall / RSS / binary triples include a non-RSS size.
+        # Legacy wall / RSS / binary triples (slash or comma) include a non-RSS size.
         clause = _SMOKE_WITH_BIN_RE.sub(r"\1", clause)
-        values = [
-            float(value)
-            for group in _SMOKE_RSS_FALLBACK_RE.findall(clause)
-            for value in group.split("/")
-        ]
+        clause = _SMOKE_COMMA_WITH_BIN_RE.sub(r"\1", clause)
+        values: list[float] = []
+        for group in _SMOKE_RSS_FALLBACK_RE.findall(clause):
+            if "/" in group:
+                candidates = [float(value) for value in group.split("/")]
+            elif "–" in group or "-" in group:
+                parts = [float(value) for value in re.split(r"[–-]", group)]
+                candidates = [sum(parts) / len(parts)]
+            else:
+                candidates = [float(group)]
+            values.extend(value for value in candidates if value >= 50.0)
         if len(values) > len(samples):
             samples = values
     return samples
+
+
+def _rss_samples(text: str) -> list[float]:
+    metrics = _metrics_lines(text)
+    if metrics:
+        samples = _rss_samples_from(metrics)
+        if samples:
+            return samples
+    return _rss_samples_from(text)
 
 
 def detect_binary_profile(bin_mb: float, explicit_profile: str = "auto") -> str:
@@ -322,13 +358,13 @@ def _parse_bootstrap_counts(text: str) -> tuple[int | None, int | None]:
     return int(match.group(1)), int(match.group(2))
 
 
-def _wall_samples(text: str) -> list[float]:
-    explicit = _WALL_EXPLICIT_RE.search(text)
+def _wall_samples_from(src: str) -> list[float]:
+    explicit = _WALL_EXPLICIT_RE.search(src)
     if explicit:
         return [float(explicit.group(1))]
 
     samples: list[float] = []
-    for clause in _SMOKE_CLAUSE_RE.findall(text):
+    for clause in _SMOKE_CLAUSE_RE.findall(src):
         if _WALL_DIFF_RE.search(clause):
             continue
         values: list[float] = []
@@ -342,6 +378,15 @@ def _wall_samples(text: str) -> list[float]:
         if len(values) > len(samples):
             samples = values
     return samples
+
+
+def _wall_samples(text: str) -> list[float]:
+    metrics = _metrics_lines(text)
+    if metrics:
+        samples = _wall_samples_from(metrics)
+        if samples:
+            return samples
+    return _wall_samples_from(text)
 
 
 def _extract_code_counts(text: str) -> tuple[int | None, int | None]:

@@ -9,7 +9,7 @@ import isCopyShallow from "./copy_shallow_check"
 
 import type { Table } from "core/type_table/model"
 import type { EmitState } from "@lower_state/emit"
-import type { ArrayLayout } from "./allocate_array"
+import type { ArrayLayout, StackBuf } from "./allocate_array"
 import type { Input as Binary } from "./binary/model"
 import type { Expressions } from "./state/model"
 
@@ -60,6 +60,7 @@ export type MaterializeArrayInput = {
     emit: EmitState,
     types: Table,
     type_id: u32,
+    id: u32,
     state_active: bool,
     element_storage: bool[],
     state_elements: bool[],
@@ -83,6 +84,7 @@ export default function (in: Input): Output {
         emit: in.emit,
         types,
         type_id,
+        id,
         state_active: in.state_active,
         element_storage: in.element_storage,
         state_elements: in.state_elements,
@@ -240,13 +242,30 @@ function materializeArray(req: MaterializeArrayInput): MaterializedArray {
         list: req.type_id
     })
 
+    const sa = req.emit.lower.placement.stack_templates
+    const idx: u64 = req.id
+    const raw: u32 = idx < sa.length ? sa[idx] : 0
+    const exact_bit: u32 = 2147483648
+    const cap_mask: u32 = 2147483647
+    const no_buf: StackBuf? = null
+
+    const stack_buf: StackBuf? = match {
+        raw.is_not_zero => {
+            row: req.id,
+            cap: raw & cap_mask,
+            exact: (raw & exact_bit).is_not_zero
+        },
+        _ => no_buf
+    }
+
     return {
         emit: materialized.state,
         array: {
             type_id: req.type_id,
             selected: req.state_active && req.represented[req.type_id],
             element: materialized.id,
-            scratch: req.scratch
+            scratch: req.scratch,
+            stack_buf
         }
     }
 }

@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-703.md](waves/wave-703.md)：完成 `DX-114` 并晋升冷启动三阶段 `stage0`（`w703-stage3`，`15.62 MiB` / `-148 KB`，`BIT_EXACT=PASS`；3× `smoke_stage1` `12.00–12.28s / 272–273MB PASS`，**40/40** 规则单测、编译器单测、**12/12** `packages/test` 与 **37/37** kit 基准全绿；`ctx.body: typ_o48qn20l`、`suffix_array_lcp=0.100ms / 1.60× Blood / 0 zx.duplicate`、3 处重复 `isStorageFree` 清零）。
+- [wave-704.md](waves/wave-704.md)：完成 `KIT-6C`（`cow_prelude` 外提 + `stack_arrays` 合并）与 `DX-115`（`smoke_stage1.py` 曲线解析修复；`15.65 MiB`、`smoke_stage1=12.00s/273MB PASS` `norm_vs_w703: -1.0%`、**43/43** 规则单测、编译器单测、**14/14** `packages/test` 与 **37/37** kit 基准全绿；`linked_list_churn -24.2%`、`multi_map_chains -21.8%`、`history_time_travel -12.1%`、`kd_tree_knn 1.00× Zig`）。
 
 ## Next Queue
 
-1. **`KIT-6C` + `DX-115`（`plan-704.md`）**：合入已归档的 `cow_prelude` 与 `stack_arrays` + 循环边界外提，并修复 `scripts/smoke_stage1.py` 历史解析器盲区（`DX-115`），继续收敛耗时与 RSS 差距（`linked_list_churn` fast / `vp_tree_metric` / `graph_csr_algos` / `persistent_stack_share` / `interval_tree_stab` / `deque_window` / `segment_tree_lazy`）。
+1. **`KIT-6D`（`plan-705.md`）**：在 `placement.zx` `no_scratch_scope` 接通顶层无增长栈数组，继续从第一性原理收敛剩余 >1.06× 耗时 / >1.50× RSS 项（`vp_tree_metric`、`graph_csr_algos`、`persistent_vec_trie`、`persistent_stack_share`、`history_time_travel`、`deque_window`、`linked_list_churn` fast、`interval_tree_stab`、`segment_tree_lazy`、`inverted_index_gallop` / `symspell_lookup` / `persistent_*` RSS）。
 2. **`KIT-7` / `GS-1..4` / `DX-97..101, DX-105, DX-107..110, DX-112` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

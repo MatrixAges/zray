@@ -8,7 +8,14 @@ import {
     TransformKind,
     UnaryOperator
 } from "core/expression_table/kinds"
-import { kind_fixed_array } from "core/type_table/const"
+import {
+    kind_enumeration,
+    kind_fixed_array,
+    kind_list,
+    kind_optional,
+    kind_scalar,
+    scalar_string
+} from "core/type_table/const"
 
 import decodeBinaryOperator from "@expr_decode/binary_operator"
 import decodeCollectionKind from "@expr_decode/collection_kind"
@@ -18,6 +25,7 @@ import decodeUnaryOperator from "@expr_decode/unary_operator"
 import callEligible from "./placement_call"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 import type { Request } from "./placement_model"
 
 export type Input = Request
@@ -97,6 +105,8 @@ export default function (in: Input): Output {
         has_scope: false,
         has_candidate: false,
         has_template: false,
+        has_array_alloc: false,
+        has_concat: false,
         row: 0
     }, {
         while: state => shouldScanPrefilter(state),
@@ -158,6 +168,13 @@ export default function (in: Input): Output {
 
                 if (eligible) {
                     state.has_candidate = true
+
+                    if (
+                        - op_kind == CollectionKind.Concat
+                        - or op_kind == CollectionKind.Append
+                    ) {
+                        state.has_concat = true
+                    }
                 }
             } else if (kind == ExpressionKind.Template) {
                 if (state.expressions.rhs[state.row].is_not_zero) {
@@ -197,18 +214,32 @@ export default function (in: Input): Output {
 
                 if (alloc_unary) {
                     state.has_candidate = true
+
+                    if (op == UnaryOperator.ArrayWithCapacity) {
+                        if (isStackArrayList(in.types, state.expressions.types[state.row])) {
+                            state.has_array_alloc = true
+                        }
+                    }
                 }
             } else if (kind == ExpressionKind.Binary) {
                 const bin_op = decodeBinaryOperator(state.expressions.rhs[state.row])
 
                 if (bin_op == BinaryOperator.ArrayFilled) {
                     state.has_candidate = true
+
+                    if (isStackArrayList(in.types, state.expressions.types[state.row])) {
+                        state.has_array_alloc = true
+                    }
                 }
             }
 
             state.row += 1
         },
-        return: state => (state.has_scope && state.has_candidate) || state.has_template
+        return: state => (
+            - (state.has_scope && state.has_candidate)
+            - or state.has_template
+            - or (state.has_array_alloc && state.has_concat)
+        )
     })
 }
 
@@ -217,9 +248,43 @@ function shouldScanPrefilter(state: {
     has_scope: bool,
     has_candidate: bool,
     has_template: bool,
+    has_array_alloc: bool,
+    has_concat: bool,
     row: u64
 }): bool {
-    const done = (state.has_scope && state.has_candidate) || state.has_template
+    const done = (
+        - (state.has_scope && state.has_candidate)
+        - or state.has_template
+        - or (state.has_array_alloc && state.has_concat)
+    )
 
     return !done && state.row < state.expressions.kinds.length
+}
+
+function isStackArrayList(types: Types, type_id: u32): bool {
+    const row: u64 = type_id
+
+    if (row >= types.kinds.length || types.kinds[row] != kind_list) {
+        return false
+    }
+
+    const raw: u64 = types.first[row]
+
+    if (raw >= types.kinds.length) {
+        return false
+    }
+
+    const i: u64 = types.kinds[raw] == kind_optional ? types.first[raw] : raw
+
+    if (i >= types.kinds.length) {
+        return false
+    }
+
+    const k = types.kinds[i]
+
+    if (k == kind_scalar) {
+        return types.first[i] != scalar_string
+    }
+
+    return k == kind_enumeration && types.second[i] <= 4
 }

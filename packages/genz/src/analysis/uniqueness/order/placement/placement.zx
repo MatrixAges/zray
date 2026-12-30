@@ -13,6 +13,7 @@ import storageFree from "../placement_storage_free"
 import threadLoops from "../placement_thread_loops"
 import getters from "../store_getters"
 import crossArena from "./cross_arena"
+import stackArrays from "./stack_arrays"
 import stackTemplates from "./stack_templates"
 
 import type { Input, Output, Source } from "../placement_model"
@@ -57,12 +58,21 @@ export default function (in: Input): Output {
         thread: in.thread
     })
 
+    const arr_plan = stackArrays({
+        placement: in,
+        live,
+        block_scratch,
+        thread: in.thread,
+        existing: tpl_plan.stack_templates
+    })
+
     const no_target: u32? = null
 
     const targets = expressions.kinds.map((kind, row) => {
         const skip_tpl = row < tpl_plan.skip_scratch.length && tpl_plan.skip_scratch[row]
+        const skip_arr = row < arr_plan.skip_scratch.length && arr_plan.skip_scratch[row]
         const skip_block = row < block_scratch.length && block_scratch[row]
-        const skip = skip_block || skip_tpl
+        const skip = skip_block || skip_tpl || skip_arr
 
         return match {
             skip => no_target,
@@ -210,7 +220,7 @@ export default function (in: Input): Output {
             iterations: all_iterations,
             store_backed,
             ephemeral_getters: [],
-            stack_templates: tpl_plan.stack_templates
+            stack_templates: arr_plan.stack_arrays
         }
     }
 
@@ -219,7 +229,7 @@ export default function (in: Input): Output {
         iterations: all_iterations,
         store_backed,
         ephemeral_getters: getters(in),
-        stack_templates: tpl_plan.stack_templates
+        stack_templates: arr_plan.stack_arrays
     }
 }
 

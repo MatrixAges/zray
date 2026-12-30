@@ -1,0 +1,277 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import {
+    CollectionKind as Col,
+    ExpressionKind as Expr
+} from "core/expression_table/kinds"
+
+import { Role } from "../model"
+import { func_local } from "../placement_const"
+import mutCallReadOnly from "../placement_mut_read_only"
+import storageFree from "../placement_storage_free"
+import isScalarStringSafeCall from "./scalar_call_safe"
+
+import type { Input as Placement } from "../placement_model"
+
+export type Adjacency = {
+    edge_head: u32[],
+    edge_next: u32[],
+    sym_head: u32[],
+    ref_next: u32[]
+}
+
+export type EdgeStep = { ok: bool, added: u32[] }
+
+export type Input = { placement: Placement, adj: Adjacency, root: u64 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const start: u32 = integers.narrow(in.root)
+    const cap: u64 = 256
+
+    return loop({
+        queue: [start],
+        visited: [start],
+        cursor: 0,
+        ok: true
+    }, {
+        while: s => s.ok && s.cursor < s.queue.length,
+        next: s => {
+            const cur = s.queue[s.cursor]
+
+            s.cursor += 1
+
+            const walk = loop({
+                edge: in.adj.edge_head[cur],
+                ok: true,
+                queue: s.queue,
+                visited: s.visited
+            }, {
+                while: w => w.ok && w.edge != max_u32,
+                next: w => {
+                    const res = stepEdge({
+                        placement: in.placement,
+                        adj: in.adj,
+                        cur,
+                        edge: w.edge
+                    })
+
+                    if (!res.ok) {
+                        w.ok = false
+                    } else {
+                        const merged = loop({
+                            i: 0,
+                            ok: true,
+                            queue: w.queue,
+                            visited: w.visited
+                        }, {
+                            while: m => m.ok && m.i < res.added.length,
+                            next: m => {
+                                const node = res.added[m.i]
+
+                                if (!m.visited.includes(node)) {
+                                    if (m.visited.length >= cap) {
+                                        m.ok = false
+                                    } else {
+                                        m.visited = m.visited.push(node).value
+                                        m.queue = m.queue.push(node).value
+                                    }
+                                }
+
+                                m.i += 1
+                            },
+                            return: m => m.omit("i")
+                        })
+
+                        w.ok = merged.ok
+                        w.queue = merged.queue
+                        w.visited = merged.visited
+                    }
+
+                    w.edge = in.adj.edge_next[w.edge]
+                },
+                return: w => w.omit("edge")
+            })
+
+            s.ok = walk.ok
+            s.queue = walk.queue
+            s.visited = walk.visited
+        },
+        return: s => s.ok
+    })
+}
+
+function stepEdge(arg: {
+    placement: Placement,
+    adj: Adjacency,
+    cur: u32,
+    edge: u32
+}): EdgeStep {
+    const { source, order } = arg.placement
+    const { expressions: exprs, types } = source
+
+    const role = order.graph.edges.role[arg.edge]
+    const parent = order.graph.edges.parent[arg.edge]
+    const empty: u32[] = []
+    const keep: EdgeStep = { ok: true, added: empty }
+    const fail: EdgeStep = { ok: false, added: empty }
+
+    if (role == Role.bind) {
+        const sym: u64 = order.graph.edges.index[arg.edge]
+
+        const is_txn = (
+            - arg.placement.txn_sym.is_not_null
+            - and sym == arg.placement.txn_sym
+        )
+
+        if (is_txn || sym >= arg.adj.sym_head.length) {
+            return fail
+        }
+
+        return { ok: true, added: collectSymRefs(arg.adj, sym, empty) }
+    }
+
+    if (parent == max_u32) {
+        const eval_local = (
+            - role == Role.evaluation
+            - and order.nodes.repeated[arg.cur] == func_local
+        )
+
+        return eval_local ? keep : fail
+    }
+
+    const pk = exprs.kinds[parent]
+    const plhs: u64 = exprs.lhs[parent]
+
+    const is_proj = (
+        - pk == Expr.Field
+        - or pk == Expr.TupleField
+        - or pk == Expr.OptionalValue
+    )
+
+    if (is_proj) {
+        if (storageFree([
+            types,
+            exprs.types[parent]
+        ])) {
+            return keep
+        }
+    }
+
+    const act: u8 = match pk {
+        Expr.Index => 1,
+        Expr.Length => 1,
+        Expr.Object => 2,
+        Expr.Tuple => 2,
+        Expr.Field => 2,
+        Expr.TupleField => 2,
+        Expr.OptionalValue => 2,
+        Expr.Some => 2,
+        Expr.Capture => 2,
+        Expr.Scope => role == Role.flow ? 2 : 0,
+        Expr.Conditional => role == Role.flow ? 2 : 1,
+        Expr.Match => role == Role.flow ? 2 : 1,
+        Expr.UnionMatch => role == Role.flow ? 2 : 1,
+        Expr.Iteration => match role {
+            Role.observe => 1,
+            Role.initial => 2,
+            Role.use => 2,
+            _ => 0
+        },
+        Expr.ListUpdate => match {
+            arg.cur == exprs.rhs[parent] => 2,
+            arg.cur == exprs.extra[plhs] => 1,
+            _ => 0
+        },
+        _ => 0
+    }
+
+    if (pk == Expr.ListOperation) {
+        const op = decodeCollectionKind(exprs.extra[plhs])
+        const is_recv = exprs.extra[plhs + 1] == arg.cur
+
+        const arg_op = match op {
+            Col.Concat => true,
+            Col.Append => true,
+            Col.MapGet => true,
+            Col.MapHas => true,
+            Col.SetHas => true,
+            _ => false
+        }
+
+        if (!is_recv && arg_op) {
+            return keep
+        }
+
+        const recv_op = match op {
+            Col.Slice => true,
+            Col.AssumeCapacitySlice => true,
+            Col.AppendAssumeCapacity => true,
+            Col.AppendSliceAssumeCapacity => true,
+            _ => false
+        }
+
+        if (!is_recv || !recv_op) {
+            return fail
+        }
+    } else if (pk == Expr.Call) {
+        const callee: u64 = exprs.extra[plhs]
+
+        const ret_free = storageFree([
+            types,
+            exprs.types[parent]
+        ])
+
+        const has_mut = (
+            - callee < source.functions.mut_masks.length
+            - and source.functions.mut_masks[callee].is_not_zero
+        )
+
+        const ok = match {
+            !ret_free || exprs.rhs[parent].is_not_zero => false,
+            has_mut => mutCallReadOnly({ source, callee }),
+            _ => isScalarStringSafeCall({ source, row: parent })
+        }
+
+        return ok ? keep : fail
+    } else if (act == 1) {
+        return keep
+    } else if (act.is_zero) {
+        return fail
+    }
+
+    const is_iter_carry = (
+        - pk == Expr.Iteration
+        - and (role == Role.initial || role == Role.use)
+    )
+
+    if (is_iter_carry) {
+        const cond_sym: u64 = exprs.extra[plhs + 1]
+        const step_sym: u64 = exprs.extra[plhs + 2]
+        const with_cond = collectSymRefs(arg.adj, cond_sym, [parent])
+
+        return { ok: true, added: collectSymRefs(arg.adj, step_sym, with_cond) }
+    }
+
+    return { ok: true, added: [parent] }
+}
+
+function collectSymRefs(adj: Adjacency, sym: u64, seed: u32[]): u32[] {
+    if (sym >= adj.sym_head.length) {
+        return seed
+    }
+
+    return loop({
+        r: adj.sym_head[sym],
+        out: seed
+    }, {
+        while: s => s.r != max_u32,
+        next: s => {
+            s.out = s.out.push(s.r).value
+            s.r = adj.ref_next[s.r]
+        },
+        return: s => s.out
+    })
+}

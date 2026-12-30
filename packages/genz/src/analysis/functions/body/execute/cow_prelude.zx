@@ -1,0 +1,131 @@
+import integers from "std:integer"
+
+import { allocator_name } from "@/analysis/construction"
+import { reserve_exclusive_name } from "@/analysis/growth"
+import { cold_hint } from "@/analysis/intrinsics/index"
+import runtimeRef from "@/analysis/runtime/ref"
+import {
+    assignment,
+    binary,
+    boolean,
+    builtin,
+    call,
+    dereference,
+    expressionStatement,
+    field,
+    identifier,
+    integer,
+    text
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "@/printer/model"
+
+import type { HoistedCowGuard } from "@/analysis/lower_state"
+import type { Node, State as AstContext } from "@/ast/context"
+
+export type CowBranch = { condition: u32, yes_start: u32, yes_count: u32 }
+
+export type Input = {
+    context: AstContext,
+    guards: HoistedCowGuard[],
+    names: u8[][],
+    shared_types: bool
+}
+
+export type Output = { context: AstContext, items: CowBranch[] }
+
+export default function (in: Input): Output {
+    const empty_items: CowBranch[] = []
+
+    return loop({ state: in.context, items: empty_items, pos: 0 }, {
+        while: s => s.pos < in.guards.length && s.state.valid,
+        next: s => {
+            const guard = in.guards[s.pos]
+            const base = s.state.source.statement_base
+            const ident = identifier({
+                state: s.state,
+                name: in.names[guard.sym]
+            })
+
+            const target: Node = match {
+                guard.field_name.is_empty =>
+                    dereference({ state: ident.state, value: ident.id }),
+                _ => field({
+                    state: ident.state,
+                    target: ident.id,
+                    name: guard.field_name
+                })
+            }
+
+            const cap = field({ state: target.state, target: target.id, name: "cap" })
+            const len = field({ state: cap.state, target: target.id, name: "len" })
+            const zero = integer({ state: len.state, value: 0 })
+            const ro = binary({
+                state: zero.state,
+                operator: Op.Equal,
+                left: cap.id,
+                right: zero.id
+            })
+            const ne = binary({
+                state: ro.state,
+                operator: Op.Greater,
+                left: len.id,
+                right: zero.id
+            })
+            const cond = binary({
+                state: ne.state,
+                operator: Op.LogicalAnd,
+                left: ro.id,
+                right: ne.id
+            })
+            const yes_start = base + integers.narrow(cond.state.statements.tags.length)
+            const cold = text({
+                state: cond.state,
+                kind: ExpressionsKind.EnumLiteral,
+                value: cold_hint.bytes
+            })
+            const hint = builtin({
+                state: cold.state,
+                name: ExpressionsBuiltinName.BranchHint,
+                arguments: [cold.id]
+            })
+            const hinted = expressionStatement({ state: hint.state, value: hint.id })
+            const callee = runtimeRef({
+                state: hinted,
+                shared_types: in.shared_types,
+                name: reserve_exclusive_name
+            })
+            const alloc = identifier({ state: callee.state, name: allocator_name.bytes })
+            const transfer = boolean({ state: alloc.state, value: true })
+            const args = [
+                guard.element,
+                alloc.id,
+                target.id,
+                len.id,
+                transfer.id,
+                len.id
+            ]
+            const grown = call({
+                state: transfer.state,
+                callee: callee.id,
+                arguments: args,
+                fallible: true
+            })
+            const assigned = assignment({
+                state: grown.state,
+                target: target.id,
+                value: grown.id
+            })
+            const yes_count =
+                base + integers.narrow(assigned.statements.tags.length) - yes_start
+
+            s.items = s.items.push({ condition: cond.id, yes_start, yes_count }).value
+            s.state = assigned
+            s.pos += 1
+        },
+        return: s => ({ context: s.state, items: s.items })
+    })
+}
