@@ -7,6 +7,7 @@ import {
 } from "core/expression_table/kinds"
 
 import { Role } from "../model"
+import mutCallPassThrough from "../placement_call_pass_through"
 import { func_local } from "../placement_const"
 import mutCallReadOnly from "../placement_mut_read_only"
 import storageFree from "../placement_storage_free"
@@ -223,6 +224,10 @@ function stepEdge(arg: {
     } else if (pk == Expr.Call) {
         const callee: u64 = exprs.extra[plhs]
 
+        if (exprs.rhs[parent].is_not_zero) {
+            return fail
+        }
+
         const ret_free = storageFree([
             types,
             exprs.types[parent]
@@ -233,8 +238,15 @@ function stepEdge(arg: {
             - and source.functions.mut_masks[callee].is_not_zero
         )
 
+        if (!ret_free) {
+            if (has_mut && mutCallPassThrough({ source, callee })) {
+                return { ok: true, added: [parent] }
+            }
+
+            return fail
+        }
+
         const ok = match {
-            !ret_free || exprs.rhs[parent].is_not_zero => false,
             has_mut => mutCallReadOnly({ source, callee }),
             _ => isScalarStringSafeCall({ source, row: parent })
         }

@@ -1,0 +1,298 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import { children, unwrapMutRef } from "@/analysis/ir"
+
+import isUnsigned from "./is_unsigned"
+import isLoopIdx from "./loop_idx"
+import parseOuterPath from "./path"
+import peelExpr from "./peel"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Env, HoistedCheck, PathExpr, ScopedRoot } from "./model"
+
+export type Input = {
+    env: Env,
+    roots: ScopedRoot[],
+    idx_field: u32,
+    proven_bounds: bool[]
+}
+
+export type Output = { checks: HoistedCheck[], proven_rows: u32[] }
+
+export default function (in: Input): Output {
+    const { env, roots, idx_field, proven_bounds } = in
+    const { expressions } = env
+
+    const empty_checks: HoistedCheck[] = []
+    const empty_rows: u32[] = []
+    const empty_seen: u32[] = []
+
+    return loop({
+        stack: copy(roots),
+        seen: empty_seen,
+        checks: empty_checks,
+        proven_rows: empty_rows
+    }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const top = s.stack[s.stack.length - 1]
+            const cur = top.expr
+            const alias_limit = top.alias_limit
+
+            s.stack = s.stack.pop().value
+
+            if (!s.seen.includes(cur)) {
+                s.seen = s.seen.push(cur).value
+
+                if (expressions.kinds[cur] == ExpressionKind.Index) {
+                    const already = cur < proven_bounds.length && proven_bounds[cur]
+
+                    if (!already) {
+                        const matched = matchIndexCheck(
+                            env,
+                            cur,
+                            idx_field,
+                            alias_limit
+                        )
+
+                        if (matched.is_not_null) {
+                            s.checks = insertCheck(
+                                s.checks,
+                                matched.arr,
+                                matched.off,
+                                cur
+                            )
+                            s.proven_rows = s.proven_rows.push(cur).value
+                        }
+                    }
+                }
+
+                const kids = spineChildren(expressions, cur)
+
+                if (kids.is_not_empty) {
+                    s.stack = pushKids(s.stack, kids, alias_limit)
+                }
+            }
+        },
+        return: s => ({ checks: s.checks, proven_rows: s.proven_rows })
+    })
+}
+
+function pushKids(stack: ScopedRoot[], kids: u32[], alias_limit: u64): ScopedRoot[] {
+    return loop({ out: stack, i: 0 }, {
+        while: s => s.i < kids.length,
+        next: s => {
+            s.out = s.out.push({
+                expr: kids[s.i],
+                alias_limit
+            }).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function matchIndexCheck(
+    env: Env,
+    row: u32,
+    idx_field: u32,
+    alias_limit: u64
+): { arr: PathExpr, off?: PathExpr }? {
+    const { expressions, types } = env
+
+    const arr_id = unwrapMutRef({
+        table: expressions,
+        id: expressions.lhs[row]
+    })
+
+    const arr = parseOuterPath({
+        env,
+        id: arr_id,
+        alias_limit,
+        want_list: true
+    })
+
+    if (arr.is_null) {
+        return null
+    }
+
+    const raw_idx = expressions.rhs[row]
+
+    if (isLoopIdx({
+        env,
+        raw_id: raw_idx,
+        idx_field,
+        alias_limit
+    })) {
+        return { arr, off: null }
+    }
+
+    const peeled = peelExpr({
+        expressions,
+        aliases: env.aliases,
+        raw_id: raw_idx,
+        alias_limit,
+        allow_widen: true
+    })
+
+    const idx_id = peeled.id
+    const cur_limit = peeled.limit
+
+    if (expressions.kinds[idx_id] != ExpressionKind.Binary) {
+        return null
+    }
+
+    if (!isUnsigned({
+        types,
+        type_id: expressions.types[idx_id]
+    })) {
+        return null
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[idx_id]) != BinaryOperator.Add) {
+        return null
+    }
+
+    const first: u64 = expressions.lhs[idx_id]
+    const left = expressions.extra[first]
+    const right = expressions.extra[first + 1]
+
+    const left_is_idx = isLoopIdx({
+        env,
+        raw_id: left,
+        idx_field,
+        alias_limit: cur_limit
+    })
+
+    const right_idx_hit = isLoopIdx({
+        env,
+        raw_id: right,
+        idx_field,
+        alias_limit: cur_limit
+    })
+
+    const right_is_idx = !left_is_idx && right_idx_hit
+
+    const off: PathExpr? = match {
+        left_is_idx => parseOuterPath({
+            env,
+            id: right,
+            alias_limit: cur_limit,
+            want_list: false
+        }),
+        right_is_idx => parseOuterPath({
+            env,
+            id: left,
+            alias_limit: cur_limit,
+            want_list: false
+        }),
+        _ => null
+    }
+
+    if (off.is_null) {
+        return null
+    }
+
+    if (off.is_const && off.const_val.is_zero) {
+        return { arr, off: null }
+    }
+
+    return { arr, off }
+}
+
+function spineChildren(expressions: Expressions, id: u32): u32[] {
+    const kind = expressions.kinds[id]
+
+    const descend = match kind {
+        ExpressionKind.Scope => true,
+        ExpressionKind.Object => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.Binary => true,
+        ExpressionKind.Unary => true,
+        ExpressionKind.MutWrite => true,
+        ExpressionKind.MutRef => true,
+        ExpressionKind.Index => true,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.ListUpdate => true,
+        ExpressionKind.Some => true,
+        ExpressionKind.OptionalValue => true,
+        ExpressionKind.List => true,
+        _ => false
+    }
+
+    if (!descend) {
+        return []
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        const op = decodeBinaryOperator(expressions.rhs[id])
+
+        const short_circuit = (
+            - op == BinaryOperator.LogicalAnd
+            - or op == BinaryOperator.LogicalOr
+            - or op == BinaryOperator.Coalesce
+        )
+
+        if (short_circuit) {
+            return [expressions.extra[expressions.lhs[id]]]
+        }
+    }
+
+    return children({ table: expressions, id })
+}
+
+function insertCheck(
+    checks: HoistedCheck[],
+    arr: PathExpr,
+    off: PathExpr?,
+    row: u32
+): HoistedCheck[] {
+    const hit = loop({ i: 0, found: false, pos: 0 }, {
+        while: s => !s.found && s.i < checks.length,
+        next: s => {
+            const c = checks[s.i]
+            const off_eq = match {
+                c.off.is_null && off.is_null => true,
+                c.off.is_null || off.is_null => false,
+                _ => samePath(c.off, off)
+            }
+
+            if (samePath(c.arr, arr) && off_eq) {
+                s.found = true
+                s.pos = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    if (hit.found) {
+        const old = checks[hit.pos]
+
+        const updated: HoistedCheck = {
+            ...old,
+            expr_ids: copy(old.expr_ids).push(row).value
+        }
+
+        return copy(checks).with(hit.pos, updated)
+    }
+
+    return copy(checks).push({ arr, off, expr_ids: [row] }).value
+}
+
+function samePath(a: PathExpr, b: PathExpr): bool {
+    if (a.is_const != b.is_const || a.is_len != b.is_len) {
+        return false
+    }
+
+    if (a.is_const) {
+        return a.const_val == b.const_val
+    }
+
+    const same_root = a.sym == b.sym && a.tuple_slot == b.tuple_slot
+
+    return same_root && a.field_pos == b.field_pos
+}

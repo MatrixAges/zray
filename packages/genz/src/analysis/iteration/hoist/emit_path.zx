@@ -1,0 +1,162 @@
+import { type_id_u64 } from "core/const"
+
+import { name as memberName } from "@/analysis/access/projection/read"
+import {
+    builtin,
+    dereference,
+    field,
+    identifier,
+    integer,
+    primitive
+} from "@/ast/context"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive
+} from "@/printer/model"
+
+import type { Table } from "core/type_table/model"
+import type { Node, State as AstContext } from "@/ast/context"
+import type { EmitState } from "@lower_state/emit"
+import type { PathExpr } from "./model"
+
+export type Input = {
+    state: AstContext,
+    emit: EmitState,
+    types: Table,
+    names: u8[][],
+    path: PathExpr,
+    as_list_len: bool
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const { state, emit, types, names, path } = in
+
+    if (in.as_list_len) {
+        return emitListLenU64(
+            state,
+            emit,
+            types,
+            names,
+            path
+        )
+    }
+
+    if (path.is_const) {
+        return integer({ state, value: path.const_val })
+    }
+
+    if (path.is_len) {
+        return emitListLenU64(
+            state,
+            emit,
+            types,
+            names,
+            path
+        )
+    }
+
+    const val = emitPath(
+        state,
+        emit,
+        types,
+        names,
+        path
+    )
+
+    return path.type_id == type_id_u64 ? val : emitCastU64(val.state, val.id)
+}
+
+function emitListLenU64(
+    state: AstContext,
+    emit: EmitState,
+    types: Table,
+    names: u8[][],
+    arr: PathExpr
+): Node {
+    const target = emitPath(
+        state,
+        emit,
+        types,
+        names,
+        arr
+    )
+
+    const len_field = field({ state: target.state, target: target.id, name: "len" })
+
+    return emitCastU64(len_field.state, len_field.id)
+}
+
+function emitPath(
+    state: AstContext,
+    emit: EmitState,
+    types: Table,
+    names: u8[][],
+    path: PathExpr
+): Node {
+    const ident = identifier({
+        state,
+        name: names[path.sym]
+    })
+
+    const after_tuple = match {
+        path.tuple_slot.is_not_null => field({
+            state: ident.state,
+            target: ident.id,
+            name: memberName({
+                names: types.field_names,
+                first: 0,
+                position: path.tuple_slot,
+                tuple: true
+            })
+        }),
+        _ => ident
+    }
+
+    if (path.field_pos.is_not_null) {
+        const member = memberName({
+            names: types.field_names,
+            first: types.first[path.owner_type_id],
+            position: path.field_pos,
+            tuple: false
+        })
+
+        return field({ state: after_tuple.state, target: after_tuple.id, name: member })
+    }
+
+    if (path.tuple_slot.is_null && needsDeref(emit, path.sym)) {
+        return dereference({ state: after_tuple.state, value: after_tuple.id })
+    }
+
+    return after_tuple
+}
+
+function emitCastU64(state: AstContext, value: u32): Node {
+    const ty = primitive({ state, value: ExpressionsPrimitive.U64 })
+
+    return builtin({
+        state: ty.state,
+        name: ExpressionsBuiltinName.As,
+        arguments: [ty.id, value]
+    })
+}
+
+function needsDeref(emit: EmitState, sym: u32): bool {
+    const idx: u64 = sym
+    const flags = emit.lower.flags
+    const symbols = emit.lower.symbols
+    const self_ptr = sym.is_zero && (flags.thread_state || flags.borrow_input)
+
+    const borrowed = (
+        - idx < symbols.borrowed_symbols.length
+        - and symbols.borrowed_symbols[idx]
+    )
+
+    const mut_ptr = (
+        - idx < symbols.mut_pointer_symbols.length
+        - and symbols.mut_pointer_symbols[idx]
+    )
+
+    return self_ptr || borrowed || mut_ptr
+}

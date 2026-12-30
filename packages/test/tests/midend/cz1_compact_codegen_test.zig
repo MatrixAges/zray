@@ -3677,3 +3677,315 @@ test "KIT-6D: stack_arrays skips escaping, mut-field stored, and growing arrays"
         try testing.expect(std.mem.indexOf(u8, ast.source, "zx_arr_buf_") == null);
     }
 }
+
+test "KIT-6E: stack_arrays promotes arrays passed through non-growing mut return helper" {
+    const source =
+        \\export type State = { level: u32, total: u64 }
+        \\
+        \\export type Input = { new_lvl: u32 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const st: State = { level: 2, total: 0 }
+        \\    const update0: u32[] = Array.filled(16, 0)
+        \\
+        \\    const update = loop({ i: 0, update: update0 }, {
+        \\        while: s => s.i < 16,
+        \\        next: s => {
+        \\            s.update[s.i] = (s.i + 1).trunc_u32
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.update
+        \\    })
+        \\
+        \\    const old_lvl = st.level
+        \\
+        \\    const raised = raiseLevels(mut st, {
+        \\        old_lvl,
+        \\        new_lvl: in.new_lvl,
+        \\        update
+        \\    })
+        \\
+        \\    applyUpdate(mut st, raised.update)
+        \\
+        \\    return st.total
+        \\}
+        \\
+        \\function raiseLevels(
+        \\    mut st: State,
+        \\    args: {
+        \\        old_lvl: u32,
+        \\        new_lvl: u32,
+        \\        update: u32[]
+        \\    }
+        \\): { update: u32[] } {
+        \\    return loop({ i: args.old_lvl, update: args.update }, {
+        \\        while: s => s.i < args.new_lvl,
+        \\        next: s => {
+        \\            const i_wide: u64 = s.i
+        \\
+        \\            s.update[s.i] = 99
+        \\            st.total += i_wide
+        \\            s.i += 1
+        \\        },
+        \\        return: s => ({ update: s.update })
+        \\    })
+        \\}
+        \\
+        \\function applyUpdate(mut st: State, xs: u32[]): void {
+        \\    loop({ i: 0 }, {
+        \\        while: s => s.i < xs.length,
+        \\        next: s => {
+        \\            const val: u64 = xs[s.i]
+        \\
+        \\            st.total += val
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{ast.source});
+
+    try testing.expect(std.mem.indexOf(u8, ast.source, "[16]u32 = undefined;") != null);
+
+    try emitAndRun(source,
+        \\test "pass-through mut return helper keeps stack array with zero heap allocation" {
+        \\    try testing.expectEqual(@as(u64, 136), try gen.executeIn(testing.failing_allocator, .{ .new_lvl = 2 }));
+        \\    try testing.expectEqual(@as(u64, 430), try gen.executeIn(testing.failing_allocator, .{ .new_lvl = 5 }));
+        \\}
+    );
+}
+
+test "KIT-6E: loop bounds hoist lifts offset IndexOutOfBounds checks before pure counted loop" {
+    const source =
+        \\export type Input = { a: f64[], b: f64[], a_off: u64, b_off: u64, dims: u64 }
+        \\
+        \\export type Output = f64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ d: 0, acc: 0.0 }, {
+        \\        while: s => s.d < in.dims,
+        \\        next: s => {
+        \\            const diff = in.a[in.a_off + s.d] - in.b[in.b_off + s.d]
+        \\
+        \\            s.acc += diff * diff
+        \\            s.d += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    errdefer std.debug.print("generated executeIn:\n{s}\n", .{body});
+
+    const loop_pos = std.mem.indexOf(u8, body, "while (") orelse return error.MissingLoop;
+    const oob_pos = std.mem.indexOf(u8, body, "return error.IndexOutOfBounds") orelse return error.MissingHoistedBoundsCheck;
+
+    try testing.expect(oob_pos < loop_pos);
+    try testing.expect(std.mem.indexOf(u8, body[loop_pos..], "IndexOutOfBounds") == null);
+    try emitAndRun(source,
+        \\test "hoisted offset loop checks handle in-bounds, empty, out-of-bounds, and overflow" {
+        \\    const a = [_]f64{ 0, 1, 2, 3, 4, 5 };
+        \\    const b = [_]f64{ 10, 1, 3, 5, 7 };
+        \\
+        \\    try testing.expectEqual(@as(f64, 6.0), try gen.executeIn(testing.failing_allocator, .{
+        \\        .a = &a,
+        \\        .b = &b,
+        \\        .a_off = 2,
+        \\        .b_off = 1,
+        \\        .dims = 4,
+        \\    }));
+        \\    try testing.expectEqual(@as(f64, 0.0), try gen.executeIn(testing.failing_allocator, .{
+        \\        .a = &a,
+        \\        .b = &b,
+        \\        .a_off = 999,
+        \\        .b_off = 999,
+        \\        .dims = 0,
+        \\    }));
+        \\    try testing.expectError(error.IndexOutOfBounds, gen.executeIn(testing.failing_allocator, .{
+        \\        .a = &a,
+        \\        .b = &b,
+        \\        .a_off = 3,
+        \\        .b_off = 1,
+        \\        .dims = 4,
+        \\    }));
+        \\    try testing.expectError(error.IndexOutOfBounds, gen.executeIn(testing.failing_allocator, .{
+        \\        .a = &a,
+        \\        .b = &b,
+        \\        .a_off = std.math.maxInt(u64) - 1,
+        \\        .b_off = 0,
+        \\        .dims = 4,
+        \\    }));
+        \\}
+    );
+}
+
+test "KIT-6E: loop bounds hoist deduplicates read+write checks on mut slice loop" {
+    const source =
+        \\export type Input = { c: f64[], b: f64[], row_off: u64, b_off: u64, cols: u64, k: f64 }
+        \\
+        \\export type Output = f64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const out = copy(in.c)
+        \\
+        \\    axpy(mut out, {
+        \\        b: in.b,
+        \\        row_off: in.row_off,
+        \\        b_off: in.b_off,
+        \\        cols: in.cols,
+        \\        k: in.k
+        \\    })
+        \\
+        \\    return loop({ i: 0, total: 0.0 }, {
+        \\        while: s => s.i < out.length,
+        \\        next: s => {
+        \\            s.total += out[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+        \\
+        \\function axpy(
+        \\    mut c: f64[],
+        \\    spec: {
+        \\        b: f64[],
+        \\        row_off: u64,
+        \\        b_off: u64,
+        \\        cols: u64,
+        \\        k: f64
+        \\    }
+        \\): void {
+        \\    loop({ j: 0 }, {
+        \\        while: s => s.j < spec.cols,
+        \\        next: s => {
+        \\            c[spec.row_off + s.j] = c[spec.row_off + s.j] + spec.k * spec.b[spec.b_off + s.j]
+        \\            s.j += 1
+        \\        }
+        \\    })
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+
+    const helper = findHelperContaining(ast.source, "while (") catch |err| {
+        std.debug.print("generated Zig:\n{s}\n", .{ast.source});
+
+        return err;
+    };
+
+    errdefer std.debug.print("generated axpy:\n{s}\n", .{helper});
+
+    const loop_pos = std.mem.indexOf(u8, helper, "while (") orelse return error.MissingLoop;
+    const oob_pos = std.mem.indexOf(u8, helper, "return error.IndexOutOfBounds") orelse return error.MissingHoistedBoundsCheck;
+
+    try testing.expect(oob_pos < loop_pos);
+    try testing.expect(std.mem.indexOf(u8, helper[loop_pos..], "IndexOutOfBounds") == null);
+    try emitAndRun(source,
+        \\test "hoisted mut slice axpy loop computes updated sum and enforces bounds" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const c = [_]f64{ 1.0, 2.0, 3.0, 4.0, 5.0 };
+        \\    const b = [_]f64{ 10.0, 20.0, 30.0, 40.0 };
+        \\
+        \\    try testing.expectEqual(@as(f64, 60.0), try gen.executeIn(arena.allocator(), .{
+        \\        .c = &c,
+        \\        .b = &b,
+        \\        .row_off = 1,
+        \\        .b_off = 1,
+        \\        .cols = 3,
+        \\        .k = 0.5,
+        \\    }));
+        \\    try testing.expectEqualSlices(f64, &.{ 1.0, 2.0, 3.0, 4.0, 5.0 }, &c);
+        \\    try testing.expectEqual(@as(f64, 15.0), try gen.executeIn(arena.allocator(), .{
+        \\        .c = &c,
+        \\        .b = &b,
+        \\        .row_off = 999,
+        \\        .b_off = 999,
+        \\        .cols = 0,
+        \\        .k = 2.0,
+        \\    }));
+        \\    try testing.expectError(error.IndexOutOfBounds, gen.executeIn(arena.allocator(), .{
+        \\        .c = &c,
+        \\        .b = &b,
+        \\        .row_off = 3,
+        \\        .b_off = 0,
+        \\        .cols = 3,
+        \\        .k = 1.0,
+        \\    }));
+        \\    try testing.expectError(error.IndexOutOfBounds, gen.executeIn(arena.allocator(), .{
+        \\        .c = &c,
+        \\        .b = &b,
+        \\        .row_off = 0,
+        \\        .b_off = 2,
+        \\        .cols = 3,
+        \\        .k = 1.0,
+        \\    }));
+        \\}
+    );
+}
+
+test "KIT-6E: loop bounds hoist does not hoist early-exit or conditional-branch accesses" {
+    const source =
+        \\export type Input = { xs: u64[], off: u64, limit: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, stop: false, acc: 0 }, {
+        \\        while: s => s.i < in.limit && !s.stop,
+        \\        next: s => {
+        \\            const v = in.xs[in.off + s.i]
+        \\
+        \\            s.acc += v
+        \\
+        \\            if (s.i == 1) {
+        \\                s.stop = true
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    errdefer std.debug.print("generated executeIn:\n{s}\n", .{body});
+
+    const loop_pos = std.mem.indexOf(u8, body, "while (") orelse return error.MissingLoop;
+
+    try testing.expect(std.mem.indexOf(u8, body[0..loop_pos], "return error.IndexOutOfBounds") == null);
+
+    try emitAndRun(source,
+        \\test "early-exit loop does not trigger out-of-bounds before stopping" {
+        \\    const xs = [_]u64{ 10, 20, 30 };
+        \\
+        \\    try testing.expectEqual(@as(u64, 30), try gen.executeIn(testing.failing_allocator, .{
+        \\        .xs = &xs,
+        \\        .off = 0,
+        \\        .limit = 100,
+        \\    }));
+        \\}
+    );
+}

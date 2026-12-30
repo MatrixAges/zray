@@ -6,13 +6,24 @@
     <Args in={[Loop.Emit, u64, Spans.Snapshot]} out={Flow.AssemblyPrepared} />
 
     <Call
+        fn="append_spans"
+        in={[
+            $in[2],
+            {
+                spans: [],
+                last: $in[0].update.hoisted_bounds.or_zero
+            }
+        ]}
+    />
+
+    <Call
         fn="@/analysis/statements/rows.collectAstSpans"
         in={{
             emit: $in[0].emit,
             starts: [],
             counts: [],
-            parts: $in[2].parts,
-            last: $in[2].last,
+            parts: $ctx.append_spans.parts,
+            last: $ctx.append_spans.last,
             at_tail: false,
             declarations: false
         }}

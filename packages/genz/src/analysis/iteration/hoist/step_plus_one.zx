@@ -1,0 +1,100 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import isLoopIdx from "./loop_idx"
+import peelExpr from "./peel"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, Env } from "./model"
+
+export type Input = {
+    env: Env,
+    raw_id: u32,
+    idx_field: u32,
+    alias_limit: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { env, raw_id, idx_field } = in
+    const { expressions } = env
+
+    const resolved = peelExpr({
+        expressions,
+        aliases: env.aliases,
+        raw_id,
+        alias_limit: in.alias_limit,
+        allow_widen: false
+    })
+
+    const id = resolved.id
+    const cur_limit = resolved.limit
+
+    if (expressions.kinds[id] != ExpressionKind.Binary) {
+        return false
+    }
+
+    if (decodeBinaryOperator(expressions.rhs[id]) != BinaryOperator.Add) {
+        return false
+    }
+
+    const first: u64 = expressions.lhs[id]
+    const left = expressions.extra[first]
+    const right = expressions.extra[first + 1]
+
+    const left_is_idx = isLoopIdx({
+        env,
+        raw_id: left,
+        idx_field,
+        alias_limit: cur_limit
+    })
+
+    const right_is_one = isConstOne(
+        expressions,
+        env.aliases,
+        right,
+        cur_limit
+    )
+
+    if (left_is_idx && right_is_one) {
+        return true
+    }
+
+    const right_is_idx = isLoopIdx({
+        env,
+        raw_id: right,
+        idx_field,
+        alias_limit: cur_limit
+    })
+
+    const left_is_one = isConstOne(
+        expressions,
+        env.aliases,
+        left,
+        cur_limit
+    )
+
+    return right_is_idx && left_is_one
+}
+
+function isConstOne(
+    expressions: Expressions,
+    aliases: Alias[],
+    raw_id: u32,
+    alias_limit: u64
+): bool {
+    const id = peelExpr({
+        expressions,
+        aliases,
+        raw_id,
+        alias_limit,
+        allow_widen: true
+    }).id
+
+    return (
+        - expressions.kinds[id] == ExpressionKind.Integer
+        - and expressions.lhs[id] == 1
+        - and expressions.rhs[id].is_zero
+    )
+}

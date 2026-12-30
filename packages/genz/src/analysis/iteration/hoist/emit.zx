@@ -1,0 +1,177 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import { cold_hint } from "@/analysis/intrinsics/index"
+import {
+    builtin,
+    errorValue,
+    expressionStatement,
+    initialize,
+    result,
+    text
+} from "@/ast/context"
+import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
+
+import emitChecks from "./emit_checks"
+
+import type { Table } from "core/type_table/model"
+import type { State as AstContext } from "@/ast/context"
+import type { EmitState } from "@lower_state/emit"
+import type { PathExpr, Plan } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    types: Table,
+    names: u8[][],
+    plan: Plan,
+    expr_count: u64
+}
+
+export type Output = { emit: EmitState, span: u64 }
+
+export default function (in: Input): Output {
+    const { emit, types, names, plan, expr_count } = in
+
+    const init_ctx = initialize(emitOrigin(emit))
+    const stmt_base = init_ctx.source.statement_base
+    const empty_starts: u32[] = []
+
+    const phase1 = loop({ state: init_ctx, fail_starts: empty_starts, pos: 0 }, {
+        while: s => s.pos < plan.checks.length && s.state.valid,
+        next: s => {
+            const fail_start = stmt_base + integers.narrow(s.state.statements.tags.length)
+
+            s.state = emitBoundsFailure(s.state)
+            s.fail_starts = s.fail_starts.push(fail_start).value
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    const finalized = emitChecks({
+        state: phase1.state,
+        emit,
+        types,
+        names,
+        plan,
+        fail_starts: phase1.fail_starts
+    })
+
+    requireAllocation(finalized.state.valid)
+
+    const published = emitPublish({
+        state: emit,
+        publication: {
+            expression: {
+                source: finalized.state.expressions,
+                forms: finalized.state.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: finalized.state.statements,
+                variables: finalized.state.variables,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    })
+
+    const next_used = markPlanUsed(published.state.lower.used, plan)
+
+    const next_proven = markProvenBounds(
+        published.state.lower.placement.proven_bounds,
+        plan.proven_rows,
+        expr_count
+    )
+
+    return {
+        emit: {
+            ...published.state,
+            lower.used: next_used,
+            lower.placement.proven_bounds: next_proven
+        },
+        span: finalized.span
+    }
+}
+
+function emitBoundsFailure(state: AstContext): AstContext {
+    const cold = text({
+        state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: cold_hint.bytes
+    })
+
+    const hint = builtin({
+        state: cold.state,
+        name: ExpressionsBuiltinName.BranchHint,
+        arguments: [cold.id]
+    })
+
+    const hinted = expressionStatement({ state: hint.state, value: hint.id })
+    const failure = errorValue({ state: hinted, value: "IndexOutOfBounds" })
+
+    return result({ state: failure.state, value: failure.id })
+}
+
+function markPlanUsed(existing: bool[], plan: Plan): bool[] {
+    const use_lim = !plan.limit.is_const && plan.limit.sym < existing.length
+
+    const with_lim = match {
+        use_lim => copy(existing).with(plan.limit.sym, true),
+        _ => copy(existing)
+    }
+
+    const use_init = !plan.init_val.is_const && plan.init_val.sym < with_lim.length
+
+    const base = match {
+        use_init => with_lim.with(plan.init_val.sym, true),
+        _ => with_lim
+    }
+
+    return loop({ used: base, i: 0 }, {
+        while: s => s.i < plan.checks.length,
+        next: s => {
+            const c = plan.checks[s.i]
+
+            markPathUsed(mut s.used, c.arr)
+
+            if (c.off.is_not_null) {
+                markPathUsed(mut s.used, c.off)
+            }
+
+            s.i += 1
+        },
+        return: s => s.used
+    })
+}
+
+function markPathUsed(mut used: bool[], path: PathExpr): void {
+    if (!path.is_const && path.sym < used.length) {
+        used[path.sym] = true
+    }
+}
+
+function markProvenBounds(existing: bool[], rows: u32[], expr_count: u64): bool[] {
+    const target_len = existing.length > expr_count ? existing.length : expr_count
+    const extra = target_len > existing.length ? target_len - existing.length : 0
+
+    const padded: bool[] = match {
+        extra.is_zero => copy(existing),
+        _ => copy(existing).concat(Array.filled(extra, false)).value
+    }
+
+    return loop({ proven: padded, i: 0 }, {
+        while: s => s.i < rows.length,
+        next: s => {
+            const row = rows[s.i]
+
+            if (row < s.proven.length) {
+                s.proven[row] = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.proven
+    })
+}

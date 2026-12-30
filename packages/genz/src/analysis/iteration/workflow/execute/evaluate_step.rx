@@ -5,7 +5,7 @@
 
     <If on={$in[0].prepared.source.schedule.thread}>
         <Call
-            fn="continuation/make_step"
+            fn="continuation.makeStep"
             in={{
                 phase: Flow.StepPhase.EmitValue,
                 step: {
@@ -23,13 +23,28 @@
         <Return
             value={{
                 emit: $in[0].prepared.body.emit,
-                next: { update: { delayed: false }, continuation: $ctx.make_step }
+                next: { update: { delayed: false }, continuation: $ctx.makeStep }
             }}
         />
     </If>
 
     <Call
-        fn="continuation/make_step"
+        fn="hoist_bounds"
+        in={$in[0].prepared.body.pick(
+            "emit",
+            "expressions",
+            "id",
+            "initial",
+            "condition",
+            "body",
+            "postcondition",
+            "ownership_facts",
+            "parameters"
+        )}
+    />
+
+    <Call
+        fn="continuation.makeStep"
         in={{
             phase: Flow.StepPhase.Update,
             step: {
@@ -38,20 +53,21 @@
                     ...$in[0].prepared.omit("body"),
                     body: $in[0].prepared.body.omit("emit")
                 },
-                condition: $in[1]
+                condition: $in[1],
+                hoisted_bounds: $ctx.hoist_bounds.span
             }
         }}
     />
 
     <Return
         value={{
-            emit: $in[0].prepared.body.emit,
+            emit: $ctx.hoist_bounds.emit,
             next: {
                 child: {
                     id: $in[0].prepared.source.schedule.step,
                     layout: $in[0].prepared.source.schedule.by_value
                 },
-                continuation: $ctx.make_step
+                continuation: $ctx.makeStep
             }
         }}
     />

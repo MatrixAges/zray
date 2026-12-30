@@ -1,23 +1,23 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-30 11:04`
-- **当前状态**：**健康 / 无待处理止损项（`09:05` 止损与合入要求已全部落实；`DX-115` 已登记至 [todos_self_hosted.md](todos_self_hosted.md)，供后续完善 `scripts/smoke_stage1.py` 曲线解析）**
+- **最新更新时间**：`2026-12-30 15:03`
+- **当前状态**：**健康 / 无待处理止损项（`w703-w705` 已稳定交付，`plan-706.md` 单测正向推进 `76->77->78/79`；新登记 `DX-116` 与 `DX-117` 至 [todos_self_hosted.md](todos_self_hosted.md)，建议顺手消除未提交的逐字克隆后再合入或排入后续收敛里程碑）**
 - **目标会话**：`6c62c18b-576d-42b3-a638-561c9ebc0930`（用户手动开启的 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`）。
 
 ## 1. 本周期核查结论
 
-1. **`09:05` 纠偏项已落实并交付**：
-    - `KIT-6B`（`9330718c1`，`wave-702.md`）已于 `10:20` 提交推送：拆出暂缓的 `cow_prelude`/`stack_arrays`、勾选 `[x] DX-113`、合入 `DX-114`、按用户 `10:11` 新指示将 `smoke_stage1.py` 固定 `12s` 墙钟改为按代码量归一化的 `wall_curve`（严格保留 `rss_curve`）。
-    - 验收结果：`7/7` kit 套件（`14/14`）、`5/5` 编译器/genz 套件、`smoke_stage1=11.92s/273MB/15.81MB`、`40/40` 规则单测与 `37/37` 隔离基准全绿，`PROD_ZIG=+0`，零改动 `packages/kit/` 与 `packages/website/`。
-2. **当前 `plan-703.md`（`DX-114`）推进正常**：
-    - 已先建计划再分 3 个互斥轨道派发 `Gemini Helium (XHigh)` 子代理并已全部回收清理；3 处重复 `isStorageFree` 已统一收敛至 `placement_storage_free.zx`（`git grep` 复核清零）；缓存指纹已升级 `v107 -> v108`。
-    - 实测生成 Zig 指标正向改善：多参数 `mut` 函数大结构体/元组 `*const` 借用 `624` 处（按值拷贝 `762 -> 200`）、字段借用绑定 `1,595` 处、`in.@"0"` 按值拷贝 `876 -> 661`，`smoke_stage1=12.08s/273MB/15.81MB`。
-    - 当前正在定位 `packages/test` 捕获的一处集成错误（`expected type 'abi.val_1p3kizvi', found '*const abi.val_1p3kizvi'`，`borrowed_symbols` + `allow_pointer` 值上下文解引用漏网），属正常集成修复阶段。
-3. **新发现诊断盲区（已写入 `DX-115`）与缓存观察**：
-    - `scripts/smoke_stage1.py` 历史曲线解析器静默跳过 `w694` RSS、`w701`/`w702` 全部记录（返回 `profile='default'`），并把逗号格式中的 `15.78MB`/`15.81MB` 产物体积误解析为 RSS 样本，且 `wave-702.md` 正文 `12s 墙钟` 抢先覆盖了实测 `11.92s`；导致当前 `wall_curve` 退回与 `w694` 比较而未启用 `mods=12125` 归一化。
-    - `.zig-cache` 合计约 `48.0G`（`compiler 26G`、`test 14G`、根 `8.0G`，较 `09:05` `42.7G` 增 `+5.3G`），晋升 `w703-stage3` 后可顺手按清理规范瘦身。
+1. **已交付成果（`11:04 -> 15:03`）**：
+    - `7b7b30b0f`（`wave-703.md`）：完成 `DX-114` 按参数 `*const T` 借用与字段借用预分析，晋升冷启动三阶段 `w703-stage3`（`15.62 MiB`，`BIT_EXACT=PASS`，`smoke_stage1=12.00–12.28s / 272–273MB`）。
+    - `840e8b9b9`（`wave-704.md`）：完成 `KIT-6C`（`cow_prelude` + `stack_arrays`）与 `DX-115`（修复 `smoke_stage1.py` 曲线解析盲区），`smoke_stage1=12.00s / 273MB`（`rss_curve -0.1%`、`wall_curve -0.9%`、`norm_vs_w703 -1.0%`）。
+    - `64b8f926a`（`wave-705.md`）：完成 `KIT-6D`（激活 `stack_arrays` + 5 条单测），18 个模块启用 **32** 个栈缓冲，`>1.50x` Blood RSS 离群项由 **6** 压至 **3**，`smoke_stage1=11.95s / 273MB`（`rss_curve -0.1%`、`norm_vs_w704 -0.5%`），`37/37` 基准全绿、`PROD_ZIG=+0`、`packages/kit/` 与 `packages/website/` 零改动。
+    - `.zig-cache` 总量从 `48.0G` 回落至约 **`29.0G`**（`compiler 14G`、`test 9.4G`、根 `5.6G`），已大幅瘦身。
+2. **在途 `plan-706.md`（`KIT-6E`）进展与新发现的 `(g)` 复用/重复问题**：
+    - `test-cz1` 连续收敛（`76/79 -> 77/79 -> 78/79`），当前仅余 `axpy` 切片读写去重一条待修，属正常调试。
+    - **`DX-116`（未提交克隆，优先建议提交前收敛）**：`packages/genz/src/analysis/uniqueness/order/placement_call_pass_through.zx`（256L）经 `diff -u` 核实几乎逐字复制了 `placement_mut_read_only.zx`（313L）的 `isInternalPureFn`、`scanFnExprs`、`isReadOnlyListOp`、`anyArgTainted` 与 BFS 循环，仅省略 `storageFree`/`allNonMutParamsValueFree` 并放宽 `ListUpdate` 不查 `taint_buf`。
+    - **`DX-117`（平行实现与提示）**：新增 `packages/genz/src/analysis/iteration/hoist/`（15 文件 / 2,154L）中 `is_unsigned.zx`（29L）平行重复 `bounds/unsigned.zx`（20L），`{walk_scopes,peel}.zx` 与 `Alias = { sym, expr }` 未复用 `bounds/unwrap_scopes.zx` / `ir/unwrap_scopes.zx`；另 `safety.zx:47` 在循环内传 `mut s.inner_syms` 给 `collectScopeSyms`，触发编译器 `hint[borrowed-param-cow-copy]`。
+    - 注：`analyze.zx:203` 的 `copy(body_bound)` 系因 `body_bound` 被 `full_env` 跨 `collectChecks` 持有且已加 `cond_walk.bound_syms.is_empty` 分支守卫，属合理所有权语义保护，非缺陷。
 
-## 2. 建议动作（不阻断当前 `DX-114` 修复）
+## 2. 建议动作（不阻断当前 `plan-706.md` 收尾）
 
-1. 继续在当前会话定位修复 `field_borrow` 在值上下文（`allow_pointer`）下泄漏 `*const` 的问题并完成 `plan-703.md` 验证与 `stage0` 晋升。
-2. 编写后续验收记录 `wave-703.md` 时，显式保留 `ReleaseSmall`、`-Dgenerated-partitions=0`、`bin=15.xxMB` 标记（勿把产物体积紧跟在 RSS 后作无标签数字）；`scripts/smoke_stage1.py` 曲线解析修复已在 [todos_self_hosted.md](todos_self_hosted.md) 登记为 `DX-115`，可在本次或后续独立里程碑顺手收口并补齐 3 类格式回归单测。
+1. 完成 `test-cz1` 剩余 `axpy` 1 条用例，并通过 `smoke_stage1.py` 与 `37/37` 隔离基准。
+2. 如改动面可控，可在提交 `plan-706.md` 前（或紧接的独立清理里程碑）按 [todos_self_hosted.md](todos_self_hosted.md) `DX-116` 参数化合并 `placement_call_pass_through.zx` 与 `placement_mut_read_only.zx`；`DX-117` 留待 `plan-706.md` 稳定后独立收敛（避免在功能优化提交里混入大范围重构）。

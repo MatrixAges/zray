@@ -1,0 +1,212 @@
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    raw_id: u32,
+    alias_limit: u64,
+    allow_widen: bool
+}
+
+export type Output = { id: u32, limit: u64 }
+
+export default function (in: Input): Output {
+    const { expressions, aliases, allow_widen } = in
+
+    return loop({
+        cur: in.raw_id,
+        limit: in.alias_limit,
+        steps: 0,
+        done: false
+    }, {
+        while: s => !s.done && s.steps < 24,
+        next: s => {
+            const k = expressions.kinds[s.cur]
+            const peel_widen = (
+                - allow_widen
+                - and k == ExpressionKind.Unary
+                - and isWiden(expressions, s.cur)
+            )
+
+            if (peel_widen) {
+                s.cur = expressions.lhs[s.cur]
+                s.steps += 1
+            } else if (k == ExpressionKind.Reference) {
+                const aliased = lookupBefore(aliases, s.limit, expressions.lhs[s.cur])
+
+                if (aliased.is_not_null) {
+                    s.cur = aliased.expr
+                    s.limit = aliased.pos
+                    s.steps += 1
+                } else {
+                    s.done = true
+                }
+            } else if (k == ExpressionKind.Scope && expressions.rhs[s.cur].is_zero) {
+                const sfirst: u64 = expressions.lhs[s.cur]
+
+                s.cur = expressions.extra[sfirst]
+                s.steps += 1
+            } else if (k == ExpressionKind.Field || k == ExpressionKind.TupleField) {
+                const folded = foldAggregateMember(
+                    expressions,
+                    aliases,
+                    s.cur,
+                    s.limit
+                )
+
+                if (folded.is_not_null) {
+                    s.cur = folded.id
+                    s.limit = folded.limit
+                    s.steps += 1
+                } else {
+                    s.done = true
+                }
+            } else {
+                s.done = true
+            }
+        },
+        return: s => ({ id: s.cur, limit: s.limit })
+    })
+}
+
+function foldAggregateMember(
+    expressions: Expressions,
+    aliases: Alias[],
+    member_id: u32,
+    limit: u64
+): Output? {
+    const owner = peelOwner(
+        expressions,
+        aliases,
+        expressions.lhs[member_id],
+        limit
+    )
+
+    const member_pos = expressions.rhs[member_id]
+    const owner_kind = expressions.kinds[owner.id]
+    const is_tuple = expressions.kinds[member_id] == ExpressionKind.TupleField
+
+    if (is_tuple) {
+        if (owner_kind != ExpressionKind.Tuple) {
+            return null
+        }
+
+        const tfirst: u64 = expressions.lhs[owner.id]
+        const tcount = expressions.rhs[owner.id]
+
+        if (member_pos >= tcount) {
+            return null
+        }
+
+        const slot_off: u64 = member_pos
+
+        return {
+            id: expressions.extra[tfirst + slot_off],
+            limit: owner.limit
+        }
+    }
+
+    if (owner_kind != ExpressionKind.Object) {
+        return null
+    }
+
+    const first: u64 = expressions.lhs[owner.id]
+    const count: u64 = expressions.rhs[owner.id]
+    const zero_u32: u32 = 0
+
+    const hit = loop({ i: 0, val: zero_u32, found: false }, {
+        while: s => !s.found && s.i < count,
+        next: s => {
+            if (expressions.extra[first + 1 + s.i] == member_pos) {
+                s.val = expressions.extra[first + 1 + count + s.i]
+                s.found = true
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    if (!hit.found) {
+        return null
+    }
+
+    return { id: hit.val, limit: owner.limit }
+}
+
+function peelOwner(
+    expressions: Expressions,
+    aliases: Alias[],
+    raw_owner: u32,
+    limit: u64
+): Output {
+    return loop({
+        cur: raw_owner,
+        limit,
+        steps: 0,
+        done: false
+    }, {
+        while: s => !s.done && s.steps < 16,
+        next: s => {
+            const k = expressions.kinds[s.cur]
+
+            if (k == ExpressionKind.Reference) {
+                const aliased = lookupBefore(aliases, s.limit, expressions.lhs[s.cur])
+
+                if (aliased.is_not_null) {
+                    s.cur = aliased.expr
+                    s.limit = aliased.pos
+                    s.steps += 1
+                } else {
+                    s.done = true
+                }
+            } else if (k == ExpressionKind.Scope && expressions.rhs[s.cur].is_zero) {
+                const sfirst: u64 = expressions.lhs[s.cur]
+
+                s.cur = expressions.extra[sfirst]
+                s.steps += 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => ({ id: s.cur, limit: s.limit })
+    })
+}
+
+function isWiden(expressions: Expressions, id: u32): bool {
+    return decodeUnaryOperator(expressions.rhs[id]) == UnaryOperator.Widen
+}
+
+function lookupBefore(aliases: Alias[], limit: u64, sym: u32): { expr: u32, pos: u64 }? {
+    const start = limit <= aliases.length ? limit : aliases.length
+    const zero_u32: u32 = 0
+
+    const hit = loop({
+        pos: start,
+        val: zero_u32,
+        hit_pos: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+
+            if (aliases[s.pos].sym == sym) {
+                s.val = aliases[s.pos].expr
+                s.hit_pos = s.pos
+                s.found = true
+            }
+        },
+        return: s => s
+    })
+
+    if (!hit.found) {
+        return null
+    }
+
+    return { expr: hit.val, pos: hit.hit_pos }
+}

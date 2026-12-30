@@ -15,6 +15,7 @@ import decodeUnaryOperator from "@expr_decode/unary_operator"
 
 import { Definition, Role } from "./model"
 import valueFree from "./placement/value_free"
+import mutCallPassThrough from "./placement_call_pass_through"
 import { func_local } from "./placement_const"
 import mutCallReadOnly from "./placement_mut_read_only"
 import storageFree from "./placement_storage_free"
@@ -145,16 +146,22 @@ export default function (in: Input): Output {
                 return Use.Read
             }
 
+            if (table.rhs[row].is_not_zero) {
+                return Use.Escape
+            }
+
             const ret_type = table.types[row]
             const ret_free = storageFree([source.types, ret_type])
 
-            const ro_mut = (
-                - ret_free
-                - and table.rhs[row].is_zero
-                - and mutCallReadOnly({ source, callee })
-            )
+            if (ret_free) {
+                const ro = mutCallReadOnly({ source, callee })
 
-            return ro_mut ? Use.Read : Use.Escape
+                return ro ? Use.Read : Use.Escape
+            }
+
+            const pass = mutCallPassThrough({ source, callee })
+
+            return pass ? Use.Borrow : Use.Escape
         }
 
         const ret_type = table.types[row]

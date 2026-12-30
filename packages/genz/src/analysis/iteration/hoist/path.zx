@@ -1,0 +1,279 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_list, kind_object, kind_tuple } from "core/type_table/const"
+
+import isUnsigned from "./is_unsigned"
+import peelExpr from "./peel"
+
+import type { Env, PathExpr } from "./model"
+
+export type Input = {
+    env: Env,
+    id: u32,
+    alias_limit: u64,
+    want_list: bool
+}
+
+export type Output = PathExpr?
+
+export default function (in: Input): Output {
+    const { env, want_list } = in
+    const { expressions, types } = env
+
+    const peeled = peelExpr({
+        expressions,
+        aliases: env.aliases,
+        raw_id: in.id,
+        alias_limit: in.alias_limit,
+        allow_widen: !want_list
+    })
+
+    const id = peeled.id
+    const cur_limit = peeled.limit
+    const type_id = expressions.types[id]
+    const kind = expressions.kinds[id]
+
+    if (kind == ExpressionKind.Integer && !want_list) {
+        if (!isUnsigned({ types, type_id })) {
+            return null
+        }
+
+        const hi: u64 = expressions.rhs[id]
+        const lo: u64 = expressions.lhs[id]
+
+        return {
+            is_const: true,
+            is_len: false,
+            const_val: (hi << 32) | lo,
+            sym: 0,
+            tuple_slot: null,
+            owner_type_id: 0,
+            field_pos: null,
+            type_id
+        }
+    }
+
+    if (kind == ExpressionKind.Length && !want_list) {
+        if (!isUnsigned({ types, type_id })) {
+            return null
+        }
+
+        const arr = parseBasePath(
+            env,
+            expressions.lhs[id],
+            cur_limit,
+            true
+        )
+
+        if (arr.is_null) {
+            return null
+        }
+
+        return { ...arr, is_len: true, type_id }
+    }
+
+    return parseBasePath(
+        env,
+        id,
+        cur_limit,
+        want_list
+    )
+}
+
+function parseBasePath(
+    env: Env,
+    raw_id: u32,
+    alias_limit: u64,
+    want_list: bool
+): PathExpr? {
+    const { expressions, types } = env
+
+    const peeled = peelExpr({
+        expressions,
+        aliases: env.aliases,
+        raw_id,
+        alias_limit,
+        allow_widen: !want_list
+    })
+
+    const id = peeled.id
+    const cur_limit = peeled.limit
+    const type_id = expressions.types[id]
+    const kind = expressions.kinds[id]
+
+    const type_ok = match {
+        want_list => type_id < types.kinds.length && types.kinds[type_id] == kind_list,
+        _ => isUnsigned({ types, type_id })
+    }
+
+    if (!type_ok) {
+        return null
+    }
+
+    if (kind == ExpressionKind.Reference) {
+        const sym = expressions.lhs[id]
+
+        if (!isOuterSym(env, sym)) {
+            return null
+        }
+
+        return {
+            is_const: false,
+            is_len: false,
+            const_val: 0,
+            sym,
+            tuple_slot: null,
+            owner_type_id: 0,
+            field_pos: null,
+            type_id
+        }
+    }
+
+    if (kind == ExpressionKind.TupleField) {
+        const slot = matchOuterTupleSlot(env, id, cur_limit)
+
+        if (slot.is_null) {
+            return null
+        }
+
+        return {
+            is_const: false,
+            is_len: false,
+            const_val: 0,
+            sym: slot.sym,
+            tuple_slot: slot.slot,
+            owner_type_id: 0,
+            field_pos: null,
+            type_id
+        }
+    }
+
+    if (kind != ExpressionKind.Field) {
+        return null
+    }
+
+    const peeled_owner = peelExpr({
+        expressions,
+        aliases: env.aliases,
+        raw_id: expressions.lhs[id],
+        alias_limit: cur_limit,
+        allow_widen: false
+    })
+
+    const owner = peeled_owner.id
+    const owner_type_id = expressions.types[owner]
+    const field_pos = expressions.rhs[id]
+
+    const owner_ok = (
+        - owner_type_id < types.kinds.length
+        - and types.kinds[owner_type_id] == kind_object
+        - and field_pos < types.second[owner_type_id]
+        - and !isUnboxed(env, owner_type_id)
+    )
+
+    if (!owner_ok) {
+        return null
+    }
+
+    if (expressions.kinds[owner] == ExpressionKind.Reference) {
+        const sym = expressions.lhs[owner]
+
+        if (!isOuterSym(env, sym)) {
+            return null
+        }
+
+        return {
+            is_const: false,
+            is_len: false,
+            const_val: 0,
+            sym,
+            tuple_slot: null,
+            owner_type_id,
+            field_pos,
+            type_id
+        }
+    }
+
+    if (expressions.kinds[owner] == ExpressionKind.TupleField) {
+        const slot = matchOuterTupleSlot(env, owner, peeled_owner.limit)
+
+        if (slot.is_null) {
+            return null
+        }
+
+        return {
+            is_const: false,
+            is_len: false,
+            const_val: 0,
+            sym: slot.sym,
+            tuple_slot: slot.slot,
+            owner_type_id,
+            field_pos,
+            type_id
+        }
+    }
+
+    return null
+}
+
+function matchOuterTupleSlot(
+    env: Env,
+    tuple_field_id: u32,
+    alias_limit: u64
+): { sym: u32, slot: u32 }? {
+    const { expressions, types } = env
+
+    const peeled_tup = peelExpr({
+        expressions,
+        aliases: env.aliases,
+        raw_id: expressions.lhs[tuple_field_id],
+        alias_limit,
+        allow_widen: false
+    })
+
+    const tup = peeled_tup.id
+
+    if (expressions.kinds[tup] != ExpressionKind.Reference) {
+        return null
+    }
+
+    const sym = expressions.lhs[tup]
+    const tup_ty = expressions.types[tup]
+    const slot = expressions.rhs[tuple_field_id]
+
+    const tup_ok = (
+        - tup_ty < types.kinds.length
+        - and types.kinds[tup_ty] == kind_tuple
+        - and slot < types.second[tup_ty]
+        - and !isUnboxed(env, tup_ty)
+        - and isOuterSym(env, sym)
+    )
+
+    if (!tup_ok) {
+        return null
+    }
+
+    return { sym, slot }
+}
+
+function isUnboxed(env: Env, type_id: u32): bool {
+    return (
+        - env.state_active
+        - and type_id < env.selected.length
+        - and env.selected[type_id]
+        - and type_id < env.unboxed.length
+        - and env.unboxed[type_id]
+    )
+}
+
+function isOuterSym(env: Env, sym: u32): bool {
+    const ok_name = sym < env.names.length && env.names[sym].is_not_empty
+    const ok_shadow = sym >= env.shadows.length || env.shadows[sym].is_empty
+
+    return (
+        - sym != env.cond_sym
+        - and sym != env.step_sym
+        - and !env.bound_syms.includes(sym)
+        - and ok_name
+        - and ok_shadow
+    )
+}

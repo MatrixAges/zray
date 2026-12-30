@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-705.md](waves/wave-705.md)：完成 `KIT-6D`（打通 `stack_arrays` 并在 `cz1_compact_codegen_test.zig` 补齐 5 条回归单测；`15.65 MiB`、`smoke_stage1=11.95s/273MB PASS` `norm_vs_w704: -0.5%`、**43/43** 规则单测、**75/75** `test-cz1`、**7/7** kit 单测与 **37/37** 基准全绿；18 模块 32 栈缓冲生效，`persistent_map_hamt` `0.96× B / 1.05× RSS`、`persistent_set_hamt` `1.05× B / 1.03× RSS`、`history_time_travel` `1.39× RSS`，>1.50× RSS 离群项 `6 -> 3`）。
+- [wave-706.md](waves/wave-706.md)：完成 `KIT-6E`（落地透传 `mut` 辅助函数 `stack_arrays` 与计数循环入口越界检查外提 + 4 条回归单测；`15.68 MiB`、`smoke_stage1=11.89s/273MB PASS` `norm_vs_w705: -0.6%`、**43/43** 规则单测、**79/79** `test-cz1`、**7/7** kit 单测与 **37/37** 基准全绿；`skip_list_ordered` `0.96× B / 1.05× Z` 且 RSS `6.48 -> 4.09 MiB` `1.02× B` 达标，`linked_list_churn` `0.90× B`，>1.50× RSS 离群项 `3 -> 2`）。
 
 ## Next Queue
 
-1. **`KIT-6E`（`plan-706.md`）**：第一性原理推进循环边界检查外提（`vp_tree_metric`、`interval_tree_stab`、`suffix_array_lcp`、`segment_tree_lazy`、`graph_csr_algos`）、小 `mut` 辅助函数去重复 COW/内联（`deque_window`、`persistent_stack_share`、`linked_list_churn`）与剩余 3 项 >1.50× RSS（`skip_list_ordered`、`symspell_lookup`、`persistent_vec_trie`）。
+1. **`KIT-6F` + `DX-116..117`（`plan-707.md`）**：收敛 `placement_call_pass_through.zx` / `placement_mut_read_only.zx` 共享 BFS（`DX-116`）与 `iteration/hoist/` 平行辅助及 `borrowed-param-cow-copy` 提示（`DX-117`），并第一性原理清零最后 2 项 >1.50× RSS（`symspell_lookup` `1.60×`、`persistent_vec_trie` `1.58×`）与收敛剩余高延迟项。
 2. **`KIT-7` / `GS-1..4` / `DX-97..101, DX-105, DX-107..110, DX-112` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

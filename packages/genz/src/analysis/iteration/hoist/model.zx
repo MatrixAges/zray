@@ -1,0 +1,48 @@
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+
+export type PathExpr = {
+    is_const: bool,
+    is_len: bool,
+    const_val: u64,
+    sym: u32,
+    tuple_slot?: u32,
+    owner_type_id: u32,
+    field_pos?: u32,
+    type_id: u32
+}
+
+export type HoistedCheck = { arr: PathExpr, off?: PathExpr, expr_ids: u32[] }
+
+export type Plan = {
+    init_val: PathExpr,
+    limit: PathExpr,
+    checks: HoistedCheck[],
+    proven_rows: u32[]
+}
+
+export type Alias = { sym: u32, expr: u32 }
+
+export type ScopedRoot = { expr: u32, alias_limit: u64 }
+
+export type ScopeWalk = {
+    result: u32,
+    bound_syms: u32[],
+    aliases: Alias[],
+    roots: ScopedRoot[]
+}
+
+export type Env = {
+    expressions: Expressions,
+    types: Table,
+    cond_sym: u32,
+    step_sym: u32,
+    bound_syms: u32[],
+    aliases: Alias[],
+    names: u8[][],
+    shadows: u8[][],
+    unpacked: u32[],
+    state_active: bool,
+    selected: bool[],
+    unboxed: bool[]
+}

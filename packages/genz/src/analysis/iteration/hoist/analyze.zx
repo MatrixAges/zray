@@ -1,0 +1,349 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import collectChecks from "./collect"
+import isUnsigned from "./is_unsigned"
+import isLoopIdx from "./loop_idx"
+import parseOuterPath from "./path"
+import peelExpr from "./peel"
+import resolveInit from "./resolve_init"
+import isBodySafe from "./safety"
+import isStepPlusOne from "./step_plus_one"
+import walkScopes from "./walk_scopes"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { Alias, Env, PathExpr, Plan } from "./model"
+
+export type LoopSpec = {
+    iter_id: u32,
+    initial: u32,
+    condition: u32,
+    body: u32,
+    cond_sym: u32,
+    step_sym: u32,
+    postcondition: bool
+}
+
+export type LowerFacts = {
+    proven_bounds: bool[],
+    names: u8[][],
+    shadows: u8[][],
+    unpacked: u32[],
+    state_active: bool,
+    selected: bool[],
+    unboxed: bool[]
+}
+
+export type Input = {
+    expressions: Expressions,
+    types: Table,
+    spec: LoopSpec,
+    facts: LowerFacts
+}
+
+export type Output = Plan?
+
+export default function (in: Input): Output {
+    const { expressions, types, spec, facts } = in
+
+    const count = expressions.kinds.length
+
+    const invalid_entry = (
+        - spec.postcondition
+        - or spec.condition >= count
+        - or spec.body >= count
+        - or spec.initial >= count
+    )
+
+    if (invalid_entry) {
+        return null
+    }
+
+    const cond_walk = walkScopes({ expressions, root: spec.condition })
+
+    if (cond_walk.is_null) {
+        return null
+    }
+
+    const cond_safe = match {
+        cond_walk.roots.is_empty => true,
+        _ => isBodySafe({ expressions, root: spec.condition }).safe
+    }
+
+    if (!cond_safe) {
+        return null
+    }
+
+    const cond_res = peelExpr({
+        expressions,
+        aliases: cond_walk.aliases,
+        raw_id: cond_walk.result,
+        alias_limit: cond_walk.aliases.length,
+        allow_widen: false
+    })
+
+    const cond_expr = cond_res.id
+    const cond_op = decodeBinaryOperator(expressions.rhs[cond_expr])
+
+    if (
+        - expressions.kinds[cond_expr] != ExpressionKind.Binary
+        - or cond_op != BinaryOperator.Less
+    ) {
+        return null
+    }
+
+    const cond_first: u64 = expressions.lhs[cond_expr]
+    const cond_lhs = expressions.extra[cond_first]
+    const cond_rhs = expressions.extra[cond_first + 1]
+    const lhs_ty = expressions.types[cond_lhs]
+    const rhs_ty = expressions.types[cond_rhs]
+
+    const unsigned_cond = (
+        - isUnsigned({ types, type_id: lhs_ty })
+        - and isUnsigned({ types, type_id: rhs_ty })
+    )
+
+    if (!unsigned_cond) {
+        return null
+    }
+
+    const base_env: Env = {
+        expressions,
+        types,
+        cond_sym: spec.cond_sym,
+        step_sym: spec.step_sym,
+        bound_syms: [],
+        aliases: [],
+        ...facts.omit("proven_bounds")
+    }
+
+    const idx_field = matchCondIdxField(
+        base_env,
+        cond_walk.aliases,
+        cond_lhs,
+        cond_res.limit
+    )
+
+    if (idx_field.is_null) {
+        return null
+    }
+
+    const scope_walk = walkScopes({ expressions, root: spec.body })
+    const safety = isBodySafe({ expressions, root: spec.body })
+
+    if (scope_walk.is_null || !safety.safe) {
+        return null
+    }
+
+    const body_res = peelExpr({
+        expressions,
+        aliases: scope_walk.aliases,
+        raw_id: scope_walk.result,
+        alias_limit: scope_walk.aliases.length,
+        allow_widen: false
+    })
+
+    if (expressions.kinds[body_res.id] != ExpressionKind.Object) {
+        return null
+    }
+
+    const body_bound = scope_walk.bound_syms.concat(safety.inner_syms).value
+
+    const full_env: Env = {
+        ...base_env,
+        bound_syms: body_bound,
+        aliases: scope_walk.aliases
+    }
+
+    const next_idx = findObjectField(expressions, body_res.id, idx_field)
+
+    if (next_idx.is_null) {
+        return null
+    }
+
+    const step_ok = isStepPlusOne({
+        env: full_env,
+        raw_id: next_idx,
+        idx_field,
+        alias_limit: body_res.limit
+    })
+
+    if (!step_ok) {
+        return null
+    }
+
+    const resolved_init = resolveInit({
+        expressions,
+        iter_id: spec.iter_id,
+        raw_init: spec.initial
+    })
+
+    const init_scope = walkScopes({ expressions, root: resolved_init })
+
+    if (init_scope.is_null) {
+        return null
+    }
+
+    const init_res = peelExpr({
+        expressions,
+        aliases: init_scope.aliases,
+        raw_id: init_scope.result,
+        alias_limit: init_scope.aliases.length,
+        allow_widen: false
+    })
+
+    const init_env: Env = {
+        ...base_env,
+        bound_syms: init_scope.bound_syms,
+        aliases: init_scope.aliases
+    }
+
+    const cond_bound = match {
+        cond_walk.bound_syms.is_empty => copy(body_bound),
+        _ => copy(body_bound).concat(cond_walk.bound_syms).value
+    }
+
+    const cond_env: Env = {
+        ...base_env,
+        bound_syms: cond_bound,
+        aliases: cond_walk.aliases
+    }
+
+    const init_val = extractInitVal(
+        init_env,
+        init_res.id,
+        idx_field,
+        init_res.limit
+    )
+
+    const limit = parseOuterPath({
+        env: cond_env,
+        id: cond_rhs,
+        alias_limit: cond_res.limit,
+        want_list: false
+    })
+
+    if (init_val.is_null || limit.is_null) {
+        return null
+    }
+
+    const all_roots = scope_walk.roots.push({
+        expr: body_res.id,
+        alias_limit: body_res.limit
+    }).value
+
+    const collected = collectChecks({
+        env: full_env,
+        roots: all_roots,
+        idx_field,
+        proven_bounds: facts.proven_bounds
+    })
+
+    if (collected.checks.is_empty) {
+        return null
+    }
+
+    return {
+        init_val,
+        limit,
+        checks: collected.checks,
+        proven_rows: collected.proven_rows
+    }
+}
+
+function matchCondIdxField(
+    base_env: Env,
+    cond_aliases: Alias[],
+    cond_lhs: u32,
+    alias_limit: u64
+): u32? {
+    const { expressions, types } = base_env
+
+    const peeled = peelExpr({
+        expressions,
+        aliases: cond_aliases,
+        raw_id: cond_lhs,
+        alias_limit,
+        allow_widen: true
+    })
+
+    if (expressions.kinds[peeled.id] != ExpressionKind.Field) {
+        return null
+    }
+
+    const owner = expressions.lhs[peeled.id]
+
+    if (
+        - expressions.kinds[owner] != ExpressionKind.Reference
+        - or expressions.lhs[owner] != base_env.cond_sym
+    ) {
+        return null
+    }
+
+    const field_pos = expressions.rhs[peeled.id]
+
+    const cond_env: Env = {
+        ...base_env,
+        step_sym: base_env.cond_sym,
+        aliases: cond_aliases
+    }
+
+    const matches = isLoopIdx({
+        env: cond_env,
+        raw_id: cond_lhs,
+        idx_field: field_pos,
+        alias_limit
+    })
+
+    const peeled_ty = expressions.types[peeled.id]
+
+    if (!matches || !isUnsigned({ types, type_id: peeled_ty })) {
+        return null
+    }
+
+    return field_pos
+}
+
+function findObjectField(expressions: Expressions, obj: u32, field_pos: u32): u32? {
+    const first: u64 = expressions.lhs[obj]
+    const count: u64 = expressions.rhs[obj]
+    const zero_u32: u32 = 0
+
+    return loop({ i: 0, hit: zero_u32, found: false }, {
+        while: s => !s.found && s.i < count,
+        next: s => {
+            if (expressions.extra[first + 1 + s.i] == field_pos) {
+                s.hit = expressions.extra[first + 1 + count + s.i]
+                s.found = true
+            }
+
+            s.i += 1
+        },
+        return: s => (s.found ? s.hit : null)
+    })
+}
+
+function extractInitVal(
+    env: Env,
+    init_expr: u32,
+    idx_field: u32,
+    alias_limit: u64
+): PathExpr? {
+    if (env.expressions.kinds[init_expr] != ExpressionKind.Object) {
+        return null
+    }
+
+    const init_idx = findObjectField(env.expressions, init_expr, idx_field)
+
+    if (init_idx.is_null) {
+        return null
+    }
+
+    return parseOuterPath({
+        env,
+        id: init_idx,
+        alias_limit,
+        want_list: false
+    })
+}

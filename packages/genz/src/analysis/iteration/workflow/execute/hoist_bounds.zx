@@ -1,0 +1,98 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { analyze, emit as emitHoisted } from "../../hoist"
+
+import type { EmitState } from "@lower_state/emit"
+import type { Body } from "./model"
+
+export type Input = Body.Pick(
+    "emit",
+    "expressions",
+    "id",
+    "initial",
+    "condition",
+    "body",
+    "postcondition",
+    "ownership_facts",
+    "parameters"
+)
+
+export type Output = { emit: EmitState, span: u64 }
+
+export default function (in: Input): Output {
+    const { expressions } = in
+
+    const row: u64 = in.id
+    const out_of_range = row >= expressions.kinds.length
+
+    if (out_of_range || expressions.kinds[row] != ExpressionKind.Iteration) {
+        return { emit: in.emit, span: 0 }
+    }
+
+    const first: u64 = expressions.lhs[row]
+    const cond_sym = expressions.extra[first + 1]
+    const step_sym = expressions.extra[first + 2]
+    const types = in.ownership_facts.types
+    const names = mergeNames(in.parameters.names, in.emit.lower.names)
+
+    const plan = analyze({
+        expressions,
+        types,
+        spec: {
+            iter_id: in.id,
+            initial: in.initial,
+            condition: in.condition,
+            body: in.body,
+            cond_sym,
+            step_sym,
+            postcondition: in.postcondition
+        },
+        facts: {
+            proven_bounds: in.emit.lower.placement.proven_bounds,
+            names,
+            shadows: in.emit.lower.symbols.mut_entry_shadows,
+            unpacked: in.emit.lower.symbols.unpacked_params,
+            state_active: in.emit.lower.flags.state_active,
+            selected: in.emit.cache.selected,
+            unboxed: in.emit.cache.unboxed
+        }
+    })
+
+    if (plan.is_null) {
+        return { emit: in.emit, span: 0 }
+    }
+
+    return emitHoisted({
+        emit: in.emit,
+        types,
+        names,
+        plan,
+        expr_count: expressions.kinds.length
+    })
+}
+
+function mergeNames(primary: u8[][], fallback: u8[][]): u8[][] {
+    const len = primary.length >= fallback.length ? primary.length : fallback.length
+
+    if (len.is_zero) {
+        return []
+    }
+
+    const init: u8[][] = Array.withCapacity(len)
+
+    return loop({ i: 0, out: init }, {
+        while: s => s.i < len,
+        next: s => {
+            const p_ok = s.i < primary.length && primary[s.i].is_not_empty
+            const chosen: u8[] = match {
+                p_ok => primary[s.i],
+                s.i < fallback.length => fallback[s.i],
+                _ => []
+            }
+
+            s.out = s.out.push(chosen).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
