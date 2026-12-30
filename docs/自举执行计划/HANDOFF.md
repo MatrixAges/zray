@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-704.md](waves/wave-704.md)：完成 `KIT-6C`（`cow_prelude` 外提 + `stack_arrays` 合并）与 `DX-115`（`smoke_stage1.py` 曲线解析修复；`15.65 MiB`、`smoke_stage1=12.00s/273MB PASS` `norm_vs_w703: -1.0%`、**43/43** 规则单测、编译器单测、**14/14** `packages/test` 与 **37/37** kit 基准全绿；`linked_list_churn -24.2%`、`multi_map_chains -21.8%`、`history_time_travel -12.1%`、`kd_tree_knn 1.00× Zig`）。
+- [wave-705.md](waves/wave-705.md)：完成 `KIT-6D`（打通 `stack_arrays` 并在 `cz1_compact_codegen_test.zig` 补齐 5 条回归单测；`15.65 MiB`、`smoke_stage1=11.95s/273MB PASS` `norm_vs_w704: -0.5%`、**43/43** 规则单测、**75/75** `test-cz1`、**7/7** kit 单测与 **37/37** 基准全绿；18 模块 32 栈缓冲生效，`persistent_map_hamt` `0.96× B / 1.05× RSS`、`persistent_set_hamt` `1.05× B / 1.03× RSS`、`history_time_travel` `1.39× RSS`，>1.50× RSS 离群项 `6 -> 3`）。
 
 ## Next Queue
 
-1. **`KIT-6D`（`plan-705.md`）**：在 `placement.zx` `no_scratch_scope` 接通顶层无增长栈数组，继续从第一性原理收敛剩余 >1.06× 耗时 / >1.50× RSS 项（`vp_tree_metric`、`graph_csr_algos`、`persistent_vec_trie`、`persistent_stack_share`、`history_time_travel`、`deque_window`、`linked_list_churn` fast、`interval_tree_stab`、`segment_tree_lazy`、`inverted_index_gallop` / `symspell_lookup` / `persistent_*` RSS）。
+1. **`KIT-6E`（`plan-706.md`）**：第一性原理推进循环边界检查外提（`vp_tree_metric`、`interval_tree_stab`、`suffix_array_lcp`、`segment_tree_lazy`、`graph_csr_algos`）、小 `mut` 辅助函数去重复 COW/内联（`deque_window`、`persistent_stack_share`、`linked_list_churn`）与剩余 3 项 >1.50× RSS（`skip_list_ordered`、`symspell_lookup`、`persistent_vec_trie`）。
 2. **`KIT-7` / `GS-1..4` / `DX-97..101, DX-105, DX-107..110, DX-112` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

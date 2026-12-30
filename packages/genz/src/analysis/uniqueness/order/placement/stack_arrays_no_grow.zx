@@ -170,7 +170,11 @@ function stepEdge(arg: {
         Expr.OptionalValue => 2,
         Expr.Some => 2,
         Expr.Capture => 2,
-        Expr.Scope => role == Role.flow ? 2 : 0,
+        Expr.Scope => match role {
+            Role.flow => 2,
+            Role.evaluation => 1,
+            _ => 0
+        },
         Expr.Conditional => role == Role.flow ? 2 : 1,
         Expr.Match => role == Role.flow ? 2 : 1,
         Expr.UnionMatch => role == Role.flow ? 2 : 1,

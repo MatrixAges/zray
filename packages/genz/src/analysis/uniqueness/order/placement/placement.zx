@@ -13,6 +13,7 @@ import storageFree from "../placement_storage_free"
 import threadLoops from "../placement_thread_loops"
 import getters from "../store_getters"
 import crossArena from "./cross_arena"
+import hasStackArrayAlloc from "./has_stack_array_alloc"
 import stackArrays from "./stack_arrays"
 import stackTemplates from "./stack_templates"
 
@@ -33,6 +34,7 @@ export default function (in: Input): Output {
         - and !has_top_scope
         - and order.graph.repeated.owner.is_empty
         - and !expressions.kinds.includes(ExpressionKind.Template)
+        - and !hasStackArrayAlloc(expressions, source.types)
     )
 
     if (no_scratch_scope) {
@@ -47,6 +49,11 @@ export default function (in: Input): Output {
 
     const ret = retained(in)
 
+    const arr_live: u32[] = match {
+        !in.thread && hasStackArrayAlloc(expressions, source.types) => copy(ret.live),
+        _ => []
+    }
+
     const adjusted = crossArena({ placement: in, live: ret.live, uses: ret.uses })
     const live = adjusted.live
     const block_scratch = adjusted.block_scratch
@@ -60,7 +67,7 @@ export default function (in: Input): Output {
 
     const arr_plan = stackArrays({
         placement: in,
-        live,
+        live: arr_live.is_empty ? live : arr_live,
         block_scratch,
         thread: in.thread,
         existing: tpl_plan.stack_templates

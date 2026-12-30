@@ -3330,3 +3330,350 @@ test "std:integer.parseDecimalU64 accepts only one to twenty digits within u64 w
         \\}
     );
 }
+
+fn findHelperContaining(source: []const u8, needle: []const u8) ![]const u8 {
+    var pos: usize = 0;
+
+    while (std.mem.indexOfPos(u8, source, pos, "fn function_")) |start| {
+        pos = start + "fn function_".len;
+
+        if (start > 0 and source[start - 1] != '\n') continue;
+
+        const next_priv = std.mem.indexOfPos(u8, source, pos, "\nfn ") orelse source.len;
+        const next_pub = std.mem.indexOfPos(u8, source, pos, "\npub fn ") orelse source.len;
+        const end = @min(next_priv, next_pub);
+
+        if (std.mem.indexOf(u8, source[start..end], needle) != null) {
+            return source[start..end];
+        }
+    }
+
+    return error.MissingHelperFunction;
+}
+
+test "KIT-6D: cow_prelude hoists reserveExclusive before loop and matches shared vs exclusive slices" {
+    const source =
+        \\export type Input = { xs: u32[], n: u64 }
+        \\
+        \\export type Output = { shared: u64, exclusive: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const shared_buf = in.xs.slice(0, in.xs.length)
+        \\    const excl_buf = copy(in.xs)
+        \\
+        \\    fillSquares(mut shared_buf, in.n)
+        \\    fillSquares(mut excl_buf, in.n)
+        \\
+        \\    return { shared: sumU32(shared_buf), exclusive: sumU32(excl_buf) }
+        \\}
+        \\
+        \\function fillSquares(mut buf: u32[], n: u64): void {
+        \\    loop({ i: 0 }, {
+        \\        while: s => s.i < n && s.i < buf.length,
+        \\        next: s => {
+        \\            const v = s.i.trunc_u32
+        \\
+        \\            buf[s.i] = v * v
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\}
+        \\
+        \\function sumU32(xs: u32[]): u64 {
+        \\    return loop({ i: 0, total: 0 }, {
+        \\        while: s => s.i < xs.length,
+        \\        next: s => {
+        \\            const val: u64 = xs[s.i]
+        \\
+        \\            s.total += val
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+
+    const helper = findHelperContaining(ast.source, "reserveExclusive") catch |err| {
+        std.debug.print("generated Zig:\n{s}\n", .{ast.source});
+
+        return err;
+    };
+
+    errdefer std.debug.print("generated fillSquares:\n{s}\n", .{helper});
+
+    const reserve_pos = std.mem.indexOf(u8, helper, "reserveExclusive") orelse return error.MissingReserve;
+    const loop_pos = std.mem.indexOf(u8, helper, "while (") orelse return error.MissingLoop;
+
+    try testing.expect(std.mem.indexOf(u8, helper, "@branchHint(.cold)") != null);
+
+    try testing.expect(std.mem.indexOf(u8, helper, "cap==0") != null or
+        std.mem.indexOf(u8, helper, "cap == 0") != null);
+
+    try testing.expect(reserve_pos < loop_pos);
+    try testing.expect(std.mem.indexOf(u8, helper[loop_pos..], "reserveExclusive") == null);
+    try emitAndRun(source,
+        \\test "shared (cap == 0) and exclusive (cap > 0) slices produce identical sums without mutating input" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const input_xs = [_]u32{ 10, 20, 30, 40, 50 };
+        \\    const full = try gen.executeIn(arena.allocator(), .{ .xs = &input_xs, .n = 5 });
+        \\
+        \\    try testing.expectEqual(@as(u64, 30), full.shared);
+        \\    try testing.expectEqual(@as(u64, 30), full.exclusive);
+        \\    try testing.expectEqualSlices(u32, &.{ 10, 20, 30, 40, 50 }, &input_xs);
+        \\
+        \\    const partial = try gen.executeIn(arena.allocator(), .{ .xs = &input_xs, .n = 3 });
+        \\
+        \\    try testing.expectEqual(@as(u64, 95), partial.shared);
+        \\    try testing.expectEqual(@as(u64, 95), partial.exclusive);
+        \\    try testing.expectEqualSlices(u32, &.{ 10, 20, 30, 40, 50 }, &input_xs);
+        \\
+        \\    const empty = try gen.executeIn(arena.allocator(), .{ .xs = &.{}, .n = 0 });
+        \\
+        \\    try testing.expectEqual(@as(u64, 0), empty.shared);
+        \\    try testing.expectEqual(@as(u64, 0), empty.exclusive);
+        \\}
+    );
+}
+
+test "KIT-6D: stack_arrays promotes non-loop fixed Array.filled used in concat" {
+    const source =
+        \\export type Input = u32[]
+        \\
+        \\export type Output = u32[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const out = copy(in)
+        \\
+        \\    appendPad(mut out)
+        \\
+        \\    return out
+        \\}
+        \\
+        \\function appendPad(mut dst: u32[]): void {
+        \\    const pad: u32[] = Array.filled(32, 7)
+        \\
+        \\    dst = dst.concat(pad).value
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{ast.source});
+
+    try testing.expect(std.mem.indexOf(u8, ast.source, "[32]u32 = undefined;") != null);
+    try emitAndRun(source,
+        \\test "concatenated padding matches expected elements" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const empty = try gen.executeIn(arena.allocator(), &.{});
+        \\
+        \\    try testing.expectEqual(@as(usize, 32), empty.len);
+        \\
+        \\    for (empty) |elem| {
+        \\        try testing.expectEqual(@as(u32, 7), elem);
+        \\    }
+        \\
+        \\    const prefix = [_]u32{ 1, 2, 3 };
+        \\    const out = try gen.executeIn(arena.allocator(), &prefix);
+        \\
+        \\    try testing.expectEqual(@as(usize, 35), out.len);
+        \\    try testing.expectEqualSlices(u32, &prefix, out[0..3]);
+        \\
+        \\    for (out[3..]) |elem| {
+        \\        try testing.expectEqual(@as(u32, 7), elem);
+        \\    }
+        \\}
+    );
+}
+
+test "KIT-6D: stack_arrays promotes loop-carried Array.withCapacity(8) with appendAssumeCapacity and read-only mut callee" {
+    const source =
+        \\export type SumState = { total: u64 }
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const limit = in < 8 ? in : 8
+        \\    const acc0: u32[] = Array.withCapacity(8)
+        \\
+        \\    const acc = loop({ i: 0, acc: acc0 }, {
+        \\        while: s => s.i < limit,
+        \\        next: s => {
+        \\            s.acc = s.acc.appendAssumeCapacity((s.i + 1).trunc_u32)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\
+        \\    const out: SumState = { total: 0 }
+        \\
+        \\    addSum(mut out, acc)
+        \\
+        \\    return out.total
+        \\}
+        \\
+        \\function addSum(mut out: SumState, xs: u32[]): void {
+        \\    loop({ i: 0 }, {
+        \\        while: s => s.i < xs.length,
+        \\        next: s => {
+        \\            const val: u64 = xs[s.i]
+        \\
+        \\            out.total += val
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{ast.source});
+
+    try testing.expect(std.mem.indexOf(u8, ast.source, "[8]u32 = undefined;") != null);
+
+    try emitAndRun(source,
+        \\test "loop-carried stack array passes read-only to mut callee with zero heap allocation" {
+        \\    try testing.expectEqual(@as(u64, 0), try gen.executeIn(testing.failing_allocator, 0));
+        \\    try testing.expectEqual(@as(u64, 15), try gen.executeIn(testing.failing_allocator, 5));
+        \\    try testing.expectEqual(@as(u64, 36), try gen.executeIn(testing.failing_allocator, 8));
+        \\    try testing.expectEqual(@as(u64, 36), try gen.executeIn(testing.failing_allocator, 12));
+        \\}
+    );
+}
+
+test "KIT-6D: stack_arrays promotes dynamic Array.filled with <= 128 fast path and heap fallback" {
+    const source =
+        \\export type Input = { n: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u32[] = Array.filled(in.n * 3, 0)
+        \\
+        \\    const filled = loop({ i: 0, buf }, {
+        \\        while: s => s.i < s.buf.length,
+        \\        next: s => {
+        \\            s.buf[s.i] = (s.i + 1).trunc_u32
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.buf
+        \\    })
+        \\
+        \\    return loop({ i: 0, total: 0 }, {
+        \\        while: s => s.i < filled.length,
+        \\        next: s => {
+        \\            const val: u64 = filled[s.i]
+        \\
+        \\            s.total += val
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{ast.source});
+
+    try testing.expect(std.mem.indexOf(u8, ast.source, "[128]u32 = undefined;") != null);
+
+    try testing.expect(std.mem.indexOf(u8, ast.source, "<=128") != null or
+        std.mem.indexOf(u8, ast.source, "<= 128") != null);
+
+    try emitAndRun(source,
+        \\test "dynamic Array.filled uses stack fast path up to 128 elements and falls back to heap" {
+        \\    try testing.expectEqual(@as(u64, 0), try gen.executeIn(testing.failing_allocator, .{ .n = 0 }));
+        \\    try testing.expectEqual(@as(u64, 465), try gen.executeIn(testing.failing_allocator, .{ .n = 10 }));
+        \\    try testing.expectEqual(@as(u64, 8001), try gen.executeIn(testing.failing_allocator, .{ .n = 42 }));
+        \\
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try testing.expectEqual(@as(u64, 8385), try gen.executeIn(arena.allocator(), .{ .n = 43 }));
+        \\    try testing.expectEqual(@as(u64, 16290), try gen.executeIn(arena.allocator(), .{ .n = 60 }));
+        \\}
+    );
+}
+
+test "KIT-6D: stack_arrays skips escaping, mut-field stored, and growing arrays" {
+    const cases = [_][]const u8{
+        \\export type Input = void
+        \\
+        \\export type Output = u32[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return Array.filled(8, 1)
+        \\}
+        ,
+        \\export type Holder = { buf: u32[] }
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const st: Holder = { buf: [] }
+        \\    const head: u64 = setBuf(mut st)
+        \\
+        \\    return st.buf.length + head + in
+        \\}
+        \\
+        \\function setBuf(mut st: Holder): u32 {
+        \\    st.buf = Array.filled(8, 1)
+        \\
+        \\    return st.buf[0]
+        \\}
+        ,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init: u32[] = Array.withCapacity(8)
+        \\
+        \\    const grown = loop({ i: 0, a: init }, {
+        \\        while: s => s.i < in,
+        \\        next: s => {
+        \\            s.a = s.a.push(s.i.trunc_u32).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.a
+        \\    })
+        \\
+        \\    return loop({ i: 0, total: 0 }, {
+        \\        while: s => s.i < grown.length,
+        \\        next: s => {
+        \\            const val: u64 = grown[s.i]
+        \\
+        \\            s.total += val
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+        ,
+    };
+
+    for (cases) |source| {
+        var ast = try compileZx(source);
+
+        defer freeZig(&ast);
+        errdefer std.debug.print("unexpected stack array buffer in:\n{s}\n", .{ast.source});
+
+        try testing.expect(std.mem.indexOf(u8, ast.source, "u32 = undefined;") == null);
+        try testing.expect(std.mem.indexOf(u8, ast.source, "zx_arr_buf_") == null);
+    }
+}

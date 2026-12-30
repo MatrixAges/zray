@@ -8,24 +8,17 @@ import {
     TransformKind,
     UnaryOperator
 } from "core/expression_table/kinds"
-import {
-    kind_enumeration,
-    kind_fixed_array,
-    kind_list,
-    kind_optional,
-    kind_scalar,
-    scalar_string
-} from "core/type_table/const"
+import { kind_fixed_array } from "core/type_table/const"
 
 import decodeBinaryOperator from "@expr_decode/binary_operator"
 import decodeCollectionKind from "@expr_decode/collection_kind"
 import decodeTransformKind from "@expr_decode/transform_kind"
 import decodeUnaryOperator from "@expr_decode/unary_operator"
 
+import isStackArrayList from "./placement/stack_array_list"
 import callEligible from "./placement_call"
 
 import type { Expressions } from "core/expression_table/model"
-import type { Table as Types } from "core/type_table/model"
 import type { Request } from "./placement_model"
 
 export type Input = Request
@@ -106,7 +99,7 @@ export default function (in: Input): Output {
         has_candidate: false,
         has_template: false,
         has_array_alloc: false,
-        has_concat: false,
+        has_read_consumer: false,
         row: 0
     }, {
         while: state => shouldScanPrefilter(state),
@@ -115,7 +108,11 @@ export default function (in: Input): Output {
 
             if (kind == ExpressionKind.Iteration) {
                 state.has_scope = true
+            } else if (kind == ExpressionKind.Index) {
+                state.has_read_consumer = true
             } else if (kind == ExpressionKind.Call) {
+                state.has_read_consumer = true
+
                 const callee: u64 = expressions.extra[expressions.lhs[state.row]]
 
                 const ext_or_impure = (
@@ -173,7 +170,7 @@ export default function (in: Input): Output {
                         - op_kind == CollectionKind.Concat
                         - or op_kind == CollectionKind.Append
                     ) {
-                        state.has_concat = true
+                        state.has_read_consumer = true
                     }
                 }
             } else if (kind == ExpressionKind.Template) {
@@ -238,7 +235,7 @@ export default function (in: Input): Output {
         return: state => (
             - (state.has_scope && state.has_candidate)
             - or state.has_template
-            - or (state.has_array_alloc && state.has_concat)
+            - or (state.has_array_alloc && state.has_read_consumer)
         )
     })
 }
@@ -249,42 +246,14 @@ function shouldScanPrefilter(state: {
     has_candidate: bool,
     has_template: bool,
     has_array_alloc: bool,
-    has_concat: bool,
+    has_read_consumer: bool,
     row: u64
 }): bool {
     const done = (
         - (state.has_scope && state.has_candidate)
         - or state.has_template
-        - or (state.has_array_alloc && state.has_concat)
+        - or (state.has_array_alloc && state.has_read_consumer)
     )
 
     return !done && state.row < state.expressions.kinds.length
-}
-
-function isStackArrayList(types: Types, type_id: u32): bool {
-    const row: u64 = type_id
-
-    if (row >= types.kinds.length || types.kinds[row] != kind_list) {
-        return false
-    }
-
-    const raw: u64 = types.first[row]
-
-    if (raw >= types.kinds.length) {
-        return false
-    }
-
-    const i: u64 = types.kinds[raw] == kind_optional ? types.first[raw] : raw
-
-    if (i >= types.kinds.length) {
-        return false
-    }
-
-    const k = types.kinds[i]
-
-    if (k == kind_scalar) {
-        return types.first[i] != scalar_string
-    }
-
-    return k == kind_enumeration && types.second[i] <= 4
 }
