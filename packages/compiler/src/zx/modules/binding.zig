@@ -49,15 +49,29 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
     const type_view = project.types.view();
     const type_labels = memory.borrowTextSlice(type_view.labels);
     const ExistingImports = @typeInfo(@FieldType(Input, "existing_imports")).optional.child;
-    const want_existing = !signature and !exported and item.kind == .function and !item.wildcard;
-    const existing_ids = if (want_existing) memory.borrowOptionalU32Column("id", active.imports.items) else undefined;
-    const existing_names = if (want_existing) memory.borrowTextColumn("name", active.imports.items) else undefined;
+    const want_existing = !signature and !item.wildcard;
+    const existing_list = if (exported) active.export_functions.items else active.imports.items;
+    const existing_ids = if (want_existing) memory.borrowOptionalU32Column("id", existing_list) else undefined;
+    const existing_names = if (want_existing) memory.borrowTextColumn("name", existing_list) else undefined;
 
     const existing_imports: ?ExistingImports = if (want_existing) .{
         .ids = zx.columns.pointer(@FieldType(ExistingImports, "ids"), &existing_ids),
         .names = zx.columns.pointer(@FieldType(ExistingImports, "names"), &existing_names),
-        .count = active.imports.items.len,
+        .count = existing_list.len,
     } else null;
+
+    const gen_export_names = memory.borrowTextColumn("name", imported.generator_exports);
+
+    const gen_export_modules = if (imported.generator_exports.len == 0)
+        @as([]const u32, &.{})
+
+    else blk: {
+        const mods = try temporary.alloc(u32, imported.generator_exports.len);
+
+        for (imported.generator_exports, mods) |g, *slot| slot.* = g.module_idx;
+
+        break :blk mods;
+    };
 
     const input: Input = .{
         .target = switch (target) {
@@ -76,6 +90,7 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
         .end = item.span.end,
         .names = names.view,
         .type_kinds = type_view.kinds,
+        .type_firsts = type_view.first,
         .exports = zx.columns.pointer(@FieldType(Input, "exports"), &exports),
         .constants = zx.columns.pointer(@FieldType(Input, "constants"), &constants),
         .member_names = zx.columns.pointer(@FieldType(Input, "member_names"), &member_names),
@@ -84,6 +99,8 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
         .members = if (signature and target == .source) null else member_view,
         .reexports = reexports,
         .generator_module = if (imported.generator_module) |gen_idx| gen_idx else null,
+        .generator_export_names = if (imported.generator_exports.len == 0) null else zx.columns.pointer(@typeInfo(@FieldType(Input, "generator_export_names")).optional.child, &gen_export_names),
+        .generator_export_modules = gen_export_modules,
         .type_labels = zx.columns.pointer(@FieldType(Input, "type_labels"), &type_labels),
         .existing_imports = existing_imports,
     };
@@ -103,10 +120,16 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
         try allocator.dupe(u8, result.message),
     );
 
-    if (result.generator_import) |gen_imp| {
-        if (!signature) try active.generator_imports.append(allocator, .{ .name = try allocator.dupe(u8, gen_imp.name), .module_idx = @intCast(gen_imp.module_idx) });
+    if (result.generator_imports.len != 0) {
+        if (!signature or exported) {
+            const gen_list = if (exported) &active.export_generators else &active.generator_imports;
 
-        return;
+            try gen_list.ensureUnusedCapacity(allocator, result.generator_imports.len);
+
+            for (result.generator_imports) |gen_imp| {
+                gen_list.appendAssumeCapacity(.{ .name = try allocator.dupe(u8, gen_imp.name), .module_idx = @intCast(gen_imp.module_idx) });
+            }
+        }
     }
 
     const aliases = if (exported) &active.export_aliases else &active.aliases;
@@ -222,16 +245,30 @@ pub const Cursor = struct {
 
         return label["$Cursor#".len..end];
     }
+    fn isCursorCompanion(member_name: []const u8, base: []const u8, prefix: []const u8, suffix: []const u8) bool {
+        if (std.mem.eql(u8, member_name, base)) return true;
+
+        return member_name.len == prefix.len + suffix.len and
+            std.mem.startsWith(u8, member_name, prefix) and
+            std.mem.endsWith(u8, member_name, suffix);
+    }
+
     pub fn importMethods(allocator: std.mem.Allocator, imports: *std.ArrayList(FunctionImport), table: ir.TypeTable, output: ir.TypeId, members: []const FunctionImport) !void {
         const suffix = key(table, output) orelse return;
 
         for (members) |member| {
-            if (!std.mem.eql(u8, member.name, "start") and !std.mem.eql(u8, member.name, "next")) continue;
+            const base: []const u8 = if (isCursorCompanion(member.name, "start", "$cursor_start#", suffix))
+                "start"
+
+            else if (isCursorCompanion(member.name, "next", "$cursor_next#", suffix))
+                "next"
+            else
+                continue;
 
             for (imports.items) |existing| {
                 if (existing.id == member.id and std.mem.startsWith(u8, existing.name, "$cursor_")) break;
             } else {
-                const name = try std.fmt.allocPrint(allocator, "$cursor_{s}#{s}", .{ member.name, suffix });
+                const name = try std.fmt.allocPrint(allocator, "$cursor_{s}#{s}", .{ base, suffix });
 
                 try imports.append(allocator, .{ .name = name, .id = member.id, .input_type = member.input_type, .output_type = member.output_type });
             }

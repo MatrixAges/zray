@@ -56,7 +56,14 @@ export default function (in: Input): Output {
                 signatures: cur.signatures
             })
 
-            if (name_err.is_not_empty) {
+            if (pf.type_param_count.is_not_zero) {
+                cur.state.diagnostic = {
+                    code: "unsupported",
+                    message: "generic function monomorphization is not yet enabled",
+                    start: pf.span.start,
+                    end: pf.span.end
+                }
+            } else if (name_err.is_not_empty) {
                 cur.state.diagnostic = {
                     code: "name",
                     message: name_err,

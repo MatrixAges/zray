@@ -2,7 +2,7 @@ import strings from "std:string"
 import {
     align_label_prefix,
     c_abi_label_prefix,
-    kind_fixed_array
+    kind_type_template
 } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -103,11 +103,19 @@ export default function (in: Input): Output {
                 Kind.Enumeration => false,
                 Kind.NativeReference => false,
                 Kind.TaggedUnion => false,
+                Kind.TypeParam => false,
+                Kind.TypeTemplate => false,
                 _ => !c_obj
             }
 
+            const is_generic = (
+                - type_kind == Kind.TypeParam
+                - or type_kind == Kind.TypeTemplate
+            )
+
             const condition_2 = match {
-                code > kind_fixed_array => true,
+                code > kind_type_template => true,
+                is_generic => lbl.is_empty,
                 unnamed => lbl.is_not_empty,
                 _ => false
             }
@@ -175,6 +183,14 @@ export default function (in: Input): Output {
                 }
             } else if (type_kind == Kind.PageRegion) {
                 current.valid = first.is_zero && count.is_zero
+            } else if (type_kind == Kind.TypeParam) {
+                current.valid = first < 4 && count.is_zero
+            } else if (type_kind == Kind.TypeTemplate) {
+                current.valid = (
+                    - first < current.table.kinds.length
+                    - and count >= 1
+                    - and count <= 4
+                )
             }
 
             current.index += 1

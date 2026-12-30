@@ -159,9 +159,11 @@ pub const Unit = struct {
     signature_imports: []const FunctionImport = &.{},
     signature_reexports: []const FunctionImport = &.{},
     signature_constant_imports: []const ir.Constant = &.{},
+    signature_generator_exports: []const GeneratorImport = &.{},
     function: ?ir.FunctionId = null,
     is_generator: bool = false,
     generator_module: ?u32 = null,
+    generator_exports: []const GeneratorImport = &.{},
     exports: []const ir.Export = &.{},
     constants: []const ir.Constant = &.{},
     members: []const FunctionImport = &.{},
@@ -169,7 +171,7 @@ pub const Unit = struct {
 };
 
 pub const NativeUnit = struct { exports: []const ir.Export, members: []const FunctionImport };
-pub const Imported = struct { exports: []const ir.Export, constant_exports: []const ir.Constant = &.{}, members: []const FunctionImport = &.{}, default_member: ?FunctionImport = null, signatures: []const Signature.Member = &.{}, generator_module: ?u32 = null };
+pub const Imported = struct { exports: []const ir.Export, constant_exports: []const ir.Constant = &.{}, members: []const FunctionImport = &.{}, default_member: ?FunctionImport = null, signatures: []const Signature.Member = &.{}, generator_module: ?u32 = null, generator_exports: []const GeneratorImport = &.{} };
 pub const ImportTarget = Target.Target;
 
 pub const LoadFrame = struct {
@@ -186,6 +188,7 @@ pub const LoadFrame = struct {
     export_aliases: std.ArrayList(ir.Export) = .empty,
     export_constants: std.ArrayList(ir.Constant) = .empty,
     export_functions: std.ArrayList(FunctionImport) = .empty,
+    export_generators: std.ArrayList(GeneratorImport) = .empty,
     signature_members: std.ArrayList(Signature.Member) = .empty,
     signature_imports: std.ArrayList(Signature.Member) = .empty,
     pub fn packageScope(self: *LoadFrame, scopes: []const PackageScope, path: []const u8) Target.Scope {
@@ -333,16 +336,17 @@ pub const Project = struct {
         unit.signature_imports = frame.imports.items;
         unit.signature_reexports = frame.export_functions.items;
         unit.signature_constant_imports = frame.constant_imports.items;
+        unit.signature_generator_exports = frame.export_generators.items;
     }
 
     pub fn importedSource(unit: *const Unit, phase: Loading.Phase) Imported {
         if (phase == .signature) {
             const signature = &unit.signature.?;
 
-            return .{ .exports = signature.exports, .constant_exports = signature.constant_exports, .signatures = signature.members, .generator_module = if (unit.is_generator) 0 else null };
+            return .{ .exports = signature.exports, .constant_exports = signature.constant_exports, .signatures = signature.members, .generator_module = if (unit.is_generator) 0 else null, .generator_exports = unit.signature_generator_exports };
         }
 
-        return .{ .exports = unit.exports, .constant_exports = unit.constants, .members = unit.members, .generator_module = unit.generator_module };
+        return .{ .exports = unit.exports, .constant_exports = unit.constants, .members = unit.members, .generator_module = unit.generator_module, .generator_exports = unit.generator_exports };
     }
     pub fn rememberImport(self: *Project, frame: *LoadFrame, item: anytype, target: ModuleRecord.Target.Wire, identity: ?[]const u8) std.mem.Allocator.Error!void {
         const dependency = try ModuleRecord.copyImport(self.allocator, item, target, identity);

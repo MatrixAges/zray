@@ -18,6 +18,8 @@ import {
     kind_tagged_union,
     kind_task,
     kind_tuple,
+    kind_type_param,
+    kind_type_template,
     kind_vector,
     scalar_bool,
     scalar_f64,
@@ -90,7 +92,17 @@ export default function (in: Input): Output {
                     - and validAlignLabel({ label: label.bytes, field_count: length })
                 )
 
-                state.valid = nominal || label.is_empty || object_label
+                const generic_kind = (
+                    - code == kind_type_param
+                    - or code == kind_type_template
+                )
+
+                const plain_label = nominal || label.is_empty || object_label
+
+                state.valid = match {
+                    generic_kind => label.is_not_empty,
+                    _ => plain_label
+                }
 
                 const vector_scalar = first >= scalar_bool && first <= scalar_f64
                 const vector_lanes = match length {
@@ -174,6 +186,13 @@ export default function (in: Input): Output {
                                 - first < in.count
                                 - and length >= 1
                                 - and length <= 1048576
+                            ),
+                        kind_type_param => first < 4 && length.is_zero,
+                        kind_type_template =>
+                            (
+                                - first < in.count
+                                - and length >= 1
+                                - and length <= 4
                             ),
                         kind_task => true,
                         kind_map => true,

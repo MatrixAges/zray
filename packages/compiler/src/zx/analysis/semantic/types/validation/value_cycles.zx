@@ -34,6 +34,12 @@ export default function (in: Input): Output {
                     },
                     return: inner => inner.hit
                 })
+            } else if (target == Kind.TypeTemplate) {
+                const first: u64 = table.first[state.index]
+
+                if (first >= state.index) {
+                    state.found = true
+                }
             }
 
             state.index += 1
@@ -81,6 +87,7 @@ export default function (in: Input): Output {
                 const edge_count: u64 = match target {
                     Kind.Optional => 1,
                     Kind.FixedArray => 1,
+                    Kind.TypeTemplate => 1,
                     Kind.Tuple => table.second[node],
                     Kind.Object => table.second[node],
                     Kind.TaggedUnion => table.second[node],
@@ -98,6 +105,7 @@ export default function (in: Input): Output {
                     const child: u64 = match target {
                         Kind.Optional => first,
                         Kind.FixedArray => first,
+                        Kind.TypeTemplate => first,
                         Kind.Tuple => table.children[first + edge],
                         _ => table.field_types[first + edge]
                     }

@@ -20,12 +20,13 @@ export type Output = State
 export default function (in: Input): Output {
     switch (in.control.phase) {
         case HeaderPhase.Open:
-            const has_mut = hasMutDefaultParams(
+            const direct_default = usesDirectDefaultParams(
                 in.expression.prepared.lexical.lexed.tokens,
-                in.expression.control.index
+                in.expression.control.index,
+                in.control.is_named_default
             )
 
-            if (has_mut) {
+            if (direct_default) {
                 return parseMutDefaultSignature(in)
             }
 
@@ -235,7 +236,11 @@ export default function (in: Input): Output {
     }
 }
 
-function hasMutDefaultParams(tokens: Token[], open_index: u64): bool {
+function usesDirectDefaultParams(
+    tokens: Token[],
+    open_index: u64,
+    is_named_default: bool
+): bool {
     if (open_index >= tokens.length || tokens[open_index].symbol != Symbol.OpenParen) {
         return false
     }
@@ -254,6 +259,10 @@ function hasMutDefaultParams(tokens: Token[], open_index: u64): bool {
         return false
     }
 
+    return is_named_default || hasMutDefaultParams(tokens, open_index)
+}
+
+function hasMutDefaultParams(tokens: Token[], open_index: u64): bool {
     return loop({ pos: open_index + 1, depth: 1, found: false }, {
         while: cur => cur.pos < tokens.length && cur.depth.is_positive,
         next: cur => {

@@ -1,11 +1,15 @@
 import namespaceCallable from "../namespace_callable"
 
 import type { Request } from "../model"
-import type { Input } from "./model"
+import type { Input as DeliveryInput } from "./model"
+
+export type Input = { delivery: DeliveryInput, generator_names: string[] }
 
 export type Output = Request
 
 export default function (in: Input): Output {
+    const delivery = in.delivery
+
     const {
         exports,
         constants,
@@ -13,7 +17,7 @@ export default function (in: Input): Output {
         default_name,
         signature_names,
         members
-    } = in
+    } = delivery
 
     const namespace_callable = match {
         members.is_null => false,
@@ -24,7 +28,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        ...in.pick(
+        ...delivery.pick(
             "target",
             "kind",
             "reexport",
@@ -32,7 +36,8 @@ export default function (in: Input): Output {
             "start",
             "end",
             "names",
-            "type_kinds"
+            "type_kinds",
+            "type_firsts"
         ),
         namespace_callable,
         exports: { rows: exports, length: exports.count },
@@ -46,6 +51,7 @@ export default function (in: Input): Output {
             signature_names.is_null => null,
             _ => { rows: signature_names, length: signature_names.count }
         },
-        member_intrinsics: members.is_null ? null : members.named.intrinsic
+        member_intrinsics: members.is_null ? null : members.named.intrinsic,
+        generator_names: in.generator_names.is_empty ? null : in.generator_names
     }
 }

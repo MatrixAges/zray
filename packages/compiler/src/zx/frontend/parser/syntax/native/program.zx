@@ -23,7 +23,9 @@ export type Declaration = {
     value: u64,
     c_extern: bool,
     capability: bool,
-    hook: bool
+    hook: bool,
+    type_param_first: u64,
+    type_param_count: u64
 }
 
 export type Constant = {
@@ -50,12 +52,17 @@ export type PrivateFunction = {
     body: u64,
     generator: bool,
     before_default: bool,
-    c_extern: bool
+    c_extern: bool,
+    type_param_first: u64,
+    type_param_count: u64
 }
 
 export type Prefix = { name: Name, path: string, span: Span }
 
 export type Output = Program.Pick(
+    "type_params",
+    "default_type_param_first",
+    "default_type_param_count",
     "generator",
     "generator_return_type",
     "function_start",
@@ -118,7 +125,9 @@ export default function (in: Input): Output {
             value: row.value,
             c_extern: row.c_extern,
             capability: row.capability,
-            hook: row.hook
+            hook: row.hook,
+            type_param_first: row.type_param_first,
+            type_param_count: row.type_param_count
         }
     }).value
 
@@ -181,7 +190,9 @@ export default function (in: Input): Output {
             body: row.body,
             generator: row.generator,
             before_default: row.before_default,
-            c_extern: row.c_extern
+            c_extern: row.c_extern,
+            type_param_first: row.type_param_first,
+            type_param_count: row.type_param_count
         }
     }).value
 
@@ -213,6 +224,9 @@ export default function (in: Input): Output {
         default_return_type,
         function_name: function_label,
         ...program.pick(
+            "type_params",
+            "default_type_param_first",
+            "default_type_param_count",
             "generator",
             "generator_return_type",
             "function_start",

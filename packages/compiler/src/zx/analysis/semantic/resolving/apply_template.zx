@@ -1,0 +1,174 @@
+import { max_nesting_depth } from "core/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import findAlias from "./alias"
+import contains from "./contains"
+import current from "./current"
+import fail from "./fail"
+import frame from "./frame"
+import { Operation } from "./model"
+import openDeclaration from "./open_declaration"
+import { resolved as resolveName } from "./publication"
+import replace from "./replace"
+import {
+    count,
+    declaration,
+    indexedFind as indexed,
+    item,
+    nameIndex as declarations
+} from "./source"
+
+import type { Frame, State } from "./model"
+import type { Node } from "./source"
+
+export type Input = { state: State, value: Node }
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const state = in.state
+    const value = in.value
+    const head = current(state.frames)
+    const name = value.name.text
+    const arg_count: u64 = value.count.is_zero ? 1 : value.count
+    const resolved = resolveName([state, name])
+    const aliases = state.context.aliases
+
+    const known = resolved ?? findAlias({
+        aliases,
+        name,
+        end: aliases.row_count + aliases.names.length
+    })
+
+    if (known.is_not_null) {
+        const tpl = row({
+            tables: { base: state.context.base, delta: state.delta },
+            id: known
+        })
+
+        if (tpl.kind != Kind.TypeTemplate) {
+            return fail({
+                state,
+                code: "type_mismatch",
+                message: `type '${name}' is not generic`,
+                name: value.name
+            })
+        }
+
+        if (arg_count != tpl.second) {
+            return fail({
+                state,
+                code: "type_mismatch",
+                message:
+                    `generic type '${name}' expects ${tpl.second} type argument(s)`,
+                name: value.name
+            })
+        }
+
+        const first_arg = match value.count.is_zero {
+            true => { value: value.child, next: 0 },
+            _ => item({
+                source: state.context.source,
+                position: value.position,
+                reference: head.reference
+            })
+        }
+
+        const inst_frame: Frame = {
+            ...head,
+            operation: Operation.Instantiate,
+            name: value.name,
+            template_id: known,
+            waiting: true,
+            index: 0,
+            count: arg_count,
+            position: first_arg.next,
+            children: state.scratch.types.length
+        }
+
+        const next_state = replace({ state, frame: inst_frame })
+
+        const child = frame({
+            operation: Operation.Node,
+            name: { text: "", start: 0, end: 0 },
+            reference: first_arg.value
+        })
+
+        return { ...next_state, frames: next_state.frames.push(child).value }
+    }
+
+    if (
+        - contains({ names: state.active, name })
+        - or contains({ names: state.context.visiting, name })
+    ) {
+        return fail({
+            state,
+            code: "type_mismatch",
+            message: "recursive type aliases are not supported",
+            name: value.name
+        })
+    }
+
+    if (state.active.length + state.context.visiting.length >= max_nesting_depth) {
+        return fail({
+            state,
+            code: "unsupported",
+            message: "type alias nesting exceeds 256 levels",
+            name: value.name
+        })
+    }
+
+    const declaration_index =
+        state.declaration_index ?? declarations(state.context.source)
+
+    const selected = indexed([declaration_index, name, count(state.context.source)])
+
+    if (!selected.found) {
+        return fail({
+            state: { ...state, declaration_index },
+            code: "name",
+            message: "unknown or unsupported type",
+            name: value.name
+        })
+    }
+
+    const inst_frame: Frame = {
+        ...head,
+        operation: Operation.Instantiate,
+        name: value.name,
+        template_id: 0,
+        waiting: false,
+        index: 0,
+        count: arg_count,
+        position: value.position,
+        children: state.scratch.types.length
+    }
+
+    const decl_frame: Frame = {
+        ...frame({
+            operation: Operation.Name,
+            name: value.name,
+            reference: { enumeration: false, index: 0 }
+        }),
+        allow_template: true
+    }
+
+    const next_state = replace({
+        state: { ...state, declaration_index },
+        frame: inst_frame
+    })
+
+    const pushed: State = {
+        ...next_state,
+        frames: next_state.frames.push(decl_frame).value
+    }
+
+    return openDeclaration({
+        state: pushed,
+        declaration_index,
+        declared: declaration({ source: pushed.context.source, index: selected.index }),
+        name,
+        head: decl_frame
+    })
+}

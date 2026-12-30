@@ -33,7 +33,7 @@ export default function (in: Input): Output {
     const owner = enumOwner({
         state: in.state,
         source: in.source,
-        expected: null,
+        expected: in.expected,
         node: callee.first
     })
 
@@ -73,6 +73,22 @@ export default function (in: Input): Output {
                             "capability types cannot be constructed directly; use their hook",
                         _ => "enum members do not take payload arguments"
                     },
+                    start: node.span.start,
+                    end: node.span.end
+                }
+            }
+        }
+    }
+
+    if (target.kind == Kind.TypeTemplate) {
+        return {
+            handled: true,
+            work: {
+                ...in,
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message:
+                        "cannot infer type arguments for generic enum; add a type annotation",
                     start: node.span.start,
                     end: node.span.end
                 }

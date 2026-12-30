@@ -78,7 +78,15 @@ export default function (in: Input): Output {
                 )
                 const first: u64 = current.types.first[index]
 
-                if (product) {
+                const is_generic = (
+                    - target == Kind.TypeParam
+                    - or target == Kind.TypeTemplate
+                )
+
+                if (is_generic) {
+                    current.values = current.values.push(Layout.Other).value
+                    current.index += 1
+                } else if (product) {
                     current.scanning = true
                     current.object = (
                         - target == Kind.Object
@@ -188,7 +196,19 @@ export default function (in: Input): Output {
                 )
                 const first: u64 = cur.types.first[index]
 
-                if (product) {
+                const is_generic = (
+                    - target == Kind.TypeParam
+                    - or target == Kind.TypeTemplate
+                )
+
+                if (is_generic) {
+                    if (Layout.Other != cur.values[index]) {
+                        cur.values[index] = Layout.Other
+                        cur.changed = true
+                    }
+
+                    cur.index += 1
+                } else if (product) {
                     cur.scanning = true
                     cur.object = (
                         - target == Kind.Object

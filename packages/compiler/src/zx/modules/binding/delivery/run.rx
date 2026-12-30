@@ -3,15 +3,16 @@
 
     <Args in={Delivery.Input} out={Delivery.Outcome} />
 
-    <If on={$in.generator_module.is_not_null}>
-        <Call fn="generator" in={$in} />
+    <Call fn="generator" in={$in} />
 
-        <If on={$ctx.generator.handled}>
-            <Return value={$ctx.generator.outcome} />
-        </If>
+    <If on={$ctx.generator.handled}>
+        <Return value={$ctx.generator.outcome} />
     </If>
 
-    <Call fn="request" in={$in} />
+    <Call
+        fn="request"
+        in={{ delivery: $in, generator_names: $ctx.generator.skipped_names }}
+    />
 
     <Call module="../bind" />
 
@@ -49,7 +50,7 @@
                     constants: $ctx.publish.constants,
                     functions: $ctx.cursor_methods,
                     reexports: $ctx.reexports,
-                    generator_import: null
+                    generator_imports: $ctx.generator.outcome.generator_imports
                 }}
             />
         </If>
@@ -61,7 +62,7 @@
                 constants: $ctx.publish.constants,
                 functions: $ctx.cursor_methods,
                 reexports: [],
-                generator_import: null
+                generator_imports: $ctx.generator.outcome.generator_imports
             }}
         />
     </If>
@@ -73,7 +74,7 @@
             constants: [],
             functions: [],
             reexports: [],
-            generator_import: null
+            generator_imports: []
         }}
     />
 </Module>

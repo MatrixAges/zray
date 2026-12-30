@@ -6,7 +6,7 @@
     <Call module="../../analysis/analyzer/declarations" in={$in.declarations} />
 
     <If on={$ctx.declarations.diagnostic.message.is_empty}>
-        <If on={$in.declarations.syntax.default_parameters.is_not_empty}>
+        <If on={$in.declarations.syntax.default_return_type.is_not_zero}>
             <Call
                 fn="default_mut"
                 in={{ syntax: $in.declarations.syntax, types: $ctx.declarations.types }}
@@ -37,6 +37,49 @@
                             imports: $ctx.borrowedValues
                         }}
                     />
+
+                    <If on={$ctx.analyze.diagnostic.message.is_empty}>
+                        <If
+                            on={$in.declarations.syntax.generator_return_type.is_not_null}
+                        >
+                            <If
+                                on={(
+                                    - $in.declarations.syntax.body.is_not_null
+                                    - and !$in.declarations.syntax.generator
+                                )}
+                            >
+                                <Call
+                                    module="cursor/execute"
+                                    in={{
+                                        syntax: $in.declarations.syntax,
+                                        types: $ctx.analyze.types,
+                                        file_name: $in.declarations.nominal_origin.owner,
+                                        output_type: $ctx.default_mut.output_type
+                                    }}
+                                />
+
+                                <Return
+                                    value={{
+                                        type_delta: $ctx.execute.types.delta,
+                                        nominal_delta: $ctx.execute.types.nominal_delta,
+                                        input_type: $ctx.default_mut.input_type,
+                                        output_type: $ctx.execute.output_type,
+                                        mut_mask: $ctx.default_mut.mut_mask,
+                                        members: $ctx.execute.members,
+                                        surface: {
+                                            export_names: $ctx.exports.names,
+                                            export_types: $ctx.exports.types,
+                                            constant_scope: $ctx.analyze.scope,
+                                            constant_first: $ctx.analyze.first
+                                        },
+                                        type_only: false,
+                                        has_store: false,
+                                        diagnostic: $ctx.execute.diagnostic
+                                    }}
+                                />
+                            </If>
+                        </If>
+                    </If>
 
                     <Return
                         value={{

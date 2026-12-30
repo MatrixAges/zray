@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { max_nesting_depth } from "core/const"
 import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import normalize from "@frontend/type_name/normalize"
 
@@ -44,9 +45,43 @@ export default function (in: Input): Output {
         }
     }
 
+    const param_ord = findTypeParam(in.context.type_params, name)
+
+    if (param_ord.is_not_null) {
+        const built = construct({
+            state: in,
+            candidate: {
+                kind: Kind.TypeParam,
+                first: param_ord,
+                second: 0,
+                label: name,
+                children: [],
+                fields: { names: [], types: [] },
+                names: []
+            }
+        })
+
+        return { ...built, frames: built.frames.pop().value }
+    }
+
     const resolved = resolveName([in, name])
 
     if (resolved.is_not_null) {
+        const info = row({
+            tables: { base: in.context.base, delta: in.delta },
+            id: resolved
+        })
+
+        if (!head.allow_template && info.kind == Kind.TypeTemplate) {
+            return fail({
+                state: in,
+                code: "type_mismatch",
+                message:
+                    `generic type '${name}' requires ${info.second} type argument(s)`,
+                name: head.name
+            })
+        }
+
         return { ...in, result: resolved, frames: in.frames.pop().value }
     }
 
@@ -59,6 +94,21 @@ export default function (in: Input): Output {
     })
 
     if (alias.is_not_null) {
+        const info = row({
+            tables: { base: in.context.base, delta: in.delta },
+            id: alias
+        })
+
+        if (!head.allow_template && info.kind == Kind.TypeTemplate) {
+            return fail({
+                state: in,
+                code: "type_mismatch",
+                message:
+                    `generic type '${name}' requires ${info.second} type argument(s)`,
+                name: head.name
+            })
+        }
+
         return { ...in, result: alias, frames: in.frames.pop().value }
     }
 
@@ -150,6 +200,17 @@ export default function (in: Input): Output {
 
     const declared = declaration({ source: in.context.source, index: selected.index })
 
+    if (!head.allow_template && declared.type_params.is_not_empty) {
+        const param_count = declared.type_params.length
+
+        return fail({
+            state: in,
+            code: "type_mismatch",
+            message: `generic type '${name}' requires ${param_count} type argument(s)`,
+            name: head.name
+        })
+    }
+
     return openDeclaration({
         state: in,
         declaration_index,
@@ -157,4 +218,10 @@ export default function (in: Input): Output {
         name,
         head
     })
+}
+
+function findTypeParam(params: string[], name: string): u32? {
+    const pos = params.indexOf(name)
+
+    return pos.is_not_null ? integers.narrow(pos) : null
 }

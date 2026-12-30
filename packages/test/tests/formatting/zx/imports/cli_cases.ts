@@ -429,5 +429,102 @@ export const containers = [
         'comma-separated fields',
         '{\n    kind: u8,\n    owner: string,\n    member: string\n}',
         '{ kind: u8, owner: string, member: string }'
-    )
+    ),
+    {
+        name: 'generic Box type declaration stays inline and collapses multiline object',
+        source: `export type Box<T> = {
+    value: T
+}
+
+export type Input = Box<u64>
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return in.value
+}
+`,
+        expected: `export type Box<T> = { value: T }
+
+export type Input = Box<u64>
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return in.value
+}
+`
+    },
+    {
+        name: 'generic Pair type declaration collapses multiline object',
+        source: `export type Pair<K, V> = {
+    first: K,
+    second: V
+}
+
+export type Input = Pair<u64, u64>
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return in.first + in.second
+}
+`,
+        expected: `export type Pair<K, V> = { first: K, second: V }
+
+export type Input = Pair<u64, u64>
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return in.first + in.second
+}
+`
+    },
+    {
+        name: 'generic named 0-arg default function header stays inline',
+        source: `export type LinkedList<T> = { values: T?[] }
+
+export default function empty<T>(): LinkedList<T> {
+    return { values: [] }
+}
+`,
+        expected: `export type LinkedList<T> = { values: T?[] }
+
+export default function empty<T>(): LinkedList<T> {
+    return { values: [] }
+}
+`
+    },
+    {
+        name: 'generic named mut default and private function headers stay inline',
+        source: `export type LinkedList<T> = { values: T?[] }
+
+export default function pushBack<T>(mut list: LinkedList<T>, item: T): u32 {
+    return allocSlot(mut list, item)
+}
+
+function allocSlot<T>(mut list: LinkedList<T>, item: T): u32 {
+    const [next, id] = list.values.append(item)
+
+    list.values = next
+
+    return id
+}
+`,
+        expected: `export type LinkedList<T> = { values: T?[] }
+
+export default function pushBack<T>(mut list: LinkedList<T>, item: T): u32 {
+    return allocSlot(mut list, item)
+}
+
+function allocSlot<T>(mut list: LinkedList<T>, item: T): u32 {
+    const [next, id] = list.values.append(item)
+
+    list.values = next
+
+    return id
+}
+`
+    }
 ]

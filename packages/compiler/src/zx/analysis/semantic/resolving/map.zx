@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { cursor_step_label } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import hashableKey from "../types/validation/hashable_key"
 import construct from "./construct"
@@ -22,8 +23,19 @@ export default function (in: Input): Output {
     const head = current(in.frames)
 
     if (!head.waiting) {
+        const result_kind = row({
+            tables: { base: in.context.base, delta: in.delta },
+            id: in.result
+        }).kind
+
+        const is_type_param = (
+            - in.context.type_params.is_not_empty
+            - and result_kind == Kind.TypeParam
+        )
+
         const valid_key = match {
             head.cursor_step => true,
+            is_type_param => true,
             _ => hashableKey({
                 tables: { base: in.context.base, delta: in.delta },
                 id: in.result,

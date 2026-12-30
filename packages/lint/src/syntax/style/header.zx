@@ -7,8 +7,9 @@ import { ImportKind, PatternKind } from "@/syntax/model"
 
 import { NameKind } from "../../naming"
 import binding from "./binding"
+import typeParamIssues from "./type_params"
 
-import type { PrivateFunction, PrivateParameter } from "@/syntax/model"
+import type { PrivateFunction } from "@/syntax/model"
 import type { Span } from "../../source"
 import type { Header, Issue } from "./model"
 
@@ -17,333 +18,289 @@ export type Input = { source: u8[], header: Header }
 export type Output = Issue[]
 
 export default function (in: Input): Output {
-    const { header, source } = in
+    const { header: h, source } = in
 
-    const init_issues: Issue[] = []
+    const seed: Issue[] = []
+    const root_seed: u64[] = []
+    const fn_kind = NameKind.Callable
+    const val_kind = NameKind.Value
+    const type_kind = NameKind.TypeDecl
 
-    mut issues = init_issues
+    mut out = seed
 
-    if (header.function_name.is_not_null) {
-        const issue = binding({
-            source,
-            span: header.function_name,
-            kind: NameKind.Callable
-        })
-
-        if (issue.is_not_null) {
-            issues = issues.push(issue).value
-        }
+    if (h.function_name.is_not_null) {
+        push(mut out, binding({ source, span: h.function_name, kind: fn_kind }))
     }
 
-    issues =
-        issues.concat(parameterListIssues(source, header.default_parameters, true)).value
+    const def = loop({ i: 0, out, roots: root_seed }, {
+        while: s => s.i < h.default_parameters.length,
+        next: s => {
+            const p = h.default_parameters[s.i]
 
-    if (header.context_name.is_not_null) {
-        const context_issue = parameterIssue(source, header.context_name, false)
-
-        if (context_issue.is_not_null) {
-            issues = issues.push(context_issue).value
+            push(mut s.out, nameIssue(source, p.name, 2))
+            s.roots = s.roots.push(p.value).value
+            s.i += 1
         }
-    }
+    })
 
-    if (header.context_pattern.is_not_null) {
-        issues = issues.concat(
-            contextPatternIssues(source, header, header.context_pattern)
+    out = def.out
+
+    if (h.default_type_param_count.is_not_zero) {
+        const dr = h.default_return_type
+        const gr = h.generator_return_type
+        const a = h.default_type_param_first
+        const b = h.default_type_param_count
+        const r = dr.is_not_zero ? def.roots.push(dr - 1).value : def.roots
+        const r2 = gr.is_not_null ? r.push(gr).value : r
+
+        out = out.concat(
+            typeParamIssues({
+                source,
+                header: h,
+                first: a,
+                count: b,
+                roots: r2
+            })
         ).value
     }
 
-    const import_seed: Issue[] = []
-
-    const import_issues = loop({ row: 0, issues: import_seed }, {
-        while: state => state.row < header.imports.length,
-        next: state => {
-            const item = header.imports[state.row]
-
-            const kind = match item.kind {
-                ImportKind.Function => NameKind.Callable,
-                ImportKind.Enumeration => NameKind.ImportedValue,
-                _ => NameKind.TypeDecl
-            }
-
-            state.issues = loop({ row: item.first, issues: state.issues }, {
-                while: names => names.row < item.first + item.count,
-                next: names => {
-                    const issue = binding({
-                        source,
-                        span: header.import_names[names.row],
-                        kind
-                    })
-
-                    if (issue.is_not_null) {
-                        names.issues = names.issues.push(issue).value
-                    }
-
-                    names.row += 1
-                },
-                return: names => names.issues
-            })
-            state.row += 1
-        },
-        return: state => state.issues
-    })
-
-    issues = issues.concat(import_issues).value
-
-    const decl_seed: Issue[] = []
-
-    const decl_issues = loop({ row: 0, issues: decl_seed }, {
-        while: state => state.row < header.declarations.length,
-        next: state => {
-            const decl = header.declarations[state.row]
-
-            const issue = binding({
-                source,
-                span: decl.name,
-                kind: decl.hook ? NameKind.Callable : NameKind.TypeDecl
-            })
-
-            if (issue.is_not_null) {
-                state.issues = state.issues.push(issue).value
-            }
-
-            state.row += 1
-        },
-        return: state => state.issues
-    })
-
-    issues = issues.concat(decl_issues).value
-
-    const const_seed: Issue[] = []
-
-    const const_issues = loop({ row: 0, issues: const_seed }, {
-        while: state => state.row < header.constants.length,
-        next: state => {
-            const issue = binding({
-                source,
-                span: header.constants[state.row].name,
-                kind: NameKind.Value
-            })
-
-            if (issue.is_not_null) {
-                state.issues = state.issues.push(issue).value
-            }
-
-            state.row += 1
-        },
-        return: state => state.issues
-    })
-
-    issues = issues.concat(const_issues).value
-
-    const fn_seed: Issue[] = []
-
-    const fn_issues = loop({ row: 0, issues: fn_seed }, {
-        while: state => state.row < header.private_functions.length,
-        next: state => {
-            state.issues = state.issues.concat(
-                privateFunctionIssues(source, header, header.private_functions[state.row])
-            ).value
-            state.row += 1
-        },
-        return: state => state.issues
-    })
-
-    return issues.concat(fn_issues).value
-}
-
-function privateFunctionIssues(
-    source: u8[],
-    header: Header,
-    fn_item: PrivateFunction
-): Issue[] {
-    const must_follow = (
-        - fn_item.before_default
-        - and !fn_item.c_extern
-        - and header.body.is_not_null
-    )
-
-    const placement: Issue[] = match {
-        must_follow => [{
-            span: fn_item.span,
-            naming: false,
-            message:
-                "private functions must be placed after export default function; run zxc format"
-        }],
-        _ => []
+    if (h.context_name.is_not_null) {
+        push(mut out, nameIssue(source, h.context_name, 1))
     }
 
-    const reserved: Issue? = match {
-        !fn_item.c_extern => reservedFunctionIssue(source, fn_item.name),
+    if (h.context_pattern.is_not_null) {
+        out = out.concat(contextPatternIssues(source, h, h.context_pattern)).value
+    }
+
+    out = loop({ i: 0, j: 0, out }, {
+        while: s => s.i < h.imports.length,
+        next: s => {
+            const item = h.imports[s.i]
+            const kind = match item.kind {
+                ImportKind.Function => fn_kind,
+                ImportKind.Enumeration => NameKind.ImportedValue,
+                _ => type_kind
+            }
+
+            if (s.j < item.count) {
+                const sp = h.import_names[item.first + s.j]
+
+                push(mut s.out, binding({ source, span: sp, kind }))
+                s.j += 1
+            } else {
+                s.j = 0
+                s.i += 1
+            }
+        },
+        return: s => s.out
+    })
+
+    out = loop({ i: 0, out }, {
+        while: s => s.i < h.declarations.length,
+        next: s => {
+            const d = h.declarations[s.i]
+            const kind = d.hook ? fn_kind : type_kind
+
+            push(mut s.out, binding({ source, span: d.name, kind }))
+
+            if (d.type_param_count.is_not_zero) {
+                const empty: u64[] = []
+                const lim = d.first + d.count
+                const m_end = lim < h.member_types.length ? lim : h.member_types.length
+                const roots = match {
+                    d.enumeration => loop({ j: d.first, out: empty }, {
+                        while: m => m.j < m_end,
+                        next: m => {
+                            const mt = h.member_types[m.j]
+
+                            m.out = mt.is_not_null ? m.out.push(mt).value : m.out
+                            m.j += 1
+                        },
+                        return: m => m.out
+                    }),
+                    d.capability || d.hook => empty,
+                    _ => [d.value]
+                }
+                const a = d.type_param_first
+                const b = d.type_param_count
+                const tp = typeParamIssues({
+                    source,
+                    header: h,
+                    first: a,
+                    count: b,
+                    roots
+                })
+
+                extend(mut s.out, tp)
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    out = loop({ i: 0, out }, {
+        while: s => s.i < h.constants.length,
+        next: s => {
+            const sp = h.constants[s.i].name
+
+            push(mut s.out, binding({ source, span: sp, kind: val_kind }))
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return loop({ i: 0, out }, {
+        while: s => s.i < h.private_functions.length,
+        next: s => {
+            extend(mut s.out, privateFunctionIssues(source, h, h.private_functions[s.i]))
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function push(mut out: Issue[], issue: Issue?): void {
+    if (issue.is_not_null) {
+        out = out.push(issue).value
+    }
+}
+
+function extend(mut out: Issue[], extra: Issue[]): void {
+    loop({ k: 0 }, {
+        while: t => t.k < extra.length,
+        next: t => {
+            out = out.push(extra[t.k]).value
+            t.k += 1
+        }
+    })
+}
+
+function spanText(s: u8[], sp: Span): string? {
+    if (sp.end <= sp.start || sp.end > s.length) {
+        return null
+    }
+
+    const [err, text] = try decodeUtf8(borrowU8Range(s, sp.start, sp.end - sp.start))
+
+    return err.is_null ? text : null
+}
+
+function privateFunctionIssues(src: u8[], h: Header, f: PrivateFunction): Issue[] {
+    const empty: Issue[] = []
+    const follow = f.before_default && !f.c_extern
+
+    mut base = empty
+
+    if (follow && h.body.is_not_null) {
+        const msg =
+            "private functions must be placed after export default function; run zxc format"
+
+        base = [{ span: f.span, naming: false, message: msg }]
+    }
+
+    if (!f.c_extern) {
+        push(mut base, nameIssue(src, f.name, 0))
+    }
+
+    const start = f.first_parameter
+    const params = h.private_parameters.slice(start, start + f.parameter_count)
+
+    const p_res = loop({ i: 0, out: base, roots: [f.return_type] }, {
+        while: s => s.i < params.length,
+        next: s => {
+            push(mut s.out, nameIssue(src, params[s.i].name, 1))
+            s.roots = s.roots.push(params[s.i].value).value
+            s.i += 1
+        }
+    })
+
+    if (f.type_param_count.is_zero) {
+        return p_res.out
+    }
+
+    const a = f.type_param_first
+    const b = f.type_param_count
+
+    return p_res.out.concat(
+        typeParamIssues({
+            source: src,
+            header: h,
+            first: a,
+            count: b,
+            roots: p_res.roots
+        })
+    ).value
+}
+
+function nameIssue(src: u8[], span: Span, mode: u8): Issue? {
+    const name = spanText(src, span)
+
+    if (name.is_null) {
+        return null
+    }
+
+    const label = mode.is_zero ? "private function" : "parameter"
+    const res1 = name == "in" || name == "_" || name == "copy"
+    const res2 = name == "loop" || name == "walk" || name == "yield"
+    const res3 = name == "parallel" || name == "match"
+    const is_res = res1 || res2 || res3
+
+    const msg: string? = match {
+        strings.startsWith(name, "$") =>
+            `${label} names starting with '$' are reserved; remove the leading '$'`,
+        mode == 1 && name == "in" =>
+            "parameter name 'in' is reserved for the default export function; choose another name",
+        mode.is_not_zero && name == "_" =>
+            "parameter name '_' is reserved; choose a descriptive name",
+        mode.is_zero && is_res =>
+            `private function name '${name}' is reserved; choose another name`,
         _ => null
     }
 
-    const name_issue: Issue? = match {
-        !fn_item.c_extern && reserved.is_null => binding({
-            source,
-            span: fn_item.name,
-            kind: NameKind.Callable
-        }),
-        _ => reserved
+    if (msg.is_not_null) {
+        return { span, naming: true, message: msg }
     }
 
-    const params = header.private_parameters.slice(
-        fn_item.first_parameter,
-        fn_item.first_parameter + fn_item.parameter_count
-    )
+    const kind = mode.is_zero ? NameKind.Callable : NameKind.Value
 
-    const param_issues = parameterListIssues(source, params, false)
-
-    if (name_issue.is_not_null) {
-        return placement.push(name_issue).value.concat(param_issues).value
-    }
-
-    return placement.concat(param_issues).value
+    return binding({ source: src, span, kind })
 }
 
-function parameterListIssues(
-    source: u8[],
-    params: PrivateParameter[],
-    allow_in: bool
-): Issue[] {
-    const empty: Issue[] = []
-
-    return loop({ row: 0, issues: empty }, {
-        while: state => state.row < params.length,
-        next: state => {
-            const issue = parameterIssue(source, params[state.row].name, allow_in)
-
-            if (issue.is_not_null) {
-                state.issues = state.issues.push(issue).value
-            }
-
-            state.row += 1
-        },
-        return: state => state.issues
-    })
-}
-
-function parameterIssue(source: u8[], span: Span, allow_in: bool): Issue? {
-    const reserved = reservedParameterIssue(source, span, allow_in)
-
-    if (reserved.is_not_null) {
-        return reserved
-    }
-
-    return binding({ source, span, kind: NameKind.Value })
-}
-
-function contextPatternIssues(source: u8[], header: Header, root: u64): Issue[] {
+function contextPatternIssues(src: u8[], h: Header, root: u64): Issue[] {
     const empty: Issue[] = []
     const work: u64[] = [root]
-    const names = header.blocks.names
-    const edges = header.blocks.extra_data
 
-    return loop({ work, issues: empty }, {
-        while: state => state.work.is_not_empty,
-        next: state => {
-            const [rest, row] = state.work.pop()
+    return loop({ work, out: empty }, {
+        while: s => s.work.is_not_empty,
+        next: s => {
+            const [rest, row] = s.work.pop()
 
-            state.work = rest
+            s.work = rest
 
-            if (row.is_not_null && row < names.length) {
-                const node = names[row]
+            if (row.is_not_null && row < h.blocks.names.length) {
+                const n = h.blocks.names[row]
 
-                if (node.kind == PatternKind.Name) {
-                    const { start, end } = node.span
+                if (n.kind == PatternKind.Name) {
+                    const a = n.span.start
+                    const skip = n.span.end == a + 1 && src[a] == ascii_underscore
 
-                    const discarded = (
-                        - end == start + 1
-                        - and source[start] == ascii_underscore
-                    )
-
-                    if (!discarded) {
-                        const issue = parameterIssue(source, node.span, false)
-
-                        if (issue.is_not_null) {
-                            state.issues = state.issues.push(issue).value
-                        }
+                    if (!skip) {
+                        push(mut s.out, nameIssue(src, n.span, 1))
                     }
-                } else if (node.kind != PatternKind.Hole && node.count.is_not_zero) {
-                    state.work = loop({ remaining: node.count, work: state.work }, {
-                        while: push => push.remaining.is_not_zero,
-                        next: push => {
-                            push.remaining -= 1
-
-                            const child: u64 = edges[node.head + push.remaining]
-
-                            push.work = push.work.push(child).value
+                } else if (n.kind != PatternKind.Hole) {
+                    s.work = loop({ rem: n.count, work: s.work }, {
+                        while: p => p.rem.is_not_zero,
+                        next: p => {
+                            p.rem -= 1
+                            p.work =
+                                p.work.push(h.blocks.extra_data[n.head + p.rem]).value
                         },
-                        return: push => push.work
+                        return: p => p.work
                     })
                 }
             }
         },
-        return: state => state.issues
+        return: s => s.out
     })
-}
-
-function reservedFunctionIssue(source: u8[], span: Span): Issue? {
-    const [failure, name] = try decodeUtf8(
-        borrowU8Range(source, span.start, span.end - span.start)
-    )
-
-    if (failure.is_not_null) {
-        return null
-    }
-
-    if (strings.startsWith(name, "$")) {
-        return {
-            span,
-            naming: true,
-            message:
-                "private function names starting with '$' are reserved; remove the leading '$'"
-        }
-    }
-
-    const is_reserved = match name {
-        "in" => true,
-        "_" => true,
-        "copy" => true,
-        "loop" => true,
-        "walk" => true,
-        "yield" => true,
-        "parallel" => true,
-        "match" => true,
-        _ => false
-    }
-
-    if (!is_reserved) {
-        return null
-    }
-
-    return {
-        span,
-        naming: true,
-        message: `private function name '${name}' is reserved; choose another name`
-    }
-}
-
-function reservedParameterIssue(source: u8[], span: Span, allow_in: bool): Issue? {
-    const [failure, name] = try decodeUtf8(
-        borrowU8Range(source, span.start, span.end - span.start)
-    )
-
-    if (failure.is_not_null) {
-        return null
-    }
-
-    const message: string? = match {
-        !allow_in && name == "in" =>
-            "parameter name 'in' is reserved for the default export function; choose another name",
-        name == "_" => "parameter name '_' is reserved; choose a descriptive name",
-        strings.startsWith(name, "$") =>
-            "parameter names starting with '$' are reserved; remove the leading '$'",
-        _ => null
-    }
-
-    if (message.is_null) {
-        return null
-    }
-
-    return { span, naming: true, message }
 }

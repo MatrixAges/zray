@@ -3,12 +3,15 @@ import encoding from "std:encoding"
 import { ImportKind } from "@frontend/parser/imports"
 import { resolveDefImport } from "^analysis/state_hooks/listener_plan"
 
+import validateGenerator from "./validate_generator"
+
 import type { Span } from "@frontend/lexer"
 import type { Import } from "@frontend/parser/imports"
 import type {
     BatchInput,
     Declarations,
     GenImportBinding,
+    GenSkip,
     SpecialEntry,
     SpecialStepOut,
     StateDefInfo,
@@ -20,6 +23,8 @@ export type Input = BatchInput
 export type Output = {
     state_matches: StateDefMatch[],
     gen_imports: GenImportBinding[],
+    gen_exports: GenImportBinding[],
+    gen_skips: GenSkip[],
     failed_row?: u64,
     message?: string
 }
@@ -27,6 +32,7 @@ export type Output = {
 export default function (in: Input): Output {
     const empty_matches: StateDefMatch[] = []
     const empty_gens: GenImportBinding[] = []
+    const empty_skips: GenSkip[] = []
     const no_row: u64? = null
     const no_msg: string? = null
 
@@ -36,6 +42,8 @@ export default function (in: Input): Output {
         return {
             state_matches: empty_matches,
             gen_imports: empty_gens,
+            gen_exports: empty_gens,
+            gen_skips: empty_skips,
             failed_row: no_row,
             message: no_msg
         }
@@ -45,6 +53,8 @@ export default function (in: Input): Output {
         pos: 0,
         matches: empty_matches,
         gens: empty_gens,
+        gen_exports: empty_gens,
+        skips: empty_skips,
         failed_row: no_row,
         message: no_msg
     }, {
@@ -59,7 +69,7 @@ export default function (in: Input): Output {
                     decl,
                     { decls: in.declarations, defs: special.state_defs }
                 ),
-                _ => handleGenerator(entry, decl, in.declarations)
+                _ => validateGenerator({ entry, decl, decls: in.declarations })
             }
 
             if (step.message.is_not_null) {
@@ -68,12 +78,16 @@ export default function (in: Input): Output {
             } else {
                 st.matches = st.matches.concat(step.matches).value
                 st.gens = st.gens.concat(step.gens).value
+                st.gen_exports = st.gen_exports.concat(step.gen_exports).value
+                st.skips = st.skips.concat(step.skips).value
                 st.pos += 1
             }
         },
         return: st => ({
             state_matches: st.matches,
             gen_imports: st.gens,
+            gen_exports: st.gen_exports,
+            gen_skips: st.skips,
             failed_row: st.failed_row,
             message: st.message
         })
@@ -87,22 +101,37 @@ function handleStateDef(
 ): SpecialStepOut {
     const empty_m: StateDefMatch[] = []
     const empty_g: GenImportBinding[] = []
+    const empty_s: GenSkip[] = []
     const invalid = "cannot import .store.rx directly from ZX; use .state.zx"
 
     if (entry.target_idx >= ctx.defs.length) {
-        return { matches: empty_m, gens: empty_g, message: invalid }
+        return {
+            matches: empty_m,
+            gens: empty_g,
+            gen_exports: empty_g,
+            skips: empty_s,
+            message: invalid
+        }
     }
 
     const def = ctx.defs[entry.target_idx]
 
     if (def.empty) {
-        return { matches: empty_m, gens: empty_g, message: invalid }
+        return {
+            matches: empty_m,
+            gens: empty_g,
+            gen_exports: empty_g,
+            skips: empty_s,
+            message: invalid
+        }
     }
 
     if (decl.exported) {
         return {
             matches: empty_m,
             gens: empty_g,
+            gen_exports: empty_g,
+            skips: empty_s,
             message: "re-exporting a state slice is not supported"
         }
     }
@@ -111,15 +140,17 @@ function handleStateDef(
         return {
             matches: empty_m,
             gens: empty_g,
+            gen_exports: empty_g,
+            skips: empty_s,
             message: "namespace import of a state module is not supported"
         }
     }
 
     const is_default = decl.kind == ImportKind.Function
-    const empty_s: string[] = []
+    const empty_s_names: string[] = []
 
     const orig_names = match {
-        is_default => empty_s,
+        is_default => empty_s_names,
         _ => extractNames(ctx.decls.source, ctx.decls.originals, decl)
     }
 
@@ -140,7 +171,13 @@ function handleStateDef(
     })
 
     if (!resolved.ok) {
-        return { matches: empty_m, gens: empty_g, message: resolved.error_message }
+        return {
+            matches: empty_m,
+            gens: empty_g,
+            gen_exports: empty_g,
+            skips: empty_s,
+            message: resolved.error_message
+        }
     }
 
     const no_msg: string? = null
@@ -154,72 +191,8 @@ function handleStateDef(
             local_name: m.local_name
         })).value,
         gens: empty_g,
-        message: no_msg
-    }
-}
-
-function handleGenerator(
-    entry: SpecialEntry,
-    decl: Import,
-    decls: Declarations
-): SpecialStepOut {
-    const empty_m: StateDefMatch[] = []
-    const empty_g: GenImportBinding[] = []
-    const first = decl.first
-    const count = decl.count
-
-    const reexports_default = loop({ pos: 0, found: false }, {
-        while: c => !c.found && c.pos < count,
-        next: c => {
-            const sp = decls.originals[first + c.pos]
-
-            if (sliceSpan(decls.source, sp) == "default") {
-                c.found = true
-            }
-
-            c.pos += 1
-        },
-        return: c => c.found
-    })
-
-    const is_fn = decl.kind == ImportKind.Function
-    const bad_export = decl.exported && (is_fn || reexports_default)
-
-    if (bad_export) {
-        return {
-            matches: empty_m,
-            gens: empty_g,
-            message: "re-exporting a generator function is not supported"
-        }
-    }
-
-    const no_msg: string? = null
-
-    if (!is_fn) {
-        return { matches: empty_m, gens: empty_g, message: no_msg }
-    }
-
-    if (decl.wildcard) {
-        return {
-            matches: empty_m,
-            gens: empty_g,
-            message: "namespace import of a generator module is not supported"
-        }
-    }
-
-    if (count != 1) {
-        return {
-            matches: empty_m,
-            gens: empty_g,
-            message: "default generator import requires one binding"
-        }
-    }
-
-    const name = sliceSpan(decls.source, decls.names[first])
-
-    return {
-        matches: empty_m,
-        gens: [{ name, module_idx: entry.target_idx }],
+        gen_exports: empty_g,
+        skips: empty_s,
         message: no_msg
     }
 }

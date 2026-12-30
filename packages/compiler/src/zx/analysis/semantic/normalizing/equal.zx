@@ -25,6 +25,24 @@ export default function (in: Input): Output {
         return true
     }
 
+    if (source.kind == Kind.TypeParam) {
+        return (
+            - source.first == target.first
+            - and source.second == target.second
+            - and source.label == target.label
+        )
+    }
+
+    if (source.kind == Kind.TypeTemplate) {
+        const first = reference({ mapping: in.mapping, id: source.first }) == target.first
+
+        return (
+            - first
+            - and source.second == target.second
+            - and source.label == target.label
+        )
+    }
+
     const condition = (
         match source.kind {
             Kind.Optional => true,

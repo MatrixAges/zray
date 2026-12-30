@@ -5,7 +5,7 @@ import { Keyword, Kind, Symbol } from "@frontend/lexer"
 import parseOne from "./parse_one"
 import tokenAt from "./token"
 
-import type { Diagnostic, Token } from "@frontend/lexer"
+import type { Diagnostic, Span, Token } from "@frontend/lexer"
 import type { BlockTree } from "../../body"
 import type { ExprTree, TypeState } from "../../expressions/state"
 import type { PrivateFunction, PrivateParameter } from "../../syntax/model"
@@ -17,6 +17,7 @@ export type Input = Context & {
     blocks: BlockTree,
     private_functions: PrivateFunction[],
     private_parameters: PrivateParameter[],
+    type_params: Span[],
     index: u64,
     before_default: bool,
     enabled: bool
@@ -38,6 +39,7 @@ export default function (in: Input): Output {
         blocks: in.blocks,
         private_functions: in.private_functions,
         private_parameters: in.private_parameters,
+        type_params: in.type_params,
         index: in.index,
         diagnostic: empty
     }

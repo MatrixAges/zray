@@ -31,75 +31,89 @@ export default function (in: Input): Output {
             const id = in.order[current.pos]
             const index: u64 = id
             const target = kind(in.source.types.kinds[index])
-            const named = isNamed(target)
-            const string = (
-                - target == Kind.Scalar
-                - and in.source.types.first[index] == scalar_string
+            const is_generic = (
+                - target == Kind.TypeParam
+                - or target == Kind.TypeTemplate
             )
-            const count = span({ target, named, string })
 
-            const base =
-                in.source.base + current.expressions.tags.length
-            const end = base + count
-
-            if (end > max_u32) {
-                current.valid = false
-            } else {
-                const start = integers.narrow(base)
-                const value = integers.narrow(end - 1)
-                const layout = named ? start + named_layout_offset : value
-
-                const needs_first = match target {
-                    Kind.Optional => true,
-                    Kind.List => true,
-                    Kind.Task => true,
-                    Kind.Set => true,
-                    Kind.Vector => true,
-                    Kind.Atomic => true,
-                    Kind.AlignedSlice => true,
-                    Kind.FixedArray => true,
-                    Kind.Map => true,
-                    _ => false
-                }
-
-                const child = match {
-                    needs_first => lookupChild({
-                        cached: in.source.cached,
-                        sparse_ids: in.source.sparse_ids,
-                        sparse_values: in.source.sparse_values,
-                        entries: current.entries,
-                        id: in.source.types.first[index]
-                    }),
-                    _ => 0
-                }
-
-                const second_child = match {
-                    target == Kind.Map => lookupChild({
-                        cached: in.source.cached,
-                        sparse_ids: in.source.sparse_ids,
-                        sparse_values: in.source.sparse_values,
-                        entries: current.entries,
-                        id: in.source.types.second[index]
-                    }),
-                    _ => 0
-                }
-
-                current.expressions = emit({
-                    table: current.expressions,
-                    source: in.source,
-                    index,
-                    target,
-                    child,
-                    second_child,
-                    start
-                })
-
+            if (is_generic) {
                 current.entries = current.entries.push({
                     request: { id, mode: Mode.Abi },
-                    value,
-                    layout
+                    value: 0,
+                    layout: 0
                 }).value
                 current.pos += 1
+            } else {
+                const named = isNamed(target)
+                const string = (
+                    - target == Kind.Scalar
+                    - and in.source.types.first[index] == scalar_string
+                )
+                const count = span({ target, named, string })
+
+                const base =
+                    in.source.base + current.expressions.tags.length
+                const end = base + count
+
+                if (end > max_u32) {
+                    current.valid = false
+                } else {
+                    const start = integers.narrow(base)
+                    const value = integers.narrow(end - 1)
+                    const layout = named ? start + named_layout_offset : value
+
+                    const needs_first = match target {
+                        Kind.Optional => true,
+                        Kind.List => true,
+                        Kind.Task => true,
+                        Kind.Set => true,
+                        Kind.Vector => true,
+                        Kind.Atomic => true,
+                        Kind.AlignedSlice => true,
+                        Kind.FixedArray => true,
+                        Kind.Map => true,
+                        _ => false
+                    }
+
+                    const child = match {
+                        needs_first => lookupChild({
+                            cached: in.source.cached,
+                            sparse_ids: in.source.sparse_ids,
+                            sparse_values: in.source.sparse_values,
+                            entries: current.entries,
+                            id: in.source.types.first[index]
+                        }),
+                        _ => 0
+                    }
+
+                    const second_child = match {
+                        target == Kind.Map => lookupChild({
+                            cached: in.source.cached,
+                            sparse_ids: in.source.sparse_ids,
+                            sparse_values: in.source.sparse_values,
+                            entries: current.entries,
+                            id: in.source.types.second[index]
+                        }),
+                        _ => 0
+                    }
+
+                    current.expressions = emit({
+                        table: current.expressions,
+                        source: in.source,
+                        index,
+                        target,
+                        child,
+                        second_child,
+                        start
+                    })
+
+                    current.entries = current.entries.push({
+                        request: { id, mode: Mode.Abi },
+                        value,
+                        layout
+                    }).value
+                    current.pos += 1
+                }
             }
         },
         return: current => current.pick("expressions", "entries", "valid")

@@ -16,7 +16,8 @@ export type Input = Request.Omit(
     "members",
     "signatures",
     "namespace_callable",
-    "member_intrinsics"
+    "member_intrinsics",
+    "generator_names"
 ) & {
     exports: NamedRows,
     constants: TextColumn,
@@ -26,9 +27,11 @@ export type Input = Request.Omit(
     members?: Members,
     reexports?: ReexportRows,
     generator_module?: u64,
+    generator_export_names?: TextColumn,
+    generator_export_modules: u32[],
     type_labels: TextColumn,
     existing_imports?: ExistingImports
 }
 
 export type Outcome = Result.Pick("message", "start", "end") &
-    Published & { reexports: ReexportMember[], generator_import?: GeneratorImport }
+    Published & { reexports: ReexportMember[], generator_imports: GeneratorImport[] }

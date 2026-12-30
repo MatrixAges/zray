@@ -1,0 +1,163 @@
+import findAlias from "./alias"
+import contains from "./contains"
+import fail from "./fail"
+import frame from "./frame"
+import { Operation } from "./model"
+import replace from "./replace"
+import { count, indexedFind as indexed, node } from "./source"
+
+import type { Index } from "core/bytes/index"
+import type { Frame, State } from "./model"
+import type { Entry } from "./source"
+
+export type Input = {
+    state: State,
+    declaration_index: Index,
+    declared: Entry,
+    name: string,
+    head: Frame,
+    is_tagged: bool
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { state, declaration_index, declared, name, head, is_tagged } = in
+
+    if (declared.c_extern) {
+        return fail({
+            state,
+            code: "type_mismatch",
+            message: "extern \"c\" type declarations cannot be generic",
+            name: declared.name
+        })
+    }
+
+    const params = declared.type_params
+    const aliases = state.context.aliases
+    const alias_end = aliases.row_count + aliases.names.length
+    const decl_count = count(state.context.source)
+    const empty_names: string[] = []
+
+    const checked = loop({
+        pos: 0,
+        names: empty_names,
+        code: "",
+        message: "",
+        bad: declared.name
+    }, {
+        while: st => st.message.is_empty && st.pos < params.length,
+        next: st => {
+            const param = params[st.pos]
+
+            if (!isPascalCase(param.text)) {
+                st.code = "name"
+                st.message = `type parameter '${param.text}' must be PascalCase`
+                st.bad = param
+            } else if (contains({ names: st.names, name: param.text })) {
+                st.code = "name"
+                st.message = `duplicate type parameter '${param.text}'`
+                st.bad = param
+            } else {
+                const alias = findAlias({ aliases, name: param.text, end: alias_end })
+                const local = indexed([declaration_index, param.text, decl_count])
+
+                if (alias.is_not_null || local.found) {
+                    st.code = "name"
+                    st.message =
+                        `type parameter '${param.text}' shadows an existing type`
+                    st.bad = param
+                } else {
+                    st.names = st.names.push(param.text).value
+                }
+            }
+
+            st.pos += 1
+        }
+    })
+
+    if (checked.message.is_not_empty) {
+        return fail({
+            state: { ...state, declaration_index },
+            code: checked.code,
+            message: checked.message,
+            name: checked.bad
+        })
+    }
+
+    const value = node({ source: state.context.source, reference: declared.value })
+    const prev_params = state.context.type_params
+    const prev_mark = state.scratch.names.length
+    const with_prev = state.scratch.names.concat(prev_params).value
+    const fields_mark = with_prev.length
+    const next_names = with_prev.concat(checked.names).value
+
+    const finish_frame: Frame = {
+        ...head,
+        operation: Operation.FinishGeneric,
+        reference: declared.value,
+        declaration: declared.name,
+        index: prev_params.length,
+        count: params.length,
+        fields: fields_mark,
+        align_start: prev_mark
+    }
+
+    const entered = replace({
+        state: {
+            ...state,
+            declaration_index,
+            context.type_params: checked.names,
+            scratch.names: next_names,
+            active: state.active.push(name).value
+        },
+        frame: finish_frame
+    })
+
+    const raw_body = frame({
+        operation: is_tagged ? Operation.TaggedUnion : Operation.Node,
+        name: { text: "", start: 0, end: 0 },
+        reference: declared.value
+    })
+
+    const body_frame = match is_tagged {
+        true => {
+            ...raw_body,
+            declaration: declared.name,
+            count: value.count,
+            position: value.position,
+            children: entered.scratch.types.length,
+            fields: entered.scratch.names.length,
+            align_start: entered.scratch.alignments.length
+        },
+        _ => raw_body
+    }
+
+    return { ...entered, frames: entered.frames.push(body_frame).value }
+}
+
+function isPascalCase(text: string): bool {
+    if (text.is_empty) {
+        return false
+    }
+
+    const first = text[0]
+
+    if (first < 'A' || first > 'Z') {
+        return false
+    }
+
+    return loop({ pos: 1, ok: true }, {
+        while: st => st.ok && st.pos < text.length,
+        next: st => {
+            const ch = text[st.pos]
+            const is_upper = ch >= 'A' && ch <= 'Z'
+            const is_lower = ch >= 'a' && ch <= 'z'
+            const is_digit = ch >= '0' && ch <= '9'
+
+            st.ok = is_upper || is_lower || is_digit
+            st.pos += 1
+        },
+        return: st => st.ok
+    })
+}

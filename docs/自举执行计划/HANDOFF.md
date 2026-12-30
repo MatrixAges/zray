@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-691.md](waves/wave-691.md)：新增 `redundant-manual-ref-dispose-try` 语义提示（含 `OptionalValue` 解包与 `is_owned_ref_dispose.zx` 拆分）并同步 5 份仓内规范文档（未触碰 `packages/website/`），`test-semantic-lint`（`pitfalls_test 53/53`）、`test-doc-examples`（`6/6`）与 `test-shortcut-lint` 全绿，收口 `[x] SR-1..4`。
+- [wave-692.md](waves/wave-692.md)：完成 `LG-1`（`Kind.TypeParam`/`Kind.TypeTemplate`、泛型类型与函数头解析、载荷泛型 `enum`、具名多参/零参默认导出、纯 ZX/混合 RX Barrel `Seq`/`Cursor` 再导出及 `zxc lint`/`format` 检查），`compiler test`、`test-lg1`（4/4）、`test-generators`（29/29）、`test-state`（149/149）、`test-zx-import-order`（141/141 CLI + lib + rt）、`test-semantic-lint`/`test-shortcut-lint`/`test-rx-inference` 与 `AUDIT=PASS`/`REPO_RULES=PASS` 全绿。
 
 ## Next Queue
 
-1. **`LG-1..4`（[zx_lightweight_generics_plan.md](../../zx_lightweight_generics_plan.md)，不含官网）**：ZX 极简泛型（仅类型/函数定义头带 `<T>`、具名多参/零参默认导出、100% 双向自动推导、零 Trait/`where`）与 Barrel `Seq`/`Cursor` 再导出，先行规划 `plan-692.md`。
+1. **`LG-2..4`（[zx_lightweight_generics_plan.md](../../zx_lightweight_generics_plan.md)，不含官网）**：`LG-1` 已完成；下一步规划 `plan-693.md` 实施 `LG-2`（刚性模板预检、`.zxcir` 跨包模板序列化、双向类型合一 `unify` 与全局去重单态化），随后 `LG-3` 晋升新 `stage0`、`LG-4` 文档同步收口 `AR-14`。
 2. **`KIT-1..7` / `GS-1..4` / `DX-97..101` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

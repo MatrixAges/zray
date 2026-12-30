@@ -124,14 +124,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const output_res = match {
-        syntax.default_return_type.is_zero => {
-            types: input_res.types,
-            id: scalar_void,
-            diagnostic: empty_diag
-        },
-        _ => resolveRef(input_res.types, syntax.default_return_type - 1)
-    }
+    const output_res = resolveOutput(syntax, input_res.types)
 
     if (output_res.diagnostic.message.is_not_empty) {
         return {
@@ -160,6 +153,40 @@ export default function (in: Input): Output {
         mut_mask,
         diagnostic: cap_diag
     }
+}
+
+function resolveOutput(
+    syntax: Program,
+    types: Types
+): { types: Types, id: u32, diagnostic: Diagnostic } {
+    const gen_ret = syntax.generator_return_type
+    const is_gen = syntax.generator || gen_ret.is_not_null
+
+    if (is_gen && gen_ret.is_not_null) {
+        const ret_node = syntax.types.nodes[gen_ret]
+
+        const child: u64 = match {
+            syntax.generator || ret_node.count.is_zero => ret_node.child,
+            _ => syntax.types.extra_data[ret_node.head]
+        }
+
+        return resolveRef(types, child)
+    }
+
+    if (syntax.default_return_type.is_zero) {
+        return {
+            types,
+            id: scalar_void,
+            diagnostic: {
+                code: "",
+                message: "",
+                start: 0,
+                end: 0
+            }
+        }
+    }
+
+    return resolveRef(types, syntax.default_return_type - 1)
 }
 
 function resolveRef(

@@ -1,3 +1,4 @@
+import strings from "std:string"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -15,6 +16,7 @@ import { NameKind } from "../../source/state/model"
 import { named } from "../../types"
 import { lookup as injected, matches } from "../injected"
 
+import type { Tables } from "core/type_table/model"
 import type { Search } from "^analysis/semantic/types"
 import type { Request } from "../request"
 
@@ -128,6 +130,17 @@ export default function (in: Input): Output {
             return { ...type_id, type_only }
         }
 
+        if (type_id.found && matched_kind == Kind.TypeTemplate) {
+            const resolved = resolveTemplateUnion(tables, type_id.id, in.expected)
+
+            if (resolved.is_not_null) {
+                const names = in.source.type_only_imports
+                const type_only = names.is_not_null && names.includes(root.text)
+
+                return { found: true, id: resolved, type_only }
+            }
+        }
+
         if (!type_id.found && root.text == memory_order_label) {
             const mo = findMemoryOrder(tables)
 
@@ -176,6 +189,14 @@ export default function (in: Input): Output {
         - or candidate_kind == Kind.TaggedUnion
     )
 
+    if (candidate.found && candidate_kind == Kind.TypeTemplate) {
+        const resolved = resolveTemplateUnion(tables, candidate.id, in.expected)
+
+        if (resolved.is_not_null) {
+            return { found: true, id: resolved, type_only: false }
+        }
+    }
+
     return match {
         (
             - candidate.found
@@ -183,4 +204,37 @@ export default function (in: Input): Output {
         ) => { found: true, id: candidate.id, type_only: false },
         _ => missing
     }
+}
+
+function resolveTemplateUnion(tables: Tables, id: u32, expected: u32?): u32? {
+    const tpl = row({ tables, id })
+
+    if (tpl.kind != Kind.TypeTemplate) {
+        return null
+    }
+
+    const body = row({ tables, id: tpl.first })
+
+    if (body.kind != Kind.TaggedUnion) {
+        return null
+    }
+
+    if (expected.is_not_null) {
+        const exp0 = row({ tables, id: expected })
+        const exp_id = exp0.kind == Kind.Optional ? exp0.first : expected
+        const exp = row({ tables, id: exp_id })
+        const prefix = `${body.label}<`
+
+        const matches_tpl = (
+            - exp.kind == Kind.TaggedUnion
+            - and exp.second == body.second
+            - and strings.startsWith(exp.label, prefix)
+        )
+
+        if (matches_tpl) {
+            return exp_id
+        }
+    }
+
+    return id
 }

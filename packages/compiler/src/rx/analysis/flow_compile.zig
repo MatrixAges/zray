@@ -969,6 +969,7 @@ pub const ParallelTask = struct {
                 .map => try stack.appendSlice(temp, &.{ first, second }),
                 .tuple, .tagged_union => for (0..second) |k| if (first + k < types.children.len) try stack.append(temp, types.children[first + k]),
                 .object => for (0..second) |k| if (first + k < types.field_types.len) try stack.append(temp, types.field_types[first + k]),
+                .type_param, .type_template => {},
                 else => {},
             }
         }

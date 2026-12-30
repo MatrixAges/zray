@@ -70,6 +70,9 @@ export default function (in: Input): Output {
             member_types: decls.declarations.member_types,
             private_functions: in.privates.private_functions,
             private_parameters: in.privates.private_parameters,
+            type_params: info.type_params,
+            default_type_param_first: info.default_type_param_first,
+            default_type_param_count: info.default_type_param_count,
             function_start: info.start,
             function_name: info.name,
             generator: info.generator,
@@ -84,6 +87,7 @@ export default function (in: Input): Output {
             ...base_header,
             body: in.privates.blocks,
             control.generator: info.generator,
+            control.is_named_default: info.name.is_not_null,
             control.output_seq_type: output_seq_type
         }
     }

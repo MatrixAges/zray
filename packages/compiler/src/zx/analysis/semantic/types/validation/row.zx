@@ -78,6 +78,23 @@ export default function (in: Input): Output {
         return first.is_zero && second.is_zero
     }
 
+    if (type_kind == Kind.TypeParam) {
+        return (
+            - first < 4
+            - and second.is_zero
+            - and in.table.labels[in.index].is_not_empty
+        )
+    }
+
+    if (type_kind == Kind.TypeTemplate) {
+        return (
+            - first < in.table.kinds.length
+            - and second >= 1
+            - and second <= 4
+            - and in.table.labels[in.index].is_not_empty
+        )
+    }
+
     if (type_kind == Kind.NativeReference) {
         const valid_name = checkName({
             name: in.table.labels[in.index],

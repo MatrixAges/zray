@@ -1,5 +1,7 @@
 import cache from "./cache"
 import current from "./current"
+import finishGeneric from "./finish_generic"
+import instantiate from "./instantiate"
 import intersect from "./intersect"
 import map from "./map"
 import { Operation } from "./model"
@@ -21,6 +23,7 @@ export default function (in: Input): Output {
     return match current(in.frames).operation {
         Operation.Name => name(in),
         Operation.FinishName => cache(in),
+        Operation.FinishGeneric => finishGeneric(in),
         Operation.Node => node(in),
         Operation.Wrap => wrap(in),
         Operation.Tuple => tuple(in),
@@ -28,6 +31,7 @@ export default function (in: Input): Output {
         Operation.Select => select(in),
         Operation.Intersect => intersect(in),
         Operation.Map => map(in),
+        Operation.Instantiate => instantiate(in),
         _ => object(in)
     }
 }

@@ -1,0 +1,125 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import current from "./current"
+import fail from "./fail"
+import frame from "./frame"
+import instantiateTemplate from "./instantiate_template"
+import { Operation } from "./model"
+import replace from "./replace"
+import { item, node } from "./source"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const head = current(in.frames)
+
+    if (!head.waiting) {
+        const tpl_id = in.result
+
+        const tpl = row({
+            tables: { base: in.context.base, delta: in.delta },
+            id: tpl_id
+        })
+
+        if (tpl.kind != Kind.TypeTemplate) {
+            return fail({
+                state: in,
+                code: "type_mismatch",
+                message: `type '${head.name.text}' is not generic`,
+                name: head.name
+            })
+        }
+
+        if (head.count != tpl.second) {
+            return fail({
+                state: in,
+                code: "type_mismatch",
+                message:
+                    `generic type '${head.name.text}' expects ${tpl.second} type argument(s)`,
+                name: head.name
+            })
+        }
+
+        const app = node({ source: in.context.source, reference: head.reference })
+
+        const first_arg = match app.count.is_zero {
+            true => { value: app.child, next: 0 },
+            _ => item({
+                source: in.context.source,
+                position: head.position,
+                reference: head.reference
+            })
+        }
+
+        const next_state = replace({
+            state: in,
+            frame: {
+                ...head,
+                template_id: tpl_id,
+                waiting: true,
+                index: 0,
+                position: first_arg.next
+            }
+        })
+
+        const child = frame({
+            operation: Operation.Node,
+            name: { text: "", start: 0, end: 0 },
+            reference: first_arg.value
+        })
+
+        return { ...next_state, frames: next_state.frames.push(child).value }
+    }
+
+    const updated_types = in.scratch.types.push(in.result).value
+    const next_index = head.index + 1
+
+    if (next_index < head.count) {
+        const next_arg = item({
+            source: in.context.source,
+            position: head.position,
+            reference: head.reference
+        })
+
+        const next_state = replace({
+            state: { ...in, scratch.types: updated_types },
+            frame: { ...head, index: next_index, position: next_arg.next }
+        })
+
+        const child = frame({
+            operation: Operation.Node,
+            name: { text: "", start: 0, end: 0 },
+            reference: next_arg.value
+        })
+
+        return { ...next_state, frames: next_state.frames.push(child).value }
+    }
+
+    const args = updated_types.slice(head.children, updated_types.length)
+    const clean_types = updated_types.slice(0, head.children)
+
+    const inst = instantiateTemplate({
+        base: in.context.base,
+        base_index: in.context.base_index,
+        delta: in.delta,
+        delta_index: in.delta_index,
+        template_id: head.template_id,
+        args,
+        name: head.name
+    })
+
+    return {
+        ...in,
+        delta: inst.delta,
+        delta_index: inst.delta_index,
+        scratch.types: clean_types,
+        result: inst.id,
+        diagnostic: inst.diagnostic,
+        frames: in.frames.pop().value
+    }
+}

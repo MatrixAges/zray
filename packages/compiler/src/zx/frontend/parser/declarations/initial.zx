@@ -14,11 +14,13 @@ export default function (in: Input): Output {
     const declarations: Declaration[] = []
     const members: Span[] = []
     const member_types: u64?[] = []
+    const type_params: Span[] = []
 
     return {
         declarations,
         members,
         member_types,
+        type_params,
         types: typeInitial(in),
         control: {
             phase: Phase.Start,
@@ -43,6 +45,8 @@ export default function (in: Input): Output {
             c_extern: false,
             first: 0,
             count: 0,
+            type_param_first: 0,
+            type_param_count: 0,
             type_diagnostic: false,
             diagnostic: {
                 code: "",

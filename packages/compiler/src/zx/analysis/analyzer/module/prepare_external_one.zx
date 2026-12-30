@@ -42,7 +42,8 @@ export default function (in: Input): Output {
                 types: ext.syntax.types,
                 declarations: ext.syntax.declarations,
                 members: ext.syntax.members,
-                member_types: ext.syntax.member_types
+                member_types: ext.syntax.member_types,
+                type_params: ext.syntax.type_params
             },
             native: null
         },
@@ -56,6 +57,7 @@ export default function (in: Input): Output {
             ids: []
         },
         visiting: [],
+        type_params: [],
         native_interface: false
     }
 
@@ -97,7 +99,8 @@ export default function (in: Input): Output {
         base: priv_gens,
         names: ext.gen_import_names,
         targets: ext.gen_import_targets,
-        ext_mods: in.ext_mods
+        ext_mods: in.ext_mods,
+        tables: { base: next_types.context.base, delta: next_types.delta }
     })
 
     const priv_tuples = collectTuples(ext.private_bindings, res_privs.signatures)

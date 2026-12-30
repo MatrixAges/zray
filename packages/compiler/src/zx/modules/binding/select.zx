@@ -68,7 +68,15 @@ export default function (in: Input): Output {
                 members
             })
 
-            if (!wildcard || original.is_not_empty) {
+            const skip_generator = (
+                - !namespace
+                - and !wildcard
+                - and request.generator_names.is_not_null
+                - and request.generator_names.includes(original)
+            )
+            const skip_wildcard = wildcard && original.is_empty
+
+            if (!skip_generator && !skip_wildcard) {
                 const cap_method = strings.startsWith(original, capability_method_prefix)
                 const cap_ns_or_wildcard = (
                     - cap_method
@@ -215,10 +223,16 @@ export default function (in: Input): Output {
                                             ),
                                             _ => Kind.Scalar
                                         }
-                                        const enum_or_union = (
-                                            - target_kind == Kind.Enumeration
-                                            - or target_kind == Kind.TaggedUnion
-                                        )
+                                        const enum_or_union = match target_kind {
+                                            Kind.Enumeration => true,
+                                            Kind.TaggedUnion => true,
+                                            Kind.TypeTemplate => isTemplateUnion(
+                                                request.type_firsts,
+                                                request.type_kinds,
+                                                type_id
+                                            ),
+                                            _ => false
+                                        }
                                         const type_only = !value_import
                                         const allowed = (
                                             - request.reexport
@@ -324,4 +338,18 @@ function findCapMethod(
         },
         return: cur => ({ found: cur.found, ambiguous: cur.ambiguous })
     })
+}
+
+function isTemplateUnion(firsts: u32[], kinds: u8[], id: u64): bool {
+    if (id >= firsts.length) {
+        return false
+    }
+
+    const body_id: u64 = firsts[id]
+
+    if (body_id >= kinds.length) {
+        return false
+    }
+
+    return kind(kinds[body_id]) == Kind.TaggedUnion
 }

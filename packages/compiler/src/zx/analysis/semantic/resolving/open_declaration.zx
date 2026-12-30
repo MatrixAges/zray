@@ -8,6 +8,7 @@ import enumeration from "./enumeration"
 import fail from "./fail"
 import frame from "./frame"
 import { Operation } from "./model"
+import openGeneric from "./open_generic"
 import recursiveDecl from "./recursive_decl"
 import replace from "./replace"
 import shellReserve from "./shell_reserve"
@@ -35,6 +36,18 @@ export default function (in: Input): Output {
     const is_c_extern = declared.c_extern
     const is_enum = value.kind == NodeKind.Enumeration
     const is_obj = value.kind == NodeKind.Object
+    const is_tagged = value.kind == NodeKind.TaggedUnion
+
+    if (declared.type_params.is_not_empty) {
+        return openGeneric({
+            state: in.state,
+            declaration_index: in.declaration_index,
+            declared,
+            name,
+            head,
+            is_tagged
+        })
+    }
 
     if (is_c_extern && !is_enum) {
         if (!is_obj) {
@@ -51,8 +64,6 @@ export default function (in: Input): Output {
         is_c_extern => strings.join("", [c_abi_label_prefix, declared.name.text]),
         _ => ""
     }
-
-    const is_tagged = value.kind == NodeKind.TaggedUnion
 
     const is_recursive_object = match {
         !is_obj => false,

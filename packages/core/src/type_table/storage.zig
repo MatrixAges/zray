@@ -75,6 +75,8 @@ pub fn append(self: *Self, allocator: std.mem.Allocator, value: @import("root.zi
         .vector => |v| @backingInt(v.element),
         .aligned_slice => |s| @backingInt(s.element),
         .fixed_array => |a| @backingInt(a.element),
+        .type_param => |p| p.ordinal,
+        .type_template => |t| @backingInt(t.body),
         .object, .tagged_union => @intCast(self.field_types.items.len),
         .tuple => @intCast(self.children.items.len),
         .error_set, .enumeration => @intCast(self.names.items.len),
@@ -90,13 +92,21 @@ pub fn append(self: *Self, allocator: std.mem.Allocator, value: @import("root.zi
         .vector => |v| v.lanes,
         .aligned_slice => |s| s.alignment,
         .fixed_array => |a| a.length,
+        .type_template => |t| t.param_count,
         else => 0,
     };
 
     self.kinds.appendAssumeCapacity(@intCast(@backingInt(value)));
     self.first.appendAssumeCapacity(first);
     self.second.appendAssumeCapacity(second);
-    self.labels.appendAssumeCapacity(value.nominalName() orelse "");
+
+    const label = switch (value) {
+        .type_param => |p| p.name,
+        .type_template => |t| t.name,
+        else => value.nominalName() orelse "",
+    };
+
+    self.labels.appendAssumeCapacity(label);
     self.field_names.appendSliceAssumeCapacity(fields.names);
     self.field_types.appendSliceAssumeCapacity(fields.types);
     for (children) |child| self.children.appendAssumeCapacity(@backingInt(child));

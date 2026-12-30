@@ -1,0 +1,117 @@
+import { decodeUtf8 } from "std:encoding"
+import { borrowU8Range } from "memory"
+
+import { TypeKind } from "@/syntax/model"
+
+import { NameKind } from "../../naming"
+import binding from "./binding"
+
+import type { Span } from "../../source"
+import type { Header, Issue } from "./model"
+
+export type Input = {
+    source: u8[],
+    header: Header,
+    first: u64,
+    count: u64,
+    roots: u64[]
+}
+
+export type Output = Issue[]
+
+export default function (in: Input): Output {
+    const { source: src, header: h, first, count, roots } = in
+    const { nodes, fields, extra_data: extra } = h.types
+
+    const empty_names: string[] = []
+
+    const used = loop({ work: roots, names: empty_names }, {
+        while: s => s.work.is_not_empty,
+        next: s => {
+            const [rest, row] = s.work.pop()
+
+            s.work = rest
+
+            if (row.is_not_null && row < nodes.length) {
+                const n = nodes[row]
+                const k = n.kind
+
+                if (k == TypeKind.Named || k == TypeKind.Application) {
+                    const t = spanText(src, n.name)
+
+                    if (t.is_not_null && !s.names.includes(t)) {
+                        s.names = s.names.push(t).value
+                    }
+                }
+
+                const [push_child, rem_count]: [bool, u64] = match k {
+                    TypeKind.Optional => [true, 0],
+                    TypeKind.List => [true, 0],
+                    TypeKind.Selection => [true, 0],
+                    TypeKind.Intersection => [true, 0],
+                    TypeKind.Application => [n.count.is_zero, n.count],
+                    TypeKind.Tuple => [false, n.count],
+                    TypeKind.Object => [false, n.count],
+                    _ => [false, 0]
+                }
+
+                s.work = push_child ? s.work.push(n.child).value : s.work
+                s.work = k == TypeKind.Intersection ? s.work.push(n.head).value : s.work
+                const obj = k == TypeKind.Object
+
+                s.work = loop({ rem: rem_count, work: s.work }, {
+                    while: p => p.rem.is_not_zero,
+                    next: p => {
+                        p.rem -= 1
+                        const idx = n.head + p.rem
+
+                        if (idx < extra.length) {
+                            const e: u64 = extra[idx]
+
+                            if (!obj || e < fields.length) {
+                                p.work = p.work.push(obj ? fields[e].value : e).value
+                            }
+                        }
+                    },
+                    return: p => p.work
+                })
+            }
+        },
+        return: s => s.names
+    })
+
+    const empty: Issue[] = []
+
+    return loop({ row: first, out: empty }, {
+        while: s => s.row < first + count && s.row < h.type_params.length,
+        next: s => {
+            const span = h.type_params[s.row]
+            const name = spanText(src, span)
+            const name_issue = binding({ source: src, span, kind: NameKind.TypeDecl })
+
+            if (name_issue.is_not_null) {
+                s.out = s.out.push(name_issue).value
+            }
+
+            if (name.is_not_null && !used.includes(name)) {
+                const msg =
+                    `unused-type-param: type parameter '${name}' is declared but never used`
+
+                s.out = s.out.push({ span, naming: false, message: msg }).value
+            }
+
+            s.row += 1
+        },
+        return: s => s.out
+    })
+}
+
+function spanText(s: u8[], sp: Span): string? {
+    if (sp.end <= sp.start || sp.end > s.length) {
+        return null
+    }
+
+    const [err, text] = try decodeUtf8(borrowU8Range(s, sp.start, sp.end - sp.start))
+
+    return err.is_null ? text : null
+}

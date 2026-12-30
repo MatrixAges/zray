@@ -60,6 +60,7 @@ export default function (in: Input): Output {
             - add rows([syntax.contracts.length, layout.contracts])
             - add rows([syntax.private_functions.length, layout.private_functions])
             - add rows([syntax.private_parameters.length, layout.private_parameters])
+            - add rows([syntax.type_params.length, layout.type_params])
             - add rows([syntax.default_parameters.length, layout.default_parameters])
         )
 
@@ -146,6 +147,9 @@ export default function (in: Input): Output {
             private_parameters: syntax.private_parameters.map(
                 item => ({ ...item, name: copySpan(item.name) })
             ).value,
+            type_params: syntax.type_params.map(span => copySpan(span)).value,
+            default_type_param_first: syntax.default_type_param_first,
+            default_type_param_count: syntax.default_type_param_count,
             default_parameters: syntax.default_parameters.map(
                 item => ({ ...item, name: copySpan(item.name) })
             ).value,

@@ -558,11 +558,19 @@ pub const Finished = struct {
     const Rows = @This();
     const Surface = Source.Surface;
     pub const Destination = struct { value: Source.Output, present: ?*bool = null };
-    const Row = struct { surface: Surface, function: ?u32, generator_module: ?u32, present: bool };
+
+    const Row = struct {
+        surface: Surface,
+        function: ?u32,
+        generator_module: ?u32,
+        generator_exports: []const frontend.project.GeneratorImport,
+        present: bool,
+    };
 
     surfaces: []Surface = &.{},
     functions: []?u32 = &.{},
     generator_modules: []?u32 = &.{},
+    generator_exports: [][]const frontend.project.GeneratorImport = &.{},
     present: []bool = &.{},
     pub fn init(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!Rows {
         var storage: std.MultiArrayList(Row) = .empty;
@@ -574,11 +582,19 @@ pub const Finished = struct {
         const slice = storage.slice();
         const present = slice.items(.present);
         const generator_modules = slice.items(.generator_module);
+        const generator_exports = slice.items(.generator_exports);
 
         @memset(present, false);
         @memset(generator_modules, null);
+        @memset(generator_exports, &.{});
 
-        return .{ .surfaces = slice.items(.surface), .functions = slice.items(.function), .generator_modules = generator_modules, .present = present };
+        return .{
+            .surfaces = slice.items(.surface),
+            .functions = slice.items(.function),
+            .generator_modules = generator_modules,
+            .generator_exports = generator_exports,
+            .present = present,
+        };
     }
 
     pub fn get(self: Rows, index: usize) ?*const Surface {
@@ -595,6 +611,9 @@ pub const Finished = struct {
 
     pub fn generatorModule(self: Rows, index: usize) ?u32 {
         return self.generator_modules[index];
+    }
+    pub fn generatorExports(self: Rows, index: usize) []const frontend.project.GeneratorImport {
+        return self.generator_exports[index];
     }
 
     pub fn destination(self: Rows, index: usize) Destination {

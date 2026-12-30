@@ -891,6 +891,28 @@ pub fn build(b: *std.Build) void {
     state_step.dependOn(&b.addRunArtifact(state_test).step);
     test_step.dependOn(state_step);
 
+    const lg1_step = b.step("test-lg1", "Validate LG-1 generics, named default exports, and barrel generator re-exports");
+
+    const lg1_mod = b.createModule(.{
+        .root_source_file = b.path("tests/generics/lg1_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const lg1_test = b.addTest(.{
+        .name = "lg1-tests",
+        .root_module = lg1_mod,
+    });
+
+    lg1_step.dependOn(&b.addRunArtifact(lg1_test).step);
+    test_step.dependOn(lg1_step);
+
     const map_set_step = b.step("test-map-set", "Validate built-in Map<K, V> and Set<K> types and COW operations");
 
     const s4b1_map_set_mod = b.createModule(.{

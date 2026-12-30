@@ -17,6 +17,14 @@ export default function (in: Input): Output {
         return true
     }
 
+    if (kind == Kind.TypeParam || kind == Kind.TypeTemplate) {
+        return (
+            - in.left.first == in.right.first
+            - and in.left.second == in.right.second
+            - and in.left.label == in.right.label
+        )
+    }
+
     const first_only = match kind {
         Kind.Scalar => true,
         Kind.Optional => true,

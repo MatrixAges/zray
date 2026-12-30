@@ -1,0 +1,189 @@
+import {
+    scalar_bool,
+    scalar_f32,
+    scalar_f64,
+    scalar_i32,
+    scalar_i64,
+    scalar_string,
+    scalar_u16,
+    scalar_u32,
+    scalar_u64,
+    scalar_u8,
+    scalar_void
+} from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import type { Tables, TypeRow } from "core/type_table/model"
+
+export type Input = { tables: Tables, id: u32 }
+
+export type Output = string
+
+export type Part = { is_type: bool, type_id: u32, text: string }
+
+export default function (in: Input): Output {
+    const max_steps: u64 = 4096
+    const total = in.tables.base.kinds.length + in.tables.delta.kinds.length
+    const stack: Part[] = [typePart(in.id)]
+
+    return loop({ stack, out: "", steps: 0 }, {
+        while: st => st.stack.is_not_empty && st.steps < max_steps,
+        next: st => {
+            const [next_stack, part] = st.stack.pop()
+            st.stack = next_stack
+            st.steps += 1
+
+            if (part.is_not_null) {
+                if (!part.is_type) {
+                    st.out = `${st.out}${part.text}`
+                } else {
+                    const id: u64 = part.type_id
+
+                    if (id >= total) {
+                        st.out = `${st.out}unknown`
+                    } else {
+                        const target = row({ tables: in.tables, id: part.type_id })
+                        const expanded = expandParts(in.tables, target)
+
+                        if (expanded.is_not_null) {
+                            st.stack = st.stack.concat(expanded).value
+                        } else {
+                            st.out = `${st.out}${formatLeaf(part.type_id, target)}`
+                        }
+                    }
+                }
+            }
+        },
+        return: st => st.out
+    })
+}
+
+function textPart(text: string): Part {
+    return { is_type: false, type_id: 0, text }
+}
+
+function typePart(type_id: u32): Part {
+    return { is_type: true, type_id, text: "" }
+}
+
+function expandParts(tables: Tables, target: TypeRow): Part[]? {
+    if (target.kind == Kind.Map || target.kind == Kind.Task) {
+        const prefix = target.kind == Kind.Map ? "Map<" : "Task<"
+
+        return [
+            textPart(">"),
+            typePart(target.second),
+            textPart(","),
+            typePart(target.first),
+            textPart(prefix)
+        ]
+    }
+
+    const suffix = match target.kind {
+        Kind.List => "[]",
+        Kind.Optional => "?",
+        Kind.Set => ">",
+        Kind.Atomic => ">",
+        Kind.Vector => `,${target.second}>`,
+        Kind.AlignedSlice => `,${target.second}>`,
+        Kind.FixedArray => `,${target.second}>`,
+        _ => ""
+    }
+
+    if (suffix.is_not_empty) {
+        const prefix = match target.kind {
+            Kind.Set => "Set<",
+            Kind.Atomic => "Atomic<",
+            Kind.Vector => "Vec<",
+            Kind.AlignedSlice => "AlignedSlice<",
+            Kind.FixedArray => "FixedArray<",
+            _ => ""
+        }
+
+        return match prefix.is_not_empty {
+            true => [textPart(suffix), typePart(target.first), textPart(prefix)],
+            _ => [textPart(suffix), typePart(target.first)]
+        }
+    }
+
+    const is_obj = target.kind == Kind.Object
+    const is_tuple = target.kind == Kind.Tuple
+    const is_compound = is_obj || is_tuple
+
+    if (!is_compound || target.second.is_zero) {
+        return null
+    }
+
+    const tbl = target.delta ? tables.delta : tables.base
+    const first: u64 = target.first
+    const count: u64 = target.second
+    const closing = is_obj ? "}" : "]"
+    const init_parts: Part[] = [textPart(closing)]
+
+    const built = loop({ parts: init_parts, rem: count }, {
+        while: p => p.rem.is_positive,
+        next: p => {
+            const idx = p.rem - 1
+            const pos = first + idx
+            const child = is_obj ? tbl.field_types[pos] : tbl.children[pos]
+
+            p.parts = p.parts.push(typePart(child)).value
+
+            if (is_obj) {
+                p.parts = p.parts.push(textPart(`${tbl.field_names[pos]}:`)).value
+            }
+
+            if (idx.is_positive) {
+                p.parts = p.parts.push(textPart(",")).value
+            }
+
+            p.rem = idx
+        },
+        return: p => p.parts
+    })
+
+    const opening = match {
+        is_obj && target.label.is_not_empty => `{${target.label}|`,
+        is_obj => "{",
+        _ => "["
+    }
+
+    return built.push(textPart(opening)).value
+}
+
+function formatLeaf(id: u32, target: TypeRow): string {
+    if (target.kind == Kind.Scalar) {
+        return match id {
+            scalar_void => "void",
+            scalar_bool => "bool",
+            scalar_u8 => "u8",
+            scalar_u16 => "u16",
+            scalar_u32 => "u32",
+            scalar_u64 => "u64",
+            scalar_i32 => "i32",
+            scalar_i64 => "i64",
+            scalar_f32 => "f32",
+            scalar_f64 => "f64",
+            scalar_string => "string",
+            _ => "scalar"
+        }
+    }
+
+    return match target.kind {
+        Kind.Tuple => "[]",
+        Kind.Object => namedOr(target.label, `{${target.label}}`, "{}"),
+        Kind.Enumeration => namedOr(target.label, target.label, `Enum#${id}`),
+        Kind.TaggedUnion => namedOr(target.label, target.label, `Union#${id}`),
+        Kind.NativeReference => namedOr(target.label, target.label, `Ref#${id}`),
+        Kind.ErrorSet => namedOr(target.label, target.label, `ErrorSet#${id}`),
+        Kind.PageRegion => "PageRegion",
+        Kind.TypeParam => target.label,
+        Kind.TypeTemplate => target.label,
+        _ => `Type#${id}`
+    }
+}
+
+function namedOr(label: string, present: string, fallback: string): string {
+    return label.is_not_empty ? present : fallback
+}

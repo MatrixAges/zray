@@ -9,6 +9,7 @@ import { annotation, construct } from "../types"
 import checkCapability from "./check_capability"
 
 import type { Stores } from "core/store_table/model"
+import type { Program } from "@frontend/parser/syntax/model"
 import type { Prepared } from "../model"
 import type { Input as Initial } from "./initial"
 import type { Signature } from "./model"
@@ -21,6 +22,24 @@ export default function (in: Input): Output {
     const body = in.syntax.body.or_zero
     const span = in.syntax.blocks.blocks[body].span
     const fn_span = in.syntax.function_name ?? span
+
+    if (in.syntax.default_type_param_count.is_not_zero) {
+        return {
+            types: in.types,
+            span,
+            input_type: 0,
+            output_type: 0,
+            context_type: null,
+            mut_mask: 0,
+            params: [],
+            diagnostic: {
+                code: "unsupported",
+                message: "generic function monomorphization is not yet enabled",
+                start: fn_span.start,
+                end: fn_span.end
+            }
+        }
+    }
 
     const empty_diag = {
         code: "",
@@ -104,25 +123,8 @@ export default function (in: Input): Output {
         }
     }
 
-    if (is_gen) {
-        return {
-            types: param_res.state.types,
-            span,
-            input_type: 0,
-            output_type: 0,
-            context_type: null,
-            mut_mask: 0,
-            params: [],
-            diagnostic: {
-                code: "contract",
-                message: "'mut' parameters cannot be used on generator functions",
-                start: fn_span.start,
-                end: fn_span.end
-            }
-        }
-    }
-
     const input_res: { state: Prepared, id: u32 } = match {
+        param_res.type_ids.is_empty => { state: param_res.state, id: scalar_void },
         param_res.type_ids.is_single => {
             state: param_res.state,
             id: param_res.type_ids[0]
@@ -155,15 +157,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const ret_idx = in.syntax.default_return_type
-
-    const output_res: { state: Prepared, id: u32 } = match {
-        ret_idx.is_not_zero => annotation({
-            state: input_res.state,
-            reference: { enumeration: false, index: ret_idx - 1 }
-        }),
-        _ => { state: input_res.state, id: scalar_void }
-    }
+    const output_res = resolveOutput(in.syntax, input_res.state, is_gen)
 
     if (output_res.state.diagnostic.message.is_not_empty) {
         return {
@@ -202,4 +196,34 @@ export default function (in: Input): Output {
         params: param_res.params,
         diagnostic: cap_diag
     }
+}
+
+function resolveOutput(
+    syntax: Program,
+    state: Prepared,
+    is_gen: bool
+): { state: Prepared, id: u32 } {
+    const gen_ret = syntax.generator_return_type
+
+    if (is_gen && gen_ret.is_not_null) {
+        const ret_node = syntax.types.nodes[gen_ret]
+
+        const child: u64 = match {
+            syntax.generator || ret_node.count.is_zero => ret_node.child,
+            _ => syntax.types.extra_data[ret_node.head]
+        }
+
+        return annotation({ state, reference: { enumeration: false, index: child } })
+    }
+
+    const ret_idx = syntax.default_return_type
+
+    if (ret_idx.is_not_zero) {
+        return annotation({
+            state,
+            reference: { enumeration: false, index: ret_idx - 1 }
+        })
+    }
+
+    return { state, id: scalar_void }
 }

@@ -175,6 +175,25 @@ export default function (in: Input): Output {
         - or owner_kind == Kind.TaggedUnion
     )
 
+    if (type_id.found && owner_kind == Kind.TypeTemplate) {
+        return {
+            handled: true,
+            result: {
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message:
+                            "cannot infer type arguments for generic enum; add a type annotation",
+                        start: node.span.start,
+                        end: node.span.end
+                    }
+                },
+                value: 0
+            }
+        }
+    }
+
     if (type_id.found && enum_or_union) {
         if (
             isCapability({

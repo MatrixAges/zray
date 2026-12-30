@@ -89,11 +89,23 @@ export default function hashType(in: Input): Output {
         return crypto.sha256Parts(head_parts)
     }
 
+    if (kind == Kind.TypeParam) {
+        const lbl = table.labels[index]
+
+        return crypto.sha256Parts(
+            head_parts
+                .push(bytes.encodeU64Le(first)).value
+                .push(bytes.encodeU64Le(lbl.length)).value
+                .push(lbl).value
+        )
+    }
+
     const sized = match kind {
         Kind.Vector => true,
         Kind.AlignedSlice => true,
         Kind.FixedArray => true,
         Kind.Atomic => true,
+        Kind.TypeTemplate => true,
         _ => false
     }
 

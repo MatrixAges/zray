@@ -35,7 +35,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (params.count.is_zero) {
+    if (params.count.is_zero && !in.control.is_named_default) {
         return {
             expression: {
                 ...in.expression,
@@ -102,7 +102,12 @@ export default function (in: Input): Output {
         id: ret.result
     }
 
-    if (isSeq(args) || cursorArgs(args).is_not_zero) {
+    const c_args = cursorArgs(args)
+    const is_gen = isSeq(args) || c_args.is_not_zero
+    const has_mut = is_gen && params.added.some(item => item.is_mut)
+    const bad_cursor = is_gen && c_args > 3
+
+    if (has_mut || bad_cursor) {
         const start_tok = tokenAt({
             prepared: in.expression.prepared,
             index: params.index + 1
@@ -113,6 +118,17 @@ export default function (in: Input): Output {
             index: ret.index.is_not_zero ? ret.index - 1 : 0
         })
 
+        const diag = match has_mut {
+            true => {
+                code: "contract",
+                message: "'mut' parameters cannot be used on generator functions"
+            },
+            _ => {
+                code: "type_mismatch",
+                message: "Cursor requires 1 to 3 type arguments"
+            }
+        }
+
         return {
             expression: { ...in.expression, types: ret.types, control.index: ret.index },
             body: in.body,
@@ -121,10 +137,10 @@ export default function (in: Input): Output {
                 ...in.control,
                 phase: HeaderPhase.Done,
                 diagnostic: {
-                    code: "contract",
+                    code: diag.code,
                     start: start_tok.span.start,
                     end: end_tok.span.end,
-                    message: "'mut' parameters cannot be used on generator functions"
+                    message: diag.message
                 }
             }
         }
@@ -134,6 +150,8 @@ export default function (in: Input): Output {
         prepared: in.expression.prepared,
         index: ret.index.is_not_zero ? ret.index - 1 : 0
     })
+
+    const gen_ret: u64? = is_gen ? ret.result : null
 
     return {
         expression: {
@@ -153,6 +171,8 @@ export default function (in: Input): Output {
         control: {
             ...in.control,
             phase: HeaderPhase.Contract,
+            generator: is_gen && c_args.is_zero,
+            generator_return_type: gen_ret,
             default_parameters: params.added,
             default_return_type: ret.result + 1
         }

@@ -37,7 +37,23 @@ export default function hashType(in: Input): Output {
         return [code]
     }
 
-    const sized = kind == Kind.Vector || kind == Kind.AlignedSlice
+    if (kind == Kind.TypeParam) {
+        return encoding.encodeHex(
+            crypto.blake3(
+                bytes.concatAll([
+                    [code],
+                    bytes.encodeU64Le(first),
+                    types.labels[index]
+                ])
+            )
+        ).bytes
+    }
+
+    const sized = (
+        - kind == Kind.Vector
+        - or kind == Kind.AlignedSlice
+        - or kind == Kind.TypeTemplate
+    )
 
     if (sized || kind == Kind.FixedArray) {
         const child = hashType({

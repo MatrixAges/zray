@@ -1,3 +1,4 @@
+import applyTemplate from "./apply_template"
 import current from "./current"
 import fail from "./fail"
 import frame from "./frame"
@@ -239,12 +240,7 @@ export default function (in: Input): Output {
                 return { ...state, frames: state.frames.push(child).value }
             }
 
-            return fail({
-                state: in,
-                code: "unsupported",
-                message: "generic and database types are not enabled",
-                name: value.name
-            })
+            return applyTemplate({ state: in, value })
         }
 
         const state = replace({

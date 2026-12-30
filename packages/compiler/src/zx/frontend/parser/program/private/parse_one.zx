@@ -1,5 +1,6 @@
 import { Keyword, Kind, Symbol } from "@frontend/lexer"
 
+import { parseTypeParams } from "../../declarations"
 import { isSeq as isSeqType } from "../../types"
 import parseBody from "./parse_body"
 import parseParams from "./parse_params"
@@ -48,7 +49,7 @@ export default function (in: Input): Output {
                 code: "contract",
                 start: name_tok.span.start,
                 end: name_tok.span.end,
-                message: "private functions cannot be generic"
+                message: "private functions must have a name"
             }
         }
     }
@@ -78,8 +79,52 @@ export default function (in: Input): Output {
     }
 
     const first_parameter = state.private_parameters.length
+    const after_name = tokenAt({ prepared, index: name_index + 1 })
+    const has_type_params = after_name.symbol == Symbol.Less
 
-    const params = parseParams({ prepared, types: state.types, index: name_index + 1 })
+    if (in.c_extern && has_type_params) {
+        return {
+            ...state,
+            diagnostic: {
+                code: "contract",
+                start: after_name.span.start,
+                end: after_name.span.end,
+                message: "extern \"c\" functions cannot be generic"
+            }
+        }
+    }
+
+    const parsed_tp = match {
+        has_type_params => parseTypeParams({
+            source: prepared.source,
+            tokens,
+            start: name_index + 1,
+            type_params: copy(state.type_params)
+        }),
+        _ => {
+            index: name_index + 1,
+            first: 0,
+            count: 0,
+            type_params: state.type_params,
+            diagnostic: {
+                code: "",
+                start: 0,
+                end: 0,
+                message: ""
+            }
+        }
+    }
+
+    if (parsed_tp.diagnostic.message.is_not_empty) {
+        return {
+            ...state,
+            type_params: parsed_tp.type_params,
+            index: parsed_tp.index,
+            diagnostic: parsed_tp.diagnostic
+        }
+    }
+
+    const params = parseParams({ prepared, types: state.types, index: parsed_tp.index })
 
     if (params.diagnostic.message.is_not_empty) {
         return {
@@ -224,7 +269,9 @@ export default function (in: Input): Output {
         body: body.body,
         generator,
         before_default: in.before_default,
-        c_extern: in.c_extern
+        c_extern: in.c_extern,
+        type_param_first: parsed_tp.first,
+        type_param_count: parsed_tp.count
     }).value
 
     const parameters = state.private_parameters.concat(params.added).value
@@ -235,6 +282,7 @@ export default function (in: Input): Output {
         blocks: body.blocks,
         private_functions: functions,
         private_parameters: parameters,
+        type_params: parsed_tp.type_params,
         index: body.index,
         diagnostic: {
             code: "",

@@ -20,6 +20,7 @@ export default function (in: Input): Output {
         Kind.Atomic => true,
         Kind.AlignedSlice => true,
         Kind.FixedArray => true,
+        Kind.TypeTemplate => true,
         Kind.Map => true,
         _ => false
     }
@@ -53,6 +54,7 @@ export default function (in: Input): Output {
             type_kind == Kind.Vector => in.source.second[in.index],
             type_kind == Kind.AlignedSlice => in.source.second[in.index],
             type_kind == Kind.FixedArray => in.source.second[in.index],
+            type_kind == Kind.TypeTemplate => in.source.second[in.index],
             type_kind == Kind.NativeReference => in.source.second[in.index],
             two_children => in.references[1],
             _ => 0

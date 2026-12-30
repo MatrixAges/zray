@@ -1,5 +1,10 @@
+import encoding from "std:encoding"
 import { type_id_void } from "core/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
+import type { Tables } from "core/type_table/model"
+import type { Span } from "@frontend/lexer"
 import type { ExternalGenerator } from "../context"
 import type {
     GeneratorInfo,
@@ -10,7 +15,8 @@ export type Input = {
     base: GeneratorInfo[],
     names: string[],
     targets: u32[],
-    ext_mods: ExternalGenerator[]
+    ext_mods: ExternalGenerator[],
+    tables: Tables
 }
 
 export type Output = GeneratorInfo[]
@@ -33,11 +39,7 @@ export default function (in: Input): Output {
             const target_idx = in.targets[cur.pos]
             const target = in.ext_mods[target_idx]
             const span = target.syntax.blocks.blocks[target.syntax.body.or_zero].span
-
-            const params: GeneratorParam[] = match (target.input_type == type_id_void) {
-                true => [],
-                _ => [{ name: "in", span, type_id: target.input_type }]
-            }
+            const params = buildParams(target, span, in.tables)
 
             cur.items = cur.items.push({
                 name: in.names[cur.pos],
@@ -53,4 +55,63 @@ export default function (in: Input): Output {
         },
         return: cur => cur.items
     })
+}
+
+function buildParams(
+    target: ExternalGenerator,
+    span: Span,
+    tables: Tables
+): GeneratorParam[] {
+    if (target.syntax.default_return_type.is_not_zero) {
+        const d_params = target.syntax.default_parameters
+
+        if (d_params.is_empty) {
+            return []
+        }
+
+        if (d_params.is_single) {
+            const name_span = d_params[0].name
+
+            const name = encoding.decodeUtf8(
+                target.bytes.slice(name_span.start, name_span.end)
+            )
+
+            return [{ name, span: name_span, type_id: target.input_type }]
+        }
+
+        const input_row = row({ tables, id: target.input_type })
+
+        if (input_row.kind == Kind.Tuple && input_row.second == d_params.length) {
+            const children = match input_row.delta {
+                true => tables.delta.children,
+                _ => tables.base.children
+            }
+
+            const empty_params: GeneratorParam[] = []
+
+            return loop({ k: 0, items: empty_params }, {
+                while: cur => cur.k < d_params.length,
+                next: cur => {
+                    const name_span = d_params[cur.k].name
+                    const name = encoding.decodeUtf8(
+                        target.bytes.slice(name_span.start, name_span.end)
+                    )
+
+                    cur.items = cur.items.push({
+                        name,
+                        span: name_span,
+                        type_id: children[input_row.first + cur.k]
+                    }).value
+                    cur.k += 1
+                },
+                return: cur => cur.items
+            })
+        }
+    }
+
+    if (target.input_type == type_id_void) {
+        return []
+    }
+
+    return [{ name: "in", span, type_id: target.input_type }]
 }

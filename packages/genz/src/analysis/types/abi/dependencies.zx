@@ -47,7 +47,14 @@ export default function (in: Input): Output {
                     _ => false
                 }
 
-                if (unary_dep) {
+                const is_generic = (
+                    - target == Kind.TypeParam
+                    - or target == Kind.TypeTemplate
+                )
+
+                if (is_generic) {
+                    current.stack = current.stack.pop().value
+                } else if (unary_dep) {
                     current.stack[top_idx].expanded = true
                     current.stack = current.stack.push({
                         id: current.source.types.first[index],

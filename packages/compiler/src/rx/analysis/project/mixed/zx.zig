@@ -274,6 +274,16 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
         try registerGenModule(state, analyzed, program, first_function);
     }
 
+    if (analyzed.bindings.generator_exports.len != 0) {
+        const saved = try state.allocator.alloc(frontend.project.GeneratorImport, analyzed.bindings.generator_exports.len);
+
+        for (analyzed.bindings.generator_exports, saved) |g, *slot| {
+            slot.* = .{ .name = try state.allocator.dupe(u8, g.name), .module_idx = g.module_idx };
+        }
+
+        state.finished.generator_exports[analyzed.index] = saved;
+    }
+
     try publishSourceCapabilitiesAndHooks(state, analyzed, surface);
 }
 
@@ -419,6 +429,7 @@ pub const Imports = struct {
     functions: []const Binding,
     published: []const Binding,
     generator_imports: []const frontend.project.GeneratorImport = &.{},
+    generator_exports: []const frontend.project.GeneratorImport = &.{},
     state_imports: []const StateImport = &.{},
     selector_imports: []const SelectorImport = &.{},
     action_imports: []const ActionImport = &.{},
@@ -485,6 +496,7 @@ pub const MixBatch = struct {
             .declarations = declarations,
             .special = special,
             .type_kinds = state.types.items.kinds.items,
+            .type_firsts = state.types.items.first.items,
             .inputs = state.functions.input_types.items,
             .outputs = state.functions.output_types.items,
         }) catch |err| return @import("ahead.zig").Preparation.mapFacadeError(err);
@@ -518,6 +530,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     var specials: std.ArrayList(SpecialEntry) = .empty;
     var has_state_def = false;
     var gen_imports: std.ArrayList(frontend.project.GeneratorImport) = .empty;
+    var gen_exports: std.ArrayList(frontend.project.GeneratorImport) = .empty;
     var state_imports: std.ArrayList(StateImport) = .empty;
     var selector_imports: std.ArrayList(SelectorImport) = .empty;
     var action_imports: std.ArrayList(ActionImport) = .empty;
@@ -527,7 +540,11 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
 
     for (sig.function_imports) |imp| _ = try hook_names.record(allocator, imp.intrinsic, imp.name);
 
-    var cursor_imports: std.ArrayList(Binding) = .empty;
+    const edge_functions = try temp.alloc(?zx.ir.FunctionId, decls.imports.len);
+    const edge_members = try temp.alloc([]const Binding, decls.imports.len);
+
+    @memset(edge_functions, null);
+    @memset(edge_members, &.{});
 
     if (edges.len == decls.imports.len) {
         const slots = try temp.alloc(MixBatch.Slot, decls.imports.len);
@@ -538,14 +555,30 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
             if (edge.target == .source and edge.target.source >= state.graph.sources.rx_end) {
                 has_state_def = true;
 
-                try specials.append(temp, .{ .row = row, .is_state_def = true, .target_idx = edge.target.source - state.graph.sources.rx_end });
+                try specials.append(temp, .{ .row = row, .is_state_def = true, .target_idx = edge.target.source - state.graph.sources.rx_end, .gen_export_names = &.{}, .gen_export_modules = &.{} });
 
                 continue;
             }
 
-            if (if (edge.target == .source) state.finished.generatorModule(edge.target.source) else null) |gen_idx| {
-                try specials.append(temp, .{ .row = row, .is_state_def = false, .target_idx = gen_idx });
-                if (declaration.kind == .Function) continue;
+            if (edge.target == .source) {
+                if (state.finished.generatorModule(edge.target.source)) |gen_idx| {
+                    try specials.append(temp, .{ .row = row, .is_state_def = false, .target_idx = gen_idx, .gen_export_names = &.{}, .gen_export_modules = &.{} });
+                    if (declaration.kind == .Function) continue;
+                } else {
+                    const barrel_gens = state.finished.generatorExports(edge.target.source);
+
+                    if (barrel_gens.len != 0) {
+                        const g_names = try temp.alloc([]const u8, barrel_gens.len);
+                        const g_mods = try temp.alloc(u64, barrel_gens.len);
+
+                        for (barrel_gens, g_names, g_mods) |g, *gn, *gm| {
+                            gn.* = g.name;
+                            gm.* = g.module_idx;
+                        }
+
+                        try specials.append(temp, .{ .row = row, .is_state_def = false, .target_idx = 0, .gen_export_names = g_names, .gen_export_modules = g_mods });
+                    }
+                }
             }
 
             const function, const types, const constants, const members = switch (edge.target) {
@@ -562,9 +595,8 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
                 .native => unreachable,
             };
 
-            if (declaration.kind == .Function and !declaration.exported and !declaration.wildcard) {
-                if (function) |id| try Cursor.importMethods(allocator, &cursor_imports, state.types.items.view(), @fromBackingInt(state.functions.output_types.items[@backingInt(id)]), members);
-            }
+            edge_functions[row] = function;
+            edge_members[row] = members;
 
             try entries.append(temp, slot.populate(row, edge.target == .source, function, types, constants, members));
         }
@@ -588,6 +620,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     }
 
     for (outcome.gen_imports) |g| try gen_imports.append(allocator, .{ .name = try allocator.dupe(u8, g.name), .module_idx = @intCast(g.module_idx) });
+    for (outcome.gen_exports) |g| try gen_exports.append(allocator, .{ .name = try allocator.dupe(u8, g.name), .module_idx = @intCast(g.module_idx) });
 
     for (outcome.state_matches) |m| {
         const name = try allocator.dupe(u8, m.local_name);
@@ -606,12 +639,15 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     }
 
     const declared = try retainBindings(allocator, sig.function_imports, outcome.functions);
-    const functions = if (cursor_imports.items.len == 0) declared else try std.mem.concat(allocator, Binding, &.{ declared, cursor_imports.items });
+    const functions = try appendCursorCompanions(allocator, declared, outcome.functions, edge_functions, edge_members, state.types.items.view());
+    const declared_pub = try retainBindings(allocator, sig.reexport_functions, outcome.published);
+    const published = try appendCursorCompanions(allocator, declared_pub, outcome.published, edge_functions, edge_members, state.types.items.view());
 
     var out: Imports = .{
         .functions = functions,
-        .published = try retainBindings(allocator, sig.reexport_functions, outcome.published),
+        .published = published,
         .generator_imports = try gen_imports.toOwnedSlice(allocator),
+        .generator_exports = try gen_exports.toOwnedSlice(allocator),
         .state_imports = try state_imports.toOwnedSlice(allocator),
         .selector_imports = try selector_imports.toOwnedSlice(allocator),
         .action_imports = try action_imports.toOwnedSlice(allocator),
@@ -623,6 +659,63 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     try hook_names.finish(allocator, &out);
 
     return out;
+}
+
+fn findCursorEdgeMembers(fn_id: u32, edge_functions: []const ?zx.ir.FunctionId, edge_members: []const []const Binding) ?[]const Binding {
+    for (edge_functions, edge_members) |edge_fn, members| {
+        if (edge_fn) |id| {
+            if (@backingInt(id) == fn_id) return members;
+        }
+    }
+
+    for (edge_members) |members| {
+        for (members) |member| {
+            if (member.id) |id| {
+                if (@backingInt(id) == fn_id) return members;
+            }
+        }
+    }
+
+    return null;
+}
+
+fn appendCursorCompanions(allocator: std.mem.Allocator, declared: []const Binding, rows: anytype, edge_functions: []const ?zx.ir.FunctionId, edge_members: []const []const Binding, table: zx.ir.TypeTable) std.mem.Allocator.Error![]const Binding {
+    var has_cursor = false;
+
+    for (rows) |row| {
+        if (row.namespace != null) continue;
+
+        const out_id = row.output_type orelse continue;
+
+        if (row.id == null) continue;
+
+        if (Cursor.key(table, @fromBackingInt(out_id)) != null) {
+            has_cursor = true;
+
+            break;
+        }
+    }
+
+    if (!has_cursor) return declared;
+
+    var list: std.ArrayList(Binding) = .empty;
+
+    try list.appendSlice(allocator, declared);
+
+    for (rows) |row| {
+        if (row.namespace != null) continue;
+
+        const out_id = row.output_type orelse continue;
+        const fn_id = row.id orelse continue;
+
+        if (Cursor.key(table, @fromBackingInt(out_id)) == null) continue;
+
+        const members = findCursorEdgeMembers(fn_id, edge_functions, edge_members) orelse continue;
+
+        try Cursor.importMethods(allocator, &list, table, @fromBackingInt(out_id), members);
+    }
+
+    return try list.toOwnedSlice(allocator);
 }
 
 pub const HookNameLists = struct {

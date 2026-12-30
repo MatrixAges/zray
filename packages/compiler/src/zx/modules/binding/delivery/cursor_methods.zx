@@ -5,8 +5,6 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import memory from "memory"
 
-import { ImportKind } from "@frontend/parser/imports"
-
 import type { FunctionRow } from "../publication"
 import type { ExistingImports, Input as DeliveryInput } from "./model"
 
@@ -17,74 +15,105 @@ export type Output = FunctionRow[]
 export default function (in: Input): Output {
     const { delivery, functions } = in
 
-    const direct_fn = delivery.kind == ImportKind.Function
-    const single_plain = functions.is_single && functions[0].namespace.is_null
-
     const eligible = (
-        - !delivery.reexport
-        - and direct_fn
-        - and !delivery.wildcard
-        - and single_plain
+        - !delivery.wildcard
         - and delivery.members.is_not_null
+        - and functions.is_not_empty
     )
 
-    if (!eligible) {
-        return functions
-    }
-
-    const out_type = functions[0].output_type
-
-    if (out_type.is_null) {
-        return functions
-    }
-
-    const suffix = cursorKey(delivery, out_type)
-
-    if (suffix.is_null) {
+    if (!eligible || !hasCursorRow(delivery, functions)) {
         return functions
     }
 
     const members = delivery.members
     const member_count = delivery.member_names.count
 
-    return loop({ row: 0, items: copy(functions) }, {
-        while: state => state.row < member_count,
+    return loop({ fn_idx: 0, row: 0, items: copy(functions) }, {
+        while: state => state.fn_idx < functions.length,
         next: state => {
-            const idx = state.row
-            const name = memory.readTextColumn(delivery.member_names, idx, false).or_empty
-            const is_cursor_method = name == "start" || name == "next"
+            const fn_row = functions[state.fn_idx]
+            const plain = fn_row.namespace.is_null && fn_row.output_type.is_not_null
 
-            if (is_cursor_method) {
-                const member_id = memory.readColumnOptionalU32(members.named.id, idx)
-                const seen_existing = hasExisting(delivery.existing_imports, member_id)
-                const seen_added = hasAdded(state.items, member_id)
+            if (!plain) {
+                state.fn_idx += 1
+            } else {
+                const suffix = cursorKey(delivery, fn_row.output_type)
 
-                if (!seen_existing && !seen_added) {
-                    state.items = state.items.push({
-                        name: strings.concatAll([
-                            "$cursor_",
-                            name,
-                            "#",
-                            suffix
-                        ]),
-                        namespace: null,
-                        id: member_id,
-                        input_type: memory.readColumnOptionalU32(
-                            members.named.input_type,
-                            idx
-                        ),
-                        output_type: memory.readColumnOptionalU32(
-                            members.named.output_type,
-                            idx
-                        ),
-                        intrinsic: null
-                    }).value
+                if (suffix.is_null) {
+                    state.fn_idx += 1
+                } else if (state.row >= member_count) {
+                    state.row = 0
+                    state.fn_idx += 1
+                } else {
+                    const idx = state.row
+                    state.row += 1
+                    const target_name = matchCompanionName(
+                        memory.readTextColumn(delivery.member_names, idx, false).or_empty,
+                        suffix
+                    )
+
+                    if (target_name.is_not_null) {
+                        const member_id =
+                            memory.readColumnOptionalU32(members.named.id, idx)
+                        const seen_existing =
+                            hasExisting(delivery.existing_imports, member_id)
+                        const seen_added = hasAdded(state.items, member_id)
+
+                        if (!seen_existing && !seen_added) {
+                            state.items = state.items.push({
+                                name: target_name,
+                                namespace: null,
+                                id: member_id,
+                                input_type: memory.readColumnOptionalU32(
+                                    members.named.input_type,
+                                    idx
+                                ),
+                                output_type: memory.readColumnOptionalU32(
+                                    members.named.output_type,
+                                    idx
+                                ),
+                                intrinsic: null
+                            }).value
+                        }
+                    }
+                }
+            }
+        },
+        return: state => state.items
+    })
+}
+
+function matchCompanionName(raw: string, suffix: string): string? {
+    const start_name = strings.concatAll(["$cursor_start#", suffix])
+
+    if (raw == "start" || raw == start_name) {
+        return start_name
+    }
+
+    const next_name = strings.concatAll(["$cursor_next#", suffix])
+
+    if (raw == "next" || raw == next_name) {
+        return next_name
+    }
+
+    return null
+}
+
+function hasCursorRow(delivery: DeliveryInput, functions: FunctionRow[]): bool {
+    return loop({ fn_idx: 0, found: false }, {
+        while: state => !state.found && state.fn_idx < functions.length,
+        next: state => {
+            const fn_row = functions[state.fn_idx]
+
+            if (fn_row.namespace.is_null && fn_row.output_type.is_not_null) {
+                if (cursorKey(delivery, fn_row.output_type).is_not_null) {
+                    state.found = true
                 }
             }
 
-            state.row += 1
+            state.fn_idx += 1
         },
-        return: state => state.items
+        return: state => state.found
     })
 }
 

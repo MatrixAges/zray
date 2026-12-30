@@ -3,7 +3,7 @@ import { namespaceCallable } from "@zx_modules/binding"
 import importNames from "./names"
 
 import type { PortShape } from "@zx_modules/binding"
-import type { BatchState as Input, Input as Output } from "./model"
+import type { BatchState as Input, GenSkip, Input as Output } from "./model"
 
 export default function (in: Input): Output {
     const entry = in.entries[in.position]
@@ -23,6 +23,7 @@ export default function (in: Input): Output {
     }
 
     const member_count = entry.members.count + (id.is_null ? 0 : 1)
+    const gen_names = collectSkipped(in.gen_skips, entry.row)
 
     return {
         functions: in.functions,
@@ -59,6 +60,7 @@ export default function (in: Input): Output {
             end: declaration.span.end,
             names,
             type_kinds: in.type_kinds,
+            type_firsts: in.type_firsts,
             exports: { rows: entry.exports, length: entry.exports.count },
             constants: { rows: entry.constants, length: entry.constants.count },
             members: {
@@ -66,7 +68,30 @@ export default function (in: Input): Output {
                 length: member_count,
                 default_name: id.is_null ? null : ""
             },
-            member_intrinsics: entry.members.intrinsic
+            member_intrinsics: entry.members.intrinsic,
+            generator_names: gen_names
         }
     }
+}
+
+function collectSkipped(skips: GenSkip[], target_row: u64): string[]? {
+    if (skips.is_empty) {
+        return null
+    }
+
+    const empty: string[] = []
+
+    return loop({ pos: 0, out: empty }, {
+        while: st => st.pos < skips.length,
+        next: st => {
+            const skip = skips[st.pos]
+
+            if (skip.row == target_row) {
+                st.out = st.out.push(skip.name).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out.is_empty ? null : st.out
+    })
 }
