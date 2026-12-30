@@ -195,8 +195,8 @@ function lookupBefore(aliases: Alias[], limit: u64, sym: u32): { expr: u32, pos:
         next: s => {
             s.pos -= 1
 
-            if (aliases[s.pos].sym == sym) {
-                s.val = aliases[s.pos].expr
+            if (aliases[s.pos].symbol == sym && aliases[s.pos].field.is_null) {
+                s.val = aliases[s.pos].value
                 s.hit_pos = s.pos
                 s.found = true
             }

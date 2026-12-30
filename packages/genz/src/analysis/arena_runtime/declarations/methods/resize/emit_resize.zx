@@ -83,11 +83,11 @@ export default function emitResize(
     result(s.context, b.new_len_eq_zero)
 
     const zero_count = stmtPos(s) - zero_start
-    const slab_start = stmtPos(s)
+    const true_start = stmtPos(s)
 
-    result(s.context, b.fits_slab)
+    result(s.context, bool_true)
 
-    const slab_count = stmtPos(s) - slab_start
+    const true_count = stmtPos(s) - true_start
     const lg_resize_start = stmtPos(s)
 
     binding(
@@ -119,9 +119,17 @@ export default function emitResize(
     )
 
     branch(s.context, {
+        condition: b.fits_slab,
+        yes_start: true_start,
+        yes_count: true_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
         condition: b.in_slab_range,
-        yes_start: slab_start,
-        yes_count: slab_count,
+        yes_start: false_start,
+        yes_count: false_count,
         no_start: 0,
         no_count: 0
     })

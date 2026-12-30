@@ -195,10 +195,19 @@ export default function baseExprs(mut ctx: Context, sym: Symbols): BaseExprs {
         []
     )
 
-    const in_slab_range = largeRange(
+    const self_cache = field(ctx, sym.self_id, "cache_large")
+
+    const raw_slab_range = largeRange(
         ctx,
         sym,
         { total: node_alloc_len, align_bytes: alloc_bytes }
+    )
+
+    const in_slab_range = binary(
+        ctx,
+        O.LogicalAnd,
+        self_cache,
+        raw_slab_range
     )
 
     const fits_slab = binary(

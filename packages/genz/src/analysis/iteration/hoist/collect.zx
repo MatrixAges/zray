@@ -3,7 +3,7 @@ import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import { children, unwrapMutRef } from "@/analysis/ir"
 
-import isUnsigned from "./is_unsigned"
+import isUnsigned from "../../bounds/unsigned"
 import isLoopIdx from "./loop_idx"
 import parseOuterPath from "./path"
 import peelExpr from "./peel"
@@ -99,7 +99,7 @@ function matchIndexCheck(
     idx_field: u32,
     alias_limit: u64
 ): { arr: PathExpr, off?: PathExpr }? {
-    const { expressions, types } = env
+    const { expressions } = env
 
     const arr_id = unwrapMutRef({
         table: expressions,
@@ -143,10 +143,7 @@ function matchIndexCheck(
         return null
     }
 
-    if (!isUnsigned({
-        types,
-        type_id: expressions.types[idx_id]
-    })) {
+    if (!isUnsigned(expressions.types[idx_id])) {
         return null
     }
 

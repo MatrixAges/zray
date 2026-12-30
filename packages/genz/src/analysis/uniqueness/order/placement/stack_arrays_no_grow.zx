@@ -7,7 +7,6 @@ import {
 } from "core/expression_table/kinds"
 
 import { Role } from "../model"
-import mutCallPassThrough from "../placement_call_pass_through"
 import { func_local } from "../placement_const"
 import mutCallReadOnly from "../placement_mut_read_only"
 import storageFree from "../placement_storage_free"
@@ -239,7 +238,7 @@ function stepEdge(arg: {
         )
 
         if (!ret_free) {
-            if (has_mut && mutCallPassThrough({ source, callee })) {
+            if (has_mut && mutCallReadOnly({ source, callee, pass_through: true })) {
                 return { ok: true, added: [parent] }
             }
 

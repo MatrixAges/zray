@@ -1,5 +1,7 @@
 import integers from "std:integer"
 
+import { binary } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
 import { containerType, stdPath } from "@runtime_ast/mut"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
@@ -7,6 +9,13 @@ import type { Env } from "../model"
 
 export default function finish(mut s: RuntimeState, env: Env): u32 {
     const alloc_type = stdPath(s.context, ["mem", "Allocator"])
+
+    const bool_true = binary(
+        s.context,
+        O.Equal,
+        env.symbols.zero,
+        env.symbols.zero
+    )
 
     const decls_count = (
         - s.source.declaration_base
@@ -76,6 +85,11 @@ export default function finish(mut s: RuntimeState, env: Env): u32 {
                 name: "large_cached_bytes",
                 value: env.symbols.usize_prim,
                 default_value: env.symbols.zero
+            },
+            {
+                name: "cache_large",
+                value: env.symbols.bool_prim,
+                default_value: bool_true
             }
         ],
         decls_start: env.arena_decls_start,

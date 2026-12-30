@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-706.md](waves/wave-706.md)：完成 `KIT-6E`（落地透传 `mut` 辅助函数 `stack_arrays` 与计数循环入口越界检查外提 + 4 条回归单测；`15.68 MiB`、`smoke_stage1=11.89s/273MB PASS` `norm_vs_w705: -0.6%`、**43/43** 规则单测、**79/79** `test-cz1`、**7/7** kit 单测与 **37/37** 基准全绿；`skip_list_ordered` `0.96× B / 1.05× Z` 且 RSS `6.48 -> 4.09 MiB` `1.02× B` 达标，`linked_list_churn` `0.90× B`，>1.50× RSS 离群项 `3 -> 2`）。
+- [wave-707.md](waves/wave-707.md)：完成 `KIT-6F` + `DX-116..117`（合并只读/透传 `mut` BFS 与 `iteration/hoist` 平行辅助，落地 3 位 `taint_agg_buf` + 多点绑定 `ExtraBind[]` + `zx.Arena.initExec`/小阶旧块驱逐/`>=64KiB` 1.5× 扩容 + 2 条单测；`15.70 MiB`、`smoke_stage1=11.86s/273MB PASS` `norm_vs_w706: -0.2%`、**43/43** 规则单测、**81/81** `test-cz1`、**7/7** kit 单测与 **37/37** 基准全绿；`symspell_lookup` `1.00× B` RSS `5.41 MiB` `1.39× B`、`persistent_vec_trie` RSS `5.66 MiB` `1.47× B`，**37/37 项 >1.50× RSS 离群项清零 `0/37`**）。
 
 ## Next Queue
 
-1. **`KIT-6F` + `DX-116..117`（`plan-707.md`）**：收敛 `placement_call_pass_through.zx` / `placement_mut_read_only.zx` 共享 BFS（`DX-116`）与 `iteration/hoist/` 平行辅助及 `borrowed-param-cow-copy` 提示（`DX-117`），并第一性原理清零最后 2 项 >1.50× RSS（`symspell_lookup` `1.60×`、`persistent_vec_trie` `1.58×`）与收敛剩余高延迟项。
+1. **`KIT-6G`（`plan-708.md`）**：第一性原理攻克剩余 `> 1.06×` 延迟项（非逃逸列表字面量 `[e0..ek]` 栈上零分配切片、`mut` 切片循环指针缓存与 `noalias` 解锁 `matrix_ikj_mul` 2× SIMD、小高频 `mut`/纯辅助内联与非 `mut` 独占参数容量保真消除 `pageRank`/`persistent_stack`/`segment_tree`/`interval_tree` 冗余开销）。
 2. **`KIT-7` / `GS-1..4` / `DX-97..101, DX-105, DX-107..110, DX-112` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

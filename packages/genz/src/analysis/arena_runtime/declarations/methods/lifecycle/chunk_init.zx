@@ -121,4 +121,53 @@ export default function chunkInit(mut s: RuntimeState, env: Env): void {
         body_count: body_count,
         exported
     })
+
+    const bool_false = binary(
+        s.context,
+        O.NotEqual,
+        sym.zero,
+        sym.zero
+    )
+
+    const exec_nested_obj = objectValues(
+        s,
+        {
+            names: ["child", "pool", "cache_large"],
+            values: [parent_child, pool, bool_false]
+        }
+    )
+
+    const exec_nested_start = stmtPos(s)
+
+    binding(s.context, { name: "parent", type_expr: sym.this_ptr, value: parent })
+    result(s.context, exec_nested_obj)
+
+    const exec_nested_count = stmtPos(s) - exec_nested_start
+    const exec_init_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: nested,
+        yes_start: exec_nested_start,
+        yes_count: exec_nested_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const exec_init_obj = objectValues(
+        s,
+        { names: ["child", "cache_large"], values: [child_id, bool_false] }
+    )
+
+    result(s.context, exec_init_obj)
+
+    const exec_body_count = stmtPos(s) - exec_init_start
+
+    addFn(s, {
+        name: "initExec",
+        params: [{ name: "child", value: alloc_type }],
+        return_type: sym.this_type,
+        body_start: exec_init_start,
+        body_count: exec_body_count,
+        exported
+    })
 }

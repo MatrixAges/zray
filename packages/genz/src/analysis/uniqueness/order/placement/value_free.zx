@@ -13,12 +13,14 @@ import {
 
 import type { Table } from "core/type_table/model"
 
-export type Input = { types: Table, id: u32 }
+export type Input = { types: Table, id: u32, allow_string?: bool }
 
 export type Output = bool
 
 export default function (in: Input): Output {
     const { types, id } = in
+
+    const allow_str = in.allow_string.or_false
 
     const root: u64 = id
 
@@ -29,7 +31,7 @@ export default function (in: Input): Output {
     const root_kind = types.kinds[root]
 
     if (root_kind == kind_scalar) {
-        return types.first[root] != scalar_string
+        return allow_str || types.first[root] != scalar_string
     }
 
     const leaf_free = (
@@ -72,7 +74,7 @@ export default function (in: Input): Output {
 
                 switch (kind) {
                     case kind_scalar:
-                        if (types.first[row] == scalar_string) {
+                        if (!allow_str && types.first[row] == scalar_string) {
                             s.free = false
                         }
                     case kind_enumeration:

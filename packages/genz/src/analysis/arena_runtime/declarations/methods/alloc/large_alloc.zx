@@ -1,26 +1,20 @@
 import { stmtPos } from "@/analysis/runtime_ast"
 import {
-    assignment,
     binary,
     binding,
     branch,
-    builtin,
     expressionStatement,
     field,
     identifier,
-    invoke,
     optionalUnwrap,
     result,
-    subscript,
     variable
 } from "@/ast/emit"
-import {
-    ExpressionsBinaryOperator as O,
-    ExpressionsBuiltinName as B
-} from "@/printer/model"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
 import { addFn, methodCall, stdPath } from "@runtime_ast/mut"
 
 import { largeRange, nodeFromPayload } from "../large_node"
+import takeSlab from "./take_slab"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
 import type { Env } from "../../model"
@@ -138,10 +132,19 @@ export default function allocLarge(mut s: RuntimeState, env: Env): void {
         { total: total_id, align_bytes: hdr_off_id }
     )
 
-    const cacheable = binary(
+    const self_cache = field(s.context, sym.self_id, "cache_large")
+
+    const cache_on = binary(
         s.context,
         O.LogicalAnd,
         env.debug.cache,
+        self_cache
+    )
+
+    const cacheable = binary(
+        s.context,
+        O.LogicalAnd,
+        cache_on,
         in_range
     )
 
@@ -238,105 +241,4 @@ export default function allocLarge(mut s: RuntimeState, env: Env): void {
         body_count: body_count,
         exported: false
     })
-}
-
-function takeSlab(
-    mut s: RuntimeState,
-    env: Env,
-    ids: {
-        total_id: u32,
-        alloc_total_id: u32,
-        eff_align_id: u32,
-        hdr_off_id: u32
-    }
-): { start: u32, count: u32 } {
-    const sym = env.symbols
-    const cls = identifier(s.context, "lcls")
-
-    const class_expr = invoke(
-        s.context,
-        ["largeClass"],
-        [ids.total_id],
-        false
-    )
-
-    const base = builtin(s.context, B.As, [sym.usize_prim, sym.base_slab])
-    const shift = builtin(s.context, B.Truncate, [cls])
-
-    const slot_total = binary(
-        s.context,
-        O.ShiftLeft,
-        base,
-        shift
-    )
-
-    const pool = field(s.context, sym.self_id, "pool")
-
-    const owner = binary(
-        s.context,
-        O.Coalesce,
-        pool,
-        sym.self_id
-    )
-
-    const cache_owner = identifier(s.context, "cache_owner")
-    const cache = field(s.context, cache_owner, "large_cache")
-    const head = subscript(s.context, cache, cls)
-    const bytes = field(s.context, cache_owner, "large_cached_bytes")
-    const cached = identifier(s.context, "cached")
-    const next = field(s.context, cached, "next")
-    const raw = field(s.context, cached, "alloc_ptr")
-    const len = field(s.context, cached, "alloc_len")
-
-    const remaining = binary(
-        s.context,
-        O.Subtract,
-        bytes,
-        len
-    )
-
-    const payload = binary(
-        s.context,
-        O.Add,
-        raw,
-        ids.hdr_off_id
-    )
-
-    const prepend = methodCall(
-        s.context,
-        sym.self_id,
-        "prependNode",
-        [
-            cached,
-            raw,
-            len,
-            ids.eff_align_id
-        ]
-    )
-
-    const hit_start = stmtPos(s)
-
-    assignment(s.context, head, next)
-    assignment(s.context, bytes, remaining)
-    expressionStatement(s.context, prepend)
-    result(s.context, payload)
-
-    const hit_count = stmtPos(s) - hit_start
-    const start = stmtPos(s)
-
-    binding(s.context, { name: "cache_owner", value: owner })
-    binding(s.context, { name: "lcls", value: class_expr })
-
-    branch(s.context, {
-        condition: head,
-        yes_start: hit_start,
-        yes_count: hit_count,
-        no_start: 0,
-        no_count: 0,
-        capture: "cached".bytes
-    })
-
-    assignment(s.context, ids.alloc_total_id, slot_total)
-
-    return { start, count: stmtPos(s) - start }
 }

@@ -44,7 +44,23 @@ export default function (in: Input): Output {
                 s.safe = false
             } else {
                 if (expressions.kinds[cur] == ExpressionKind.Scope) {
-                    collectScopeSyms(expressions, cur, mut s.inner_syms)
+                    const sfirst: u64 = expressions.lhs[cur]
+                    const scount: u64 = expressions.rhs[cur]
+
+                    s.inner_syms = loop({ i: 0, syms: s.inner_syms }, {
+                        while: sc => sc.i < scount,
+                        next: sc => {
+                            const sym =
+                                decodeOptional(expressions.extra[sfirst + 1 + sc.i])
+
+                            if (sym.is_not_null && !sc.syms.includes(sym)) {
+                                sc.syms = sc.syms.push(sym).value
+                            }
+
+                            sc.i += 1
+                        },
+                        return: sc => sc.syms
+                    })
                 }
 
                 const kids = children({ table: expressions, id: cur })
@@ -81,28 +97,6 @@ export default function (in: Input): Output {
             }
         },
         return: s => ({ safe: s.safe, inner_syms: s.inner_syms })
-    })
-}
-
-function collectScopeSyms(
-    expressions: Expressions,
-    scope_id: u32,
-    mut syms: u32[]
-): void {
-    const first: u64 = expressions.lhs[scope_id]
-    const count: u64 = expressions.rhs[scope_id]
-
-    loop({ i: 0 }, {
-        while: s => s.i < count,
-        next: s => {
-            const sym = decodeOptional(expressions.extra[first + 1 + s.i])
-
-            if (sym.is_not_null && !syms.includes(sym)) {
-                syms = syms.push(sym).value
-            }
-
-            s.i += 1
-        }
     })
 }
 

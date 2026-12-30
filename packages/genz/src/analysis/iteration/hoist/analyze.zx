@@ -1,8 +1,8 @@
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
+import isUnsigned from "../../bounds/unsigned"
 import collectChecks from "./collect"
-import isUnsigned from "./is_unsigned"
 import isLoopIdx from "./loop_idx"
 import parseOuterPath from "./path"
 import peelExpr from "./peel"
@@ -100,8 +100,8 @@ export default function (in: Input): Output {
     const rhs_ty = expressions.types[cond_rhs]
 
     const unsigned_cond = (
-        - isUnsigned({ types, type_id: lhs_ty })
-        - and isUnsigned({ types, type_id: rhs_ty })
+        - isUnsigned(lhs_ty)
+        - and isUnsigned(rhs_ty)
     )
 
     if (!unsigned_cond) {
@@ -258,7 +258,7 @@ function matchCondIdxField(
     cond_lhs: u32,
     alias_limit: u64
 ): u32? {
-    const { expressions, types } = base_env
+    const { expressions } = base_env
 
     const peeled = peelExpr({
         expressions,
@@ -298,7 +298,7 @@ function matchCondIdxField(
 
     const peeled_ty = expressions.types[peeled.id]
 
-    if (!matches || !isUnsigned({ types, type_id: peeled_ty })) {
+    if (!matches || !isUnsigned(peeled_ty)) {
         return null
     }
 

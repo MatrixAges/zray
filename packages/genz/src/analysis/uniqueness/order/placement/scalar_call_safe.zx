@@ -8,6 +8,7 @@ import {
     TransformKind
 } from "core/expression_table/kinds"
 
+import allocates from "..3/functions/adapter/allocates"
 import storageFree from "../placement_storage_free"
 import { taint_buf } from "./expr_taint"
 import analyzeParamTaint from "./param_taint"
@@ -24,6 +25,10 @@ export default function (in: Input): Output {
     const { source, row } = in
 
     const callee: u64 = source.expressions.extra[source.expressions.lhs[row]]
+
+    if (source.expressions.rhs[row].is_zero && isNonAllocClean(source, callee)) {
+        return true
+    }
 
     if (!isCleanCallee(source, callee)) {
         return false
@@ -43,6 +48,50 @@ export default function (in: Input): Output {
     }
 
     return inputFreeSafe(source, callee)
+}
+
+function isNonAllocClean(source: Source, callee: u64): bool {
+    const in_fn_bounds = (
+        - callee < source.pure.length
+        - and callee < source.local.length
+    )
+
+    const pure_or_local = (
+        - in_fn_bounds
+        - and (source.pure[callee] || source.local[callee])
+    )
+
+    const no_mut = (
+        - callee >= source.functions.mut_masks.length
+        - or source.functions.mut_masks[callee].is_zero
+    )
+
+    const eligible = (
+        - pure_or_local
+        - and no_mut
+        - and callee < source.externals.length
+    )
+
+    if (!eligible) {
+        return false
+    }
+
+    if (source.externals[callee].is_null) {
+        return (
+            - callee < source.callee_allocates.length
+            - and !source.callee_allocates[callee]
+        )
+    }
+
+    const fn_errs = source.function_errors
+
+    if (fn_errs.is_null || callee >= fn_errs.length) {
+        return false
+    }
+
+    const errs = fn_errs[callee]
+
+    return errs.is_not_null && !allocates(errs)
 }
 
 function isCleanCallee(source: Source, callee: u64): bool {
@@ -197,27 +246,22 @@ function scanFnExprs(arg: {
                     exprs.types[sc.row]
                 ])
 
-                const known_non_alloc = (
-                    - sub < source.callee_allocates.length
+                const is_internal_non_alloc = (
+                    - sub < source.externals.length
+                    - and source.externals[sub].is_null
+                    - and sub < source.callee_allocates.length
                     - and !source.callee_allocates[sub]
                 )
 
-                const no_mut = (
-                    - sub >= source.functions.mut_masks.length
-                    - or source.functions.mut_masks[sub].is_zero
-                )
-
-                const is_internal_clean = (
-                    - sub < source.externals.length
-                    - and source.externals[sub].is_null
-                    - and no_mut
-                    - and exprs.rhs[sc.row].is_zero
+                const non_alloc_clean = (
+                    - exprs.rhs[sc.row].is_zero
+                    - and isNonAllocClean(source, sub)
                 )
 
                 const arg_tainted = expr_taint[arg_id].is_not_zero
-                const needs_check = !known_non_alloc && (!sub_free || arg_tainted)
+                const needs_check = !is_internal_non_alloc && (!sub_free || arg_tainted)
 
-                if (known_non_alloc && is_internal_clean) {
+                if (non_alloc_clean) {
                     sc.safe = sc.safe
                 } else if (exprs.rhs[sc.row].is_not_zero || !isCleanCallee(source, sub)) {
                     sc.safe = false

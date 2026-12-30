@@ -15,7 +15,6 @@ import decodeUnaryOperator from "@expr_decode/unary_operator"
 
 import { Definition, Role } from "./model"
 import valueFree from "./placement/value_free"
-import mutCallPassThrough from "./placement_call_pass_through"
 import { func_local } from "./placement_const"
 import mutCallReadOnly from "./placement_mut_read_only"
 import storageFree from "./placement_storage_free"
@@ -159,7 +158,7 @@ export default function (in: Input): Output {
                 return ro ? Use.Read : Use.Escape
             }
 
-            const pass = mutCallPassThrough({ source, callee })
+            const pass = mutCallReadOnly({ source, callee, pass_through: true })
 
             return pass ? Use.Borrow : Use.Escape
         }

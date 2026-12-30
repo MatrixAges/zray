@@ -186,11 +186,19 @@ function cacheSlab(
     )
 
     const in_range = largeRange(s.context, sym, { total, align_bytes })
+    const self_cache = field(s.context, sym.self_id, "cache_large")
+
+    const cache_on = binary(
+        s.context,
+        O.LogicalAnd,
+        env.debug.cache,
+        self_cache
+    )
 
     const enabled = binary(
         s.context,
         O.LogicalAnd,
-        env.debug.cache,
+        cache_on,
         in_range
     )
 

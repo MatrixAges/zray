@@ -29,11 +29,42 @@ export default function reserveCapacity(
     spec: Input
 ): u32 {
     const add = stdPath(s.context, ["math", "add"])
+    const large_threshold = integer(s.context, 65536)
+
+    const elem_nz = binary(
+        s.context,
+        B.NotEqual,
+        spec.elem_size,
+        syms.zero
+    )
+
+    const cap_limit = builtin(s.context, F.DivTrunc, [large_threshold, spec.elem_size])
+
+    const ge_limit = binary(
+        s.context,
+        B.GreaterEqual,
+        spec.cap,
+        cap_limit
+    )
+
+    const is_large_cap = binary(
+        s.context,
+        B.LogicalAnd,
+        elem_nz,
+        ge_limit
+    )
+
+    const half_cap = builtin(s.context, F.DivTrunc, [spec.cap, syms.two])
+
+    const step = conditional(
+        s.context,
+        { condition: is_large_cap, yes: half_cap, no: spec.cap }
+    )
 
     const sum = call(
         s.context,
         add,
-        [syms.size, spec.cap, spec.cap],
+        [syms.size, spec.cap, step],
         false
     )
 

@@ -3989,3 +3989,179 @@ test "KIT-6E: loop bounds hoist does not hoist early-exit or conditional-branch 
         \\}
     );
 }
+
+test "KIT-6F: 3-bit aggregate buffer taint enables iteration scratch arena for pure borrowed-string struct sort query loop" {
+    const source =
+        \\export type Input = { words: string[], freqs: u64[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export type Hit = { word: string, freq: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ q: 0, acc: 0 }, {
+        \\        while: s => s.q < 50,
+        \\        next: s => {
+        \\            const hits = queryTop(in, s.q)
+        \\
+        \\            if (hits.is_not_empty) {
+        \\                s.acc += hits[0].freq + hits[0].word.length
+        \\            }
+        \\
+        \\            s.q += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+        \\
+        \\function queryTop(idx: Input, seed: u64): Hit[] {
+        \\    const empty_hits: Hit[] = []
+        \\
+        \\    return loop({ i: 0, hits: empty_hits }, {
+        \\        while: s => s.i < idx.words.length,
+        \\        next: s => {
+        \\            const w = idx.words[s.i]
+        \\            const f = idx.freqs[s.i] + ((seed + s.i) % 3)
+        \\
+        \\            s.hits = s.hits.push({ word: w, freq: f }).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.hits.sort((a, b) => match {
+        \\            a.freq > b.freq => -1,
+        \\            a.freq < b.freq => 1,
+        \\            _ => 0
+        \\        }).value
+        \\    })
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    errdefer std.debug.print("generated executeIn:\n{s}\n", .{body});
+
+    try testing.expect(std.mem.indexOf(u8, body, "zx_iteration_arena") != null);
+    try testing.expect(std.mem.indexOf(u8, body, "rewindRetainingCapacity") != null);
+    try emitAndRun(source,
+        \\test "pure borrowed-string struct sort query loop uses iteration scratch arena" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const words = [_][]const u8{ "a", "beta", "cc" };
+        \\    const freqs = [_]u64{ 10, 20, 15 };
+        \\
+        \\    try testing.expectEqual(@as(u64, 1251), try gen.execute(&arena, .{
+        \\        .words = &words,
+        \\        .freqs = &freqs,
+        \\    }));
+        \\}
+    );
+}
+
+test "KIT-6F: root zx.Arena frees outgrown large slice blocks without hoarding power-of-two large_cache rungs" {
+    const source =
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init_empty: u64[] = []
+        \\
+        \\    return loop({ i: 0, xs: init_empty }, {
+        \\        while: s => s.i < in,
+        \\        next: s => {
+        \\            s.xs = s.xs.push(s.i).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.xs.length
+        \\    })
+        \\}
+    ;
+
+    try emitAndRun(source,
+        \\const Tracker = struct {
+        \\    child: std.mem.Allocator,
+        \\    current_bytes: usize = 0,
+        \\    peak_bytes: usize = 0,
+        \\
+        \\    fn allocator(self: *Tracker) std.mem.Allocator {
+        \\        return .{ .ptr = self, .vtable = &vtable };
+        \\    }
+        \\
+        \\    fn recordResize(self: *Tracker, old_len: usize, new_len: usize) void {
+        \\        if (new_len >= old_len) {
+        \\            self.current_bytes += new_len - old_len;
+        \\            if (self.current_bytes > self.peak_bytes) {
+        \\                self.peak_bytes = self.current_bytes;
+        \\            }
+        \\        } else {
+        \\            self.current_bytes -= old_len - new_len;
+        \\        }
+        \\    }
+        \\
+        \\    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        \\        const self: *Tracker = @ptrCast(@alignCast(ctx));
+        \\        const ptr = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+        \\        self.current_bytes += len;
+        \\        if (self.current_bytes > self.peak_bytes) {
+        \\            self.peak_bytes = self.current_bytes;
+        \\        }
+        \\        return ptr;
+        \\    }
+        \\
+        \\    fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        \\        const self: *Tracker = @ptrCast(@alignCast(ctx));
+        \\        if (!self.child.rawResize(memory, alignment, new_len, ret_addr)) return false;
+        \\        self.recordResize(memory.len, new_len);
+        \\        return true;
+        \\    }
+        \\
+        \\    fn remap(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        \\        const self: *Tracker = @ptrCast(@alignCast(ctx));
+        \\        const ptr = self.child.rawRemap(memory, alignment, new_len, ret_addr) orelse return null;
+        \\        self.recordResize(memory.len, new_len);
+        \\        return ptr;
+        \\    }
+        \\
+        \\    fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        \\        const self: *Tracker = @ptrCast(@alignCast(ctx));
+        \\        self.child.rawFree(memory, alignment, ret_addr);
+        \\        self.current_bytes -= memory.len;
+        \\    }
+        \\
+        \\    const vtable: std.mem.Allocator.VTable = .{
+        \\        .alloc = alloc,
+        \\        .resize = resize,
+        \\        .remap = remap,
+        \\        .free = free,
+        \\    };
+        \\};
+        \\
+        \\test "root zx.Arena evicts smaller cached rungs and fits 64B header inside power-of-two slabs" {
+        \\    var tracker = Tracker{ .child = testing.allocator };
+        \\    {
+        \\        var arena = std.heap.ArenaAllocator.init(tracker.allocator());
+        \\        defer arena.deinit();
+        \\
+        \\        const len1 = try gen.execute(&arena, 130_000);
+        \\        try testing.expectEqual(@as(u64, 130_000), len1);
+        \\        try testing.expect(tracker.peak_bytes < 2_000_000);
+        \\    }
+        \\    try testing.expectEqual(@as(usize, 0), tracker.current_bytes);
+        \\
+        \\    tracker.peak_bytes = 0;
+        \\    {
+        \\        var arena = std.heap.ArenaAllocator.init(tracker.allocator());
+        \\        defer arena.deinit();
+        \\
+        \\        const len2 = try gen.execute(&arena, 140_000);
+        \\        try testing.expectEqual(@as(u64, 140_000), len2);
+        \\        try testing.expect(tracker.peak_bytes < 3_500_000);
+        \\    }
+        \\    try testing.expectEqual(@as(usize, 0), tracker.current_bytes);
+        \\}
+    );
+}

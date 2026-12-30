@@ -18,26 +18,30 @@ import storageFree from "./placement_storage_free"
 import type { Expressions } from "core/expression_table/model"
 import type { Source } from "./placement_model"
 
-export type Input = { source: Source, callee: u64 }
+export type Input = { source: Source, callee: u64, pass_through?: bool }
 
 export type Output = bool
 
 export default function (in: Input): Output {
     const { source, callee } = in
 
+    const pass_through = in.pass_through.or_false
+
     if (!isInternalPureFn(source, callee)) {
         return false
     }
 
-    if (callee >= source.functions.output_types.length) {
-        return false
-    }
+    if (!pass_through) {
+        if (callee >= source.functions.output_types.length) {
+            return false
+        }
 
-    if (!storageFree([
-        source.types,
-        source.functions.output_types[callee]
-    ])) {
-        return false
+        if (!storageFree([
+            source.types,
+            source.functions.output_types[callee]
+        ])) {
+            return false
+        }
     }
 
     if (callee >= source.functions.mut_masks.length) {
@@ -50,7 +54,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (allNonMutParamsValueFree(source, callee, mut_mask)) {
+    if (!pass_through && allNonMutParamsValueFree(source, callee, mut_mask)) {
         return true
     }
 
@@ -89,6 +93,7 @@ export default function (in: Input): Output {
                     exprs: source.functions.expressions[entry.fn_id],
                     expr_taint,
                     depth: entry.depth,
+                    allow_buf_update: pass_through,
                     queue: s.queue,
                     visited: s.visited
                 })
@@ -156,6 +161,7 @@ function scanFnExprs(arg: {
     exprs: Expressions,
     expr_taint: u8[],
     depth: u8,
+    allow_buf_update: bool,
     queue: { fn_id: u64, depth: u8 }[],
     visited: u64[]
 }): { safe: bool, queue: { fn_id: u64, depth: u8 }[], visited: u64[] } {
@@ -206,7 +212,10 @@ function scanFnExprs(arg: {
                     sc.safe = false
                 }
             } else if (kind == ExpressionKind.ListUpdate) {
-                const buf_hit = (expr_taint[rhs] & taint_buf).is_not_zero
+                const buf_hit = (
+                    - !arg.allow_buf_update
+                    - and (expr_taint[rhs] & taint_buf).is_not_zero
+                )
                 const val_hit = expr_taint[exprs.extra[lhs + 1]].is_not_zero
 
                 if (buf_hit || val_hit) {
