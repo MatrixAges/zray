@@ -75,7 +75,7 @@ zray 把程序围绕同一业务模块和公开接口清晰划分为两层（绝
         - **Group 3（局部相对路径）**：`..N/`（按层数 `N` 降序再按子路径字典序）→ `../../` → `../` → `./`
     3. **Group 4 — 类型导入**（`import type { ... } from "..."`，内部子顺序与值导入 Group 1–3 一致；用于纯类型与能力类型，或仅作类型标注、完全不当值使用的枚举/标签联合，严禁将 `import type` 引入的枚举/标签联合当值使用）
     4. 导出常量/类型/枚举（`export const`、`export enum`、`export type Input = ...`、可选 `export type Context = { ... }`、`export type Output = ...`）
-    5. `export default function (in: Input): Output { ... }`（或具名导出函数；若导出 `Context`，可写为 `(in: Input, ctx: Context): Output` 或解构 `(in: Input, { name }: Context): Output`）
+    5. `export default function (in: Input): Output { ... }`（或具名导出函数；具名默认导出统一支持 `0..N` 个直接参数列表，如 `export default function empty<T>(): Box<T>`、`export default function get<K, V>(...): V?`，同时兼容经典匿名 `(in: Input): Output` 与 RX `<Call in={[...]} />`；若导出 `Context`，可写为 `(in: Input, ctx: Context): Output` 或解构 `(in: Input, { name }: Context): Output`）
         - **可选第二只读对象参数 `Context`**：`Context` 必须为对象（Struct）类型（非对象报错），第二参数为只读绑定（禁用 `mut`），生成器函数（`Seq` / `Cursor`）与 `export extern "c"` 函数禁用第二参数；`Context` 仅能由 RX `<Provider capability="..." with="..." args={{ ... }}>` 注入，禁止在普通 RX `<Call>` 中直接调用带 `Context` 参数的模块
     6. 文件内私有纯函数（**必须写在 `export default function` 之后**）
 - **硬性长度与注释约束**：
@@ -154,6 +154,13 @@ zray 把程序围绕同一业务模块和公开接口清晰划分为两层（绝
 - **相等比较边界**：
     - 标量、`string == string`、`u8[] == u8[]`（及 `!=`）均直接支持。
     - 结构体、元组、非 `u8` 列表不支持 `==` / `!=`；可空复合类型用 `.is_null` / `.is_not_null` 判空。
+
+#### 极简泛型与具名多参默认导出（四铁律）
+
+1. **声明位置**：仅 `export type Name<T, ...>`、带载荷 `export enum Name<T, ...>`、`export default function name<T, ...>(...): R` 与文件内私有 `function helper<T, ...>(...): R` 允许带 `1..4` 个 `PascalCase` 类型参数（不重名、不遮蔽同模块类型、必被使用否则报 `unused-type-param`；纯单元 `export enum` 不带类型参数）；同步放开所有具名默认导出函数支持 `0..N` 直接参数列表，兼容既有 `(in: Input): Output` 与 RX `<Call in={[...]} />`。
+2. **调用零 `<T>` + 双向推导**：调用点严禁写 `<T>`（报 `call-site-type-args` 与语法错误），100% 由实参正向匹配与目标标注/返回类型反向合一自动推导；未决时报 `cannot infer type parameter`。
+3. **零 Trait / 刚性预检 + 实例化复检**：无 Trait/`where`/运算符重载；定义处裸 `T` 为不透明刚性类型（禁 `x.foo`、`x + 1`、`x == y`，仅允许搬运、容器组合、`T?`、数组/`FixedArray`、`Seq`/`Cursor`、`copy(x)`、嵌入 `Map`/`Set` 或传给泛型函数）；单态化按具体类型元组跨包全局去重并复用 `hashableKey`（`Map`/`Set` 键）、`ownership`/`validate_copy`（防仿射 `owned ref`/`Atomic`/`PageRegion`/`Cursor` 误 `copy`，且 `Task` 禁传入泛型函数）与 `mut_check`。
+4. **边界具体化**：RX `<Args>`/`*.state.zx`/`export extern "c"` 仅接受具体实例化类型（RX `<Call>` 可直调无 `mut` 公开泛型 ZX 函数）；单态化类型嵌套深度硬上限 `16`。
 
 ### 2.4 全量内建零成本 `snake_case` 快捷属性（唯一合法拼写）
 
@@ -443,6 +450,7 @@ const out: { state: State, value: Value } = walk({
         }
         ```
     - **严格边界**：游标单所有权，每次推进消耗旧游标，禁复制、禁重复推进旧值、禁存 State/Ref、禁跨 `<Parallel>` 共享、禁递归；生成器体内禁 State/hooks/外部能力；游标体内未捕获错误在推进到该处的 `.start()`/`.next(...)` 上传播。
+    - **Barrel 再导出**：`index.zx` Barrel 支持以具名方式再导出普通及泛型 `Seq<T>` / `Cursor` 生成器函数（`export { default as iterForward } from "./iter_forward"`）。
 
 ### 2.8 错误处理：`throw` / `try` / `try!`
 
@@ -796,6 +804,7 @@ export type * from "./types"
 | 表达式列表与二元折行 | 算术、位运算或空合并折行（`multiline-binary-expression`），列表不足 2 项、嵌套、单项跨行或整行超过 90 列                                                                                | 提取具名常量或使用同一族连接词的 `const expression` 列表                                                                                                                                                      |
 | 管道与循环           | 少于 3 步或跨行单步的 `->`；`loop(...).value`                                                                                                                                           | 管道 ≥3 步且单行；后处理写进 `loop` 的 `return: s => ...`                                                                                                                                                     |
 | 模块路径与前缀       | 原始 `≥3` 层 `../`（`deep-relative-import`）；局部与包级重名遮蔽（`prefix-shadow-conflict`）；声明未用（`unused-prefix`）；重名祖先未消歧（`ambiguous-ancestor-prefix`）                | 改用 `..N/`（`zxc format` 自动折叠）、`^<dir>/`（重名改 `^<parent>/<dir>/`）、`@/` 或 `@<prefix>/`；避免重名并清理未用前缀                                                                                    |
+| 泛型声明与调用       | 小写类型参数 / `unused-type-param` / 调用点写 `<T>`（`call-site-type-args`）                                                                                                            | `1..4` 个 `PascalCase` 参数且至少使用一次；调用点省略 `<...>`                                                                                                                                                 |
 | 文件/顺序/杂项       | 私有函数在默认导出前；注释；超 360 行（`*.const.zx` 例外但禁函数）；单行微包装；命名违例；未用导出/导入                                                                                 | 按顺序重排；删注释；按职责拆分或直调；遵守命名与 6 条 Barrel 规则                                                                                                                                             |
 
 #### 语义快捷与生成器检查（`zxc check` 警告 / `zxc lint --semantic` 报错）

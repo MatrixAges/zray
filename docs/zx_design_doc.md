@@ -367,7 +367,7 @@ Db
 DbEffect<Order?>
 ```
 
-`Db` 是只能由 `<Call in={...}>` 传入的受限 Runtime capability；`DbEffect<T>` 是它产生的命令描述。用户不能声明泛型。这些类型由编译器内置，不需要从任何模块导入，也不能被保存到 State 或作为普通业务数据返回。
+`Db` 是只能由 `<Call in={...}>` 传入的受限 Runtime capability；`DbEffect<T>` 是它产生的命令描述。这些数据库内置类型由编译器内置，不需要从任何模块导入，也不能被保存到 State 或作为普通业务数据返回。
 
 ### 4.7 内建生成器类型
 
@@ -419,6 +419,46 @@ export default function (in: Input): Output {
         compact: json.encode(packet),
         pretty: json.encodePretty({ value: packet, indent: 2 })
     }
+}
+```
+
+### 4.9 极简泛型与具名多参默认导出
+
+为了在不引入 Trait / `where` / 运算符重载等复杂类型系统的前提下支持容器、结果枚举与通用辅助函数的静态复用，ZX 提供遵循四条铁律的编译期单态化极简泛型：
+
+1. **声明位置**：仅 `export type Name<T, ...>`、带载荷 `export enum Name<T, ...>`、`export default function name<T, ...>(...): R` 与文件内私有 `function helper<T, ...>(...): R` 允许声明 `1..4` 个 `PascalCase` 类型参数（不得重名、不得遮蔽同模块类型，且每个参数必须被实际使用，否则报 `unused-type-param`；纯单元 `export enum` 不带类型参数）。同步统一具名默认导出支持 `0..N` 直接参数列表，并支持目录 `index.zx` Barrel 具名再导出普通与泛型 `Seq<T>` / `Cursor` 生成器。
+2. **调用零 `<T>` + 双向推导**：调用点严禁写 `<T>` 类型实参（触发 `call-site-type-args` 与语法错误），类型参数 100% 由实参正向匹配与目标标注/返回类型反向合一推导；无法唯一确定时报 `cannot infer type parameter`。
+3. **零 Trait / 刚性预检 + 实例化复检**：无 Trait、`where` 约束或运算符重载；定义处裸 `T` 视为不透明刚性类型（禁止 `x.foo`、`x + 1`、`x == y`）。单态化按具体类型元组跨包全局去重，并在实例化后复用 `hashableKey`、`ownership` / `validate_copy`（防止仿射 `owned ref`、`Atomic`、`PageRegion`、`Cursor` 被误 `copy`，且 `Task` 禁止传入泛型函数）与 `mut_check`。
+4. **边界具体化**：RX `<Args>`、`*.state.zx` 与 `export extern "c"` 仅接受具体实例化类型（RX `<Call>` 可直接调用无 `mut` 参数的公开泛型 ZX 函数）；单态化类型嵌套深度硬上限为 `16`。
+
+```zx
+export type Box<T> = { value: T }
+
+export enum LookupResult<V> {
+    Hit(V),
+    Miss
+}
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const boxed = wrap(in)
+    const res = toHit(boxed.value)
+
+    return match res {
+        LookupResult.Hit(v) => v,
+        LookupResult.Miss => 0
+    }
+}
+
+function wrap<T>(x: T): Box<T> {
+    return { value: x }
+}
+
+function toHit<V>(v: V): LookupResult<V> {
+    return LookupResult.Hit(v)
 }
 ```
 
@@ -616,7 +656,7 @@ const normalized_price = normalizePrice({
 })
 ```
 
-文件内私有纯函数允许声明 0–5 个具名位置参数；`std:*` / `zig:*` / `lib:*` 提供的编译器已知 API 拥有各自固定签名，其中 State hooks 与 Effect Module 的 effect 行与权限由编译器沿调用图自动推断。
+文件内私有纯函数允许声明 0–5 个具名位置参数；具名默认导出函数同样支持 `0..N` 直接参数列表（例如 `export default function get<K, V>(...): V?`），与经典的单参数 `(in: Input): Output` 契约并存。`std:*` / `zig:*` / `lib:*` 提供的编译器已知 API 拥有各自固定签名，其中 State hooks 与 Effect Module 的 effect 行与权限由编译器沿调用图自动推断。
 
 ---
 
@@ -910,7 +950,7 @@ export default function (in: Input): Output {
 }
 ```
 
-`in.db.queryOne<Order>` 是通过 `in` 精确传入的编译器内置 effect 构造器，不是用户自定义泛型。它只生成有类型的命令描述，不在函数内打开连接或执行 SQL。
+`in.db.queryOne<Order>` 是通过 `in` 精确传入的编译器内置 effect 构造器，不属于用户泛型调用语法（用户调用点始终禁止写 <T>）。它只生成有类型的命令描述，不在函数内打开连接或执行 SQL。
 
 ### 11.2 最小数据库能力
 
@@ -994,7 +1034,7 @@ Runtime 负责：
 ### 14.2 TypeScript 复杂类型
 
 - `any`、`unknown`；
-- 用户自定义泛型；
+- 复杂泛型系统（Trait / where 约束、调用点 <T> 实参、运算符重载、高阶类型、comptime/反射；仅支持四铁律编译期单态化极简泛型）；
 - 复杂联合类型；
 - 对象交叉以外的交叉类型；
 - `interface extends`、类继承；
@@ -1042,8 +1082,8 @@ Runtime 负责：
 `zxc` 至少执行以下检查：
 
 1. 文件角色只能是可执行文件、纯类型/导出文件或 `*.state.zx` / `*.listener.zx`；
-2. 可执行文件导出 `Input`、`Output` 与默认函数；若定义了文件内私有纯函数，须位于默认导出之后、声明 0–5 个具名位置参数、呈无环 DAG 且均被默认导出可达调用；
-3. 默认函数签名使用 `(in: Input): Output`，或可选第二只读对象参数 `(in: Input, ctx: Context): Output` / `(in: Input, { ... }: Context): Output`（须导出对象类型 `Context`，禁止 `mut`、生成器与 `extern "c"`，仅由 `<Provider args>` 注入，不支持旧 `{ $store }` 参数）；
+2. 可执行文件导出 `Input`、`Output` 与默认函数（或带 `0..N` 直接参数列表与可选 `<T, ...>` 类型参数头的具名默认导出）；若定义了文件内私有纯函数，须位于默认导出之后、声明 0–5 个具名位置参数、支持可选 `<T, ...>` 类型参数头、呈无环 DAG 且均被默认导出可达调用；
+3. 默认函数签名使用 `(in: Input): Output`、具名默认导出直接参数列表 `name<T, ...>(...): R`，或可选第二只读对象参数 `(in: Input, ctx: Context): Output` / `(in: Input, { ... }: Context): Output`（须导出对象类型 `Context`，禁止 `mut`、生成器与 `extern "c"`，仅由 `<Provider args>` 注入，不支持旧 `{ $store }` 参数）；
 4. `Input` 和 `Output` 都是受支持的有效类型，不要求对象结构；
 5. 所有非 `void` 路径都返回与 `Output` 匹配的值；
 6. 只出现允许的类型、语句、表达式和操作符；
@@ -1071,11 +1111,15 @@ ExecutableFile := Import* ExportConstDecl* TypeDecl* InputDecl ContextDecl? Outp
 TypeOnlyFile   := ImportType* ExportConstDecl* ExportedType+
 ConstOnlyFile  := ExportConstDecl+
 
+TypeParams     := "<" PascalIdent ("," PascalIdent)* ">"
+TypeDecl       := "export type" PascalIdent TypeParams? "=" Type
+                | "export enum" PascalIdent TypeParams? "{" EnumMember+ "}"
 ExportConstDecl:= "export const" Identifier (":" Type)? "=" ConstExpr
 InputDecl      := "export type Input =" Type
 ContextDecl    := "export type Context =" ObjectType
 OutputDecl     := "export type Output =" Type
-DefaultFunction:= "export default function" Identifier? FunctionParams ":" ("Output" | GeneratorType) Block
+DefaultFunction:= "export default function" TypeParams? FunctionParams ":" ("Output" | GeneratorType) Block
+                | "export default function" Identifier TypeParams? (FunctionParams | "(" ParamList? ")") ":" ("Output" | GeneratorType | Type) Block
 FunctionParams := "(in: Input)"
                 | "(in: Input," (Identifier | ObjectPattern) ": Context)"
 

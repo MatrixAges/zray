@@ -1528,3 +1528,219 @@ function bump(mut m: Map<string, u64>): u64 {
         rmSync(temp_root, { recursive: true, force: true })
     }
 })
+
+test('lightweight generics (LG-1..4), named multi-arg exports, and barrel Seq re-export validate against zxc', () => {
+    assert.ok(zxcBin, 'usage: doc_examples_drift_test.ts <zxcBin> [repoRoot]')
+    assert.ok(existsSync(zxcBin), `zxc binary not found: ${zxcBin}`)
+
+    const temp_root = mkdtempSync(join(tmpdir(), 'zxc-generics-docs-'))
+    try {
+        writeFileSync(
+            join(temp_root, 'pkg.yaml'),
+            `name: "generics_docs_demo"
+version: "0.1.0"
+private: true
+entry: "main.rx"
+`,
+            'utf8'
+        )
+
+        writeFileSync(
+            join(temp_root, 'main.rx'),
+            `<Module>
+    <Args in={u64} out={u64} />
+
+    <Call fn="./main" in={$in} />
+
+    <Return value={$ctx.main} />
+</Module>
+`,
+            'utf8'
+        )
+
+        mkdirSync(join(temp_root, 'box'), { recursive: true })
+
+        const positive_files: Array<{ rel_path: string; source: string }> = [
+            {
+                rel_path: 'box/model.zx',
+                source: `export type Box<T> = { value: T }
+
+export enum LookupResult<V> {
+    Hit(V),
+    Miss
+}
+`
+            },
+            {
+                rel_path: 'box/empty.zx',
+                source: `import type { Box } from "./model"
+
+export default function empty<T>(): Box<T?> {
+    return { value: null }
+}
+`
+            },
+            {
+                rel_path: 'box/make_pair.zx',
+                source: `export default function makePair<A, B>(a: A, b: B): [A, B] {
+    return [a, b]
+}
+`
+            },
+            {
+                rel_path: 'box/iter_box.zx',
+                source: `import type { Box } from "./model"
+
+export default function iterBox<T>(box: Box<T?>): Seq<T> {
+    if (box.value.is_not_null) {
+        yield box.value
+    }
+}
+`
+            },
+            {
+                rel_path: 'box/index.zx',
+                source: `export { default as empty } from "./empty"
+export { default as iterBox } from "./iter_box"
+export { default as makePair } from "./make_pair"
+
+export type { Box, LookupResult } from "./model"
+`
+            },
+            {
+                rel_path: 'main.zx',
+                source: `import { empty, iterBox, makePair } from "./box"
+
+import type { Box } from "./box"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const empty_box: Box<u64?> = empty()
+    const pair = makePair(in, "tag")
+    const filled: Box<u64?> = { value: pair.value }
+    const total = iterBox(filled).reduce((acc, v) => acc + v, 0)
+
+    if (empty_box.value.is_null) {
+        return total
+    }
+
+    return 0
+}
+`
+            }
+        ]
+
+        for (const item of positive_files) {
+            writeFileSync(join(temp_root, item.rel_path), item.source, 'utf8')
+        }
+
+        for (const item of positive_files) {
+            const fmt = runZxc(['format', '--check', item.rel_path], temp_root)
+            assert.equal(fmt.ok, true, `format --check failed for ${item.rel_path}:\n${fmt.output}`)
+
+            const lnt = runZxc(['lint', '--no-comments', item.rel_path], temp_root)
+            assert.equal(lnt.ok, true, `lint failed for ${item.rel_path}:\n${lnt.output}`)
+        }
+
+        const chk = runZxc(['check', 'main.zx', '--project', 'pkg.yaml'], temp_root)
+        assert.equal(chk.ok, true, `check failed for main.zx:\n${chk.output}`)
+        const rx_chk = runZxc(['check', 'main.rx', '--project', 'pkg.yaml'], temp_root)
+        assert.equal(rx_chk.ok, true, `check failed for main.rx:\n${rx_chk.output}`)
+
+        const lint_negative_cases: Array<{ rel_path: string; source: string; expected: string }> = [
+            {
+                rel_path: 'neg_call_site_args.zx',
+                source: `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return wrap<u64>(in)
+}
+
+function wrap<T>(x: T): T {
+    return x
+}
+`,
+                expected: 'call-site-type-args'
+            },
+            {
+                rel_path: 'neg_unused_param.zx',
+                source: `export type Unused<T> = { value: u64 }
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const item: Unused<u64> = { value: in }
+
+    return item.value
+}
+`,
+                expected: 'unused-type-param'
+            }
+        ]
+
+        for (const item of lint_negative_cases) {
+            writeFileSync(join(temp_root, item.rel_path), item.source, 'utf8')
+            const lnt = runZxc(['lint', '--no-comments', item.rel_path], temp_root)
+            assert.equal(lnt.ok, false, `expected lint failure for ${item.rel_path}`)
+            assert.ok(
+                lnt.output.includes(item.expected),
+                `expected "${item.expected}" for ${item.rel_path}, got:\n${lnt.output}`
+            )
+        }
+
+        const check_negative_cases: Array<{ rel_path: string; source: string; expected?: string }> = [
+            {
+                rel_path: 'neg_bare_t_op.zx',
+                source: `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return bad(in)
+}
+
+function bad<T>(x: T): T {
+    return x + 1
+}
+`
+            },
+            {
+                rel_path: 'neg_uninferrable.zx',
+                source: `import { empty } from "./box"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const b = empty()
+
+    return in
+}
+`,
+                expected: 'cannot infer type parameter'
+            }
+        ]
+
+        for (const item of check_negative_cases) {
+            writeFileSync(join(temp_root, item.rel_path), item.source, 'utf8')
+            const res = runZxc(['check', item.rel_path, '--project', 'pkg.yaml'], temp_root)
+            assert.equal(res.ok, false, `expected check failure for ${item.rel_path}`)
+            if (item.expected) {
+                assert.ok(
+                    res.output.includes(item.expected),
+                    `expected "${item.expected}" for ${item.rel_path}, got:\n${res.output}`
+                )
+            }
+        }
+    } finally {
+        rmSync(temp_root, { recursive: true, force: true })
+    }
+})

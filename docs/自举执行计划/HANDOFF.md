@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-694.md](waves/wave-694.md)：完成 `LG-3`（泛型热路径防退化快扫、`genz` `TypeParam`/`TypeTemplate` 补齐、`check_subst` `Task` 实例化拒收、`validate_copy` 单遍仿射容器检查、跨 `.zxcir` 包去重与 `TaggedBox<Handle>` `emitModules` 边界测试），单分区 `ReleaseSmall` 三阶段冷自编译逐字节一致（`16,526,320 B`），3× 空载 `smoke_stage1.py` 全部 `PASS`（`11.83–11.86s`, `272–273MB`），晋升 `w694-stage3` 后 `compiler test` 与 9 组 `packages/test` 全绿。
+- [wave-695.md](waves/wave-695.md)：完成 `LG-4`（在 `SKILL.md`、`rules/代码规范.md`、`docs/zx_design_doc.md` 同步极简泛型四铁律、具名 `0..N` 直接参数与 Barrel `Seq`/`Cursor` 再导出说明，扩展 `doc_examples_drift_test.ts` 并修正文档中带标签联合限定变体模式），`test-doc-examples`（7/7，107 文档示例，1m28s）全绿，正式收口 `[x] LG-1..4` 与 `[x] AR-14`（零触碰 `packages/website/`）。
 
 ## Next Queue
 
-1. **`LG-4`（[zx_lightweight_generics_plan.md](../../zx_lightweight_generics_plan.md)，不含官网）**：`LG-1..3` 已完成且 `w694-stage3` 已晋升；下一步实施 `LG-4`（仓内 `SKILL.md`/`rules/代码规范.md`/`docs/zx_design_doc.md` 半页极简泛型规范同步、`doc_examples_drift_test.ts` 与勾选 `[x] AR-14`），随后解锁 `KIT-1..7`。
+1. **`KIT-1..7`（[zx_kit_data_structures_plan.md](../../zx_kit_data_structures_plan.md)，不含官网）**：`LG-1..4` 与 `AR-14` 已全部完成且 `w694-stage3` 已晋升；下一步规划 `plan-696.md` 启动 `KIT-1`（`packages/kit` 骨架、4 类核心泛型试点 `LinkedList<T>`/`Deque<T>`/`LruCache<K, V>`/`MinHeap<T>`+`MaxHeap<T>` 与四方同构基准实验室）。
 2. **`KIT-1..7` / `GS-1..4` / `DX-97..101` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。
