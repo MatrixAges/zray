@@ -1,3 +1,5 @@
+import bytes from "std:bytes"
+import { kind_type_param } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -8,11 +10,21 @@ export type Input = { tables: Tables, id: u32 }
 export type Output = bool
 
 export default function (in: Input): Output {
+    const base_has =
+        bytes.indexOfScalar(in.tables.base.kinds, 0, kind_type_param).is_not_null
+
+    const delta_has =
+        bytes.indexOfScalar(in.tables.delta.kinds, 0, kind_type_param).is_not_null
+
+    if (!base_has && !delta_has) {
+        return false
+    }
+
     const total = in.tables.base.kinds.length + in.tables.delta.kinds.length
-    const visited: bool[] = Array.filled(total, false)
+    const seen: u32[] = []
     const stack: u32[] = [in.id]
 
-    return loop({ visited, stack, found: false }, {
+    return loop({ seen, stack, found: false }, {
         while: st => !st.found && st.stack.is_not_empty,
         next: st => {
             const [next_stack, cur_id] = st.stack.pop()
@@ -21,8 +33,8 @@ export default function (in: Input): Output {
             if (cur_id.is_not_null) {
                 const idx: u64 = cur_id
 
-                if (idx < total && !st.visited[idx]) {
-                    st.visited[idx] = true
+                if (idx < total && !st.seen.includes(cur_id)) {
+                    st.seen = st.seen.push(cur_id).value
                     const cur = row({ tables: in.tables, id: cur_id })
 
                     if (cur.kind == Kind.TypeParam) {

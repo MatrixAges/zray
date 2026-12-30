@@ -35,8 +35,11 @@ export default function (in: Input): Output {
         _ => table.children[target.first + frame.index]
     }
 
+    const check_tp = fixed.is_not_null && target.kind == Kind.Tuple
+
     const expected: u32? = match {
         raw_expected.is_null => null,
+        !check_tp => raw_expected,
         hasTypeParam({ tables, id: raw_expected }) => null,
         _ => raw_expected
     }

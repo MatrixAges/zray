@@ -1,6 +1,8 @@
+import bytes from "std:bytes"
 import strings from "std:string"
 import { pctx_self_path } from "core/store_table/const"
 import isEffectDeferHandle from "core/store_table/is_effect_defer_handle"
+import { kind_type_param } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -232,41 +234,36 @@ export default function (in: Input): Output {
 
     const tables = { base: work.state.types.context.base, delta: work.state.types.delta }
 
-    const sig_ids: u32[] = match {
-        imported.output_type.is_not_null => [input, imported.output_type],
-        _ => [input]
+    const base_has_tp =
+        bytes.indexOfScalar(tables.base.kinds, 0, kind_type_param).is_not_null
+
+    const delta_has_tp =
+        bytes.indexOfScalar(tables.delta.kinds, 0, kind_type_param).is_not_null
+
+    const has_tp = base_has_tp || delta_has_tp
+
+    const no_generics: { subst: u32?[]?, names: string[]?, expected: u32? } = {
+        subst: null,
+        names: null,
+        expected: null
     }
 
-    const gp = countParams({ tables, ids: sig_ids })
-    const none_u32: u32? = null
-
-    const generic_subst: u32?[]? = match {
-        gp.count.is_zero => null,
-        _ => seedGenericSubst({
+    const gen = match has_tp {
+        true => resolveGenerics({
             tables,
-            count: gp.count,
+            input,
             output_type: imported.output_type,
-            expected: work.expected,
-            none_u32
-        })
-    }
-
-    const generic_param_names: string[]? = match {
-        gp.count.is_zero => null,
-        _ => gp.names
-    }
-
-    const generic_expected: u32? = match {
-        gp.count.is_zero => null,
-        _ => work.expected
+            expected: work.expected
+        }),
+        _ => no_generics
     }
 
     const frame: Imported = {
         node: work.node,
         direct_fn: null,
-        generic_subst,
-        generic_param_names,
-        generic_expected,
+        generic_subst: gen.subst,
+        generic_param_names: gen.names,
+        generic_expected: gen.expected,
         import_index: in.index,
         tuple,
         mut_mask: callee_mut_mask,
@@ -305,17 +302,28 @@ function allStorePathsBound(needed: string[], available: string[]): bool {
     })
 }
 
-function seedGenericSubst(req: {
+function resolveGenerics(req: {
     tables: { base: Table, delta: Table },
-    count: u64,
+    input: u32,
     output_type?: u32,
-    expected?: u32,
-    none_u32: u32?
-}): u32?[] {
-    const init_subst: u32?[] = Array.filled(req.count, req.none_u32)
+    expected?: u32
+}): { subst: u32?[]?, names: string[]?, expected: u32? } {
+    const sig_ids: u32[] = match {
+        req.output_type.is_not_null => [req.input, req.output_type],
+        _ => [req.input]
+    }
+
+    const gp = countParams({ tables: req.tables, ids: sig_ids })
+
+    if (gp.count.is_zero) {
+        return { subst: null, names: null, expected: null }
+    }
+
+    const none_u32: u32? = null
+    const init_subst: u32?[] = Array.filled(gp.count, none_u32)
 
     if (req.expected.is_null || req.output_type.is_null) {
-        return init_subst
+        return { subst: init_subst, names: gp.names, expected: req.expected }
     }
 
     const pre = unify({
@@ -327,9 +335,7 @@ function seedGenericSubst(req: {
         unwrap_expected_optional: true
     })
 
-    if (pre.ok) {
-        return pre.subst
-    }
+    const subst = pre.ok ? pre.subst : init_subst
 
-    return init_subst
+    return { subst, names: gp.names, expected: req.expected }
 }

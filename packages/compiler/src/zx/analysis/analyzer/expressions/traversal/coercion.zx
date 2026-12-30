@@ -149,16 +149,18 @@ export default function (in: Input): Output {
         }
     }
 
-    const has_tp = hasTypeParam({
-        tables: { base: in.state.types.context.base, delta: in.state.types.delta },
-        id: frame.expected
-    })
-
-    const outer_generic_tuple = (
+    const outer_candidate = (
         - in.frames.actions.is_empty
         - and in.state.types.context.type_params.is_empty
-        - and has_tp
     )
+
+    const outer_generic_tuple = match outer_candidate {
+        true => hasTypeParam({
+            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
+            id: frame.expected
+        }),
+        _ => false
+    }
 
     if (outer_generic_tuple) {
         return { ...in, frames.coercions: in.frames.coercions.pop().value }

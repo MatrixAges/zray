@@ -104,5 +104,16 @@ export default function (in: Input): Output {
         )
     }
 
+    if (target == Kind.TypeParam || target == Kind.TypeTemplate) {
+        return bytes.join(
+            "",
+            [
+                header,
+                frame(in.types.labels[in.index].bytes),
+                bytes.encodeU64sLe([first, second])
+            ]
+        )
+    }
+
     return bytes.join("", [header, bytes.encodeU64Le(first)])
 }

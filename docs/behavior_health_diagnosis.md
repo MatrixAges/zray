@@ -1,25 +1,27 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-30 01:05`
-- **当前状态**：**健康推进中（`6c62c18b` 已完成 `w690` 单分区三阶段晋升并收口 `SR-1..4`，当前正排查 `plan-692` / `LG-1` 首轮回归 `331/342`；附 3 项新 `(g)` 待办 `DX-102..104` 已直接排入 `docs/todos_self_hosted.md`，以及 3 个闲置子代理待回收提醒）**
+- **最新更新时间**：`2026-12-30 03:05`
+- **当前状态**：**健康推进中（`6c62c18b` 已连续交付 `LG-1` 与 `LG-2` 两个完整里程碑，当前推进 `plan-694` / `LG-3` 排查单条边界测试越界；附磁盘缓存翻倍预警 `55.5 GB` 与 3 项新 `(g)` 待办 `DX-105..107` 已直接排入 `docs/todos_self_hosted.md`）**
 - **目标会话**：`6c62c18b-576d-42b3-a638-561c9ebc0930`（用户手动开启的 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`）。
 
 ## 1. 本周期核查结论与实证变化
 
-1. **【健康推进】自 `23:05` 上轮巡检以来已连续完成 2 个完整里程碑**：
-    - `23:51` 提交 `cce400047`：完成自闭合 `<Provider ... />` 块尾与 `<Else>` 前 LIFO 清理、修复 `genz` 未使用 `owned ref` 移交守卫，并晋升 `w690-stage3` 单分区 `ReleaseSmall` 逐字节一致 `stage0`（`16,329,296 B / 15.57 MiB`，`SHA-256 334895dc…`）；同步合入 `DX-101` 与 `HANDOFF.md` 的 `Gemini Helium (XHigh)` 配置。
-    - `00:09` 提交 `d4c8a292f`：完成 `SR-4`（`redundant-manual-ref-dispose-try` 语义提示与仓内规范文档同步，未触碰 `packages/website/`），正式收口 `[x] SR-1..4`。
-    - 当前正在推进 `plan-692` / `LG-1`：`packages/compiler` 单测已通过（`43s`），`01:03` 首轮回归 `331/342` 通过，暴露 3 处失败（`test-zx-import-order` `SEGV`、`test-state` 9 项、`test-lg1` 2 项），主会话正在实时排查。
-2. **【轻度预警 / `(b)`】单分区 `smoke_stage1` 墙钟余量仍偏窄**：
-    - `w690` 空闲 3× 实测 `11.64s/266MB`、`11.58s/266MB`、`11.65s/265MB`（较 `w689` RSS `-12MB/-4.4%`）；默认红线未放宽（`12.0s` + 历史 RSS 曲线），墙钟距 `12.0s` 仅余 `0.35s`，后续合入需紧盯 `infer/emit` 增量。
-3. **【轻度卫生提醒 / `(d)`】3 个已完成子会话待回收**：
-    - `plan-692` 子阶段 2 的 3 个子会话（`1e78bf39`、`b0edfddd`、`6a96e8ea`）已于 `00:36–00:40` 完成并空闲，主会话在 `00:58` 压缩前尚未执行 `manage_subagents(Action="kill")`，收口前请一并清理。
-4. **【新发现 `(g)` 根因，已直接排入 `docs/todos_self_hosted.md`】**：
-    - **`DX-102`**：`packages/test/build/` 仍有 `113` 个文件 / `183` 处直调 `b.addTest(...)` 未统一设 `.strip`（`SR-2` 仅迁 3 处），导致 `packages/test/build/import_order.zig:8-21` 在 `-Osafe` 下复现与 `-fstrip` 分区模块混编的 Zig 0.17.1 LLVM `SEGV`。
-    - **`DX-103`**：`packages/lint/src/syntax/style/expression.zx:275-286` 新增 `call-site-type-args` 无条件拦截所有 `node.kind == ExprKind.Call && node.type_argument.is_not_zero`，误拦 `useRef<T>`/`useState<T>`/`useReducer<T>`/`useMemo<T>`/`createRef<T>` 并抢占 `contract` 诊断，致 `test-state` 9 项失败。
-    - **`DX-104`**：`docs/zx_lightweight_generics_plan.md:52-57` 示例误写不存在的 `export type LookupResult<V> = | Hit(V) | Miss` 并称 `export enum` 不带类型参数，致 `LG-1` 测试按文档照抄返工。
+1. **【健康推进】自 `01:05` 上轮巡检以来连续完成 2 个完整里程碑（`packages/website/` 零改动）**：
+    - `01:32` 提交 `c6e6fdfdb`（`wave-692` / `LG-1`）：落地 `Kind.TypeParam`/`Kind.TypeTemplate`、具名多参/零参默认导出、Barrel `Seq`/`Cursor` 生成器再导出、泛型 `lint`/`format` 检查、`DX-102` 试点（`import_order.zig`）与 `DX-103` 主症豁免；`AUDIT=PASS (EFF_RX_ZX=+2242, SEED_NET=+0)`，`test-lg1=4/4`、`test-state=149/149`、`test-zx-import-order=141/141`、`compiler test=36s`。
+    - `02:54` 提交 `3aba55edc`（`wave-693` / `LG-2` + `DX-104`）：落地刚性模板预检、双向合一 `unify`、`.zxcir` 模板持久化、全局去重单态化与后序拓扑裁剪、RX `<Call>` 泛型接入、`checkFiltered` UAF 修复及 `DX-104`；`AUDIT=PASS (EFF_RX_ZX=+3550, PROD_ZIG=+849/-22 NET=+827, SEED_NET=+0)`，`compiler test=50s`、`test-lg2=6/6`、`test-state=149/149`、`format:zray:check=PASS`。
+    - 当前正在推进 `plan-694` / `LG-3`：子代理均已通过 `manage_subagents(kill_all)` 正常回收（`07:45Z` 与 `07:58Z`），正定位新边界测试 `188/189` 中唯一一处数组越界（跨 `.zxcir` 去重已一次通过）。
+2. **【中度预警 / `(d)`】`.zig-cache` 磁盘占用翻倍至 `55.5 GB`（较 `21:05` 的 `28.2 GB` 增 `+27.3 GB`）**：
+    - `packages/compiler/.zig-cache` `29G`（`o/` `19G` + `tmp/` `8.4G`）、`packages/test/.zig-cache` `18G`（`o/` `14G` + `tmp/` `2.4G`）、根 `.zig-cache` `5.9G`、`packages/cli/.zig-cache` `2.6G`。
+    - 请在 `LG-3` 三阶段冷自编译与收口完成后按 `skills/build-artifact-cleanup/SKILL.md` 清理 `tmp/`（`10.8G`）与过期 `o/` 产物（切勿在运行中删除）。
+3. **【轻度预警 / `(b)`】单分区 `smoke_stage1` 墙钟余量窄**：
+    - `LG-1` 与 `LG-2` 未单跑 `smoke_stage1`（按计划留至 `LG-3` 晋升统一测）；上次 `w690` 基线 `11.58–11.65s / 265–266MB` 距 `12.0s` 仅余 `0.35s`。`LG-3` 已加 `kind_type_param` 快扫防退化，晋升时必须严格 3× 空载实测过线，不得放宽阈值或传 `--allow-perf-regression`。
+4. **【`(g)` 源码级深挖，已直接更新 `docs/todos_self_hosted.md`】**：
+    - **`DX-103`（原地修订）**：`expression_policy.zx:69-78,115-133` 已豁免 6 个内建 Hooks 使 `test-state` `149/149` 全绿，仅余按词法名匹配而未核验导入来源的尾项待语义层收口。
+    - **`DX-105`（新增）**：`monomorphize/validate_copy.zx:82,102-157` 在自身 BFS 循环内重复调用 `containsOwnedRef` 造成 `O(V*(V+E))` 重复子图扫描，且重复手写 `is_unary`/`directChildSlice`。
+    - **`DX-106`（新增）**：`imported/enter/enter.zx:237-243` 与 `count_params.zx:18-24` 重复扫描 `kind_type_param`，且 `count_params.zx`/`has_type_param.zx` 使用堆上 `u32[]` 线性 `includes` 查重。
+    - **`DX-107`（新增）**：`monomorphize.zig:257-421` 新增 `+421` 行纯手写 Facade 深拷贝胶水（`LG-1` + `LG-2` 合计净增 `+1,001` 行生产 Zig 胶水；核心逻辑仍在 `.rx`/`.zx`，未退回手写 Zig），后续收敛为统一 `ir` 克隆辅助或随 `SH-4` 消解。
 
-## 2. 轻量纠偏与收口提醒
+## 2. 轻量收口提醒
 
-1. 当前 `LG-1` 修复建议直接从根因收口：`import_order.zig` 切至 `consolidate.addTestRun`（`DX-102` 试点先行，其余 112 处后续分批）；`expression.zx` 的 `call-site-type-args` 豁免或下沉至导入解析后的语义层判定以放行合法内建 State/Hooks 显式泛型并保留 `contract` 诊断（`DX-103`）；同步修正 `docs/zx_lightweight_generics_plan.md:52-57` 与测试格式问题（`DX-104`）。
-2. 收口 `plan-692` 前记得回收 `1e78bf39`、`b0edfddd`、`6a96e8ea` 三个已空闲子代理，并按 `audit_wave.py --wave-gate --check-serve` 完成验收。
+1. 当前 `LG-3` 定位完边界测试越界后直接推进三阶段不动点与 3× 空载 `smoke_stage1.py`；若墙钟吃紧可顺手按 `DX-105` 把 `validate_copy.zx:82` 改为循环内直判 `Kind.NativeReference && (second & 1) != 0`（单遍 `O(V+E)`）。
+2. `LG-3` 收口后及时清理 `packages/compiler/.zig-cache/tmp`（`8.4G`）与 `packages/test/.zig-cache/tmp`（`2.4G`）及过期 `o/` 产物，保持工作区与磁盘健康。

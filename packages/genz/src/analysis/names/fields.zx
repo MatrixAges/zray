@@ -67,6 +67,8 @@ export default function (in: Input): Output {
         Kind.PageRegion => "page_region",
         Kind.FixedArray => "fixed_array",
         Kind.Set => set_kind_tag,
+        Kind.TypeParam => "type_param",
+        Kind.TypeTemplate => "type_template",
         _ => native_reference_kind_tag
     }
 
@@ -125,6 +127,42 @@ export default function (in: Input): Output {
 
     if (tag == Kind.PageRegion) {
         return { fields, digests: in.digests, has_forward: false }
+    }
+
+    if (tag == Kind.TypeParam) {
+        return {
+            fields: fields.concat([
+                bytes.encodeU64Le(first),
+                types.labels[in.index].bytes
+            ]).value,
+            digests: in.digests,
+            has_forward: false
+        }
+    }
+
+    if (tag == Kind.TypeTemplate) {
+        if (first >= in.digests.length) {
+            return {
+                fields: fields.concat([
+                    "forward".bytes,
+                    [types.kinds[first]],
+                    bytes.encodeU64Le(types.second[in.index]),
+                    types.labels[in.index].bytes
+                ]).value,
+                digests: in.digests,
+                has_forward: true
+            }
+        }
+
+        return {
+            fields: fields.concat([
+                in.digests[first],
+                bytes.encodeU64Le(types.second[in.index]),
+                types.labels[in.index].bytes
+            ]).value,
+            digests: in.digests,
+            has_forward: false
+        }
     }
 
     const unary = match tag {

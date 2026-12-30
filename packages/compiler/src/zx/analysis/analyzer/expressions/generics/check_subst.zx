@@ -1,7 +1,9 @@
+import { Kind, row } from "core/type_table"
+
 import { max_mono_type_depth } from "./const"
 import typeDepth from "./type_depth"
 
-import type { Tables } from "core/type_table/model"
+import type { Tables } from "core/type_table"
 import type { Span } from "@frontend/lexer"
 import type { Diagnostic } from "^analysis/semantic/resolving"
 
@@ -44,6 +46,14 @@ export default function (in: Input): Output {
                     code: "type_mismatch",
                     message:
                         `cannot infer type parameter '${pname}' in call to '${in.callee_name}'; annotate the target binding type`,
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            } else if (row({ tables: in.tables, id: slot }).kind == Kind.Task) {
+                st.diagnostic = {
+                    code: "ownership",
+                    message:
+                        "Task handles are affine and cannot be passed to generic functions",
                     start: in.span.start,
                     end: in.span.end
                 }

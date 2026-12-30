@@ -26,12 +26,19 @@ export default function (in: Input): Output {
         in.frames.sequence_values.length
     )
 
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
+
+    const fixed_kind: Kind? = match {
+        fixed.is_null => null,
+        _ => row({ tables, id: fixed }).kind
+    }
+
+    const fixed_is_tuple = fixed_kind.is_not_null && fixed_kind == Kind.Tuple
+
     const fixed_has_tp = match {
         fixed.is_null => false,
-        _ => hasTypeParam({
-            tables: { base: in.state.types.context.base, delta: in.state.types.delta },
-            id: fixed
-        })
+        !fixed_is_tuple => false,
+        _ => hasTypeParam({ tables, id: fixed })
     }
 
     const type_id = match {
@@ -56,16 +63,7 @@ export default function (in: Input): Output {
         return { ...in, state: type_id.state }
     }
 
-    const is_fixed_array = match {
-        fixed.is_null => false,
-        _ => row({
-            tables: {
-                base: type_id.state.types.context.base,
-                delta: type_id.state.types.delta
-            },
-            id: fixed
-        }).kind == Kind.FixedArray
-    }
+    const is_fixed_array = fixed_kind.is_not_null && fixed_kind == Kind.FixedArray
 
     const sequence_kind =
         fixed.is_not_null && !is_fixed_array ? SequenceKind.Tuple : SequenceKind.List

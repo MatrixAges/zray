@@ -1,15 +1,12 @@
 import decodeUnary from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+import { isUnary, Kind, row } from "core/type_table"
 import { cursor_state_prefix } from "core/type_table/const"
-import { Kind } from "core/type_table/model"
-import row from "core/type_table/row"
-
-import { containsOwnedRef } from "@zx_ownership/ir"
 
 import emptyDiagnostic from "./empty_diagnostic"
 
 import type { Expressions } from "core/expression_table/model"
-import type { Tables } from "core/type_table/model"
+import type { Table, Tables } from "core/type_table/model"
 import type { Diagnostic } from "@zx_analysis/semantic/resolving"
 
 export type Input = { tables: Tables, expressions: Expressions }
@@ -49,29 +46,107 @@ export default function (in: Input): Output {
 }
 
 function checkCopyType(tables: Tables, op_type: u32): string {
-    const target = row({ tables, id: op_type })
+    const total = tables.base.kinds.length + tables.delta.kinds.length
+    const seen: u32[] = []
+    const stack: u32[] = [op_type]
 
-    if (target.kind == Kind.PageRegion) {
-        return "PageRegion handles are affine and cannot be copied"
+    return loop({ seen, stack, msg: "" }, {
+        while: st => st.msg.is_empty && st.stack.is_not_empty,
+        next: st => {
+            const [next_stack, cur_id] = st.stack.pop()
+            st.stack = next_stack
+
+            if (cur_id.is_not_null) {
+                const idx: u64 = cur_id
+
+                if (idx < total && !st.seen.includes(cur_id)) {
+                    st.seen = st.seen.push(cur_id).value
+                    const target = row({ tables, id: cur_id })
+
+                    const is_cursor = (
+                        - target.kind == Kind.TaggedUnion
+                        - and isCursorState(target.label)
+                    )
+
+                    const is_owned_ref = (
+                        - target.kind == Kind.NativeReference
+                        - and (target.second & 1).is_not_zero
+                    )
+
+                    if (target.kind == Kind.PageRegion) {
+                        st.msg = "PageRegion handles are affine and cannot be copied"
+                    } else if (target.kind == Kind.Atomic) {
+                        st.msg = "Atomic values are affine and cannot be copied"
+                    } else if (target.kind == Kind.Task) {
+                        st.msg = "Task handles are affine and cannot be copied"
+                    } else if (is_cursor) {
+                        st.msg = "Cursor values are affine and cannot be copied"
+                    } else if (is_owned_ref) {
+                        st.msg = "owned ref handles are affine and cannot be copied"
+                    } else {
+                        const tbl: Table = target.delta ? tables.delta : tables.base
+
+                        st.stack = pushChildren(
+                            st.stack,
+                            tbl,
+                            target.kind,
+                            target.first,
+                            target.second
+                        )
+                    }
+                }
+            }
+        },
+        return: st => st.msg
+    })
+}
+
+function pushChildren(
+    stack: u32[],
+    tbl: Table,
+    kind: Kind,
+    first: u32,
+    second: u32
+): u32[] {
+    if (isUnary(kind)) {
+        return stack.push(first).value
     }
 
-    if (target.kind == Kind.Atomic) {
-        return "Atomic values are affine and cannot be copied"
+    if (kind == Kind.Map) {
+        return stack.push(first).value.push(second).value
     }
 
-    if (target.kind == Kind.Task) {
-        return "Task handles are affine and cannot be copied"
+    const seq = match kind {
+        Kind.Tuple => true,
+        Kind.Object => true,
+        Kind.TaggedUnion => true,
+        _ => false
     }
 
-    if (target.kind == Kind.TaggedUnion && isCursorState(target.label)) {
-        return "Cursor values are affine and cannot be copied"
+    if (!seq) {
+        return stack
     }
 
-    if (containsOwnedRef({ types: tables, id: op_type })) {
-        return "owned ref handles are affine and cannot be copied"
-    }
+    const start: u64 = first
+    const count: u64 = second
 
-    return ""
+    return loop({ out: stack, pos: 0 }, {
+        while: st => st.pos < count,
+        next: st => {
+            const cid = match kind {
+                Kind.Tuple => tbl.children[start + st.pos],
+                _ => tbl.field_types[start + st.pos]
+            }
+            const skip = kind == Kind.TaggedUnion && cid.is_zero
+
+            if (!skip) {
+                st.out = st.out.push(cid).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
 }
 
 function isCursorState(label: string): bool {

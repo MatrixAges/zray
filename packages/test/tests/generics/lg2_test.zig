@@ -837,6 +837,196 @@ test "LG-2: precompiled .zxcir library round-trip preserves generic templates" {
     try runGeneratedRunner(testing.allocator, code, runner);
 }
 
+test "LG-3: cross-package .zxcir dedup shares one symbol per concrete type" {
+    const lib_index_zx =
+        \\export { default as empty } from "./empty"
+        \\export { default as pushBack } from "./push_back"
+        \\
+        \\export type { LinkNode, LinkedList, Order } from "./model"
+        \\
+    ;
+
+    var lib_analysis = try compiler.project.analyze(
+        testing.allocator,
+        &.{
+            .{ .path = "index.zx", .source = lib_index_zx },
+            .{ .path = "model.zx", .source = ll_model_zx },
+            .{ .path = "empty.zx", .source = ll_empty_zx },
+            .{ .path = "push_back.zx", .source = ll_push_back_zx },
+        },
+        .{
+            .entry = "index.zx",
+            .root_dir = "/library",
+            .preserve_generic_templates = true,
+        },
+    );
+
+    defer lib_analysis.deinit();
+
+    if (lib_analysis.value == .diagnostic) {
+        std.debug.print(
+            "unexpected library analyze diagnostic ({s}): {s}\n",
+            .{ @tagName(lib_analysis.value.diagnostic.code), lib_analysis.value.diagnostic.message },
+        );
+    }
+
+    try testing.expect(lib_analysis.value == .ir);
+
+    var linked = try compiler.library.link(
+        testing.allocator,
+        &.{.{ .name = ".", .analysis = &lib_analysis }},
+    );
+
+    defer linked.deinit();
+
+    const encoded = try compiler.library.codec.encode(testing.allocator, &linked);
+
+    defer testing.allocator.free(encoded);
+
+    var decoded = try compiler.library.codec.decode(testing.allocator, encoded);
+
+    defer decoded.deinit();
+
+    const compiled_lib: compiler.project.compiled.Library = .{
+        .instance = "ll@1",
+        .artifact = "ll.zxcir",
+        .program = decoded.program,
+        .exports = decoded.exports,
+        .nominal_types = decoded.nominal_types,
+        .store_initializers = decoded.store_initializers,
+    };
+
+    const packages = [_]compiler.project.Package{
+        .{
+            .specifier = "ll",
+            .compiled = .{ .instance = "ll@1", .artifact = "ll.zxcir", .name = "." },
+        },
+    };
+
+    const use_a_zx =
+        \\import { empty, pushBack } from "ll"
+        \\
+        \\import type { LinkedList, Order } from "ll"
+        \\
+        \\export type Input = Order
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const list_init: LinkedList<Order> = empty()
+        \\
+        \\    mut list = list_init
+        \\
+        \\    const idx_a = pushBack(mut list, in)
+        \\
+        \\    return list.count
+        \\}
+        \\
+    ;
+
+    const use_b_zx =
+        \\import { empty, pushBack } from "ll"
+        \\
+        \\import type { LinkedList, Order } from "ll"
+        \\
+        \\export type Input = Order
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const orders_init: LinkedList<Order> = empty()
+        \\
+        \\    mut orders = orders_init
+        \\
+        \\    const nums_init: LinkedList<u64> = empty()
+        \\
+        \\    mut nums = nums_init
+        \\
+        \\    const ord_idx = pushBack(mut orders, in)
+        \\    const num_idx = pushBack(mut nums, in.amount)
+        \\
+        \\    return orders.count + nums.count
+        \\}
+        \\
+    ;
+
+    const main_zx =
+        \\import useA from "./pkg_a/use_a"
+        \\import useB from "./pkg_b/use_b"
+        \\
+        \\import type { Order } from "ll"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const order: Order = { id: 1, amount: in }
+        \\
+        \\    return useA(order) + useB(order)
+        \\}
+        \\
+    ;
+
+    var result = try compiler.analyzeProject(
+        testing.allocator,
+        &.{
+            .{ .path = "pkg_a/use_a.zx", .source = use_a_zx },
+            .{ .path = "pkg_b/use_b.zx", .source = use_b_zx },
+            .{ .path = "main.zx", .source = main_zx },
+        },
+        .{
+            .entry = "main.zx",
+            .root_dir = "/project",
+            .packages = &packages,
+            .compiled_libraries = &.{compiled_lib},
+        },
+    );
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print(
+            "unexpected analyze diagnostic ({s}): {s}\n",
+            .{ @tagName(result.value.diagnostic.code), result.value.diagnostic.message },
+        );
+
+        return error.TestUnexpectedDiagnostic;
+    }
+
+    if (try compiler.validateIr(testing.allocator, result.value.ir)) |issue| {
+        defer issue.deinit();
+        std.debug.print("invalid IR ({s}): {s}\n", .{ @tagName(issue.code), issue.message });
+
+        return error.TestInvalidIr;
+    }
+
+    try expectNoReachableTypeParam(testing.allocator, result.value.ir);
+
+    var push_back_count: usize = 0;
+
+    for (result.value.ir.functions.files) |file| {
+        const is_push_back = std.mem.indexOf(u8, file, "push_back.zx") != null;
+        const is_helper = std.mem.indexOf(u8, file, "#allocSlot") != null;
+
+        if (is_push_back and !is_helper) {
+            push_back_count += 1;
+        }
+    }
+
+    if (push_back_count != 2) {
+        std.debug.print("expected 2 monomorphized cross-package pushBack clones, got {d}:\n", .{push_back_count});
+
+        for (result.value.ir.functions.files) |file| {
+            if (std.mem.indexOf(u8, file, "push_back.zx") != null) {
+                std.debug.print("  fn file: {s}\n", .{file});
+            }
+        }
+    }
+
+    try testing.expectEqual(@as(usize, 2), push_back_count);
+}
+
 test "LG-2: RX Call invokes generic ZX functions including 0-arg reverse inference" {
     const wrap_zx =
         \\import type { Box } from "./model"
@@ -1109,6 +1299,45 @@ test "LG-2: bare T ops, unused param, uninferrable call, unhashable key, owned r
 
             return error.TestUnexpectedDiagnostic;
         }
+
+        try testing.expect(ok.value == .ir);
+
+        if (try compiler.validateIr(testing.allocator, ok.value.ir)) |issue| {
+            defer issue.deinit();
+            std.debug.print("invalid IR ({s}): {s}\n", .{ @tagName(issue.code), issue.message });
+
+            return error.TestInvalidIr;
+        }
+
+        var bundle = try compiler.zig.emitModules(testing.allocator, &ok);
+
+        defer bundle.deinit();
+
+        var saw_defer = std.mem.indexOf(u8, bundle.entry.source, "defer") != null;
+        var saw_close = std.mem.indexOf(u8, bundle.entry.source, "close") != null;
+
+        for (bundle.modules) |mod| {
+            if (std.mem.indexOf(u8, mod.source, "defer") != null) saw_defer = true;
+            if (std.mem.indexOf(u8, mod.source, "close") != null) saw_close = true;
+        }
+
+        try testing.expect(saw_defer);
+        try testing.expect(saw_close);
+
+        const zcode = try testing.allocator.allocSentinel(u8, bundle.entry.source.len, 0);
+
+        defer testing.allocator.free(zcode);
+        @memcpy(zcode, bundle.entry.source);
+
+        var ast = try std.zig.Ast.parse(testing.allocator, zcode, .{ .mode = .zig });
+
+        defer ast.deinit(testing.allocator);
+
+        if (ast.errors.len != 0) {
+            std.debug.print("emitted invalid zig:\n{s}\n", .{zcode});
+
+            return error.TestInvalidEmittedZig;
+        }
     }
 
     try expectAnalyzeFailureAny(
@@ -1144,6 +1373,72 @@ test "LG-2: bare T ops, unused param, uninferrable call, unhashable key, owned r
         },
         .{ .entry = "main.zx", .native_interfaces = &native_ifaces },
         &.{ "affine", "owned ref" },
+    );
+
+    try expectAnalyzeFailureAny(
+        &.{
+            .{
+                .path = "dup.zx",
+                .source =
+                \\export default function dup<T>(x: T): T {
+                \\    return copy(x)
+                \\}
+                ,
+            },
+            .{
+                .path = "main.zx",
+                .source =
+                \\import dup from "./dup"
+                \\
+                \\export type Box<T> = { value: T }
+                \\
+                \\export type Input = u64
+                \\
+                \\export type Output = u64
+                \\
+                \\export default function (in: Input): Output {
+                \\    const atom: Atomic<u64> = Atomic.init(in)
+                \\    const box: Box<Atomic<u64>> = { value: atom }
+                \\    const dup_box = dup(box)
+                \\
+                \\    return dup_box.value.load(MemoryOrder.Acquire)
+                \\}
+                ,
+            },
+        },
+        .{ .entry = "main.zx" },
+        &.{ "affine", "Atomic", "cannot be copied", "copy" },
+    );
+
+    try expectAnalyzeFailureAny(
+        &.{
+            .{
+                .path = "dup.zx",
+                .source =
+                \\export default function dup<T>(x: T): T {
+                \\    return copy(x)
+                \\}
+                ,
+            },
+            .{
+                .path = "main.zx",
+                .source =
+                \\import dup from "./dup"
+                \\
+                \\export type Input = u64
+                \\
+                \\export type Output = u64
+                \\
+                \\export default function (in: Input): Output {
+                \\    const task = async (in + 1)
+                \\
+                \\    return await dup(task)
+                \\}
+                ,
+            },
+        },
+        .{ .entry = "main.zx" },
+        &.{ "affine", "Task", "cannot be copied", "copy" },
     );
 
     try expectAnalyzeFailureAny(
