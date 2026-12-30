@@ -1,12 +1,13 @@
 import { AstPayloadOwnership } from "ast_rows"
 
-import { parameterTypes } from "@/analysis/lower_state"
+import { isParamMut, multi_param, parameterTypes } from "@/analysis/lower_state"
 import lowerType from "@/analysis/types/lowering/type_expression"
 import { empty as emptyExpressions } from "@/ast/expressions"
 import { ExpressionsKind, ExpressionsPrimitive } from "@/printer/model"
 import { Representation as StoredType } from "@ast/builder/types"
 import emptyForms from "@ast/expressions/forms/empty"
 import { emitMaterialize, emitPublish } from "@lower_state/emit"
+import eligibleParam from "@state_analysis/borrowing/eligible_param"
 
 import { mode as plan, Representation } from "../../signature"
 import wrapConstPointer from "./wrap_const_pointer"
@@ -53,8 +54,30 @@ export default function (in: Input): Output {
                     representation: StoredType.StateType
                 })
 
-                s.emit = param.state
-                s.values = s.values.push(param.id).value
+                const non_mut_multi = (
+                    - in.mut_mask >= multi_param
+                    - and !isParamMut([in.mut_mask, s.i])
+                )
+
+                const const_borrow = match {
+                    non_mut_multi => eligibleParam({
+                        types: in.emit.cache.types,
+                        id: ids[s.i],
+                        borrowed: in.emit.cache.borrowed
+                    }),
+                    _ => false
+                }
+
+                const wrapped = match {
+                    const_borrow => wrapConstPointer({
+                        emit: param.state,
+                        value: param.id
+                    }),
+                    _ => ({ emit: param.state, id: param.id })
+                }
+
+                s.emit = wrapped.emit
+                s.values = s.values.push(wrapped.id).value
                 s.i += 1
             }
         })

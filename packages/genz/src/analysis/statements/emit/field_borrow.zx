@@ -1,0 +1,111 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { max_u32 } from "core/const"
+import { requireAllocation } from "memory"
+
+import { empty as emptyExpressions } from "@/ast/expressions"
+import { addressColumns } from "@/ast/rows"
+import { constant_local, ExpressionsKind, StatementsKind } from "@/printer/model"
+import emptyForms from "@ast/expressions/forms/empty"
+import { emitPublish } from "@lower_state/emit"
+
+import { emit as emitBinding } from "../../binding"
+import { emitField } from "../../expressions/read"
+import { markUsed } from "../../lower_state"
+import { publishBinding } from "../rows"
+
+import type { EmitState } from "@lower_state/emit"
+import type { Plan } from "./field_borrow_plan"
+
+export type Input = { emit: EmitState, plan: Plan }
+
+export type Output = { emit: EmitState, span: u64 }
+
+export default function (in: Input): Output {
+    const { plan } = in
+
+    const root_name = in.emit.lower.names[plan.root_idx]
+
+    const ref_root = in.emit.log.expr_count
+
+    requireAllocation(ref_root < max_u32)
+
+    const ref_published = emitPublish({
+        state: in.emit,
+        publication: {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    tags: [ExpressionsKind.Identifier],
+                    offsets: [0],
+                    identifier: [root_name]
+                },
+                forms: emptyForms({}),
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    })
+
+    requireAllocation(plan.fields.length <= max_u32 - ref_published.state.log.expr_count)
+
+    const path = loop({
+        emit: ref_published.state,
+        value: ref_root,
+        remaining: plan.fields.length
+    }, {
+        while: s => s.remaining.is_not_zero,
+        next: s => {
+            s.remaining -= 1
+
+            const step = emitField({
+                emit: s.emit,
+                target: s.value,
+                name: plan.fields[s.remaining],
+                owned_name: plan.owned_flags[s.remaining]
+            })
+
+            s.emit = step.emit
+            s.value = step.value
+        },
+        return: s => s.pick("emit", "value")
+    })
+
+    const addr_root = path.emit.log.expr_count
+
+    requireAllocation(addr_root < max_u32)
+
+    const columns = addressColumns({
+        tags: [ExpressionsKind.AddressOf],
+        offsets: [0],
+        field_target: [],
+        field_name: [],
+        address_of: [path.value]
+    })
+
+    const addr_published = emitPublish({
+        state: path.emit,
+        publication: {
+            expression: {
+                source: columns.rows,
+                forms: columns.forms,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    })
+
+    const rows = emitBinding({
+        kind: StatementsKind.Constant,
+        name: plan.name,
+        synthetic: constant_local,
+        type_expr: null,
+        value: addr_root
+    })
+
+    const published = publishBinding({ emit: addr_published.state, rows })
+
+    const with_used = markUsed({
+        state: { ...published.emit.lower, used: copy(published.emit.lower.used) },
+        index: plan.root_idx
+    })
+
+    return { emit: { ...published.emit, lower: with_used }, span: published.span }
+}

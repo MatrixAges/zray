@@ -5,6 +5,7 @@ import typeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import { finishSpans, publishOperand } from "@/analysis/aggregate/execute"
+import bindAddress from "@/analysis/invocation/execution/bind_address"
 import { isParamMut } from "@/analysis/lower_state"
 import { convertStateValue } from "@state_analysis/conversion"
 
@@ -41,14 +42,20 @@ export default function (in: Input): Output {
     }
 
     if (plan.values.length < plan.operands.length) {
-        const id = plan.operands[plan.values.length]
+        const idx = plan.values.length
+        const id = plan.operands[idx]
+
+        const allow_pointer = (
+            - idx < plan.operand_allow_ptr.length
+            - and plan.operand_allow_ptr[idx]
+        )
 
         return {
             emit: in.emit,
             uses_context: false,
             uses_io: false,
             pending: PendingState.Mutation(plan),
-            work: { expression: { id, layout: false, allow_pointer: false } }
+            work: { expression: { id, layout: false, allow_pointer } }
         }
     }
 
@@ -56,11 +63,13 @@ export default function (in: Input): Output {
     const kind = table.kinds[in.id]
     const base: u64 = table.lhs[in.id]
     const empty: u32[] = []
+    const empty_spans: u64[] = []
 
     const ready = loop({
         emit: in.emit,
         args: empty,
         shadows: empty,
+        const_spans: empty_spans,
         indirect: false,
         i: 0,
         offset: 0
@@ -88,7 +97,26 @@ export default function (in: Input): Output {
                     s.shadows = s.shadows.push(addr.shadow).value
                 }
             } else {
-                s.args = s.args.push(plan.values[s.offset]).value
+                const is_cb = s.i < plan.const_borrow.length && plan.const_borrow[s.i]
+                const is_ap = s.i < plan.already_ptr.length && plan.already_ptr[s.i]
+                const need_addr = is_cb && !is_ap
+
+                if (need_addr) {
+                    const bound = bindAddress({
+                        emit: s.emit,
+                        value: plan.values[s.offset]
+                    })
+
+                    s.emit = bound.emit
+                    s.args = s.args.push(bound.conversion.root).value
+
+                    if (bound.conversion.last.is_not_zero) {
+                        s.const_spans = s.const_spans.push(bound.conversion.last).value
+                    }
+                } else {
+                    s.args = s.args.push(plan.values[s.offset]).value
+                }
+
                 s.offset += 1
             }
 
@@ -139,9 +167,23 @@ export default function (in: Input): Output {
         })
     }
 
-    const cache = result.emit.lower.cache
+    const finish_const = (
+        - kind == ExpressionKind.Call
+        - and ready.const_spans.is_not_empty
+    )
+
+    const final_result: { emit: EmitState, value: u32 } = match {
+        finish_const => finishSpans({
+            emit: result.emit,
+            value: result.value,
+            spans: ready.const_spans
+        }),
+        _ => result
+    }
+
+    const cache = final_result.emit.lower.cache
     const changed = kind == ExpressionKind.Call || kind == ExpressionKind.MutWrite
-    const symbols = result.emit.lower.symbols
+    const symbols = final_result.emit.lower.symbols
     const type_id = table.types[in.id]
 
     const is_void = (
@@ -151,24 +193,24 @@ export default function (in: Input): Output {
 
     return {
         emit: {
-            ...result.emit,
+            ...final_result.emit,
             lower.symbols.projected: match {
                 kind == ExpressionKind.MutProject => {
-                    value: result.value,
+                    value: final_result.value,
                     symbol: symbols.project_symbols[in.id],
                     type_id
                 },
                 _ => null
             },
-            lower.symbols.void_mutation: changed && is_void ? result.value : null,
+            lower.symbols.void_mutation: changed && is_void ? final_result.value : null,
             lower.cache: match {
                 changed => { ...cache, count: 0, current_gen: cache.current_gen + 1 },
                 _ => cache
             }
         },
         uses_context: false,
-        uses_io: result.emit.lower.flags.uses_io,
-        expression: result.value
+        uses_io: final_result.emit.lower.flags.uses_io,
+        expression: final_result.value
     }
 }
 

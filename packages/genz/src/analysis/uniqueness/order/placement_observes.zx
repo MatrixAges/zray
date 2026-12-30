@@ -7,13 +7,7 @@ import {
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
-import {
-    kind_enumeration,
-    kind_error_set,
-    kind_list,
-    kind_scalar,
-    scalar_string
-} from "core/type_table/const"
+import { kind_list } from "core/type_table/const"
 
 import decodeBinaryOperator from "@expr_decode/binary_operator"
 import decodeCollectionKind from "@expr_decode/collection_kind"
@@ -23,6 +17,7 @@ import { Definition, Role } from "./model"
 import valueFree from "./placement/value_free"
 import { func_local } from "./placement_const"
 import mutCallReadOnly from "./placement_mut_read_only"
+import storageFree from "./placement_storage_free"
 import isWithin from "./placement_within"
 
 import type { Table } from "core/type_table/model"
@@ -144,21 +139,14 @@ export default function (in: Input): Output {
         )
 
         if (has_mut) {
-            if (
-                isStorageFree(
-                    source.types.kinds,
-                    source.types.first,
-                    table.types[child]
-                )
-            ) {
+            const child_type = table.types[child]
+
+            if (storageFree([source.types, child_type])) {
                 return Use.Read
             }
 
-            const ret_free = isStorageFree(
-                source.types.kinds,
-                source.types.first,
-                table.types[row]
-            )
+            const ret_type = table.types[row]
+            const ret_free = storageFree([source.types, ret_type])
 
             const ro_mut = (
                 - ret_free
@@ -169,11 +157,8 @@ export default function (in: Input): Output {
             return ro_mut ? Use.Read : Use.Escape
         }
 
-        const ret_free = isStorageFree(
-            source.types.kinds,
-            source.types.first,
-            table.types[row]
-        )
+        const ret_type = table.types[row]
+        const ret_free = storageFree([source.types, ret_type])
 
         return ret_free ? Use.Read : Use.Borrow
     }
@@ -277,11 +262,8 @@ export default function (in: Input): Output {
             return Use.Read
         }
 
-        const row_free = isStorageFree(
-            source.types.kinds,
-            source.types.first,
-            table.types[row]
-        )
+        const row_type = table.types[row]
+        const row_free = storageFree([source.types, row_type])
 
         return row_free ? Use.Read : Use.Escape
     }
@@ -329,19 +311,7 @@ export default function (in: Input): Output {
 }
 
 function readOrBorrow(types: Table, type_id: u32): Use {
-    const free = isStorageFree(types.kinds, types.first, type_id)
+    const free = storageFree([types, type_id])
 
     return free ? Use.Read : Use.Borrow
 }
-
-function isStorageFree(kinds: u8[], first: u32[], id: u32): bool {
-    const row: u64 = id
-
-    return match kinds[row] {
-        kind_scalar => first[row] != scalar_string,
-        kind_enumeration => true,
-        kind_error_set => true,
-        _ => false
-    }
-}
-

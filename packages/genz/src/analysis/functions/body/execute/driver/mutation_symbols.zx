@@ -5,16 +5,20 @@ import {
     hasMutation,
     isParamMut,
     multi_param,
-    parameterName
+    parameterName,
+    parameterTypes
 } from "@/analysis/lower_state"
 import { integer } from "@/printer/text"
+import eligibleParam from "@state_analysis/borrowing/eligible_param"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
 import type { ActiveBody, SymbolTables } from "@/analysis/lower_state"
 
 export type Input = {
     body: ActiveBody,
-    kinds: u8[],
+    types: Table,
+    borrowed: bool[],
     names: u8[][],
     count: u64
 }
@@ -25,7 +29,7 @@ export type Output = SymbolTables.Pick(
     "mutated_const_symbols",
     "unpacked_params",
     "project_symbols"
-) & { names: u8[][] }
+) & { names: u8[][], const_borrowed: bool[] }
 
 export default function (in: Input): Output {
     const { expressions, control, mut_mask } = in.body
@@ -39,7 +43,8 @@ export default function (in: Input): Output {
             mut_entry_shadows: [],
             mutated_const_symbols: [],
             project_symbols: [],
-            unpacked_params: []
+            unpacked_params: [],
+            const_borrowed: []
         }
     }
 
@@ -63,17 +68,21 @@ export default function (in: Input): Output {
             mut_entry_shadows: bound.shadows,
             project_symbols: bound.projects,
             mutated_const_symbols: roots,
-            unpacked_params: []
+            unpacked_params: [],
+            const_borrowed: []
         }
     }
 
+    const param_ids = parameterTypes([in.types, in.body.input_type, mut_mask])
     const params: u32[] = []
+    const const_borrowed: bool[] = Array.filled(in.count, false)
 
     return loop({
         i: 0,
         pointers: bound.pointers,
         names: in.names,
-        params
+        params,
+        const_borrowed
     }, {
         while: s => s.i < control.constant_values.length,
         next: s => {
@@ -87,9 +96,25 @@ export default function (in: Input): Output {
                 ) {
                     const k = expressions.rhs[id]
                     const sym = control.constant_symbols[s.i]
+                    const is_mut = isParamMut([mut_mask, k])
+                    const check_cb = !is_mut && k < param_ids.length
+
+                    const is_const_borrow = match {
+                        check_cb => eligibleParam({
+                            types: in.types,
+                            id: param_ids[k],
+                            borrowed: in.borrowed
+                        }),
+                        _ => false
+                    }
 
                     s.names[sym] = parameterName(k)
-                    s.pointers[sym] = isParamMut([mut_mask, k])
+                    s.pointers[sym] = is_mut
+
+                    if (is_const_borrow && sym < s.const_borrowed.length) {
+                        s.const_borrowed[sym] = true
+                    }
+
                     s.params = s.params.push(sym).value
                 }
             }
@@ -102,7 +127,8 @@ export default function (in: Input): Output {
             mut_entry_shadows: bound.shadows,
             project_symbols: bound.projects,
             mutated_const_symbols: roots,
-            unpacked_params: s.params
+            unpacked_params: s.params,
+            const_borrowed: s.const_borrowed
         })
     })
 }
@@ -193,7 +219,10 @@ function projections(
             } else if (kinds[id] == ExpressionKind.MutProject) {
                 const sym = s.projects[id]
 
-                if (count.is_not_zero && spec.kinds[expressions.types[id]] == kind_list) {
+                if (
+                    - count.is_not_zero
+                    - and spec.types.kinds[expressions.types[id]] == kind_list
+                ) {
                     s.shadows[sym] = integer({ output: copy(prefix), value: sym })
                 } else {
                     s.pointers[sym] = true

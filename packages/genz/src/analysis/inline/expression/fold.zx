@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                 if (state.pos != slot) {
                     const child: u64 = target_table.extra[raw_lhs + state.pos]
 
-                    if (!pureLeaf(target_table.kinds[child])) {
+                    if (!isPureExpr(target_table, child)) {
                         state.ok = false
                     }
                 }
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
 
                 if (idx == field_index) {
                     state.slot = state.pos
-                } else if (!pureLeaf(target_table.kinds[val])) {
+                } else if (!isPureExpr(target_table, val)) {
                     state.ok = false
                 }
 
@@ -100,4 +100,34 @@ export default function (in: Input): Output {
     }
 
     return null
+}
+
+function isPureExpr(table: Expressions, expr_id: u64): bool {
+    const limit = table.kinds.length
+
+    return loop({
+        cur: expr_id,
+        steps: 0,
+        done: false,
+        result: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            if (s.cur >= limit || s.steps >= limit) {
+                s.done = true
+                s.result = false
+            } else {
+                const k = table.kinds[s.cur]
+
+                if (k == ExpressionKind.Field || k == ExpressionKind.TupleField) {
+                    s.cur = table.lhs[s.cur]
+                    s.steps += 1
+                } else {
+                    s.done = true
+                    s.result = pureLeaf(k)
+                }
+            }
+        },
+        return: s => s.result
+    })
 }

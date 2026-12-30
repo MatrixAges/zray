@@ -642,13 +642,25 @@ def main(argv: list[str] | None = None) -> int:
         elapsed = time.monotonic() - start
 
         if use_time_l:
-            if res.stdout:
-                sys.stdout.write(res.stdout)
+            stdout_text = res.stdout or ""
+            if stdout_text:
+                sys.stdout.write(stdout_text)
             stderr_text = res.stderr or ""
             max_rss_mb = _parse_time_l_rss_mb(stderr_text)
-            mods_analyzed, fns_generated = _parse_bootstrap_counts(stderr_text)
+            mods_analyzed, fns_generated = _parse_bootstrap_counts(
+                stderr_text + "\n" + stdout_text
+            )
+            stdout_bootstrap_lines = {
+                line.strip()
+                for line in stdout_text.splitlines()
+                if line.strip().startswith("bootstrap:")
+            }
             for line in stderr_text.splitlines():
-                if line.strip().startswith("bootstrap:") or "error:" in line.lower():
+                stripped = line.strip()
+                if (
+                    stripped.startswith("bootstrap:")
+                    and stripped not in stdout_bootstrap_lines
+                ) or "error:" in line.lower():
                     sys.stderr.write(line + "\n")
         else:
             ru_max = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss

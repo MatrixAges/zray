@@ -1,5 +1,7 @@
-import { parameterTypes } from "@/analysis/lower_state"
+import { isParamMut, multi_param, parameterTypes } from "@/analysis/lower_state"
+import { pushPointer } from "@ast/builder/commit"
 import { materializeType, Representation } from "@ast/builder/types"
+import eligibleParam from "@state_analysis/borrowing/eligible_param"
 
 import type { AstState } from "@ast/builder/state"
 import type { TypeCache } from "@ast/builder/types"
@@ -45,8 +47,31 @@ export default function (in: Input): Output {
 
             s.ast = item.ast
             s.cache = item.cache
-            s.params = s.params.push(item.id).value
             s.valid = item.valid
+
+            const non_mut_multi = (
+                - s.valid
+                - and in.mut_mask >= multi_param
+                - and !isParamMut([in.mut_mask, s.i])
+            )
+
+            const const_borrow = match {
+                non_mut_multi => eligibleParam({
+                    types: s.cache.types,
+                    id: ids[s.i],
+                    borrowed: s.cache.borrowed
+                }),
+                _ => false
+            }
+
+            if (const_borrow) {
+                const ptr_id = pushPointer(mut s.ast, item.id, true)
+
+                s.params = s.params.push(ptr_id).value
+            } else {
+                s.params = s.params.push(item.id).value
+            }
+
             s.i += 1
         },
         return: s => ({

@@ -4,6 +4,7 @@ import { pctx_local_slot_mask } from "core/store_table/const"
 
 import { addStateSymbol } from "@/analysis/lower_state"
 
+import fieldBorrowSymbols from "./field_borrow_symbols"
 import fillBools from "./fill_bools"
 import fillU64s from "./fill_u64s"
 import mutationSymbols from "./mutation_symbols"
@@ -58,7 +59,8 @@ export default function (in: Input): Output {
 
     const mutation = mutationSymbols({
         body: in.body,
-        kinds: in.emit.cache.types.kinds,
+        types: in.emit.cache.types,
+        borrowed: in.emit.cache.borrowed,
         names: toBytesList(prep.names),
         count: lower.used.length
     })
@@ -80,10 +82,13 @@ export default function (in: Input): Output {
         },
         symbols: {
             ...lower.symbols,
-            ...mutation.omit("names"),
+            ...mutation.omit("names", "const_borrowed"),
             projected: null,
             void_mutation: null,
-            borrowed_symbols: borrowed,
+            borrowed_symbols: match {
+                mutation.const_borrowed.is_not_empty => mutation.const_borrowed,
+                _ => borrowed
+            },
             mutable_symbols: mutable
         },
         flags.borrow_input: prep.borrow_input,
@@ -119,19 +124,45 @@ export default function (in: Input): Output {
         return: s => s.state
     })
 
+    const field_borrowed = fieldBorrowSymbols({
+        body: in.body,
+        types: in.emit.cache.types,
+        borrowed: in.emit.cache.borrowed,
+        selected: in.emit.cache.selected,
+        val_aliases_abi: in.emit.cache.val_aliases_abi,
+        unboxed: in.emit.cache.unboxed,
+        names: next_lower.names,
+        base_borrowed: next_lower.symbols.borrowed_symbols,
+        state_symbols: next_lower.symbols.state_symbols,
+        unpacked_params: next_lower.symbols.unpacked_params,
+        mut_pointer_symbols: next_lower.symbols.mut_pointer_symbols,
+        mut_entry_shadows: next_lower.symbols.mut_entry_shadows,
+        mutated_const_symbols: next_lower.symbols.mutated_const_symbols,
+        borrow_input: prep.borrow_input,
+        state_active: flags.state_active,
+        abi_state: flags.abi_state,
+        public_value_output: flags.public_value_output,
+        thread_state: flags.thread_state
+    })
+
+    const final_lower: LowerState = {
+        ...next_lower,
+        symbols.borrowed_symbols: field_borrowed
+    }
+
     const next_body: ActiveBody = { ...in.body, effective_store_mode: prep.store_mode }
 
     const next_emit: EmitState = {
         log: in.emit.log,
         cache: in.emit.cache,
-        lower: next_lower
+        lower: final_lower
     }
 
     if (in.save_symbols) {
         return {
             emit: next_emit,
             body: next_body,
-            saved_symbols: saveSymbols(next_lower),
+            saved_symbols: saveSymbols(final_lower),
             has_stmt_sync: true
         }
     }

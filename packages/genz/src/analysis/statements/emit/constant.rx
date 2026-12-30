@@ -59,6 +59,35 @@
         />
     </If>
 
+    <If on={$in.prepared.receipt.is_null}>
+        <Call
+            fn="field_borrow_plan"
+            in={{ emit: $in.emit, source: $in.prepared.statement }}
+        />
+
+        <If on={$ctx.field_borrow_plan.is_not_null}>
+            <Call
+                fn="field_borrow"
+                in={{ emit: $in.emit, plan: $ctx.field_borrow_plan }}
+            />
+
+            <Call
+                fn="publish"
+                in={[
+                    $ctx.field_borrow.emit,
+                    $in.prepared.statement.index,
+                    $in.prepared.prefix,
+                    $ctx.field_borrow.span,
+                    false
+                ]}
+            />
+
+            <Return
+                value={{ emit: $ctx.publish.emit, emitted: $ctx.publish.committed }}
+            />
+        </If>
+    </If>
+
     <Call fn="binding_input" in={$in.prepared.statement} />
 
     <If on={$in.prepared.receipt.is_null}>

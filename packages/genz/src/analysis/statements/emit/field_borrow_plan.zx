@@ -1,0 +1,166 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_object, kind_tuple } from "core/type_table/const"
+
+import { integer as decimal } from "@/printer/text"
+
+import type { EmitState } from "@lower_state/emit"
+import type { Input as Statement } from "./model"
+
+export type Plan = {
+    sym: u32,
+    row: u64,
+    root_idx: u64,
+    fields: u8[][],
+    owned_flags: bool[],
+    name: u8[]
+}
+
+export type Input = { emit: EmitState, source: Statement }
+
+export type Output = Plan?
+
+export default function (in: Input): Output {
+    const { context, statement } = in.source
+
+    const payload: u64 = context.control.statement_payloads[statement]
+    const sym = context.control.constant_symbols[payload]
+    const expr = context.control.constant_values[payload]
+    const row: u64 = sym
+
+    const used_in_ctx = row < context.used.length && context.used[row]
+    const used_in_lower = row < in.emit.lower.used.length && in.emit.lower.used[row]
+    const used_ok = sym.is_not_zero && (used_in_ctx || used_in_lower)
+
+    if (!used_ok) {
+        return null
+    }
+
+    const symbols = in.emit.lower.symbols
+
+    const is_borrowed = (
+        - row < symbols.borrowed_symbols.length
+        - and symbols.borrowed_symbols[row]
+    )
+
+    if (!is_borrowed || symbols.unpacked_params.includes(sym)) {
+        return null
+    }
+
+    const expressions = context.expressions
+    const types = context.types
+    const expr_count: u64 = expressions.kinds.length
+    const empty_fields: u8[][] = []
+    const empty_owned: bool[] = []
+
+    const walked = loop({
+        cur: expr,
+        fields: empty_fields,
+        owned_flags: empty_owned,
+        ok: true,
+        walking: true,
+        steps: 0
+    }, {
+        while: s => s.ok && s.walking,
+        next: s => {
+            const cur_row: u64 = s.cur
+
+            if (cur_row >= expr_count || s.steps >= expr_count) {
+                s.ok = false
+                s.walking = false
+            } else {
+                const kind = expressions.kinds[cur_row]
+
+                const is_field = (
+                    - kind == ExpressionKind.Field
+                    - or kind == ExpressionKind.TupleField
+                )
+
+                if (!is_field) {
+                    s.walking = false
+                } else {
+                    const target = expressions.lhs[cur_row]
+                    const target_row: u64 = target
+
+                    if (target_row >= expressions.types.length) {
+                        s.ok = false
+                    } else {
+                        const target_type = expressions.types[target_row]
+                        const target_type_idx: u64 = target_type
+
+                        if (target_type_idx >= types.kinds.length) {
+                            s.ok = false
+                        } else {
+                            const is_obj = kind == ExpressionKind.Field
+                            const first: u64 = types.first[target_type_idx]
+                            const offset: u64 = expressions.rhs[cur_row]
+                            const pos = first + offset
+                            const tk = types.kinds[target_type_idx]
+                            const bad_field = pos >= types.field_names.length
+                            const bad_obj = is_obj && (tk != kind_object || bad_field)
+                            const bad_tup = !is_obj && tk != kind_tuple
+
+                            if (bad_obj || bad_tup) {
+                                s.ok = false
+                            } else {
+                                const name: u8[] = match {
+                                    is_obj => types.field_names[pos].bytes,
+                                    _ => decimal({ output: [], value: offset })
+                                }
+
+                                s.fields = s.fields.push(name).value
+                                s.owned_flags = s.owned_flags.push(!is_obj).value
+                                s.cur = target
+                                s.steps += 1
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        return: s => s.pick(
+            "cur",
+            "fields",
+            "owned_flags",
+            "ok"
+        )
+    })
+
+    if (!walked.ok || walked.fields.is_empty) {
+        return null
+    }
+
+    const root_expr: u64 = walked.cur
+
+    if (root_expr >= expr_count) {
+        return null
+    }
+
+    if (expressions.kinds[root_expr] != ExpressionKind.Reference) {
+        return null
+    }
+
+    const root_sym = expressions.lhs[root_expr]
+    const root_idx: u64 = root_sym
+    const names = in.emit.lower.names
+
+    if (root_idx >= names.length || names[root_idx].is_empty) {
+        return null
+    }
+
+    const has_name = row < context.names.length && context.names[row].is_not_empty
+
+    const name: u8[] = match {
+        has_name => context.names[row],
+        _ => copy("__zx_ref_u_".bytes)
+            .concat(decimal({ output: [], value: row })).value
+    }
+
+    return {
+        sym,
+        row,
+        root_idx,
+        fields: walked.fields,
+        owned_flags: walked.owned_flags,
+        name
+    }
+}

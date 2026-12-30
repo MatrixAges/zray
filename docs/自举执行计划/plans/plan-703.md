@@ -1,0 +1,23 @@
+# Plan 703: Per-Parameter `*const T` Borrowing, Callee Field-Borrow Bindings, `isStorageFree` Unification, and `stage0` Promotion (`DX-114`)
+
+- [x] Shared predicate: add `packages/genz/src/analysis/state/borrowing/eligible_param.zx`
+- [x] **Track A** (`--owns`: `packages/genz/src/analysis/functions/body/execute/resolve_types.zx`, `packages/genz/src/analysis/module/workflow/execute/signature/resolve_parameters.zx`, `packages/genz/src/analysis/functions/body/execute/driver/mutation_symbols.zx`, `packages/genz/src/analysis/functions/body/execute/driver/prepare_step.zx`, `packages/genz/src/analysis/tasks/parallel/execute/model.zx`, `packages/genz/src/analysis/tasks/parallel/execute/mutation/operands.zx`, `packages/genz/src/analysis/tasks/parallel/execute/mutation/dispatch.zx`, `packages/compiler/src/backends/zig/fingerprint/const.zx`):
+    - [x] Bump fingerprint domain `zxc.zig.input.v107` -> `zxc.zig.input.v108`
+    - [x] Wrap eligible non-`mut` multi-param aggregate params as `*const T` in `resolve_types.zx` and `resolve_parameters.zx`
+    - [x] Track `const_borrowed` params in `mutation_symbols.zx` and wire into `prepare_step.zx` (`borrowed_symbols`, keep `mut_pointer_symbols` false)
+    - [x] Extend `Mutation` plan in `model.zx` / `operands.zx` / `dispatch.zx` to pass existing `*const` pointers directly and `bindAddress` + `finishSpans` rvalues
+- [x] **Track B** (`--owns`: `packages/genz/src/analysis/functions/body/execute/driver/field_borrow_symbols.zx`, `packages/genz/src/analysis/functions/body/execute/driver/field_borrow_chain.zx`, `packages/genz/src/analysis/statements/emit/field_borrow_plan.zx`, `packages/genz/src/analysis/statements/emit/field_borrow.zx`, `packages/genz/src/analysis/statements/emit/constant.rx`):
+    - [x] Add forward fixed-point pre-pass `field_borrow_symbols.zx` + `field_borrow_chain.zx` invoked in `prepare_step.zx` (handles backwards statement lowering)
+    - [x] Simplify `field_borrow_plan.zx` and `field_borrow.zx` to emit `const vN = &root.field;` from pre-computed `borrowed_symbols`
+    - [x] Wire `field_borrow_plan` -> `field_borrow` -> `publish` into `constant.rx`
+- [x] **Track C** (`--owns`: `packages/genz/src/analysis/inline/expression/fold.zx`, `packages/genz/src/analysis/uniqueness/order/placement_observes.zx`, `packages/genz/src/analysis/uniqueness/order/placement_candidate.zx`, `packages/genz/src/analysis/uniqueness/order/placement/cross_arena.zx`, `packages/genz/src/analysis/state/grown.zx`, `packages/genz/src/analysis/state/grown_table.zx`, `packages/genz/src/analysis/state/grown_iter.zx`, `scripts/smoke_stage1.py`):
+    - [x] Extend `fold.zx` with `isPureExpr` so pure `Field`/`TupleField` chains fold cleanly during tuple/object inline folding
+    - [x] Remove duplicate `isStorageFree` copies in `placement_observes.zx`, `placement_candidate.zx`, and `cross_arena.zx`, unifying on `placement_storage_free.zx` with bound type-id locals
+    - [x] Narrow `grown.zx` `markTupleObjects` to keep `ctx.body == typ_o48qn20l` while adding `grown_iter.zx` (wired through `grown_table.zx`) to resolve `loop` init `Reference`/`Scope` chains and skip unchanged body fields so `SortState` keeps `.cap` (0 `zx.duplicate` calls in `suffix_array_lcp`)
+    - [x] Fix `scripts/smoke_stage1.py` to parse `mods=`/`fns=` from combined `stderr + stdout`
+- [x] Verify generated Zig metrics (`&in.<field>=4,265`, `&input_k.<field>=18,323`, `&in.@"0"=832`, `mp_fns=1,634`, `val=108`, `const_ptr=199`, `mut_ptr=1,641`, 0 duplicate `Table` `isStorageFree` copies)
+- [x] Build `ReleaseFast` `zxc` and monolithic `ReleaseSmall` `zxc-bootstrap` (`-Dgenerated-partitions=0`), cool 20s, pass 3x `smoke_stage1.py` (`rss_curve` & `wall_curve` PASS)
+- [x] Run `scripts/test_repo_rules.py` (40/40), `packages/compiler` `zig build test`, and all 12 `packages/test` suites (12/12)
+- [x] Run Tier 2 3-stage cold self-bootstrap (`w703-stage2 == w703-stage3` bit-exact, `16,378,576 B`, monolithic `ReleaseSmall -Dgenerated-partitions=0`), 3x cool `smoke_stage1.py` on `w703-stage3`, verify `ZXC_PROFILE=1`, register in `.zig-cache/.cleanup-keep`
+- [x] Run isolated 37-workload 4-way kit benchmark (`failures=0, checksum_mismatches=0`, `suffix_array_lcp` 0 `zx.duplicate`, `0.100ms` / `1.60x` Blood)
+- [x] Mark `[x] DX-114` in `docs/todos_self_hosted.md`, write `wave-703.md`, update `HANDOFF.md`, pass `check_repo_rules.py` and `audit_wave.py`, commit `feat(genz): ...` and push `origin/master`

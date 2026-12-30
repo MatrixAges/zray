@@ -6,16 +6,11 @@ import {
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
-import {
-    kind_enumeration,
-    kind_error_set,
-    kind_scalar,
-    scalar_string
-} from "core/type_table/const"
 
 import { Definition } from "../model"
 import { func_escape, func_local } from "../placement_const"
 import { Use } from "../placement_observes"
+import storageFree from "../placement_storage_free"
 import isScalarStringSafeCall from "./scalar_call_safe"
 
 import type { Expressions } from "core/expression_table/model"
@@ -46,9 +41,11 @@ export default function (in: Input): Output {
         while: state => state.row < n,
         next: state => {
             const row = state.row
+            const row_type = expressions.types[row]
+
             const active = match {
                 time[row] == max_u32 => false,
-                _ => !isStorageFree(types.kinds, types.first, expressions.types[row])
+                _ => !storageFree([types, row_type])
             }
 
             state.has_storage[row] = active
@@ -306,17 +303,6 @@ function isOwnedSeed(expressions: Expressions, definitions: Definitions, row: u6
         },
         ExpressionKind.Binary =>
             decodeBinaryOperator(expressions.rhs[row]) == BinaryOperator.ArrayFilled,
-        _ => false
-    }
-}
-
-function isStorageFree(kinds: u8[], first: u32[], id: u32): bool {
-    const row: u64 = id
-
-    return match kinds[row] {
-        kind_scalar => first[row] != scalar_string,
-        kind_enumeration => true,
-        kind_error_set => true,
         _ => false
     }
 }

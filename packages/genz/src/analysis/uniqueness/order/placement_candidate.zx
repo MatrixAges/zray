@@ -9,8 +9,6 @@ import {
     UnaryOperator
 } from "core/expression_table/kinds"
 import {
-    kind_enumeration,
-    kind_error_set,
     kind_fixed_array,
     kind_list,
     kind_scalar,
@@ -26,6 +24,7 @@ import decodeUnaryOperator from "@expr_decode/unary_operator"
 import staticCandidate from "../../static_list/candidate"
 import callEligible from "./placement_call"
 import { func_escape, func_local } from "./placement_const"
+import storageFree from "./placement_storage_free"
 
 import type { Table } from "core/type_table/model"
 import type { Source } from "./placement_model"
@@ -55,7 +54,7 @@ export default function (in: Input): Output {
 
     const type_id = expressions.types[row]
 
-    const storage_free = isStorageFree(types.kinds, types.first, type_id)
+    const storage_free = storageFree([types, type_id])
 
     const repetition = repeated[row]
 
@@ -301,15 +300,4 @@ function isStringList(types: Table, type_id: u32): bool {
         - and types.kinds[elem] == kind_scalar
         - and types.first[elem] == scalar_string
     )
-}
-
-function isStorageFree(kinds: u8[], first: u32[], id: u32): bool {
-    const row: u64 = id
-
-    return match kinds[row] {
-        kind_scalar => first[row] != scalar_string,
-        kind_enumeration => true,
-        kind_error_set => true,
-        _ => false
-    }
 }

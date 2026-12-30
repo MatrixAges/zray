@@ -2,6 +2,7 @@ import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import { placeStep } from "../uniqueness/order"
+import markIterInitOwners from "./grown_iter"
 
 import type { Expressions } from "core/expression_table/model"
 
@@ -9,7 +10,9 @@ export type Input = {
     expressions: Expressions,
     grown: bool[],
     include_iterations: bool,
-    mut_only?: bool
+    mut_only?: bool,
+    built?: bool[],
+    type_kinds?: u8[]
 }
 
 export type Output = bool[]
@@ -80,6 +83,16 @@ export default function (in: Input): Output {
                         state.grown[
                             expressions.types[state.index]
                         ] = true
+
+                        if (in.built.is_not_null && in.type_kinds.is_not_null) {
+                            state.grown = markIterInitOwners({
+                                expressions,
+                                iter_idx: state.index,
+                                built: in.built,
+                                type_kinds: in.type_kinds,
+                                grown: state.grown
+                            })
+                        }
                     } else if (
                         - expr_kind == ExpressionKind.ListOperation
                         - or expr_kind == ExpressionKind.ListUpdate
