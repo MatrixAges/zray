@@ -1,0 +1,60 @@
+import { none_node } from "./model"
+
+import type { BkTreeU64 } from "./model"
+
+export default function insertU64<T>(mut tree: BkTreeU64<T>, key: u64, value: T): bool {
+    if (tree.keys.is_empty) {
+        tree.keys = tree.keys.push(key).value
+        tree.values = tree.values.push(value).value
+        tree.first_edge = tree.first_edge.push(none_node).value
+        tree.size = 1
+
+        return false
+    }
+
+    return loop({ cur: 0, updated: false, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const dist: u32 = (key ^ tree.keys[s.cur]).ones_count
+
+            if (dist.is_zero) {
+                tree.values[s.cur] = value
+                s.updated = true
+                s.done = true
+            } else {
+                const head = tree.first_edge[s.cur]
+                const match_child = loop({ edge: head, found: none_node }, {
+                    while: p => p.edge != none_node && p.found == none_node,
+                    next: p => {
+                        if (tree.edge_dist[p.edge] == dist) {
+                            p.found = tree.edge_child[p.edge]
+                        } else {
+                            p.edge = tree.edge_next[p.edge]
+                        }
+                    },
+                    return: p => p.found
+                })
+
+                if (match_child != none_node) {
+                    s.cur = match_child
+                } else {
+                    const [next_keys, child_id] = tree.keys.append(key)
+
+                    tree.keys = next_keys
+                    tree.values = tree.values.push(value).value
+                    tree.first_edge = tree.first_edge.push(none_node).value
+
+                    const [next_dist, edge_id] = tree.edge_dist.append(dist)
+
+                    tree.edge_dist = next_dist
+                    tree.edge_child = tree.edge_child.push(child_id).value
+                    tree.edge_next = tree.edge_next.push(head).value
+                    tree.first_edge[s.cur] = edge_id
+                    tree.size += 1
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.updated
+    })
+}

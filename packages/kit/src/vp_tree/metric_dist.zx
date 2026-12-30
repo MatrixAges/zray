@@ -1,0 +1,95 @@
+import { Metric } from "./model"
+
+export default function metricDist(args: {
+    metric: Metric,
+    a: f64[],
+    a_off: u64,
+    b: f64[],
+    b_off: u64,
+    dims: u64
+}): f64 {
+    return match args.metric {
+        Metric.L2 => l2Dist(
+            args.a,
+            args.b,
+            { a_off: args.a_off, b_off: args.b_off, dims: args.dims }
+        ),
+        Metric.L1 => l1Dist(
+            args.a,
+            args.b,
+            { a_off: args.a_off, b_off: args.b_off, dims: args.dims }
+        ),
+        _ => cosineDist(
+            args.a,
+            args.b,
+            { a_off: args.a_off, b_off: args.b_off, dims: args.dims }
+        )
+    }
+}
+
+function l2Dist(a: f64[], b: f64[], span: { a_off: u64, b_off: u64, dims: u64 }): f64 {
+    return loop({ d: 0, acc: 0.0 }, {
+        while: s => s.d < span.dims,
+        next: s => {
+            const diff = a[span.a_off + s.d] - b[span.b_off + s.d]
+
+            s.acc += diff * diff
+            s.d += 1
+        },
+        return: s => s.acc.sqrt
+    })
+}
+
+function l1Dist(a: f64[], b: f64[], span: { a_off: u64, b_off: u64, dims: u64 }): f64 {
+    return loop({ d: 0, acc: 0.0 }, {
+        while: s => s.d < span.dims,
+        next: s => {
+            const diff = a[span.a_off + s.d] - b[span.b_off + s.d]
+
+            s.acc += diff.abs
+            s.d += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function cosineDist(
+    a: f64[],
+    b: f64[],
+    span: { a_off: u64, b_off: u64, dims: u64 }
+): f64 {
+    const sums = loop({
+        d: 0,
+        dot: 0.0,
+        na: 0.0,
+        nb: 0.0
+    }, {
+        while: s => s.d < span.dims,
+        next: s => {
+            const va = a[span.a_off + s.d]
+            const vb = b[span.b_off + s.d]
+
+            s.dot += va * vb
+            s.na += va * va
+            s.nb += vb * vb
+            s.d += 1
+        },
+        return: s => ({ dot: s.dot, na: s.na, nb: s.nb })
+    })
+
+    if (sums.na.is_zero || sums.nb.is_zero) {
+        return 1.0
+    }
+
+    const denom = sums.na.sqrt * sums.nb.sqrt
+
+    if (denom.is_zero) {
+        return 1.0
+    }
+
+    const raw = sums.dot / denom
+    const hi_clamped = raw > 1.0 ? 1.0 : raw
+    const clamped = hi_clamped < -1.0 ? -1.0 : hi_clamped
+
+    return (2.0 * (1.0 - clamped)).sqrt
+}

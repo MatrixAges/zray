@@ -1,0 +1,21 @@
+import type { TrieMap } from "./model"
+
+export default function allocVal<V>(mut trie: TrieMap<V>, value: V): u32 {
+    if (trie.free_vals.is_not_empty) {
+        const [next_free, recycled] = trie.free_vals.pop()
+
+        trie.free_vals = next_free
+
+        if (recycled.is_not_null) {
+            trie.values[recycled] = value
+
+            return recycled
+        }
+    }
+
+    const [next_vals, slot] = trie.values.append(value)
+
+    trie.values = next_vals
+
+    return slot
+}

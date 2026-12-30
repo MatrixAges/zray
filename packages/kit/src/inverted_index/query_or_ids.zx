@@ -1,0 +1,47 @@
+import type { InvertedIndex } from "./model"
+
+export default function queryOrIds<T>(index: InvertedIndex<T>, terms: string[]): u32[] {
+    if (terms.is_empty || index.docs.is_empty) {
+        return []
+    }
+
+    const init_seen: bool[] = Array.filled(index.docs.length, false)
+
+    const marked = loop({ i: 0, seen: init_seen }, {
+        while: s => s.i < terms.length,
+        next: s => {
+            const sp = index.term_spans.get(terms[s.i])
+
+            if (sp.is_not_null) {
+                const start: u64 = sp.start
+                const end = start + sp.len
+
+                s.seen = loop({ j: start, seen: s.seen }, {
+                    while: b => b.j < end,
+                    next: b => {
+                        b.seen[index.postings[b.j]] = true
+                        b.j += 1
+                    },
+                    return: b => b.seen
+                })
+            }
+
+            s.i += 1
+        },
+        return: s => s.seen
+    })
+
+    const init_out: u32[] = []
+
+    return loop({ d: 0, out: init_out }, {
+        while: s => s.d < marked.length,
+        next: s => {
+            if (marked[s.d]) {
+                s.out = s.out.push(s.d.trunc_u32).value
+            }
+
+            s.d += 1
+        },
+        return: s => s.out
+    })
+}

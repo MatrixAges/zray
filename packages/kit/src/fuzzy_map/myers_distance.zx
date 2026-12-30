@@ -1,0 +1,117 @@
+export default function myersDistance(a: string, b: string): u32 {
+    const raw_a = a.bytes
+    const raw_b = b.bytes
+    const swap = raw_a.length > raw_b.length
+    const pat = swap ? raw_b : raw_a
+    const txt = swap ? raw_a : raw_b
+
+    if (pat.is_empty) {
+        return txt.length.trunc_u32
+    }
+
+    if (pat.length > 64) {
+        return levenshteinFallback(pat, txt)
+    }
+
+    const m = pat.length
+    const one: u64 = 1
+    const init_peq: u64[] = Array.filled(256, 0)
+
+    const peq = loop({ i: 0, table: init_peq }, {
+        while: s => s.i < m,
+        next: s => {
+            const ch: u64 = pat[s.i]
+            const shift: u64 = s.i
+
+            s.table[ch] = s.table[ch] | (one << shift)
+            s.i += 1
+        },
+        return: s => s.table
+    })
+
+    const last_bit: u64 = one << (m - 1)
+
+    return loop({
+        j: 0,
+        pv: u64.max,
+        mv: one - 1,
+        score: m.trunc_u32
+    }, {
+        while: s => s.j < txt.length,
+        next: s => {
+            const eq = peq[txt[s.j]]
+            const xv = eq | s.mv
+            const eq_pv = eq & s.pv
+            const xh = ((eq_pv +% s.pv) ^ s.pv) | eq
+            const ph = s.mv | ~(xh | s.pv)
+            const mh = s.pv & xh
+
+            if ((ph & last_bit).is_not_zero) {
+                s.score += 1
+            }
+
+            if ((mh & last_bit).is_not_zero) {
+                s.score -= 1
+            }
+
+            const ph_shift = (ph << 1) | 1
+            const mh_shift = mh << 1
+
+            s.pv = mh_shift | ~(xv | ph_shift)
+            s.mv = ph_shift & xv
+            s.j += 1
+        },
+        return: s => s.score
+    })
+}
+
+function levenshteinFallback(pat: u8[], txt: u8[]): u32 {
+    const m = pat.length
+    const stride = m + 1
+    const init_buf: u32[] = Array.filled(stride * 2, 0)
+
+    const base_buf = loop({ j: 0, buf: init_buf }, {
+        while: s => s.j < stride,
+        next: s => {
+            s.buf[s.j] = s.j.trunc_u32
+            s.j += 1
+        },
+        return: s => s.buf
+    })
+
+    return loop({
+        i: 1,
+        o1: 0,
+        o0: stride,
+        buf: base_buf
+    }, {
+        while: s => s.i <= txt.length,
+        next: s => {
+            const ch_t = txt[s.i - 1]
+
+            s.buf[s.o0] = s.i.trunc_u32
+
+            s.buf = loop({ j: 1, buf: s.buf }, {
+                while: p => p.j <= m,
+                next: p => {
+                    const del_cost = p.buf[s.o1 + p.j] + 1
+                    const ins_cost = p.buf[s.o0 + p.j - 1] + 1
+                    const diag = p.buf[s.o1 + p.j - 1]
+                    const rep_cost = ch_t == pat[p.j - 1] ? diag : diag + 1
+                    const ab = del_cost < ins_cost ? del_cost : ins_cost
+
+                    p.buf[s.o0 + p.j] = ab < rep_cost ? ab : rep_cost
+                    p.j += 1
+                },
+                return: p => p.buf
+            })
+
+            const old_o1 = s.o1
+
+            s.o1 = s.o0
+            s.o0 = old_o1
+            s.i += 1
+        },
+        return: s => s.buf[s.o1 + m]
+    })
+}

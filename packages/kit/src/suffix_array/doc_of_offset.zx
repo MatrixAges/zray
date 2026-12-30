@@ -1,0 +1,19 @@
+import { none_doc } from "./model"
+
+import type { SuffixArray } from "./model"
+
+export default function docOfOffset(sa: SuffixArray, offset: u32): u32? {
+    const idx: u64 = offset
+
+    if (idx >= sa.doc_id.length) {
+        return null
+    }
+
+    const doc = sa.doc_id[idx]
+
+    if (doc == none_doc) {
+        return null
+    }
+
+    return doc
+}

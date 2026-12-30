@@ -1,0 +1,22 @@
+import stabIndices from "./stab_indices"
+
+import type { IntervalTree } from "./model"
+
+export default function stab<T>(tree: IntervalTree<T>, point: f64): T[] {
+    const indices = stabIndices(tree, point)
+
+    if (indices.is_empty) {
+        return []
+    }
+
+    const init_out: T[] = Array.withCapacity(indices.length)
+
+    return loop({ i: 0, out: init_out }, {
+        while: s => s.i < indices.length,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(tree.values[indices[s.i]])
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

@@ -1,0 +1,177 @@
+import encoding from "std:encoding"
+import {
+    deleteKey,
+    empty,
+    entriesWithPrefix,
+    get,
+    longestPrefix,
+    put
+} from "kit/trie_map"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { TrieMap } from "kit/trie_map"
+
+export type Input = void
+
+export type Output = u64
+
+export default function trieMapLookup(): Output {
+    const init_acc: u64 = 0xcbf29ce484222325
+    const word_count: u64 = 2000
+    const words0: string[] = Array.withCapacity(word_count)
+    const misses0: string[] = Array.withCapacity(512)
+
+    const words = loop({ i: 0, out: words0 }, {
+        while: s => s.i < word_count,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(makePrefixedWord(s.i))
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const misses = loop({ i: 0, out: misses0 }, {
+        while: s => s.i < 512,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(makeMissWord(s.i))
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const tm0: TrieMap<u64> = empty()
+
+    const built = loop({ i: 0, acc: init_acc, tm: tm0 }, {
+        while: s => s.i < word_count,
+        next: s => {
+            const val = mix(s.i +% 0x2545f4914f6cdd1d)
+            const updated = put(mut s.tm, words[s.i], val)
+
+            s.acc = fold({ acc: s.acc, x: updated.to_u64 })
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, tm: s.tm })
+    })
+
+    const after_get = loop({ i: 0, acc: built.acc }, {
+        while: s => s.i < 10000,
+        next: s => {
+            const r = mix(s.i +% 0x9e3779b97f4a7c15)
+            const hit_branch = (r & 3) != 3
+            const q = hit_branch ? words[(r >> 8) % word_count] : misses[(r >> 8) & 511]
+            const v = get(built.tm, q)
+
+            s.acc = fold({ acc: s.acc, x: v.or_zero })
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+
+    const after_lp = loop({ i: 0, acc: after_get }, {
+        while: s => s.i < 5000,
+        next: s => {
+            const r = mix(s.i +% 0x517cc1b727220a95)
+            const use_word = (r & 1).is_zero
+            const q = use_word ? words[(r >> 8) % word_count] : misses[(r >> 8) & 511]
+            const hit = longestPrefix(built.tm, q)
+
+            if (hit.is_not_null) {
+                s.acc = fold({ acc: s.acc, x: hit.value.bytes.length ^ hit.part })
+            } else {
+                s.acc = fold({ acc: s.acc, x: 0 })
+            }
+
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+
+    const after_prefix = loop({ p: 0, acc: after_lp }, {
+        while: s => s.p < 64,
+        next: s => {
+            const pref = makePrefix2(s.p)
+
+            const stat = entriesWithPrefix(built.tm, pref).reduce(
+                (st, entry) => ({
+                    count: st.count + 1,
+                    val_sum: st.val_sum +% entry.part
+                }),
+                { count: 0, val_sum: 0 }
+            )
+
+            const a1 = fold({ acc: s.acc, x: stat.count })
+
+            s.acc = fold({ acc: a1, x: stat.val_sum })
+            s.p += 1
+        },
+        return: s => s.acc
+    })
+
+    const after_del = loop({ i: 0, acc: after_prefix, tm: built.tm }, {
+        while: s => s.i < 500,
+        next: s => {
+            const removed = deleteKey(mut s.tm, words[s.i * 3])
+
+            s.acc = fold({ acc: s.acc, x: removed.or_zero })
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, size: s.tm.size })
+    })
+
+    return fold({ acc: after_del.acc, x: after_del.size })
+}
+
+function makePrefixedWord(idx: u64): string {
+    const r = mix(idx +% 0xbf58476d1ce4e5b9)
+    const pid = r & 31
+    const len: u64 = 4 + ((r >> 5) % 9)
+    const buf0: u8[] = Array.withCapacity(len)
+    const b0: u8 = 'a' + (pid & 7).trunc_u8
+    const b1: u8 = 'a' + ((pid >> 3) & 3).trunc_u8
+    const start_buf = buf0.appendAssumeCapacity(b0).appendAssumeCapacity(b1)
+
+    const buf = loop({ j: 2, b: start_buf }, {
+        while: s => s.j < len,
+        next: s => {
+            const ch: u8 = 'a' + (mix(r +% (s.j *% 17)) & 7).trunc_u8
+
+            s.b = s.b.appendAssumeCapacity(ch)
+            s.j += 1
+        },
+        return: s => s.b
+    })
+
+    return encoding.decodeUtf8(copy(buf))
+}
+
+function makeMissWord(idx: u64): string {
+    const r = mix(idx +% 0x94d049bb133111eb)
+    const len: u64 = 4 + (r % 9)
+    const buf0: u8[] = Array.withCapacity(len)
+    const b0: u8 = 'i' + (r % 18).trunc_u8
+    const start_buf = buf0.appendAssumeCapacity(b0)
+
+    const buf = loop({ j: 1, b: start_buf }, {
+        while: s => s.j < len,
+        next: s => {
+            const ch: u8 = 'a' + (mix(r +% (s.j *% 31)) % 26).trunc_u8
+
+            s.b = s.b.appendAssumeCapacity(ch)
+            s.j += 1
+        },
+        return: s => s.b
+    })
+
+    return encoding.decodeUtf8(copy(buf))
+}
+
+function makePrefix2(pid: u64): string {
+    const b0: u8 = 'a' + (pid & 7).trunc_u8
+    const b1: u8 = 'a' + ((pid >> 3) & 7).trunc_u8
+    const buf0: u8[] = Array.withCapacity(2)
+    const buf = buf0.appendAssumeCapacity(b0).appendAssumeCapacity(b1)
+
+    return encoding.decodeUtf8(copy(buf))
+}

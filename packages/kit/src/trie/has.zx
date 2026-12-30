@@ -1,0 +1,65 @@
+import commonPrefix from "./common_prefix"
+import findChild from "./find_child"
+import { none_node } from "./model"
+
+import type { Trie } from "./model"
+
+export default function has(trie: Trie, word: string): bool {
+    if (trie.nodes.is_empty) {
+        return false
+    }
+
+    const word_bytes = word.bytes
+
+    if (word_bytes.is_empty) {
+        return trie.nodes[0].terminal
+    }
+
+    const zero_node: u32 = 0
+    const zero_pos: u64 = 0
+
+    return loop({
+        cur: zero_node,
+        pos: zero_pos,
+        found: false,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const child = findChild(
+                trie.nodes,
+                trie.edge_bytes,
+                s.cur,
+                word_bytes[s.pos]
+            ).part
+
+            if (child == none_node) {
+                s.done = true
+            } else {
+                const cnode = trie.nodes[child]
+                const matched = commonPrefix(
+                    trie.edge_bytes,
+                    cnode.edge_start,
+                    cnode.edge_len,
+                    word_bytes,
+                    s.pos
+                )
+
+                if (matched < cnode.edge_len) {
+                    s.done = true
+                } else {
+                    const next_pos = s.pos + matched
+
+                    if (next_pos == word_bytes.length) {
+                        s.found = cnode.terminal
+                        s.done = true
+                    } else {
+                        s.cur = child
+                        s.pos = next_pos
+                    }
+                }
+            }
+        },
+        return: s => s.found
+    })
+}

@@ -1,0 +1,59 @@
+import commonPrefix from "./common_prefix"
+import findChild from "./find_child"
+import { none_node } from "./model"
+
+import type { Trie } from "./model"
+
+export default function longestPrefix(trie: Trie, text: string): string {
+    if (trie.nodes.is_empty) {
+        return ""
+    }
+
+    const text_bytes = text.bytes
+    const zero_node: u32 = 0
+    const zero_pos: u64 = 0
+
+    return loop({
+        cur: zero_node,
+        pos: zero_pos,
+        best_len: zero_pos,
+        done: false
+    }, {
+        while: s => !s.done && s.pos < text_bytes.length,
+        next: s => {
+            const child = findChild(
+                trie.nodes,
+                trie.edge_bytes,
+                s.cur,
+                text_bytes[s.pos]
+            ).part
+
+            if (child == none_node) {
+                s.done = true
+            } else {
+                const cnode = trie.nodes[child]
+                const matched = commonPrefix(
+                    trie.edge_bytes,
+                    cnode.edge_start,
+                    cnode.edge_len,
+                    text_bytes,
+                    s.pos
+                )
+
+                if (matched < cnode.edge_len) {
+                    s.done = true
+                } else {
+                    const next_pos = s.pos + matched
+
+                    if (cnode.terminal) {
+                        s.best_len = next_pos
+                    }
+
+                    s.cur = child
+                    s.pos = next_pos
+                }
+            }
+        },
+        return: s => s.best_len.is_zero ? "" : text.slice(0, s.best_len)
+    })
+}

@@ -1,0 +1,16 @@
+import { none_node } from "./model"
+
+import type { TrieMap } from "./model"
+
+export default function freeVal<V>(mut trie: TrieMap<V>, slot: u32): V? {
+    if (slot == none_node) {
+        return null
+    }
+
+    const old = trie.values[slot]
+
+    trie.values[slot] = null
+    trie.free_vals = trie.free_vals.push(slot).value
+
+    return old
+}

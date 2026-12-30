@@ -1,0 +1,135 @@
+import encoding from "std:encoding"
+
+import commonPrefix from "./common_prefix"
+import findChild from "./find_child"
+import { none_node } from "./model"
+
+import type { Trie } from "./model"
+
+export default function wordsWithPrefix(trie: Trie, prefix: string): Seq<string> {
+    if (trie.nodes.is_not_empty) {
+        const start = matchPrefix(trie, prefix.bytes)
+
+        if (start.found) {
+            const start_node = trie.nodes[start.node]
+            const init_buf: u8[] = start.buf
+
+            if (start_node.terminal) {
+                yield encoding.decodeUtf8(copy(init_buf))
+            }
+
+            if (start_node.first_child != none_node) {
+                const init_nexts: u32[] = [start_node.first_child]
+                const init_depths: u64[] = [init_buf.length]
+
+                loop({ nexts: init_nexts, depths: init_depths, buf: init_buf }, {
+                    while: s => s.nexts.is_not_empty,
+                    next: s => {
+                        const top_idx = s.nexts.length - 1
+                        const child = s.nexts[top_idx]
+                        const parent_depth = s.depths[top_idx]
+                        const cnode = trie.nodes[child]
+
+                        if (cnode.next_sibling == none_node) {
+                            s.nexts = s.nexts.pop().value
+                            s.depths = s.depths.pop().value
+                        } else {
+                            s.nexts[top_idx] = cnode.next_sibling
+                        }
+
+                        const e_start: u64 = cnode.edge_start
+                        const e_end = e_start + cnode.edge_len
+                        const trimmed = loop({ buf: s.buf }, {
+                            while: b => b.buf.length > parent_depth,
+                            next: b => {
+                                b.buf = b.buf.pop().value
+                            },
+                            return: b => b.buf
+                        })
+
+                        s.buf = trimmed.concat(
+                            trie.edge_bytes.slice(e_start, e_end)
+                        ).value
+
+                        if (cnode.terminal) {
+                            yield encoding.decodeUtf8(copy(s.buf))
+                        }
+
+                        if (cnode.first_child != none_node) {
+                            s.nexts = s.nexts.push(cnode.first_child).value
+                            s.depths = s.depths.push(s.buf.length).value
+                        }
+                    }
+                })
+            }
+        }
+    }
+}
+
+function matchPrefix(
+    trie: Trie,
+    prefix_bytes: u8[]
+): { found: bool, node: u32, buf: u8[] } {
+    const empty_buf: u8[] = []
+    const init_buf = empty_buf.concat(prefix_bytes).value
+    const zero_node: u32 = 0
+    const zero_pos: u64 = 0
+
+    return loop({
+        cur: zero_node,
+        pos: zero_pos,
+        buf: init_buf,
+        found: true,
+        done: false
+    }, {
+        while: s => !s.done && s.pos < prefix_bytes.length,
+        next: s => {
+            const child = findChild(
+                trie.nodes,
+                trie.edge_bytes,
+                s.cur,
+                prefix_bytes[s.pos]
+            ).part
+
+            if (child == none_node) {
+                s.found = false
+                s.done = true
+            } else {
+                const cnode = trie.nodes[child]
+                const matched = commonPrefix(
+                    trie.edge_bytes,
+                    cnode.edge_start,
+                    cnode.edge_len,
+                    prefix_bytes,
+                    s.pos
+                )
+                const rem = prefix_bytes.length - s.pos
+
+                if (matched < rem) {
+                    if (matched < cnode.edge_len) {
+                        s.found = false
+                        s.done = true
+                    } else {
+                        s.cur = child
+                        s.pos += matched
+                    }
+                } else {
+                    const e_start: u64 = cnode.edge_start
+                    const extra_start = e_start + matched
+                    const extra_end = e_start + cnode.edge_len
+
+                    if (extra_start < extra_end) {
+                        s.buf = s.buf.concat(
+                            trie.edge_bytes.slice(extra_start, extra_end)
+                        ).value
+                    }
+
+                    s.cur = child
+                    s.pos = prefix_bytes.length
+                    s.done = true
+                }
+            }
+        },
+        return: s => ({ found: s.found, node: s.cur, buf: s.buf })
+    })
+}

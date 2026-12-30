@@ -1,0 +1,107 @@
+import encoding from "std:encoding"
+import {
+    build,
+    contains,
+    count,
+    findAll,
+    longestRepeatedSubstring
+} from "kit/suffix_array"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = void
+
+export type Output = u64
+
+export default function suffixArrayLcp(): Output {
+    const init_acc: u64 = 0xcbf29ce484222325
+    const text_len: u64 = 4096
+    const buf0: u8[] = Array.withCapacity(text_len)
+
+    const buf = loop({ i: 0, b: buf0 }, {
+        while: s => s.i < text_len,
+        next: s => {
+            const ch: u8 = 'a' + (mix(s.i) & 7).trunc_u8
+
+            s.b = s.b.appendAssumeCapacity(ch)
+            s.i += 1
+        },
+        return: s => s.b
+    })
+
+    const text = encoding.decodeUtf8(copy(buf))
+    const sa = build(text)
+
+    const after_queries = loop({ p: 0, acc: init_acc }, {
+        while: s => s.p < 256,
+        next: s => {
+            const pat = makePattern(s.p)
+            const c = contains(sa, pat)
+            const cnt = count(sa, pat)
+            const a1 = fold({ acc: s.acc, x: c.to_u64 })
+            const a2 = fold({ acc: a1, x: cnt })
+
+            s.acc = a2
+            s.p += 1
+        },
+        return: s => s.acc
+    })
+
+    const after_find = loop({ p: 0, acc: after_queries }, {
+        while: s => s.p < 32,
+        next: s => {
+            const pat = makePattern(s.p)
+            const hits = findAll(sa, pat)
+
+            const off_sum = loop({ j: 0, sum: 0 }, {
+                while: st => st.j < hits.length,
+                next: st => {
+                    st.sum = st.sum +% hits[st.j]
+                    st.j += 1
+                },
+                return: st => st.sum
+            })
+
+            const a1 = fold({ acc: s.acc, x: hits.length })
+
+            s.acc = fold({ acc: a1, x: off_sum })
+            s.p += 1
+        },
+        return: s => s.acc
+    })
+
+    const lrs_len = longestRepeatedSubstring(sa).bytes.length
+
+    const lcp_sum = loop({ i: 0, sum: 0 }, {
+        while: s => s.i < sa.lcp.length,
+        next: s => {
+            s.sum = s.sum +% sa.lcp[s.i]
+            s.i += 1
+        },
+        return: s => s.sum
+    })
+
+    const a_lrs = fold({ acc: after_find, x: lrs_len })
+
+    return fold({ acc: a_lrs, x: lcp_sum })
+}
+
+function makePattern(pid: u64): string {
+    const r = mix(pid +% 0x6a09e667f3bcc908)
+    const len: u64 = 3 + (r % 3)
+    const buf0: u8[] = Array.withCapacity(len)
+
+    const buf = loop({ j: 0, b: buf0 }, {
+        while: s => s.j < len,
+        next: s => {
+            const ch: u8 = 'a' + (mix((pid *% 17) +% s.j +% 0x2222) & 7).trunc_u8
+
+            s.b = s.b.appendAssumeCapacity(ch)
+            s.j += 1
+        },
+        return: s => s.b
+    })
+
+    return encoding.decodeUtf8(copy(buf))
+}

@@ -1,0 +1,11 @@
+import type { FuzzyMap } from "./model"
+
+export default function getExact<V>(fm: FuzzyMap<V>, key: string): V? {
+    const id = fm.exact.get(key)
+
+    if (id.is_null) {
+        return null
+    }
+
+    return fm.values[id]
+}

@@ -1,0 +1,72 @@
+import integers from "std:integer"
+
+import buildFromBytes from "./build_from_bytes"
+import { none_doc } from "./model"
+
+import type { SuffixArray } from "./model"
+
+export default function buildMulti(docs: string[]): SuffixArray {
+    if (docs.is_empty) {
+        return {
+            text: [],
+            sa: [],
+            lcp: [],
+            doc_id: [],
+            doc_offsets: [],
+            doc_count: 0
+        }
+    }
+
+    const total = loop({ i: 0, acc: 0 }, {
+        while: s => s.i < docs.length,
+        next: s => {
+            s.acc = s.acc + docs[s.i].bytes.length + 1
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+
+    const max_total = integers.narrow(total)
+    const init_text: u8[] = Array.withCapacity(max_total)
+    const init_doc_id: u32[] = Array.withCapacity(total)
+    const init_offsets: u32[] = Array.withCapacity(docs.length)
+    const sep: u8 = 0
+
+    const packed = loop({
+        d: 0,
+        text: init_text,
+        doc_id: init_doc_id,
+        offsets: init_offsets
+    }, {
+        while: s => s.d < docs.length,
+        next: s => {
+            const offset = s.text.length.trunc_u32
+            const d_u32 = integers.narrow(s.d)
+            const bytes = docs[s.d].bytes
+
+            s.offsets = s.offsets.appendAssumeCapacity(offset)
+            s.text = s.text.concat(bytes).value
+
+            const with_ids = loop({ j: 0, doc_id: s.doc_id }, {
+                while: b => b.j < bytes.length,
+                next: b => {
+                    b.doc_id = b.doc_id.appendAssumeCapacity(d_u32)
+                    b.j += 1
+                },
+                return: b => b.doc_id
+            })
+
+            s.doc_id = with_ids.appendAssumeCapacity(none_doc)
+            s.text = s.text.push(sep).value
+            s.d += 1
+        },
+        return: s => ({ text: s.text, doc_id: s.doc_id, offsets: s.offsets })
+    })
+
+    return buildFromBytes({
+        text: packed.text,
+        doc_id: packed.doc_id,
+        doc_offsets: packed.offsets,
+        doc_count: integers.narrow(docs.length)
+    })
+}

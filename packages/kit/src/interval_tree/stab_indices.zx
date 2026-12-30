@@ -1,0 +1,43 @@
+import { none_node } from "./model"
+
+import type { IntervalTree } from "./model"
+
+export default function stabIndices<T>(tree: IntervalTree<T>, point: f64): u32[] {
+    if (tree.root == none_node) {
+        return []
+    }
+
+    const init_stack: u32[] = [tree.root]
+    const init_out: u32[] = []
+
+    return loop({ stack: init_stack, out: init_out }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [next_stack, node] = s.stack.pop()
+
+            s.stack = next_stack
+
+            if (node.is_not_null) {
+                const lo = tree.lows[node]
+                const hi = tree.highs[node]
+
+                if (lo <= point && point <= hi) {
+                    s.out = s.out.push(node).value
+                }
+
+                const right = tree.rights[node]
+
+                if (right != none_node && lo <= point) {
+                    s.stack = s.stack.push(right).value
+                }
+
+                const left = tree.lefts[node]
+
+                if (left != none_node && tree.max_highs[left] >= point) {
+                    s.stack = s.stack.push(left).value
+                }
+            }
+        },
+        return: s => s.out
+    })
+}

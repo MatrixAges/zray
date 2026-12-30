@@ -1,0 +1,128 @@
+import integers from "std:integer"
+
+import type { InvertedIndex, PostingSpan } from "./model"
+
+export default function fromDocs<T>(docs: T[], doc_terms: string[][]): InvertedIndex<T> {
+    if (docs.length != doc_terms.length) {
+        throw error.LengthMismatch
+    }
+
+    const init_term_to_id: Map<string, u32> = Map.empty()
+    const init_counts: u32[] = []
+    const init_pair_term: u32[] = []
+    const init_pair_doc: u32[] = []
+
+    const pass1 = loop({
+        d: 0,
+        term_to_id: init_term_to_id,
+        counts: init_counts,
+        pair_term: init_pair_term,
+        pair_doc: init_pair_doc
+    }, {
+        while: s => s.d < doc_terms.length,
+        next: s => {
+            const doc_id_u32 = integers.narrow(s.d)
+            const terms = doc_terms[s.d]
+            const init_seen: Set<string> = Set.empty()
+            const doc_res = loop({
+                j: 0,
+                seen: init_seen,
+                term_to_id: s.term_to_id,
+                counts: s.counts,
+                pair_term: s.pair_term,
+                pair_doc: s.pair_doc
+            }, {
+                while: b => b.j < terms.length,
+                next: b => {
+                    const term = terms[b.j]
+                    const [next_seen, added] = b.seen.add(term)
+
+                    b.seen = next_seen
+
+                    if (added) {
+                        const existing = b.term_to_id.get(term)
+
+                        if (existing.is_not_null) {
+                            b.counts[existing] += 1
+                            b.pair_term = b.pair_term.push(existing).value
+                            b.pair_doc = b.pair_doc.push(doc_id_u32).value
+                        } else {
+                            const one: u32 = 1
+                            const [next_counts, tid] = b.counts.append(one)
+
+                            b.counts = next_counts
+                            b.term_to_id = b.term_to_id.set(term, tid).value
+                            b.pair_term = b.pair_term.push(tid).value
+                            b.pair_doc = b.pair_doc.push(doc_id_u32).value
+                        }
+                    }
+
+                    b.j += 1
+                },
+                return: b => ({
+                    term_to_id: b.term_to_id,
+                    counts: b.counts,
+                    pair_term: b.pair_term,
+                    pair_doc: b.pair_doc
+                })
+            })
+
+            s.term_to_id = doc_res.term_to_id
+            s.counts = doc_res.counts
+            s.pair_term = doc_res.pair_term
+            s.pair_doc = doc_res.pair_doc
+            s.d += 1
+        },
+        return: s => ({
+            term_to_id: s.term_to_id,
+            counts: s.counts,
+            pair_term: s.pair_term,
+            pair_doc: s.pair_doc
+        })
+    })
+
+    const term_count = pass1.counts.length
+    const zero_u32: u32 = 0
+    const init_write_pos: u32[] = Array.filled(term_count, zero_u32)
+    const init_spans: Map<string, PostingSpan> = Map.withCapacity(term_count)
+    const keys = pass1.term_to_id.keys
+    const vals = pass1.term_to_id.values
+
+    const layout = loop({
+        i: 0,
+        running: 0,
+        term_spans: init_spans,
+        write_pos: init_write_pos
+    }, {
+        while: s => s.i < keys.length,
+        next: s => {
+            const term = keys[s.i]
+            const tid = vals[s.i]
+            const len = pass1.counts[tid]
+            const start = integers.narrow(s.running)
+
+            s.term_spans = s.term_spans.set(term, { start, len }).value
+            s.write_pos[tid] = start
+            s.running += len
+            s.i += 1
+        },
+        return: s => ({ term_spans: s.term_spans, write_pos: s.write_pos })
+    })
+
+    const init_postings: u32[] = Array.filled(pass1.pair_term.length, zero_u32)
+
+    const filled = loop({ p: 0, postings: init_postings, write_pos: layout.write_pos }, {
+        while: s => s.p < pass1.pair_term.length,
+        next: s => {
+            const tid = pass1.pair_term[s.p]
+            const pos = s.write_pos[tid]
+
+            s.postings[pos] = pass1.pair_doc[s.p]
+            s.write_pos[tid] = pos + 1
+            s.p += 1
+        },
+        return: s => s.postings
+    })
+
+    return { docs, term_spans: layout.term_spans, postings: filled }
+}

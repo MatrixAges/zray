@@ -1,6 +1,7 @@
 const std = @import("std");
 const kit2 = @import("kit2.zig");
 const kit3 = @import("kit3.zig");
+const kit4 = @import("kit4.zig");
 const fnv_init: u64 = 0xcbf29ce484222325;
 const fnv_prime: u64 = 0x100000001b3;
 const none_u32: u32 = std.math.maxInt(u32);
@@ -993,6 +994,126 @@ pub fn main(init: std.process.Init) !void {
             const t0 = nowNs(init.io);
 
             ck = try kit3.rowMatrixIkjMul(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "trie_radix_prefix")) {
+        ck = try kit4.rowTrieRadixPrefix(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit4.rowTrieRadixPrefix(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "trie_map_lookup")) {
+        ck = try kit4.rowTrieMapLookup(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit4.rowTrieMapLookup(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "suffix_array_lcp")) {
+        ck = try kit4.rowSuffixArrayLcp(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit4.rowSuffixArrayLcp(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "inverted_index_gallop")) {
+        ck = try kit4.rowInvertedIndexGallop(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit4.rowInvertedIndexGallop(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "symspell_lookup")) {
+        ck = try kit4.rowSymspellLookup(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit4.rowSymspellLookup(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "fuzzy_map_myers")) {
+        ck = try kit4.rowFuzzyMapMyers(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit4.rowFuzzyMapMyers(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "interval_tree_stab")) {
+        ck = try kit4.rowIntervalTreeStab(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit4.rowIntervalTreeStab(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "kd_tree_knn")) {
+        ck = try kit4.rowKdTreeKnn(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit4.rowKdTreeKnn(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "bk_tree_hamming")) {
+        ck = try kit4.rowBkTreeHamming(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit4.rowBkTreeHamming(allocator);
+
+            const t1 = nowNs(init.io);
+
+            slot.* = if (t1 > t0) t1 - t0 else 1;
+        }
+    } else if (std.mem.eql(u8, name, "vp_tree_metric")) {
+        ck = try kit4.rowVpTreeMetric(allocator);
+
+        for (&times) |*slot| {
+            const t0 = nowNs(init.io);
+
+            ck = try kit4.rowVpTreeMetric(allocator);
 
             const t1 = nowNs(init.io);
 

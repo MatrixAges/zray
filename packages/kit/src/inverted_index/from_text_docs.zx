@@ -1,0 +1,53 @@
+import encoding from "std:encoding"
+
+import fromDocs from "./from_docs"
+
+import type { InvertedIndex } from "./model"
+
+export default function fromTextDocs<T>(docs: T[], texts: string[]): InvertedIndex<T> {
+    if (docs.length != texts.length) {
+        throw error.LengthMismatch
+    }
+
+    const init_all: string[][] = Array.withCapacity(texts.length)
+
+    const all_terms = loop({ i: 0, all: init_all }, {
+        while: s => s.i < texts.length,
+        next: s => {
+            s.all = s.all.appendAssumeCapacity(tokenizeAscii(texts[s.i]))
+            s.i += 1
+        },
+        return: s => s.all
+    })
+
+    return fromDocs(docs, all_terms)
+}
+
+function tokenizeAscii(text: string): string[] {
+    const bytes = text.bytes
+    const init_tokens: string[] = []
+    const init_tok: u8[] = []
+
+    const scanned = loop({ i: 0, tok: init_tok, tokens: init_tokens }, {
+        while: s => s.i < bytes.length,
+        next: s => {
+            const b = bytes[s.i]
+
+            if (b.is_alnum) {
+                s.tok = s.tok.push(b.to_lower).value
+            } else if (s.tok.is_not_empty) {
+                s.tokens = s.tokens.push(encoding.decodeUtf8(copy(s.tok))).value
+                s.tok = []
+            }
+
+            s.i += 1
+        },
+        return: s => ({ tok: s.tok, tokens: s.tokens })
+    })
+
+    if (scanned.tok.is_not_empty) {
+        return scanned.tokens.push(encoding.decodeUtf8(copy(scanned.tok))).value
+    }
+
+    return scanned.tokens
+}

@@ -1,0 +1,299 @@
+import metricDist from "./metric_dist"
+import { Metric, none_node } from "./model"
+
+import type { VpTree } from "./model"
+
+export default function build<T>(
+    dims: u32,
+    metric: Metric,
+    coords: f64[],
+    values: T[]
+): VpTree<T> {
+    if (dims.is_zero) {
+        throw error.InvalidDimensions
+    }
+
+    const dims_wide: u64 = dims
+    const n = values.length
+
+    if (coords.length != n * dims_wide) {
+        throw error.LengthMismatch
+    }
+
+    if (n.is_zero) {
+        return {
+            dims,
+            metric,
+            coords: [],
+            mu: [],
+            inside: [],
+            outside: [],
+            orig_indices: [],
+            values: [],
+            root: none_node,
+            size: 0
+        }
+    }
+
+    const init_order: u32[] = Array.withCapacity(n)
+
+    const start_order = loop({ i: 0, order: init_order }, {
+        while: s => s.i < n,
+        next: s => {
+            s.order = s.order.appendAssumeCapacity(s.i.trunc_u32)
+            s.i += 1
+        },
+        return: s => s.order
+    })
+
+    const start_dists: f64[] = Array.filled(n, 0.0)
+
+    const init_frames: {
+        parent: u32,
+        is_inside: bool,
+        lo: u64,
+        hi: u64
+    }[] = [{
+        parent: none_node,
+        is_inside: false,
+        lo: 0,
+        hi: n
+    }]
+
+    const init_coords: f64[] = Array.withCapacity(n * dims_wide)
+    const init_mu: f64[] = Array.withCapacity(n)
+    const init_inside: u32[] = Array.withCapacity(n)
+    const init_outside: u32[] = Array.withCapacity(n)
+    const init_orig: u32[] = Array.withCapacity(n)
+    const init_vals: T[] = Array.withCapacity(n)
+
+    return loop({
+        order: start_order,
+        dists: start_dists,
+        frames: init_frames,
+        out_coords: init_coords,
+        mu: init_mu,
+        inside: init_inside,
+        outside: init_outside,
+        orig_indices: init_orig,
+        out_vals: init_vals
+    }, {
+        while: s => s.frames.is_not_empty,
+        next: s => {
+            const [next_frames, frame] = s.frames.pop()
+
+            s.frames = next_frames
+
+            if (frame.is_not_null) {
+                const vp = s.order[frame.lo]
+                const vp_wide: u64 = vp
+                const vp_base = vp_wide * dims_wide
+                const node_id = s.orig_indices.length.trunc_u32
+
+                s.out_coords = s.out_coords.appendSliceAssumeCapacity(
+                    coords.slice(vp_base, vp_base + dims_wide)
+                )
+                s.mu = s.mu.appendAssumeCapacity(0.0)
+                s.inside = s.inside.appendAssumeCapacity(none_node)
+                s.outside = s.outside.appendAssumeCapacity(none_node)
+                s.orig_indices = s.orig_indices.appendAssumeCapacity(vp)
+                s.out_vals = s.out_vals.appendAssumeCapacity(values[vp])
+
+                if (frame.parent != none_node) {
+                    if (frame.is_inside) {
+                        s.inside[frame.parent] = node_id
+                    } else {
+                        s.outside[frame.parent] = node_id
+                    }
+                }
+
+                const start = frame.lo + 1
+
+                if (start < frame.hi) {
+                    s.dists = loop({ i: start, darr: s.dists }, {
+                        while: p => p.i < frame.hi,
+                        next: p => {
+                            const cand_wide: u64 = s.order[p.i]
+
+                            p.darr[p.i] = metricDist({
+                                metric,
+                                a: coords,
+                                a_off: vp_base,
+                                b: coords,
+                                b_off: cand_wide * dims_wide,
+                                dims: dims_wide
+                            })
+                            p.i += 1
+                        },
+                        return: p => p.darr
+                    })
+
+                    if (start + 1 == frame.hi) {
+                        s.mu[node_id] = s.dists[start]
+                        s.frames = s.frames.push({
+                            parent: node_id,
+                            is_inside: true,
+                            lo: start,
+                            hi: frame.hi
+                        }).value
+                    } else {
+                        const mid = (start + frame.hi) / 2
+                        const selected = quickselectVp(
+                            s.order,
+                            s.dists,
+                            { lo: start, hi: frame.hi, target: mid }
+                        )
+
+                        s.order = selected.order
+                        s.dists = selected.dists
+                        s.mu[node_id] = s.dists[mid]
+
+                        s.frames = s.frames.push({
+                            parent: node_id,
+                            is_inside: false,
+                            lo: mid,
+                            hi: frame.hi
+                        }).value
+                        s.frames = s.frames.push({
+                            parent: node_id,
+                            is_inside: true,
+                            lo: start,
+                            hi: mid
+                        }).value
+                    }
+                }
+            }
+        },
+        return: s => ({
+            dims,
+            metric,
+            coords: s.out_coords,
+            mu: s.mu,
+            inside: s.inside,
+            outside: s.outside,
+            orig_indices: s.orig_indices,
+            values: s.out_vals,
+            root: 0,
+            size: n
+        })
+    })
+}
+
+function quickselectVp(
+    order: u32[],
+    dists: f64[],
+    span: { lo: u64, hi: u64, target: u64 }
+): { order: u32[], dists: f64[] } {
+    return loop({
+        cur_lo: span.lo,
+        cur_hi: span.hi,
+        arr: order,
+        darr: dists
+    }, {
+        while: s => s.cur_lo + 1 < s.cur_hi,
+        next: s => {
+            const last = s.cur_hi - 1
+            const mid = s.cur_lo + (s.cur_hi - s.cur_lo) / 2
+            const piv_pos = medianOfThree(s.arr, s.darr, { a: s.cur_lo, b: mid, c: last })
+            const piv_idx = s.arr[piv_pos]
+            const piv_dist = s.darr[piv_pos]
+
+            s.arr[piv_pos] = s.arr[last]
+            s.darr[piv_pos] = s.darr[last]
+            s.arr[last] = piv_idx
+            s.darr[last] = piv_dist
+
+            const part = loop({
+                j: s.cur_lo,
+                store: s.cur_lo,
+                arr: s.arr,
+                darr: s.darr
+            }, {
+                while: p => p.j < last,
+                next: p => {
+                    const cand_idx = p.arr[p.j]
+                    const cand_dist = p.darr[p.j]
+                    const eq_tie = cand_dist == piv_dist && cand_idx < piv_idx
+                    const is_less = cand_dist < piv_dist || eq_tie
+
+                    if (is_less) {
+                        const tmp_i = p.arr[p.store]
+                        const tmp_d = p.darr[p.store]
+
+                        p.arr[p.store] = cand_idx
+                        p.darr[p.store] = cand_dist
+                        p.arr[p.j] = tmp_i
+                        p.darr[p.j] = tmp_d
+                        p.store += 1
+                    }
+
+                    p.j += 1
+                },
+                return: p => ({ store: p.store, arr: p.arr, darr: p.darr })
+            })
+
+            s.arr = part.arr
+            s.darr = part.darr
+            s.arr[last] = s.arr[part.store]
+            s.darr[last] = s.darr[part.store]
+            s.arr[part.store] = piv_idx
+            s.darr[part.store] = piv_dist
+
+            if (part.store == span.target) {
+                s.cur_lo = span.target
+                s.cur_hi = span.target
+            } else if (part.store < span.target) {
+                s.cur_lo = part.store + 1
+            } else {
+                s.cur_hi = part.store
+            }
+        },
+        return: s => ({ order: s.arr, dists: s.darr })
+    })
+}
+
+function medianOfThree(arr: u32[], darr: f64[], pts: { a: u64, b: u64, c: u64 }): u64 {
+    const ab = lessAt(
+        darr,
+        arr,
+        pts.a,
+        pts.b
+    )
+
+    const bc = lessAt(
+        darr,
+        arr,
+        pts.b,
+        pts.c
+    )
+
+    if (ab == bc) {
+        return pts.b
+    }
+
+    const ac = lessAt(
+        darr,
+        arr,
+        pts.a,
+        pts.c
+    )
+
+    return ab == ac ? pts.c : pts.a
+}
+
+function lessAt(
+    darr: f64[],
+    arr: u32[],
+    ia: u64,
+    ib: u64
+): bool {
+    if (darr[ia] < darr[ib]) {
+        return true
+    }
+
+    if (darr[ia] > darr[ib]) {
+        return false
+    }
+
+    return arr[ia] < arr[ib]
+}

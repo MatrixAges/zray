@@ -1,0 +1,154 @@
+import commonPrefix from "./common_prefix"
+import findChild from "./find_child"
+import freeVal from "./free_val"
+import { none_node } from "./model"
+
+import type { TrieMap } from "./model"
+
+export default function deleteKey<V>(mut trie: TrieMap<V>, key: string): V? {
+    if (trie.nodes.is_empty) {
+        return null
+    }
+
+    const key_bytes = key.bytes
+
+    if (key_bytes.is_empty) {
+        const root_slot = trie.nodes[0].val_slot
+
+        if (root_slot == none_node) {
+            return null
+        }
+
+        const removed = freeVal(trie, root_slot)
+
+        trie.nodes[0].val_slot = none_node
+        trie.size -= 1
+
+        return removed
+    }
+
+    const zero_node: u32 = 0
+    const zero_pos: u64 = 0
+    const init_parents: u32[] = []
+    const init_nodes: u32[] = []
+    const init_prevs: u32[] = []
+
+    const res = loop({
+        cur: zero_node,
+        pos: zero_pos,
+        parents: init_parents,
+        nodes: init_nodes,
+        prevs: init_prevs,
+        target: none_node,
+        found_slot: none_node,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const [prev, child] = findChild(
+                trie.nodes,
+                trie.edge_bytes,
+                s.cur,
+                key_bytes[s.pos]
+            )
+
+            if (child == none_node) {
+                s.done = true
+            } else {
+                const cnode = trie.nodes[child]
+                const matched = commonPrefix(
+                    trie.edge_bytes,
+                    cnode.edge_start,
+                    cnode.edge_len,
+                    key_bytes,
+                    s.pos
+                )
+
+                if (matched < cnode.edge_len) {
+                    s.done = true
+                } else {
+                    const next_pos = s.pos + matched
+
+                    s.parents = s.parents.push(s.cur).value
+                    s.nodes = s.nodes.push(child).value
+                    s.prevs = s.prevs.push(prev).value
+
+                    if (next_pos == key_bytes.length) {
+                        s.target = child
+                        s.found_slot = cnode.val_slot
+                        s.done = true
+                    } else {
+                        s.cur = child
+                        s.pos = next_pos
+                    }
+                }
+            }
+        },
+        return: s => ({
+            parents: s.parents,
+            nodes: s.nodes,
+            prevs: s.prevs,
+            target: s.target,
+            found_slot: s.found_slot
+        })
+    })
+
+    if (res.found_slot == none_node) {
+        return null
+    }
+
+    const removed = freeVal(trie, res.found_slot)
+
+    trie.nodes[res.target].val_slot = none_node
+    trie.size -= 1
+
+    pruneDeadLeaves(trie, { parents: res.parents, nodes: res.nodes, prevs: res.prevs })
+
+    return removed
+}
+
+function pruneDeadLeaves<V>(
+    mut trie: TrieMap<V>,
+    path: { parents: u32[], nodes: u32[], prevs: u32[] }
+): void {
+    loop({
+        parents: path.parents,
+        nodes: path.nodes,
+        prevs: path.prevs,
+        done: false
+    }, {
+        while: s => !s.done && s.nodes.is_not_empty,
+        next: s => {
+            const [next_parents, parent_opt] = s.parents.pop()
+            const [next_nodes, node_opt] = s.nodes.pop()
+            const [next_prevs, prev_opt] = s.prevs.pop()
+
+            s.parents = next_parents
+            s.nodes = next_nodes
+            s.prevs = next_prevs
+
+            const missing_pair = parent_opt.is_null || node_opt.is_null
+
+            if (missing_pair || prev_opt.is_null) {
+                s.done = true
+            } else {
+                const slot = trie.nodes[node_opt].val_slot
+                const first_ch = trie.nodes[node_opt].first_child
+
+                if (slot != none_node || first_ch != none_node) {
+                    s.done = true
+                } else {
+                    const next_sib = trie.nodes[node_opt].next_sibling
+
+                    if (prev_opt == none_node) {
+                        trie.nodes[parent_opt].first_child = next_sib
+                    } else {
+                        trie.nodes[prev_opt].next_sibling = next_sib
+                    }
+
+                    trie.nodes[node_opt].next_sibling = none_node
+                }
+            }
+        }
+    })
+}

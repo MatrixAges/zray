@@ -1,0 +1,112 @@
+import bytes from "std:bytes"
+
+import damerauDistance from "./damerau_distance"
+import genDeletes from "./gen_deletes"
+import { none_node } from "./model"
+
+import type { Suggestion, SymSpell } from "./model"
+
+export default function lookup(
+    sp: SymSpell,
+    query: string,
+    max_dist: u32,
+    limit: u64
+): Suggestion[] {
+    if (limit.is_zero || sp.words.is_empty) {
+        return []
+    }
+
+    const eff_max = max_dist < sp.max_edit ? max_dist : sp.max_edit
+    const deletes = genDeletes(query, eff_max)
+    const init_seen: bool[] = Array.filled(sp.words.length, false)
+    const init_hits: Suggestion[] = []
+
+    const hits = candidateIds(sp, query, deletes).reduce((acc, wid) => {
+        if (acc.seen[wid]) {
+            return acc
+        } else {
+            const next_seen = acc.seen.with(wid, true)
+            const word = sp.words[wid]
+            const dist = damerauDistance(query, word, eff_max)
+
+            if (dist <= eff_max) {
+                return {
+                    seen: next_seen,
+                    out: acc.out.push({
+                        word,
+                        distance: dist,
+                        freq: sp.freqs[wid]
+                    }).value
+                }
+            } else {
+                return { seen: next_seen, out: acc.out }
+            }
+        }
+    }, { seen: init_seen, out: init_hits }).out
+
+    if (hits.is_empty) {
+        return []
+    }
+
+    const sorted = hits.sort((left, right) => compareSuggestions(left, right)).value
+
+    return sorted.length <= limit ? sorted : sorted.slice(0, limit)
+}
+
+function keyEntries(sp: SymSpell, key: string): Seq<u32> {
+    const exact_id = sp.word_index.get(key)
+
+    if (exact_id.is_not_null) {
+        yield exact_id
+    }
+
+    const head = sp.del_head.get(key) ?? none_node
+
+    loop({ node: head }, {
+        while: s => s.node != none_node,
+        next: s => {
+            yield sp.del_word[s.node]
+            s.node = sp.del_next[s.node]
+        }
+    })
+}
+
+function candidateIds(sp: SymSpell, query: string, deletes: string[]): Seq<u32> {
+    yield ...keyEntries(sp, query)
+
+    loop({ i: 0 }, {
+        while: s => s.i < deletes.length,
+        next: s => {
+            yield ...keyEntries(sp, deletes[s.i])
+            s.i += 1
+        }
+    })
+}
+
+function compareSuggestions(left: Suggestion, right: Suggestion): i64 {
+    if (left.distance < right.distance) {
+        return -1
+    }
+
+    if (left.distance > right.distance) {
+        return 1
+    }
+
+    if (left.freq > right.freq) {
+        return -1
+    }
+
+    if (left.freq < right.freq) {
+        return 1
+    }
+
+    if (bytes.lessThan([left.word.bytes, right.word.bytes])) {
+        return -1
+    }
+
+    if (bytes.lessThan([right.word.bytes, left.word.bytes])) {
+        return 1
+    }
+
+    return 0
+}

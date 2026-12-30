@@ -1,0 +1,36 @@
+import { none_node } from "./model"
+
+import type { TrieMapNode } from "./model"
+
+export default function findChild(
+    nodes: TrieMapNode[],
+    edge_bytes: u8[],
+    parent: u32,
+    target: u8
+): [u32, u32] {
+    const first = nodes[parent].first_child
+
+    return loop({
+        prev: none_node,
+        cur: first,
+        found: none_node,
+        done: false
+    }, {
+        while: s => !s.done && s.cur != none_node,
+        next: s => {
+            const cnode = nodes[s.cur]
+            const first_byte = edge_bytes[cnode.edge_start]
+
+            if (first_byte == target) {
+                s.found = s.cur
+                s.done = true
+            } else if (first_byte > target) {
+                s.done = true
+            } else {
+                s.prev = s.cur
+                s.cur = cnode.next_sibling
+            }
+        },
+        return: s => [s.prev, s.found]
+    })
+}

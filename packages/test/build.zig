@@ -654,6 +654,24 @@ pub fn build(b: *std.Build) void {
     kit_ordered_step.dependOn(&kit_ordered_run.step);
     test_step.dependOn(kit_ordered_step);
 
+    const kit_text_step = b.step("test-kit-text", "Validate packages/kit KIT-4 Domain IV 6 text and search structures against zxc");
+    const kit_text_run = b.addSystemCommand(&.{"node"});
+
+    kit_text_run.addFileArg(b.path("tests/kit/text/text_test.ts"));
+    kit_text_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_text_run.addDirectoryArg(b.path("../.."));
+    kit_text_step.dependOn(&kit_text_run.step);
+    test_step.dependOn(kit_text_step);
+
+    const kit_spatial_step = b.step("test-kit-spatial", "Validate packages/kit KIT-4 Domain V 4 spatial and metric structures against zxc");
+    const kit_spatial_run = b.addSystemCommand(&.{"node"});
+
+    kit_spatial_run.addFileArg(b.path("tests/kit/spatial/spatial_test.ts"));
+    kit_spatial_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_spatial_run.addDirectoryArg(b.path("../.."));
+    kit_spatial_step.dependOn(&kit_spatial_run.step);
+    test_step.dependOn(kit_spatial_step);
+
     const shortcut_lint_step = b.step("test-shortcut-lint", "Validate E6 syntax and semantic shortcut property lint rules with zero false positives");
 
     const shortcut_lint_mod = b.createModule(.{

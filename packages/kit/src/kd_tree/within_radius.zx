@@ -1,0 +1,72 @@
+import { none_node } from "./model"
+
+import type { KdNeighbor, KdTree } from "./model"
+
+export default function withinRadius<T>(
+    tree: KdTree<T>,
+    query: f64[],
+    radius: f64
+): KdNeighbor<T>[] {
+    if (query.length != tree.dims) {
+        throw error.InvalidDimensions
+    }
+
+    if (radius.is_negative || tree.root == none_node) {
+        return []
+    }
+
+    const dims_wide: u64 = tree.dims
+    const r_sq = radius * radius
+    const init_stack: u32[] = [tree.root]
+    const init_out: KdNeighbor<T>[] = []
+
+    return loop({ stack: init_stack, out: init_out }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [next_stack, n] = s.stack.pop()
+
+            s.stack = next_stack
+
+            if (n.is_not_null) {
+                const n_wide: u64 = n
+                const base = n_wide * dims_wide
+                const dist_sq = distSq(tree.coords, base, query)
+
+                if (dist_sq <= r_sq) {
+                    s.out = s.out.push({
+                        index: tree.orig_indices[n],
+                        dist_sq,
+                        value: tree.values[n]
+                    }).value
+                }
+
+                const axis = tree.axes[n]
+                const diff = query[axis] - tree.coords[base + axis]
+                const near_child = diff <= 0.0 ? tree.lefts[n] : tree.rights[n]
+                const far_child = diff <= 0.0 ? tree.rights[n] : tree.lefts[n]
+
+                if (far_child != none_node && diff * diff <= r_sq) {
+                    s.stack = s.stack.push(far_child).value
+                }
+
+                if (near_child != none_node) {
+                    s.stack = s.stack.push(near_child).value
+                }
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function distSq(coords: f64[], base: u64, query: f64[]): f64 {
+    return loop({ d: 0, acc: 0.0 }, {
+        while: s => s.d < query.length,
+        next: s => {
+            const diff = query[s.d] - coords[base + s.d]
+
+            s.acc += diff * diff
+            s.d += 1
+        },
+        return: s => s.acc
+    })
+}

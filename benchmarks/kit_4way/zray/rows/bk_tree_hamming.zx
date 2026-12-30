@@ -1,0 +1,64 @@
+import { emptyU64, insertU64, searchU64 } from "kit/bk_tree"
+
+import fold from "../fold"
+import mix from "../mix"
+
+import type { BkTreeU64 } from "kit/bk_tree"
+
+export type Input = void
+
+export type Output = u64
+
+export default function bkTreeHamming(): Output {
+    const init_acc: u64 = 0xcbf29ce484222325
+    const n: u64 = 2048
+    const bt0: BkTreeU64<u64> = emptyU64()
+
+    const built = loop({ i: 0, acc: init_acc, bt: bt0 }, {
+        while: s => s.i < n,
+        next: s => {
+            const key = makeClusterHash(s.i, 0x1122334455667788)
+            const upd = insertU64(mut s.bt, key, s.i)
+
+            s.acc = fold({ acc: s.acc, x: upd.to_u64 })
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, bt: s.bt })
+    })
+
+    return loop({ q: 0, acc: built.acc }, {
+        while: s => s.q < 1000,
+        next: s => {
+            const query = makeClusterHash(s.q, 0x7766554433221100)
+            const hits = searchU64(built.bt, query, 8)
+
+            const xor_val = loop({ j: 0, x: 0 }, {
+                while: st => st.j < hits.length,
+                next: st => {
+                    const h = hits[st.j]
+
+                    st.x = st.x ^ (h.distance ^ h.value)
+                    st.j += 1
+                },
+                return: st => st.x
+            })
+
+            const a1 = fold({ acc: s.acc, x: hits.length })
+
+            s.acc = fold({ acc: a1, x: xor_val })
+            s.q += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function makeClusterHash(idx: u64, seed: u64): u64 {
+    const base = mix((idx & 15) +% 0x9e3779b97f4a7c15)
+    const r = mix(idx +% seed)
+    const f0 = 1 << (r & 63)
+    const f1 = 1 << ((r >> 8) & 63)
+    const f2 = 1 << ((r >> 16) & 63)
+    const f3 = 1 << ((r >> 24) & 63)
+
+    return base ^ f0 ^ f1 ^ f2 ^ f3
+}

@@ -1,0 +1,54 @@
+import { none_node } from "./model"
+
+import type { KdNeighbor, KdTree2d } from "./model"
+
+export default function withinRadius2d<T>(
+    tree: KdTree2d<T>,
+    qx: f64,
+    qy: f64,
+    radius: f64
+): KdNeighbor<T>[] {
+    if (radius.is_negative || tree.root == none_node) {
+        return []
+    }
+
+    const r_sq = radius * radius
+    const init_stack: u32[] = [tree.root]
+    const init_out: KdNeighbor<T>[] = []
+
+    return loop({ stack: init_stack, out: init_out }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [next_stack, n] = s.stack.pop()
+
+            s.stack = next_stack
+
+            if (n.is_not_null) {
+                const dx = qx - tree.xs[n]
+                const dy = qy - tree.ys[n]
+                const dist_sq = dx * dx + dy * dy
+
+                if (dist_sq <= r_sq) {
+                    s.out = s.out.push({
+                        index: tree.orig_indices[n],
+                        dist_sq,
+                        value: tree.values[n]
+                    }).value
+                }
+
+                const diff = tree.axes[n].is_zero ? dx : dy
+                const near_child = diff <= 0.0 ? tree.lefts[n] : tree.rights[n]
+                const far_child = diff <= 0.0 ? tree.rights[n] : tree.lefts[n]
+
+                if (far_child != none_node && diff * diff <= r_sq) {
+                    s.stack = s.stack.push(far_child).value
+                }
+
+                if (near_child != none_node) {
+                    s.stack = s.stack.push(near_child).value
+                }
+            }
+        },
+        return: s => s.out
+    })
+}

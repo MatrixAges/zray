@@ -1,0 +1,14 @@
+import type { InvertedIndex } from "./model"
+
+export default function postingsOf<T>(index: InvertedIndex<T>, term: string): u32[] {
+    const span = index.term_spans.get(term)
+
+    if (span.is_null) {
+        return []
+    }
+
+    const start: u64 = span.start
+    const end = start + span.len
+
+    return index.postings.slice(start, end)
+}

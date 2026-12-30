@@ -1,0 +1,168 @@
+import bytes from "std:bytes"
+
+import keyTrigrams from "./key_trigrams"
+import { none_node } from "./model"
+import myersDistance from "./myers_distance"
+
+import type { FuzzyHit, FuzzyMap } from "./model"
+
+export default function searchTopK<V>(
+    fm: FuzzyMap<V>,
+    query: string,
+    max_dist: u32,
+    k: u64
+): FuzzyHit<V>[] {
+    if (k.is_zero || fm.keys.is_empty) {
+        return []
+    }
+
+    const exact_id = fm.exact.get(query)
+
+    if (k == 1 && exact_id.is_not_null) {
+        return [{
+            key: fm.keys[exact_id],
+            value: fm.values[exact_id],
+            distance: 0
+        }]
+    }
+
+    const qbytes = query.bytes
+    const max_d: u64 = max_dist
+    const scan_all = qbytes.length < 3 || max_d > (qbytes.length - 3) / 3
+
+    const scored = match scan_all {
+        true => scoreAll(fm, query, max_dist),
+        _ => scoreFromIndex(
+            fm,
+            query,
+            qbytes,
+            max_dist
+        )
+    }
+
+    if (scored.is_empty) {
+        return []
+    }
+
+    const sorted = scored.sort((left, right) => compareScored(left, right)).value
+    const take = sorted.length < k ? sorted.length : k
+    const init_out: FuzzyHit<V>[] = Array.withCapacity(take)
+
+    return loop({ i: 0, out: init_out }, {
+        while: s => s.i < take,
+        next: s => {
+            const entry = sorted[s.i]
+
+            s.out = s.out.appendAssumeCapacity({
+                key: entry.key,
+                value: fm.values[entry.id],
+                distance: entry.distance
+            })
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function scoreAll<V>(
+    fm: FuzzyMap<V>,
+    query: string,
+    max_dist: u32
+): { id: u32, key: string, distance: u32 }[] {
+    const init_out: { id: u32, key: string, distance: u32 }[] = []
+
+    return loop({ i: 0, out: init_out }, {
+        while: s => s.i < fm.keys.length,
+        next: s => {
+            const key = fm.keys[s.i]
+            const dist = myersDistance(query, key)
+
+            if (dist <= max_dist) {
+                s.out = s.out.push({ id: s.i.trunc_u32, key, distance: dist }).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function scoreFromIndex<V>(
+    fm: FuzzyMap<V>,
+    query: string,
+    qbytes: u8[],
+    max_dist: u32
+): { id: u32, key: string, distance: u32 }[] {
+    const init_seen: bool[] = Array.filled(fm.keys.length, false)
+    const grams = keyTrigrams(qbytes)
+    const exact_id = fm.exact.get(query)
+    const init_out: { id: u32, key: string, distance: u32 }[] = []
+
+    return candidateIds(fm, exact_id, grams).reduce((acc, eid) => {
+        if (acc.seen[eid]) {
+            return acc
+        } else {
+            const next_seen = acc.seen.with(eid, true)
+            const key = fm.keys[eid]
+            const dist = myersDistance(query, key)
+
+            if (dist <= max_dist) {
+                return {
+                    seen: next_seen,
+                    out: acc.out.push({ id: eid, key, distance: dist }).value
+                }
+            } else {
+                return { seen: next_seen, out: acc.out }
+            }
+        }
+    }, { seen: init_seen, out: init_out }).out
+}
+
+function gramEntries<V>(fm: FuzzyMap<V>, gram: u32): Seq<u32> {
+    const head = fm.gram_head.get(gram) ?? none_node
+
+    loop({ node: head }, {
+        while: s => s.node != none_node,
+        next: s => {
+            yield fm.gram_entry[s.node]
+            s.node = fm.gram_next[s.node]
+        }
+    })
+}
+
+function candidateIds<V>(fm: FuzzyMap<V>, exact_id: u32?, grams: u32[]): Seq<u32> {
+    if (exact_id.is_not_null) {
+        yield exact_id
+    }
+
+    loop({ i: 0 }, {
+        while: s => s.i < grams.length,
+        next: s => {
+            yield ...gramEntries(fm, grams[s.i])
+            s.i += 1
+        }
+    })
+}
+
+function compareScored(
+    left: { id: u32, key: string, distance: u32 },
+    right: { id: u32, key: string, distance: u32 }
+): i64 {
+    if (left.distance < right.distance) {
+        return -1
+    }
+
+    if (left.distance > right.distance) {
+        return 1
+    }
+
+    if (bytes.lessThan([left.key.bytes, right.key.bytes])) {
+        return -1
+    }
+
+    if (bytes.lessThan([right.key.bytes, left.key.bytes])) {
+        return 1
+    }
+
+    return 0
+}

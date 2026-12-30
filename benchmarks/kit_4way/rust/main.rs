@@ -1,5 +1,6 @@
 mod kit2;
 mod kit3;
+mod kit4;
 
 use std::collections::HashMap;
 use std::env;
@@ -709,6 +710,18 @@ fn main() {
         "fenwick_prefix" => run_row("fenwick_prefix", kit3::row_fenwick_prefix),
         "segment_tree_lazy" => run_row("segment_tree_lazy", kit3::row_segment_tree_lazy),
         "matrix_ikj_mul" => run_row("matrix_ikj_mul", kit3::row_matrix_ikj_mul),
+        "trie_radix_prefix" => run_row("trie_radix_prefix", kit4::row_trie_radix_prefix),
+        "trie_map_lookup" => run_row("trie_map_lookup", kit4::row_trie_map_lookup),
+        "suffix_array_lcp" => run_row("suffix_array_lcp", kit4::row_suffix_array_lcp),
+        "inverted_index_gallop" => {
+            run_row("inverted_index_gallop", kit4::row_inverted_index_gallop)
+        }
+        "symspell_lookup" => run_row("symspell_lookup", kit4::row_symspell_lookup),
+        "fuzzy_map_myers" => run_row("fuzzy_map_myers", kit4::row_fuzzy_map_myers),
+        "interval_tree_stab" => run_row("interval_tree_stab", kit4::row_interval_tree_stab),
+        "kd_tree_knn" => run_row("kd_tree_knn", kit4::row_kd_tree_knn),
+        "bk_tree_hamming" => run_row("bk_tree_hamming", kit4::row_bk_tree_hamming),
+        "vp_tree_metric" => run_row("vp_tree_metric", kit4::row_vp_tree_metric),
         other => {
             eprintln!("unknown row: {}", other);
             std::process::exit(2);

@@ -1,0 +1,9 @@
+import findRange from "./find_range"
+
+import type { SuffixArray } from "./model"
+
+export default function contains(sa: SuffixArray, pattern: string): bool {
+    const [lo, hi] = findRange(sa, pattern.bytes)
+
+    return lo < hi
+}

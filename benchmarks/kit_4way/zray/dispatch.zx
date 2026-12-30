@@ -4,12 +4,17 @@ import time from "std:time"
 import {
     biMapChurn,
     bitVectorRankSelect,
+    bkTreeHamming,
     bloomFilterBlocked,
     circularBufferRing,
     dequeWindow,
     disjointSetUf,
     fenwickPrefix,
+    fuzzyMapMyers,
     heapD4Update,
+    intervalTreeStab,
+    invertedIndexGallop,
+    kdTreeKnn,
     linkedHashMapOrder,
     linkedListChurn,
     lruDualBound,
@@ -22,7 +27,12 @@ import {
     skipListOrdered,
     sparseMapOps,
     sparseSetOps,
-    topKStream
+    suffixArrayLcp,
+    symspellLookup,
+    topKStream,
+    trieMapLookup,
+    trieRadixPrefix,
+    vpTreeMetric
 } from "./rows"
 
 export type Input = void
@@ -101,6 +111,26 @@ function runRow(name: string): u64 {
             return segmentTreeLazy()
         case "matrix_ikj_mul":
             return matrixIkjMul()
+        case "trie_radix_prefix":
+            return trieRadixPrefix()
+        case "trie_map_lookup":
+            return trieMapLookup()
+        case "suffix_array_lcp":
+            return suffixArrayLcp()
+        case "inverted_index_gallop":
+            return invertedIndexGallop()
+        case "symspell_lookup":
+            return symspellLookup()
+        case "fuzzy_map_myers":
+            return fuzzyMapMyers()
+        case "interval_tree_stab":
+            return intervalTreeStab()
+        case "kd_tree_knn":
+            return kdTreeKnn()
+        case "bk_tree_hamming":
+            return bkTreeHamming()
+        case "vp_tree_metric":
+            return vpTreeMetric()
         default:
             throw error.UnknownRow
     }

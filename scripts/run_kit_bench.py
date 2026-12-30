@@ -40,6 +40,16 @@ ALL_ROWS = [
     "fenwick_prefix",
     "segment_tree_lazy",
     "matrix_ikj_mul",
+    "trie_radix_prefix",
+    "trie_map_lookup",
+    "suffix_array_lcp",
+    "inverted_index_gallop",
+    "symspell_lookup",
+    "fuzzy_map_myers",
+    "interval_tree_stab",
+    "kd_tree_knn",
+    "bk_tree_hamming",
+    "vp_tree_metric",
 ]
 
 ROW_FILES = {
@@ -64,6 +74,16 @@ ROW_FILES = {
     "fenwick_prefix": "rows/fenwick_prefix.zx",
     "segment_tree_lazy": "rows/segment_tree_lazy.zx",
     "matrix_ikj_mul": "rows/matrix_ikj_mul.zx",
+    "trie_radix_prefix": "rows/trie_radix_prefix.zx",
+    "trie_map_lookup": "rows/trie_map_lookup.zx",
+    "suffix_array_lcp": "rows/suffix_array_lcp.zx",
+    "inverted_index_gallop": "rows/inverted_index_gallop.zx",
+    "symspell_lookup": "rows/symspell_lookup.zx",
+    "fuzzy_map_myers": "rows/fuzzy_map_myers.zx",
+    "interval_tree_stab": "rows/interval_tree_stab.zx",
+    "kd_tree_knn": "rows/kd_tree_knn.zx",
+    "bk_tree_hamming": "rows/bk_tree_hamming.zx",
+    "vp_tree_metric": "rows/vp_tree_metric.zx",
 }
 
 ROW_RE = re.compile(r"^ROW\s+(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$", re.MULTILINE)

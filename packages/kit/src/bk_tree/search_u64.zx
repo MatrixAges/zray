@@ -1,0 +1,57 @@
+import { none_node } from "./model"
+
+import type { BkHit, BkTreeU64 } from "./model"
+
+export default function searchU64<T>(
+    tree: BkTreeU64<T>,
+    query: u64,
+    max_dist: u32
+): BkHit<T>[] {
+    if (tree.keys.is_empty) {
+        return []
+    }
+
+    const m_wide: u64 = max_dist
+    const init_stack: u32[] = [0]
+    const init_out: BkHit<T>[] = []
+
+    return loop({ stack: init_stack, out: init_out }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [next_stack, cur] = s.stack.pop()
+
+            s.stack = next_stack
+
+            if (cur.is_not_null) {
+                const dist: u32 = (query ^ tree.keys[cur]).ones_count
+
+                if (dist <= max_dist) {
+                    s.out = s.out.push({
+                        distance: dist,
+                        value: tree.values[cur]
+                    }).value
+                }
+
+                const d_wide: u64 = dist
+                const lo_bound = d_wide > m_wide ? d_wide - m_wide : 0
+                const hi_bound = d_wide + m_wide
+                const head = tree.first_edge[cur]
+
+                s.stack = loop({ edge: head, stack: s.stack }, {
+                    while: p => p.edge != none_node,
+                    next: p => {
+                        const ed: u64 = tree.edge_dist[p.edge]
+
+                        if (ed >= lo_bound && ed <= hi_bound) {
+                            p.stack = p.stack.push(tree.edge_child[p.edge]).value
+                        }
+
+                        p.edge = tree.edge_next[p.edge]
+                    },
+                    return: p => p.stack
+                })
+            }
+        },
+        return: s => s.out
+    })
+}

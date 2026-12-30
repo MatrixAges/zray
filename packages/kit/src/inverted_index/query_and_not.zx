@@ -1,0 +1,21 @@
+import queryAndNotIds from "./query_and_not_ids"
+
+import type { InvertedIndex } from "./model"
+
+export default function queryAndNot<T>(
+    index: InvertedIndex<T>,
+    include_terms: string[],
+    exclude_terms: string[]
+): T[] {
+    const ids = queryAndNotIds(index, include_terms, exclude_terms)
+    const init_out: T[] = Array.withCapacity(ids.length)
+
+    return loop({ i: 0, out: init_out }, {
+        while: s => s.i < ids.length,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(index.docs[ids[s.i]])
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

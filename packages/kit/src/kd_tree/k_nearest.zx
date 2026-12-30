@@ -1,0 +1,97 @@
+import insertBounded from "./insert_bounded"
+import { none_node } from "./model"
+
+import type { KdNeighbor, KdTree } from "./model"
+
+export default function kNearest<T>(
+    tree: KdTree<T>,
+    query: f64[],
+    k: u64
+): KdNeighbor<T>[] {
+    if (query.length != tree.dims) {
+        throw error.InvalidDimensions
+    }
+
+    if (k.is_zero || tree.root == none_node) {
+        return []
+    }
+
+    const dims_wide: u64 = tree.dims
+    const init_stack: { node: u32, min_sq: f64 }[] = [{ node: tree.root, min_sq: 0.0 }]
+    const init_hits: { node: u32, orig: u32, dist_sq: f64 }[] = []
+
+    const hits = loop({ stack: init_stack, hits: init_hits }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [next_stack, frame] = s.stack.pop()
+
+            s.stack = next_stack
+
+            if (frame.is_not_null) {
+                const is_full = s.hits.length == k
+                const worst_sq = is_full ? s.hits[k - 1].dist_sq : 0.0
+
+                if (!is_full || frame.min_sq <= worst_sq) {
+                    const n = frame.node
+                    const n_wide: u64 = n
+                    const base = n_wide * dims_wide
+                    const dist_sq = distSq(tree.coords, base, query)
+                    const orig = tree.orig_indices[n]
+
+                    s.hits = insertBounded(s.hits, { node: n, orig, dist_sq }, k)
+
+                    const now_full = s.hits.length == k
+                    const next_worst = now_full ? s.hits[k - 1].dist_sq : 0.0
+                    const axis = tree.axes[n]
+                    const diff = query[axis] - tree.coords[base + axis]
+                    const plane_sq = diff * diff
+                    const near_child = diff <= 0.0 ? tree.lefts[n] : tree.rights[n]
+                    const far_child = diff <= 0.0 ? tree.rights[n] : tree.lefts[n]
+                    const need_far = !now_full || plane_sq <= next_worst
+
+                    if (far_child != none_node && need_far) {
+                        s.stack = s.stack.push({
+                            node: far_child,
+                            min_sq: plane_sq
+                        }).value
+                    }
+
+                    if (near_child != none_node) {
+                        s.stack = s.stack.push({ node: near_child, min_sq: 0.0 }).value
+                    }
+                }
+            }
+        },
+        return: s => s.hits
+    })
+
+    const init_out: KdNeighbor<T>[] = Array.withCapacity(hits.length)
+
+    return loop({ i: 0, out: init_out }, {
+        while: s => s.i < hits.length,
+        next: s => {
+            const h = hits[s.i]
+
+            s.out = s.out.appendAssumeCapacity({
+                index: h.orig,
+                dist_sq: h.dist_sq,
+                value: tree.values[h.node]
+            })
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function distSq(coords: f64[], base: u64, query: f64[]): f64 {
+    return loop({ d: 0, acc: 0.0 }, {
+        while: s => s.d < query.length,
+        next: s => {
+            const diff = query[s.d] - coords[base + s.d]
+
+            s.acc += diff * diff
+            s.d += 1
+        },
+        return: s => s.acc
+    })
+}
