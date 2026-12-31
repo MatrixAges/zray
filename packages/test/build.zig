@@ -690,6 +690,15 @@ pub fn build(b: *std.Build) void {
     kit_persistent_step.dependOn(&kit_persistent_run.step);
     test_step.dependOn(kit_persistent_step);
 
+    const kit_property_step = b.step("test-kit-property", "Validate packages/kit KIT-7 pure ZX Tape differential suite and OOM zero-leak harness");
+    const kit_property_run = b.addSystemCommand(&.{"node"});
+
+    kit_property_run.addFileArg(b.path("tests/kit/property/property_test.ts"));
+    kit_property_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    kit_property_run.addDirectoryArg(b.path("../.."));
+    kit_property_step.dependOn(&kit_property_run.step);
+    test_step.dependOn(kit_property_step);
+
     const shortcut_lint_step = b.step("test-shortcut-lint", "Validate E6 syntax and semantic shortcut property lint rules with zero false positives");
 
     const shortcut_lint_mod = b.createModule(.{

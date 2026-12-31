@@ -1,0 +1,315 @@
+import {
+    empty as fmEmpty,
+    getBest,
+    getExact,
+    myersDistance,
+    put as fmPut,
+    searchTopK
+} from "kit/fuzzy_map"
+import {
+    fromDocs,
+    postingsOf,
+    queryAndIds,
+    queryAndNotIds,
+    queryOrIds
+} from "kit/inverted_index"
+import {
+    build as saBuild,
+    buildMulti,
+    contains as saContains,
+    count as saCount,
+    docOfOffset,
+    findAll,
+    longestRepeatedSubstring
+} from "kit/suffix_array"
+import {
+    addWord,
+    create as spCreate,
+    damerauDistance,
+    lookup as spLookup
+} from "kit/symspell"
+
+import { drawU8 } from "../src/verify"
+
+import type { FuzzyMap } from "kit/fuzzy_map"
+import type { SymSpell } from "kit/symspell"
+import type { Tape } from "../src/verify"
+
+export default function checkTextSearch(tape: Tape): u64 {
+    const b23 = checkSuffixArray(tape) ? 8388608 : 0
+    const b24 = checkInvertedIndex(tape) ? 16777216 : 0
+    const b25 = checkSymSpell(tape) ? 33554432 : 0
+    const b26 = checkFuzzyMap(tape) ? 67108864 : 0
+
+    return b23 | b24 | b25 | b26
+}
+
+function checkSuffixArray(tape: Tape): bool {
+    const text = "ababaababa"
+    const sa = saBuild(text)
+
+    const pats: string[] = [
+        "aba",
+        "ba",
+        "aa",
+        "z"
+    ]
+
+    const single_ok = loop({ i: 0, ok: true }, {
+        while: s => s.i < pats.length && s.ok,
+        next: s => {
+            const p = pats[s.i]
+            const hits = findAll(sa, p)
+            const exp = naiveSubstr(text.bytes, p.bytes)
+
+            s.ok = (
+                - saContains(sa, p) == exp.is_not_empty
+                - and saCount(sa, p) == exp.length
+                - and hits.length == exp.length
+            )
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+
+    const lrs = longestRepeatedSubstring(sa)
+    const lrs_ok = lrs.is_empty || naiveSubstr(text.bytes, lrs.bytes).length >= 2
+    const docs: string[] = ["alpha", "beta", "gamma"]
+    const msa = buildMulti(docs)
+    const d0 = docOfOffset(msa, 0)
+    const d1 = docOfOffset(msa, 6)
+    const d2 = docOfOffset(msa, 11)
+    const p_idx = drawU8(tape).value % 3
+    const p_hits = findAll(msa, docs[p_idx])
+
+    return (
+        - single_ok
+        - and lrs_ok
+        - and d0.or_zero.is_zero
+        - and d1 == 1
+        - and d2 == 2
+        - and p_hits.is_not_empty
+    )
+}
+
+function checkInvertedIndex(tape: Tape): bool {
+    const doc_ids: u64[] = [
+        0, 1, 2, 3, 4
+    ]
+
+    const doc_terms: string[][] = [
+        ["a", "b"],
+        ["b", "c"],
+        ["a", "c"],
+        ["a", "b", "c"],
+        ["c", "d"]
+    ]
+
+    const idx = fromDocs(doc_ids, doc_terms)
+    const d1 = drawU8(tape)
+    const d2 = drawU8(d1.next)
+
+    const vocab: string[] = [
+        "a",
+        "b",
+        "c",
+        "d"
+    ]
+
+    const t1 = vocab[d1.value % 4]
+    const t2 = vocab[d2.value % 4]
+    const got_post = postingsOf(idx, t1)
+    const got_and = queryAndIds(idx, [t1, t2])
+    const got_or = queryOrIds(idx, [t1, t2])
+    const got_not = queryAndNotIds(idx, [t1], [t2])
+
+    const counts = loop({
+        d: 0,
+        post: 0,
+        and_c: 0,
+        or_c: 0,
+        not_c: 0
+    }, {
+        while: s => s.d < doc_terms.length,
+        next: s => {
+            const h1 = doc_terms[s.d].includes(t1)
+            const h2 = doc_terms[s.d].includes(t2)
+
+            if (h1) {
+                s.post += 1
+            }
+
+            if (h1 && h2) {
+                s.and_c += 1
+            }
+
+            if (h1 || h2) {
+                s.or_c += 1
+            }
+
+            if (h1 && !h2) {
+                s.not_c += 1
+            }
+
+            s.d += 1
+        },
+        return: s => s
+    })
+
+    return (
+        - got_post.length == counts.post
+        - and got_and.length == counts.and_c
+        - and got_or.length == counts.or_c
+        - and got_not.length == counts.not_c
+    )
+}
+
+function checkSymSpell(tape: Tape): bool {
+    const words: string[] = [
+        "apple",
+        "apply",
+        "ape",
+        "maple",
+        "bat",
+        "cat"
+    ]
+
+    const sp0: SymSpell = spCreate(2)
+
+    const sp = loop({ i: 0, p: sp0 }, {
+        while: s => s.i < words.length,
+        next: s => {
+            addWord(mut s.p, words[s.i], s.i + 1)
+            s.i += 1
+        },
+        return: s => s.p
+    })
+
+    const queries: string[] = [
+        "aple",
+        "appel",
+        "bta",
+        "catt"
+    ]
+
+    const q = queries[drawU8(tape).value % queries.length]
+
+    const hits = spLookup(
+        sp,
+        q,
+        2,
+        words.length
+    )
+
+    const exp_count = loop({ i: 0, c: 0 }, {
+        while: s => s.i < words.length,
+        next: s => {
+            if (damerauDistance(q, words[s.i], 2) <= 2) {
+                s.c += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.c
+    })
+
+    return loop({ i: 0, ok: hits.length == exp_count }, {
+        while: s => s.i < hits.length && s.ok,
+        next: s => {
+            const h = hits[s.i]
+
+            s.ok = h.distance == damerauDistance(q, h.word, 2)
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function checkFuzzyMap(tape: Tape): bool {
+    const keys: string[] = [
+        "alpha",
+        "alpa",
+        "beta",
+        "gamma",
+        "delta",
+        "apply"
+    ]
+
+    const fm0: FuzzyMap<u64> = fmEmpty()
+
+    const fm = loop({ i: 0, m: fm0, ok: true }, {
+        while: s => s.i < keys.length && s.ok,
+        next: s => {
+            s.ok = fmPut(mut s.m, keys[s.i], s.i + 10) || true
+            s.i += 1
+        },
+        return: s => s.m
+    })
+
+    const q = keys[drawU8(tape).value % keys.length]
+    const exact = getExact(fm, q)
+    const best = getBest(fm, "alhpa", 2)
+
+    const top = searchTopK(
+        fm,
+        "alhpa",
+        2,
+        3
+    )
+
+    const exp_min = loop({ i: 0, best: 99 }, {
+        while: s => s.i < keys.length,
+        next: s => {
+            const d = myersDistance("alhpa", keys[s.i])
+
+            if (d < s.best) {
+                s.best = d
+            }
+
+            s.i += 1
+        },
+        return: s => s.best
+    })
+
+    const sorted_ok = loop({ i: 1, ok: top.length <= 3 }, {
+        while: s => s.i < top.length && s.ok,
+        next: s => {
+            const prev = top[s.i - 1]
+            const cur = top[s.i]
+
+            s.ok = (
+                - prev.distance <= cur.distance
+                - and cur.distance == myersDistance("alhpa", cur.key)
+            )
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+
+    return (
+        - exact.is_not_null
+        - and best.is_not_null
+        - and best.distance == exp_min
+        - and sorted_ok
+    )
+}
+
+function naiveSubstr(text: u8[], pat: u8[]): u32[] {
+    if (pat.is_empty || pat.length > text.length) {
+        return []
+    }
+
+    const limit = text.length - pat.length
+
+    return loop({ i: 0, out: [] }, {
+        while: s => s.i <= limit,
+        next: s => {
+            if (text.slice(s.i, s.i + pat.length) == pat) {
+                s.out = s.out.push(s.i.trunc_u32).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

@@ -562,6 +562,17 @@ export default function (in: Input): Output {
 - **纯值与算法**：`std:integer`、`std:float`、`std:float/codec`、`std:math`、`std:string`、`std:bytes`、`std:bytes/scan`、`std:utf`、`std:encoding`、`std:encoding/codec`、`std:json`、`std:csv`、`std:url`、`std:url/search_params`、`std:querystring`、`std:path`、`std:regex`、`std:zlib`、`std:compress`、`std:hash`、`std:crypto`、`std:crypto/blake3`、`std:bitset`、`std:rand`、`std:simd`、`std:cli`。
 - **能力与状态**：`std:fs`、`std:http`、`std:process`、`std:child_process`、`std:time`、`std:random`、`std:log`、`std:state`、`std:os`（仅只读目标信息查询）。
 
+#### 全景纯 ZX 泛型数据结构、图论与持久化时间旅行库（`import ... from "kit/..."`）
+
+- **依赖与导入**：工作区包在 `pkg.yaml` 中声明 `dependencies: { kit: "workspace:*" }`，按子入口导入函数与类型（如 `import { empty, put, get, lowerBound, selectByRank } from "kit/ordered_map"`、`import type { OrderedMap } from "kit"` 或 `"kit/ordered_map"`）。
+- **域 I — 线性拓扑、双限缓存与关联容器（10 类）**：`kit/linked_list`（`LinkedList<T>`）、`kit/deque`（`Deque<T>`）、`kit/circular_buffer`（`CircularBuffer<T>`）、`kit/lru`（`LruCache<K, V>` 条数+字节双限）、`kit/linked_hash_map`（`LinkedHashMap<K, V>`）、`kit/heap`（4 叉索引堆 `MinHeap<T>` / `MaxHeap<T>` / `IndexedHeap` `updatePriority`/`remove`）、`kit/top_k`（`TopK<T>`）、`kit/multi_map`（`MultiMap<K, V>`）、`kit/multi_set`（`MultiSet<T>`）、`kit/bi_map`（`BiMap<L, R>` 双表原子覆写）。
+- **域 II — 有序树、跳表、区间聚合与稠密矩阵（6 类）**：`kit/ordered_map`（B-Tree 名次树 `OrderedMap<K, V>` `rankOf`/`selectByRank`/`range`）、`kit/ordered_set`（`OrderedSet<K>`）、`kit/skip_list`（`SkipList<K, V>`）、`kit/fenwick_tree`（`FenwickTree` / `FenwickTreeF64`）、`kit/segment_tree`（非递归懒标记 `SegmentTree` `rangeAdd`/`rangeSet`/`rangeQuery`）、`kit/matrix`（`Matrix` / `IntMatrix`）。
+- **域 III — 并查集、稀疏集与简洁/概率结构（5 类）**：`kit/disjoint_set`（`DisjointSet`）、`kit/sparse_set`（`SparseSet` 含队列游标 `popQueued`）、`kit/sparse_map`（`SparseMap<V>`）、`kit/bit_vector`（`BitVector` 512-bit 块索引 `rank1`/`rank0`/`select1`）、`kit/bloom_filter`（64B 缓存行分块 `BloomFilter`）。
+- **域 IV — 前缀、后缀、倒排检索与模糊纠错（6 类）**：`kit/trie`（压缩基数树 `Trie`）、`kit/trie_map`（`TrieMap<V>`）、`kit/suffix_array`（`SuffixArray` 单/多文档 SA+Kasai LCP）、`kit/inverted_index`（`InvertedIndex` 稀有词跳跃求交）、`kit/symspell`（`SymSpell` 对称删字+Damerau-Levenshtein）、`kit/fuzzy_map`（`FuzzyMap<V>` 3-gram+64 字符 Myers 位并行距离）。
+- **域 V — 区间、多维空间与度量空间索引（4 类）**：`kit/interval_tree`（`IntervalTree<V>` `stab`/`overlap`）、`kit/kd_tree`（`KdTree2d<V>` / `KdTree<V>`）、`kit/bk_tree`（`BkTree<V>` / `BkTreeU64<V>`）、`kit/vp_tree`（`VpTree<V>` + `Metric`）。
+- **域 VI — 图论算法套件与无 GC 持久化结构共享时间旅行（6 类）**：`kit/graph`（`Graph<K, N, E>` + `CsrGraph`：`bfs`/`dfs`/`bidirBfs`/`dijkstra`/`dijkstraPath`/`aStar`/`bellmanFord`/`topoSort`/`tarjanScc`/`weakComponents`/`isBipartite`/`kCore`/`pageRank`/`louvain`）、`kit/persistent_map`（32 路 HAMT `HamtPool<K, V>` + `MapSnap` + `MapBatch`）、`kit/persistent_set`（`HamtSetPool<K>` + `SetSnap` + `SetBatch`）、`kit/persistent_vec`（32 路尾缓冲 `VecTriePool<T>` + `VecSnap` + `VecBatch`）、`kit/persistent_stack`（`StackPool<T>` + `StackSnap`）、`kit/history`（有界环形时间旅行 `History<S>`：`commit`/`undo`/`redo`/`jumpTo`/`clearHistory`）。
+- **持久化池所有权约定**：持久化节点池以世代号 `owner_tx` 支持 `beginBatch`..`*Mut`..`commitBatch` 原地批处理事务，并以 DAG `rc` 做差量回收；调用方须将 `commit(mut h, next)` 与 `clearHistory(mut h)` 淘汰返还的旧快照交给 `releaseSnap(mut pool, snap)`，以确定性保持 `live_nodes == 0`。
+
 #### 强类型零拷贝 `std:json`（`decode` / `tryDecode` / `encode` / `encodePretty`）
 
 - `import json from "std:json"` 提供编译期单遍展开的强类型零拷贝 `json.decode(raw)`、`json.tryDecode(raw)`、`json.encode(value)` 与 `json.encodePretty({ value, indent? })`（`raw` 为 `string` 或 `u8[]`，不写 `<T>` 泛型参数）。

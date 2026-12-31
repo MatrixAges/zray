@@ -1,0 +1,334 @@
+import {
+    add as fwAdd,
+    addF64,
+    fromValues as fwFromValues,
+    fromValuesF64,
+    lowerBound as fwLowerBound,
+    prefixSum,
+    prefixSumF64,
+    rangeSum as fwRangeSum,
+    rangeSumF64,
+    set as fwSet
+} from "kit/fenwick_tree"
+import {
+    add as matAdd,
+    colCopy,
+    create as matCreate,
+    createInt,
+    determinant,
+    identity,
+    mul as matMul,
+    mulInt,
+    rowSlice,
+    scale as matScale,
+    set as matSet,
+    setInt,
+    sub as matSub,
+    trace,
+    transpose,
+    transposeInt
+} from "kit/matrix"
+import {
+    fromValues as segFromValues,
+    pointSet,
+    rangeAdd,
+    rangeMax,
+    rangeMin,
+    rangeQuery,
+    rangeSet,
+    rangeSum as segRangeSum
+} from "kit/segment_tree"
+
+import { drawU8 } from "../src/verify"
+
+import type { IntMatrix, Matrix } from "kit/matrix"
+import type { Tape } from "../src/verify"
+
+export default function checkRangeMat(tape: Tape, steps: u64): u64 {
+    const b13 = checkFenwick(tape, steps) ? 8192 : 0
+    const b14 = checkSegmentTree(tape, steps) ? 16384 : 0
+    const b15 = checkMatrix(tape) ? 32768 : 0
+
+    return b13 | b14 | b15
+}
+
+function checkFenwick(tape: Tape, steps: u64): bool {
+    const n: u64 = 10
+    const arr0: i64[] = Array.filled(n, 1)
+    const farr0: f64[] = Array.filled(n, 1.0)
+    const ft0 = fwFromValues(arr0)
+    const fft0 = fromValuesF64(farr0)
+
+    return loop({
+        t: tape,
+        ft: ft0,
+        fft: fft0,
+        arr: arr0,
+        farr: farr0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const d3 = drawU8(d2.next)
+            const idx: u64 = d2.value % n
+            const val: i64 = (d3.value % 7) + 1
+            const right: u64 = idx + (d1.value % (n - idx))
+
+            s.t = d3.next
+
+            if (d1.value.is_even) {
+                fwAdd(mut s.ft, idx, val)
+                addF64(mut s.fft, idx, val.to_f64)
+                s.arr[idx] += val
+                s.farr[idx] += val.to_f64
+            } else {
+                fwSet(mut s.ft, idx, val)
+                s.arr[idx] = val
+            }
+
+            const zero_i64: i64 = 0
+            const exp_sum = loop({ k: idx, acc: zero_i64 }, {
+                while: x => x.k <= right,
+                next: x => {
+                    x.acc += s.arr[x.k]
+                    x.k += 1
+                },
+                return: x => x.acc
+            })
+            const exp_fsum = loop({ k: idx, acc: 0.0 }, {
+                while: x => x.k <= right,
+                next: x => {
+                    x.acc += s.farr[x.k]
+                    x.k += 1
+                },
+                return: x => x.acc
+            })
+            const total = prefixSum(s.ft, n)
+            const target = total > 1 ? total / 2 : 1
+            const lb = fwLowerBound(s.ft, target)
+            const lb_ok = (
+                - prefixSum(s.ft, lb) < target
+                - and prefixSum(s.ft, lb + 1) >= target
+            )
+            const fsum_ok = (rangeSumF64(s.fft, idx, right) - exp_fsum).abs < 1e-6
+            const psum_ok =
+                (prefixSumF64(s.fft, n) - rangeSumF64(s.fft, 0, n - 1)).abs < 1e-6
+
+            s.ok = (
+                - fwRangeSum(s.ft, idx, right) == exp_sum
+                - and fsum_ok
+                - and psum_ok
+                - and lb_ok
+            )
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function checkSegmentTree(tape: Tape, steps: u64): bool {
+    const n: u64 = 12
+    const arr0: i64[] = Array.filled(n, 0)
+    const st0 = segFromValues(arr0)
+
+    return loop({
+        t: tape,
+        st: st0,
+        arr: arr0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const d3 = drawU8(d2.next)
+            const l: u64 = d2.value % n
+            const r: u64 = l + (d3.value % (n - l))
+            const raw_val: i64 = d3.value % 19
+            const val: i64 = raw_val - 9
+            const op = d1.value % 3
+
+            s.t = d3.next
+
+            if (op.is_zero) {
+                rangeAdd(
+                    mut s.st,
+                    l,
+                    r,
+                    val
+                )
+                s.arr = loop({ k: l, arr: s.arr }, {
+                    while: x => x.k <= r,
+                    next: x => {
+                        x.arr[x.k] += val
+                        x.k += 1
+                    },
+                    return: x => x.arr
+                })
+            } else if (op == 1) {
+                rangeSet(
+                    mut s.st,
+                    l,
+                    r,
+                    val
+                )
+                s.arr = loop({ k: l, arr: s.arr }, {
+                    while: x => x.k <= r,
+                    next: x => {
+                        x.arr[x.k] = val
+                        x.k += 1
+                    },
+                    return: x => x.arr
+                })
+            } else {
+                pointSet(mut s.st, l, val)
+                s.arr[l] = val
+            }
+
+            const zero_i64: i64 = 0
+            const exp = loop({
+                k: l,
+                sum: zero_i64,
+                mn: i64.max,
+                mx: i64.min
+            }, {
+                while: x => x.k <= r,
+                next: x => {
+                    const v = s.arr[x.k]
+
+                    x.sum += v
+                    x.mn = v < x.mn ? v : x.mn
+                    x.mx = v > x.mx ? v : x.mx
+                    x.k += 1
+                },
+                return: x => x
+            })
+            const agg = rangeQuery(mut s.st, l, r)
+
+            s.ok = (
+                - agg.sum == exp.sum
+                - and agg.min_val == exp.mn
+                - and agg.max_val == exp.mx
+                - and segRangeSum(mut s.st, l, r) == exp.sum
+                - and rangeMin(mut s.st, l, r) == exp.mn
+                - and rangeMax(mut s.st, l, r) == exp.mx
+            )
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function checkMatrix(tape: Tape): bool {
+    const a_built = buildMatPair(tape)
+    const b_built = buildMatPair(a_built.t)
+    const c_built = buildMatPair(b_built.t)
+    const a = a_built.m
+    const b = b_built.m
+    const c = c_built.m
+    const ai = a_built.im
+    const bi = b_built.im
+    const ci = c_built.im
+    const tt = transpose(transpose(a))
+    const tti = transposeInt(transposeInt(ai))
+    const lhs = matMul(matMul(a, b), c)
+    const rhs = matMul(a, matMul(b, c))
+    const lhsi = mulInt(mulInt(ai, bi), ci)
+    const rhsi = mulInt(ai, mulInt(bi, ci))
+    const eye = identity(3)
+    const exp_tr = a.data[0] + a.data[4] + a.data[8]
+
+    const exp_det = (
+        - a.data[0] * (a.data[4] * a.data[8] - a.data[5] * a.data[7])
+        - sub a.data[1] * (a.data[3] * a.data[8] - a.data[5] * a.data[6])
+        - add a.data[2] * (a.data[3] * a.data[7] - a.data[4] * a.data[6])
+    )
+
+    const row0 = rowSlice(a, 0)
+    const col0 = colCopy(a, 0)
+
+    return (
+        - matNear(tt, a)
+        - and matNear(lhs, rhs)
+        - and matNear(matMul(a, eye), a)
+        - and matNear(matSub(matAdd(a, b), b), a)
+        - and matNear(matScale(a, 2.0), matAdd(a, a))
+        - and intMatEq(tti, ai)
+        - and intMatEq(lhsi, rhsi)
+        - and (trace(a) - exp_tr).abs < 1e-9
+        - and (determinant(a) - exp_det).abs < 1e-9
+        - and row0.length == 3
+        - and col0.length == 3
+        - and col0[0] == row0[0]
+    )
+}
+
+function buildMatPair(tape: Tape): { t: Tape, m: Matrix, im: IntMatrix } {
+    const m0 = matCreate(3, 3)
+    const im0 = createInt(3, 3)
+
+    return loop({
+        t: tape,
+        m: m0,
+        im: im0,
+        r: 0,
+        c: 0
+    }, {
+        while: s => s.r < 3,
+        next: s => {
+            const d = drawU8(s.t)
+            const raw_v: i64 = d.value % 7
+            const v: i64 = raw_v - 3
+
+            s.t = d.next
+            const ok_m = matSet(
+                mut s.m,
+                s.r,
+                s.c,
+                v.to_f64
+            )
+            const ok_im = setInt(
+                mut s.im,
+                s.r,
+                s.c,
+                v
+            )
+
+            if (ok_m && ok_im) {
+                s.c += 1
+            }
+
+            if (s.c == 3) {
+                s.c = 0
+                s.r += 1
+            }
+        },
+        return: s => ({ t: s.t, m: s.m, im: s.im })
+    })
+}
+
+function matNear(a: Matrix, b: Matrix): bool {
+    return loop({ i: 0, ok: a.data.length == b.data.length }, {
+        while: s => s.i < a.data.length && s.ok,
+        next: s => {
+            s.ok = (a.data[s.i] - b.data[s.i]).abs < 1e-9
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function intMatEq(a: IntMatrix, b: IntMatrix): bool {
+    return loop({ i: 0, ok: a.data.length == b.data.length }, {
+        while: s => s.i < a.data.length && s.ok,
+        next: s => {
+            s.ok = a.data[s.i] == b.data[s.i]
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}

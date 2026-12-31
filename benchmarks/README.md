@@ -84,3 +84,60 @@ Use `--mark-stale --render` to archive outdated results and refresh the status l
 - Pre-BT-12..25 baseline snapshot before Blood-inspired optimization waves.
 
 <!-- bench:end -->
+
+## Kit 4-way data structures
+
+[Design and 37-structure matrix](../docs/zx_kit_data_structures_plan.md)
+
+<!-- bench:begin kit_4way_baseline -->
+
+**Suite** kit-4way-data-structures-37 · **Commit** `a4bdf2486` `current` · **Date UTC** 2026-12-31T12:05:00Z · **Machine** macOS arm64, Apple Silicon (arm64), 12 cores, 24 GB · **Toolchains** blood 0.0.19 (#54f5e63e), zig 0.17.1, zxc ReleaseFast (zxc.zig.input.v139)
+
+| Name                   | Metric |  Value | Unit | Baseline | Ratio | RSS (MiB) |             Checksum | Notes                                           |
+| ---------------------- | ------ | -----: | ---- | -------: | ----: | --------: | -------------------: | ----------------------------------------------- |
+| linked_list_churn      | Median |  1.712 | ms   |     1.56 |   1.1 |      2.14 | 10319248054213488941 | zig 1.028ms (1.67x); blood_rss 2.16MiB (0.99x)  |
+| deque_window           | Median |  1.564 | ms   |    1.281 |  1.22 |      2.02 |  4915100406024150180 | zig 1.223ms (1.28x); blood_rss 1.98MiB (1.02x)  |
+| lru_dual_bound         | Median |  2.027 | ms   |    2.176 |  0.93 |      2.25 | 16518707699090536795 | zig 2.561ms (0.79x); blood_rss 2.31MiB (0.97x)  |
+| heap_d4_update         | Median |  1.397 | ms   |    2.036 |  0.69 |      2.45 | 17511718569863828474 | zig 1.751ms (0.80x); blood_rss 2.44MiB (1.01x)  |
+| circular_buffer_ring   | Median |  0.299 | ms   |    0.191 |  1.57 |      1.97 |   221895056107433579 | zig 0.290ms (1.03x); blood_rss 2.00MiB (0.98x)  |
+| linked_hash_map_order  | Median |  1.305 | ms   |    1.232 |  1.06 |      2.28 |  5410347083973329750 | zig 1.947ms (0.67x); blood_rss 2.27MiB (1.01x)  |
+| top_k_stream           | Median |  0.186 | ms   |    0.272 |  0.68 |      2.03 | 14530063484249903764 | zig 0.150ms (1.24x); blood_rss 1.95MiB (1.04x)  |
+| multi_map_chains       | Median |  1.224 | ms   |    1.224 |   1.0 |      2.34 | 12425746518049324274 | zig 1.516ms (0.81x); blood_rss 2.47MiB (0.95x)  |
+| multi_set_ops          | Median |  1.056 | ms   |    1.342 |  0.79 |      2.41 |  3735402249923477220 | zig 1.759ms (0.60x); blood_rss 2.83MiB (0.85x)  |
+| bi_map_churn           | Median |  1.583 | ms   |    1.807 |  0.88 |      2.23 | 11965297243672276357 | zig 3.285ms (0.48x); blood_rss 2.27MiB (0.99x)  |
+| disjoint_set_uf        | Median |  1.234 | ms   |    1.262 |  0.98 |      2.12 | 18065337187441808185 | zig 1.183ms (1.04x); blood_rss 2.16MiB (0.99x)  |
+| sparse_set_ops         | Median |  1.493 | ms   |    1.369 |  1.09 |      2.06 | 11325432215556067869 | zig 1.338ms (1.12x); blood_rss 2.08MiB (0.99x)  |
+| sparse_map_ops         | Median |  1.435 | ms   |    1.299 |   1.1 |       2.2 |  1721827527691011960 | zig 1.241ms (1.16x); blood_rss 2.11MiB (1.04x)  |
+| bit_vector_rank_select | Median |  3.691 | ms   |    3.604 |  1.02 |       2.0 |  2313198110212772810 | zig 3.550ms (1.04x); blood_rss 1.97MiB (1.02x)  |
+| bloom_filter_blocked   | Median |  0.695 | ms   |    0.726 |  0.96 |      2.11 |  7506073561769711701 | zig 0.694ms (1.00x); blood_rss 2.12MiB (0.99x)  |
+| ordered_map_btree      | Median |   2.38 | ms   |    2.191 |  1.09 |      3.91 | 12816476374666383730 | zig 2.057ms (1.16x); blood_rss 3.14MiB (1.24x)  |
+| ordered_set_rank       | Median |  3.598 | ms   |    2.961 |  1.22 |      4.61 |  7652587744747706505 | zig 2.753ms (1.31x); blood_rss 3.62MiB (1.27x)  |
+| skip_list_ordered      | Median |  2.869 | ms   |     2.99 |  0.96 |      3.88 | 14148899633065427407 | zig 2.723ms (1.05x); blood_rss 4.02MiB (0.96x)  |
+| fenwick_prefix         | Median |  2.524 | ms   |    3.786 |  0.67 |       3.0 | 16614889988266865522 | zig 2.350ms (1.07x); blood_rss 2.52MiB (1.19x)  |
+| segment_tree_lazy      | Median | 13.963 | ms   |   16.655 |  0.84 |      5.16 |  8530306974700153108 | zig 12.652ms (1.10x); blood_rss 4.84MiB (1.06x) |
+| matrix_ikj_mul         | Median |   0.94 | ms   |    0.467 |  2.01 |      3.61 |  7054240009702168260 | zig 0.940ms (1.00x); blood_rss 3.02MiB (1.20x)  |
+| trie_radix_prefix      | Median |  0.887 | ms   |    0.683 |   1.3 |      2.45 | 14248175493989051538 | zig 0.801ms (1.11x); blood_rss 2.52MiB (0.98x)  |
+| trie_map_lookup        | Median |  0.864 | ms   |    0.845 |  1.02 |      2.56 |    80655473145896455 | zig 0.776ms (1.11x); blood_rss 2.52MiB (1.02x)  |
+| suffix_array_lcp       | Median |  0.081 | ms   |    0.063 |  1.29 |      2.28 |  5607992631430554469 | zig 0.057ms (1.44x); blood_rss 2.11MiB (1.08x)  |
+| inverted_index_gallop  | Median |  2.387 | ms   |    1.726 |  1.38 |      2.88 | 11718037715620168151 | zig 1.795ms (1.33x); blood_rss 2.33MiB (1.23x)  |
+| symspell_lookup        | Median |  0.857 | ms   |    0.854 |   1.0 |      5.44 | 10140544416937036443 | zig 1.672ms (0.51x); blood_rss 3.92MiB (1.39x)  |
+| fuzzy_map_myers        | Median |  4.234 | ms   |    3.762 |  1.13 |       2.7 | 13457322999262291791 | zig 3.622ms (1.17x); blood_rss 2.42MiB (1.12x)  |
+| interval_tree_stab     | Median |  2.866 | ms   |    1.869 |  1.53 |      2.41 |  6052774692212427496 | zig 1.744ms (1.64x); blood_rss 2.50MiB (0.96x)  |
+| kd_tree_knn            | Median |  0.816 | ms   |    0.859 |  0.95 |      2.39 | 12721427397376544164 | zig 0.793ms (1.03x); blood_rss 2.30MiB (1.04x)  |
+| bk_tree_hamming        | Median |  1.622 | ms   |    1.265 |  1.28 |      2.22 |  4366739317033891572 | zig 1.316ms (1.23x); blood_rss 2.08MiB (1.07x)  |
+| vp_tree_metric         | Median |  2.035 | ms   |     1.92 |  1.06 |      2.33 | 10731527952782641447 | zig 1.881ms (1.08x); blood_rss 2.22MiB (1.05x)  |
+| graph_csr_algos        | Median |  0.189 | ms   |    0.137 |  1.38 |      2.48 |  7678955701807758284 | zig 0.118ms (1.60x); blood_rss 2.45MiB (1.01x)  |
+| persistent_map_hamt    | Median |  1.006 | ms   |    1.267 |  0.79 |      4.89 |  5764574552088740473 | zig 1.259ms (0.80x); blood_rss 5.02MiB (0.98x)  |
+| persistent_set_hamt    | Median |  0.971 | ms   |     1.24 |  0.78 |      4.19 | 16754554668600103059 | zig 1.194ms (0.81x); blood_rss 4.38MiB (0.96x)  |
+| persistent_vec_trie    | Median |  0.443 | ms   |    0.389 |  1.14 |      5.69 |  6716047742083684033 | zig 0.316ms (1.40x); blood_rss 3.88MiB (1.47x)  |
+| persistent_stack_share | Median |  0.138 | ms   |    0.096 |  1.44 |      2.34 |  2762119338032094927 | zig 0.080ms (1.73x); blood_rss 2.42MiB (0.97x)  |
+| history_time_travel    | Median |  0.401 | ms   |    0.335 |   1.2 |      3.17 |  6197692269317008400 | zig 0.222ms (1.80x); blood_rss 2.34MiB (1.35x)  |
+
+**Caveats**
+
+- Value and RSS refer to zray fast. Baseline is Blood 0.019; Notes also record pure Zig 0.17.1 ReleaseFast latency and Blood RSS ratios.
+- All 37 workloads ran sequentially in isolation on an idle macOS arm64 host; zray fast, zray safe, Blood, and Zig produced identical u64 checksums across all 37 rows, with 0/37 RSS outliers above 1.50x Blood.
+- Rust source parity is maintained in benchmarks/kit_4way/rust/main.rs (rustc toolchain not installed on this host).
+- Remaining cross-module small-handle register ABI and dead Allocator parameter pruning are tracked under BT-15 and BT-26.
+
+<!-- bench:end -->

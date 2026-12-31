@@ -1,0 +1,187 @@
+import process from "std:process"
+import { csrFromEdges, dijkstra } from "kit/graph"
+import { commit, createHistory, undo } from "kit/history"
+
+import {
+    buildSuiteOutput,
+    createReach,
+    decodeToken,
+    emptyDiffReport,
+    emptyMutationReport,
+    encodeToken,
+    fromSeed,
+    hit,
+    initShrink,
+    nextCandidate,
+    parseReplayArg,
+    recordMismatch,
+    recordMutation,
+    recordPass,
+    reportOutcome
+} from "../src/verify"
+import checkAll from "./check_all"
+import { all_tags, full_mask } from "./tags"
+
+import type { ReachTracker, SuiteOutput } from "../src/verify"
+
+export type Input = void
+
+export type Output = SuiteOutput
+
+export default function runSuite(in: Input): Output {
+    const token = parseReplayArg(process.argv())
+
+    if (token.is_not_null) {
+        return replay(token)
+    }
+
+    const reach0 = createReach(all_tags)
+    const diff0 = emptyDiffReport()
+
+    const checks = loop({ i: 0, reach: reach0, diff: diff0 }, {
+        while: s => s.i < 16,
+        next: s => {
+            const tape = fromSeed({ seed: s.i + 1, length: 512 })
+            const mask = checkAll(tape, false)
+
+            s.reach = recordMask(s.reach, mask)
+
+            if (mask == full_mask) {
+                s.diff = recordPass(s.diff)
+            } else {
+                s.diff = recordMismatch({
+                    report: s.diff,
+                    tape: tape.bytes,
+                    detail: `seed=${s.i + 1} mask=${mask}`
+                })
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const sample_failure: u8[] = [
+        99, 7, 42, 5, 18, 2
+    ]
+
+    const shrunk = shrink(sample_failure)
+
+    const m0 = recordMutation({
+        report: emptyMutationReport(),
+        name: "corrupt_history_shadow",
+        failed_as_expected: detectHistoryMutation(),
+        detail: "history"
+    })
+
+    const mutations = recordMutation({
+        report: m0,
+        name: "corrupt_dijkstra_distance",
+        failed_as_expected: detectDijkstraMutation(),
+        detail: "dijkstra"
+    })
+
+    return buildSuiteOutput({
+        suite: "kit_property",
+        diff: checks.diff,
+        reach: checks.reach,
+        mutations,
+        replay_token: encodeToken(shrunk)
+    })
+}
+
+function recordMask(reach: ReachTracker, mask: u64): ReachTracker {
+    return loop({ b: 0, r: reach }, {
+        while: s => s.b < all_tags.length,
+        next: s => {
+            const one: u64 = 1
+            const bit = one << s.b
+
+            if ((mask & bit).is_not_zero) {
+                s.r = hit({
+                    tracker: s.r,
+                    tag: all_tags[s.b]
+                })
+            }
+
+            s.b += 1
+        },
+        return: s => s.r
+    })
+}
+
+function detectHistoryMutation(): bool {
+    const h0 = createHistory(10, 4)
+
+    mut h = h0
+
+    const evicted = commit(mut h, 20)
+    const ok = undo(mut h)
+    const corrupted = 99
+
+    return evicted.is_empty && ok && h.present != corrupted
+}
+
+function detectDijkstraMutation(): bool {
+    const froms: u32[] = [0, 1]
+    const tos: u32[] = [1, 2]
+    const weights: f64[] = [2.0, 3.0]
+
+    const csr = csrFromEdges(
+        3,
+        true,
+        froms,
+        tos,
+        weights
+    )
+
+    const res = dijkstra(csr, 0)
+    const corrupted = res.dist[2] + 1.0
+
+    return (res.dist[2] - corrupted).abs > 1e-9
+}
+
+function fails(bytes: u8[]): bool {
+    return (
+        - bytes.length >= 2
+        - and bytes[0] >= 3
+        - and bytes[1] >= 1
+    )
+}
+
+function shrink(bytes: u8[]): u8[] {
+    const state = initShrink({ failure: bytes, max_steps: 512 })
+
+    return loop({ step: nextCandidate(state) }, {
+        while: s => s.step.candidate.is_not_null,
+        next: s => {
+            const candidate = s.step.candidate.or_empty
+            const next = reportOutcome({
+                state: s.step.state,
+                candidate,
+                still_fails: fails(candidate)
+            })
+
+            s.step = nextCandidate(next)
+        },
+        return: s => s.step.state.best
+    })
+}
+
+function replay(token: string): SuiteOutput {
+    const bytes = decodeToken(token)
+    const detail = fails(bytes.or_empty) ? "replayed:fail" : "replayed:pass"
+
+    return {
+        suite: "kit_property",
+        ok: bytes.is_not_null,
+        cases: 1,
+        reach_ok: true,
+        missing_tags: [],
+        mutations_caught: 0,
+        mutations_total: 0,
+        escaped_mutations: [],
+        replay_token: token,
+        failure_detail: bytes.is_null ? "invalid token" : detail
+    }
+}

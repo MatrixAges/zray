@@ -1,0 +1,162 @@
+import {
+    empty as llEmpty,
+    get as llGet,
+    insertAfter,
+    iterBackward,
+    iterForward,
+    moveToBack,
+    moveToFront,
+    popBack as llPopBack,
+    popFront as llPopFront,
+    pushBack as llPushBack,
+    pushFront as llPushFront,
+    remove as llRemove
+} from "kit/linked_list"
+
+import { drawU8 } from "../src/verify"
+
+import type { LinkedList } from "kit/linked_list"
+import type { Tape } from "../src/verify"
+
+export default function checkLinkedList(tape: Tape, steps: u64): u64 {
+    const list0: LinkedList<u64> = llEmpty()
+    const ref_vals: u64[] = []
+    const ref_slots: u32[] = []
+
+    const ok = loop({
+        t: tape,
+        list: list0,
+        vals: ref_vals,
+        slots: ref_slots,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const op = d1.value % 7
+            const v: u64 = d2.value
+
+            s.t = d2.next
+
+            if (op.is_zero) {
+                const slot = llPushBack(mut s.list, v)
+
+                s.vals = s.vals.push(v).value
+                s.slots = s.slots.push(slot).value
+            } else if (op == 1) {
+                const slot = llPushFront(mut s.list, v)
+
+                s.vals = [v].concat(s.vals).value
+                s.slots = [slot].concat(s.slots).value
+            } else if (op == 2 && s.vals.is_not_empty) {
+                const got = llPopBack(mut s.list)
+                const [nv, exp] = s.vals.pop()
+                const [ns, _] = s.slots.pop()
+
+                s.vals = nv
+                s.slots = ns
+                s.ok = got.is_not_null && exp.is_not_null && got == exp
+            } else if (op == 3 && s.vals.is_not_empty) {
+                const got = llPopFront(mut s.list)
+                const exp = s.vals[0]
+
+                s.vals = copy(s.vals.slice(1, s.vals.length))
+                s.slots = copy(s.slots.slice(1, s.slots.length))
+                s.ok = got.is_not_null && got == exp
+            } else if (op == 4 && s.slots.is_not_empty) {
+                const idx = d2.value % s.slots.length
+                const slot = s.slots[idx]
+                const val = s.vals[idx]
+
+                if (moveToFront(mut s.list, slot)) {
+                    s.vals = [val].concat(removeAtU64(s.vals, idx)).value
+                    s.slots = [slot].concat(removeAtU32(s.slots, idx)).value
+                } else {
+                    s.ok = false
+                }
+            } else if (op == 5 && s.slots.is_not_empty) {
+                const idx = d2.value % s.slots.length
+                const slot = s.slots[idx]
+                const val = s.vals[idx]
+
+                if (moveToBack(mut s.list, slot)) {
+                    s.vals = removeAtU64(s.vals, idx).push(val).value
+                    s.slots = removeAtU32(s.slots, idx).push(slot).value
+                } else {
+                    s.ok = false
+                }
+            } else if (s.slots.is_not_empty) {
+                const idx = d2.value % s.slots.length
+                const slot = s.slots[idx]
+
+                if (d1.value.is_even) {
+                    const ns = insertAfter(mut s.list, slot, v)
+
+                    if (ns.is_null) {
+                        s.ok = false
+                    } else {
+                        const lv = copy(s.vals.slice(0, idx + 1))
+                        const rv = copy(s.vals.slice(idx + 1, s.vals.length))
+                        const ls = copy(s.slots.slice(0, idx + 1))
+                        const rs = copy(s.slots.slice(idx + 1, s.slots.length))
+
+                        s.vals = lv.push(v).value.concat(rv).value
+                        s.slots = ls.push(ns).value.concat(rs).value
+                    }
+                } else {
+                    const got = llRemove(mut s.list, slot)
+
+                    s.ok = got.is_not_null && got == s.vals[idx]
+                    s.vals = removeAtU64(s.vals, idx)
+                    s.slots = removeAtU32(s.slots, idx)
+                }
+            }
+
+            if (s.ok) {
+                const fwd = iterForward(s.list).collect()
+                const bwd = iterBackward(s.list).collect()
+                const head_got: u64? = s.slots.is_empty ? null : llGet(s.list, s.slots[0])
+                const slot_ok = (
+                    - s.slots.is_empty
+                    - or (head_got.is_not_null && head_got == s.vals[0])
+                )
+
+                s.ok = (
+                    - s.list.count == s.vals.length
+                    - and u64Eq(fwd, s.vals)
+                    - and u64Eq(bwd, copy(s.vals).reverse().value)
+                    - and slot_ok
+                )
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+
+    return ok ? 1 : 0
+}
+
+function removeAtU64(xs: u64[], idx: u64): u64[] {
+    return copy(xs.slice(0, idx)).concat(xs.slice(idx + 1, xs.length)).value
+}
+
+function removeAtU32(xs: u32[], idx: u64): u32[] {
+    return copy(xs.slice(0, idx)).concat(xs.slice(idx + 1, xs.length)).value
+}
+
+function u64Eq(a: u64[], b: u64[]): bool {
+    if (a.length != b.length) {
+        return false
+    }
+
+    return loop({ i: 0 }, {
+        while: s => s.i < a.length && a[s.i] == b[s.i],
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i == a.length
+    })
+}

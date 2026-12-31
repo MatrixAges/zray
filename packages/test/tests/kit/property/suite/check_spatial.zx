@@ -1,0 +1,213 @@
+import { build as ivBuild, overlapIndices, stabIndices } from "kit/interval_tree"
+import {
+    build as kdBuild,
+    build2d,
+    kNearest as kdKNearest,
+    kNearest2d,
+    nearest as kdNearest,
+    nearest2d,
+    withinRadius as kdRadius,
+    withinRadius2d
+} from "kit/kd_tree"
+
+import { drawU8 } from "../src/verify"
+
+import type { Tape } from "../src/verify"
+
+export default function checkSpatial(tape: Tape, steps: u64): u64 {
+    const count = steps < 8 ? 6 : 10
+    const b27 = checkIntervalTree(tape, count) ? 134217728 : 0
+    const b28 = checkKdTree(tape, count) ? 268435456 : 0
+
+    return b27 | b28
+}
+
+function checkIntervalTree(tape: Tape, count: u64): bool {
+    const lows0: f64[] = []
+    const highs0: f64[] = []
+    const vals0: u64[] = []
+
+    const built = loop({
+        t: tape,
+        lows: lows0,
+        highs: highs0,
+        vals: vals0,
+        i: 0
+    }, {
+        while: s => s.i < count,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const lo: f64 = (d1.value % 20).to_f64
+            const span: f64 = (d2.value % 8).to_f64
+
+            s.t = d2.next
+            s.lows = s.lows.push(lo).value
+            s.highs = s.highs.push(lo + span).value
+            s.vals = s.vals.push(s.i).value
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const tree = ivBuild(built.lows, built.highs, built.vals)
+    const dq1 = drawU8(built.t)
+    const dq2 = drawU8(dq1.next)
+    const ql: f64 = (dq1.value % 20).to_f64
+    const qh: f64 = ql + (dq2.value % 7).to_f64
+    const stab_ids = stabIndices(tree, ql)
+    const ov_ids = overlapIndices(tree, ql, qh)
+
+    const exp = loop({ i: 0, stab_c: 0, ov_c: 0 }, {
+        while: s => s.i < count,
+        next: s => {
+            const lo = built.lows[s.i]
+            const hi = built.highs[s.i]
+
+            if (lo <= ql && hi >= ql) {
+                s.stab_c += 1
+            }
+
+            if (lo <= qh && hi >= ql) {
+                s.ov_c += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const stab_ok = loop({ i: 0, ok: stab_ids.length == exp.stab_c }, {
+        while: s => s.i < stab_ids.length && s.ok,
+        next: s => {
+            const node = stab_ids[s.i]
+
+            s.ok = tree.lows[node] <= ql && tree.highs[node] >= ql
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+
+    const ov_ok = loop({ i: 0, ok: ov_ids.length == exp.ov_c }, {
+        while: s => s.i < ov_ids.length && s.ok,
+        next: s => {
+            const node = ov_ids[s.i]
+
+            s.ok = tree.lows[node] <= qh && tree.highs[node] >= ql
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+
+    return stab_ok && ov_ok
+}
+
+function checkKdTree(tape: Tape, count: u64): bool {
+    const xs0: f64[] = []
+    const ys0: f64[] = []
+    const c30: f64[] = []
+    const vals0: u64[] = []
+
+    const built = loop({
+        t: tape,
+        xs: xs0,
+        ys: ys0,
+        c3: c30,
+        vals: vals0,
+        i: 0
+    }, {
+        while: s => s.i < count,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const d3 = drawU8(d2.next)
+            const x: f64 = (d1.value % 19).to_f64
+            const y: f64 = (d2.value % 19).to_f64
+            const z: f64 = (d3.value % 19).to_f64
+
+            s.t = d3.next
+            s.xs = s.xs.push(x).value
+            s.ys = s.ys.push(y).value
+            s.c3 = s.c3.push(x).value.push(y).value.push(z).value
+            s.vals = s.vals.push(s.i).value
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const tree2 = build2d(built.xs, built.ys, built.vals)
+    const tree3 = kdBuild(3, built.c3, built.vals)
+    const q3: f64[] = [9.0, 9.0, 9.0]
+    const n2 = nearest2d(tree2, 9.0, 9.0)
+
+    const k2 = kNearest2d(
+        tree2,
+        9.0,
+        9.0,
+        3
+    )
+
+    const r2 = withinRadius2d(
+        tree2,
+        9.0,
+        9.0,
+        6.0
+    )
+
+    const n3 = kdNearest(tree3, q3)
+    const k3 = kdKNearest(tree3, q3, 3)
+    const r3 = kdRadius(tree3, q3, 8.0)
+
+    const bf2 = loop({ i: 0, best: 1e300, in_r: 0 }, {
+        while: s => s.i < count,
+        next: s => {
+            const dx = built.xs[s.i] - 9.0
+            const dy = built.ys[s.i] - 9.0
+            const dsq = dx * dx + dy * dy
+
+            if (dsq < s.best) {
+                s.best = dsq
+            }
+
+            if (dsq <= 36.0 + 1e-9) {
+                s.in_r += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const bf3 = loop({ i: 0, best: 1e300, in_r: 0 }, {
+        while: s => s.i < count,
+        next: s => {
+            const base = s.i * 3
+            const dx = built.c3[base] - 9.0
+            const dy = built.c3[base + 1] - 9.0
+            const dz = built.c3[base + 2] - 9.0
+            const dsq = dx * dx + dy * dy + dz * dz
+
+            if (dsq < s.best) {
+                s.best = dsq
+            }
+
+            if (dsq <= 64.0 + 1e-9) {
+                s.in_r += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    return (
+        - n2.is_not_null
+        - and (n2.dist_sq - bf2.best).abs < 1e-9
+        - and k2.length == 3
+        - and r2.length == bf2.in_r
+        - and n3.is_not_null
+        - and (n3.dist_sq - bf3.best).abs < 1e-9
+        - and k3.length == 3
+        - and r3.length == bf3.in_r
+    )
+}

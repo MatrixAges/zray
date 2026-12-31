@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-719.md](waves/wave-719.md)：完成 `KIT-6Q` 并收口 `[x] KIT-6`（`recordResult` 支持 `Kind.Tuple` 与零分配 `MutProject` 循环内联、移除 `maximum_inline_helper_calls`、跨 `Scope` 与 `const` 绑定透传 `*const` 借用指针消除 `.*` 大结构体值拷贝、`Arena` `large_cache` 惰性初始化与未触碰 `deinit`/`first == null` `rewindRetainingCapacity` 零写快路径及 `32B` 窄元素容量下界；37 项基准 `segment_tree_lazy 13.554ms (-9.1%, 0.84x B)`、`trie_map_lookup 0.841ms (-13.4%, 1.02x B)`、`fuzzy_map_myers 4.221ms (-5.7%)`、`matrix_ikj_mul 1.00x Z`、`rss_over_1.50x=0`；`smoke_stage1` `12.08s / 274MB / 15.87MB (+0 B) PASS`，**93/93** `cz1` + **24/24x2** `bt17` + **36/36** `mut` + **166/166** `ownership` + **43/43** `bounds` + **7/7** `test-kit-*` 全绿）。
+- [wave-720.md](waves/wave-720.md)：完成 `KIT-7` 并收口 **`[x] KIT-1..7`**（新增 `packages/test/tests/kit/property/` 25 模块纯 ZX `Tape` 37 类结构随机属性差分对拍、时间旅行 `beginBatch`/`commitBatch`+`undo`/`redo`/`jumpTo` 节点池零泄漏、图论最短路/Tarjan SCC 差分对拍，以及 `ZXC_RT_SCRUB=1 ZXC_RT_GUARD=1` + `CountingAllocator` + `FailingAllocator` 逐分配点 OOM 零泄漏套件 **`3/3 PASS`**；固化 `benchmarks/receipts/kit_4way_baseline.json` 与 `benchmarks/README.md` **`8/8 PASS`**；确认 `packages/kit` 全包格式/语义 Lint 零告警并同步根 `SKILL.md` §2.10 全景索引；`8/8` `test-kit-*` 全绿）。
 
 ## Next Queue
 
-1. **`KIT-7` `Tape` 随机属性差分对拍、时间旅行不变量与零泄漏验证及四方基准回执闭环（`plan-720.md`，2 轨并发）**：轨 A 落地 `packages/test/tests/kit/property/`（37 类结构随机增删 + `beginBatch`/`commitBatch` + `undo`/`redo`/`jumpTo` 还原与池零泄漏、图最短路/SCC 对拍，`SCRUB+GUARD` + `CountingAllocator` + `FailingAllocator` OOM 全绿）；轨 B 生成 `benchmarks/receipts/kit_4way_baseline.json`、校验全包 `format`/`lint`/`unref == 0` 并同步 `SKILL.md` 索引，勾选 `[x] KIT-7` 与父项 `KIT-1..7`。
-2. **`GS-1..4` 存量 `.zx` 分批瘦身简化 → `DX-93, DX-96..103, DX-105, DX-107..110, DX-112` → `AR-1..3, AR-8, AR-24, AR-28` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。
+1. **`GS-1` 外围小包先行试点：`packages/{pkgs,lint,cli}` 手搓容器收编与 `0..3` 参拆包壳瘦身（`plan-721.md`，3 轨严格互斥并发）**：轨 A 简化 `pkgs`/`lint` 无外部类型引用的 `0..3` 参元组/拆包壳与去重辅助；轨 B 收编 `cli` 工作队列、路径排序去重与构建缓存 LRU 至 `packages/kit` 并物理 `git rm` 被替代微文件；轨 C 简化 `cli` 其余无外部契约引用的 `0..3` 参拆包壳，验证全绿且体积/耗时不退化。
+2. **`GS-2..4` → `DX-93, DX-96..103, DX-105, DX-107..110, DX-112, DX-124..125` → `AR-1..3, AR-8, AR-24, AR-28` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

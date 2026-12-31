@@ -1,0 +1,282 @@
+import {
+    deleteKey as lhmDelete,
+    empty as lhmEmpty,
+    get as lhmGet,
+    has as lhmHas,
+    iterEntries,
+    popNewest,
+    popOldest,
+    set as lhmSet
+} from "kit/linked_hash_map"
+import {
+    create as lruCreate,
+    deleteKey as lruDelete,
+    get as lruGet,
+    iterMru,
+    peek as lruPeek,
+    put as lruPut
+} from "kit/lru"
+
+import { drawU8 } from "../src/verify"
+
+import type { LinkedHashMap } from "kit/linked_hash_map"
+import type { LruCache } from "kit/lru"
+import type { Tape } from "../src/verify"
+
+export default function checkContainersLru(tape: Tape, steps: u64): u64 {
+    const b3 = checkLru(tape, steps) ? 8 : 0
+    const b4 = checkLinkedHashMap(tape, steps) ? 16 : 0
+
+    return b3 | b4
+}
+
+function checkLru(tape: Tape, steps: u64): bool {
+    const max_entries: u32 = 4
+    const max_bytes: u64 = 20
+    const cache0: LruCache<u64, u64> = lruCreate(max_entries, max_bytes)
+    const rk0: u64[] = []
+    const rv0: u64[] = []
+    const rs0: u64[] = []
+
+    return loop({
+        t: tape,
+        c: cache0,
+        keys: rk0,
+        vals: rv0,
+        sizes: rs0,
+        bytes: 0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const d3 = drawU8(d2.next)
+            const key: u64 = d2.value % 6
+            const val: u64 = d3.value
+            const sz: u64 = (d3.value % 8) + 1
+            const op = d1.value % 4
+
+            s.t = d3.next
+
+            if (op.is_zero) {
+                const updated = lruPut(
+                    mut s.c,
+                    key,
+                    val,
+                    sz
+                )
+                const hit = s.keys.indexOf(key)
+
+                s.ok = updated == hit.is_not_null
+
+                if (hit.is_not_null) {
+                    s.bytes -= s.sizes[hit]
+                    s.keys = removeAtU64(s.keys, hit)
+                    s.vals = removeAtU64(s.vals, hit)
+                    s.sizes = removeAtU64(s.sizes, hit)
+                }
+
+                s.keys = [key].concat(s.keys).value
+                s.vals = [val].concat(s.vals).value
+                s.sizes = [sz].concat(s.sizes).value
+                s.bytes += sz
+
+                const ev = loop({
+                    keys: s.keys,
+                    vals: s.vals,
+                    sizes: s.sizes,
+                    bytes: s.bytes
+                }, {
+                    while: e => e.keys.length > max_entries || e.bytes > max_bytes,
+                    next: e => {
+                        const [nk, _] = e.keys.pop()
+                        const [nv, _] = e.vals.pop()
+                        const [ns, drop_sz] = e.sizes.pop()
+
+                        e.keys = nk
+                        e.vals = nv
+                        e.sizes = ns
+                        e.bytes -= drop_sz.or_zero
+                    },
+                    return: e => e
+                })
+
+                s.keys = ev.keys
+                s.vals = ev.vals
+                s.sizes = ev.sizes
+                s.bytes = ev.bytes
+            } else if (op == 1) {
+                const got = lruGet(mut s.c, key)
+                const hit = s.keys.indexOf(key)
+
+                if (hit.is_not_null) {
+                    const v = s.vals[hit]
+                    const z = s.sizes[hit]
+
+                    s.ok = got.is_not_null && got == v
+                    s.keys = [key].concat(removeAtU64(s.keys, hit)).value
+                    s.vals = [v].concat(removeAtU64(s.vals, hit)).value
+                    s.sizes = [z].concat(removeAtU64(s.sizes, hit)).value
+                } else {
+                    s.ok = got.is_null
+                }
+            } else if (op == 2) {
+                const got = lruPeek(s.c, key)
+                const hit = s.keys.indexOf(key)
+
+                if (hit.is_not_null) {
+                    s.ok = got.is_not_null && got == s.vals[hit]
+                } else {
+                    s.ok = got.is_null
+                }
+            } else {
+                const got = lruDelete(mut s.c, key)
+                const hit = s.keys.indexOf(key)
+
+                if (hit.is_not_null) {
+                    s.ok = got.is_not_null && got == s.vals[hit]
+                    s.bytes -= s.sizes[hit]
+                    s.keys = removeAtU64(s.keys, hit)
+                    s.vals = removeAtU64(s.vals, hit)
+                    s.sizes = removeAtU64(s.sizes, hit)
+                } else {
+                    s.ok = got.is_null
+                }
+            }
+
+            if (s.ok) {
+                const entries = iterMru(s.c).collect()
+
+                s.ok = (
+                    - s.c.count == s.keys.length
+                    - and s.c.bytes == s.bytes
+                    - and s.c.count <= max_entries
+                    - and s.c.bytes <= max_bytes
+                    - and entriesEq(entries, s.keys, s.vals)
+                )
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function checkLinkedHashMap(tape: Tape, steps: u64): bool {
+    const m0: LinkedHashMap<u64, u64> = lhmEmpty()
+    const rk0: u64[] = []
+    const rv0: u64[] = []
+
+    return loop({
+        t: tape,
+        m: m0,
+        keys: rk0,
+        vals: rv0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const d3 = drawU8(d2.next)
+            const key: u64 = d2.value % 7
+            const val: u64 = d3.value
+            const op = d1.value % 5
+
+            s.t = d3.next
+
+            if (op.is_zero || op == 1) {
+                const prev = lhmSet(mut s.m, key, val)
+                const hit = s.keys.indexOf(key)
+
+                if (hit.is_not_null) {
+                    s.ok = prev.is_not_null && prev == s.vals[hit]
+                    s.vals[hit] = val
+                } else {
+                    s.ok = prev.is_null
+                    s.keys = s.keys.push(key).value
+                    s.vals = s.vals.push(val).value
+                }
+            } else if (op == 2) {
+                const got = lhmDelete(mut s.m, key)
+                const hit = s.keys.indexOf(key)
+
+                if (hit.is_not_null) {
+                    s.ok = got.is_not_null && got == s.vals[hit]
+                    s.keys = removeAtU64(s.keys, hit)
+                    s.vals = removeAtU64(s.vals, hit)
+                } else {
+                    s.ok = got.is_null
+                }
+            } else if (op == 3 && s.keys.is_not_empty) {
+                const got = popOldest(mut s.m)
+                const ek = s.keys[0]
+                const ev = s.vals[0]
+
+                s.keys = copy(s.keys.tail)
+                s.vals = copy(s.vals.tail)
+                s.ok = got.is_not_null && got.value == ek && got.part == ev
+            } else if (s.keys.is_not_empty) {
+                const got = popNewest(mut s.m)
+                const [nk, ek] = s.keys.pop()
+                const [nv, ev] = s.vals.pop()
+
+                s.keys = nk
+                s.vals = nv
+                s.ok = (
+                    - got.is_not_null
+                    - and ek.is_not_null
+                    - and ev.is_not_null
+                    - and got.value == ek
+                    - and got.part == ev
+                )
+            }
+
+            if (s.ok) {
+                const entries = iterEntries(s.m).collect()
+                const head_got: u64? = s.keys.is_empty ? null : lhmGet(s.m, s.keys[0])
+                const head_ok = (
+                    - s.keys.is_empty
+                    - or (head_got.is_not_null && head_got == s.vals[0])
+                )
+                const lookup_ok = (
+                    - lhmHas(s.m, key) == s.keys.includes(key)
+                    - and head_ok
+                )
+
+                s.ok = (
+                    - s.m.count == s.keys.length
+                    - and lookup_ok
+                    - and entriesEq(entries, s.keys, s.vals)
+                )
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function removeAtU64(xs: u64[], idx: u64): u64[] {
+    return copy(xs.slice(0, idx)).concat(copy(xs.slice(idx + 1, xs.length))).value
+}
+
+function entriesEq(entries: [u64, u64][], keys: u64[], vals: u64[]): bool {
+    if (entries.length != keys.length) {
+        return false
+    }
+
+    return loop({ i: 0, ok: true }, {
+        while: s => s.i < entries.length && s.ok,
+        next: s => {
+            const e = entries[s.i]
+
+            s.ok = e.value == keys[s.i] && e.part == vals[s.i]
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}

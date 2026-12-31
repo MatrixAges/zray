@@ -1,0 +1,338 @@
+import {
+    deleteKey as omDelete,
+    empty as omEmpty,
+    get as omGet,
+    iter as omIter,
+    lowerBound as omLower,
+    put as omPut,
+    range as omRange,
+    rankOf as omRank,
+    selectByRank as omSelect,
+    upperBound as omUpper
+} from "kit/ordered_map"
+import {
+    add as osAdd,
+    deleteKey as osDelete,
+    diffWith as osDiff,
+    empty as osEmpty,
+    has as osHas,
+    intersectWith as osIntersect,
+    iter as osIter,
+    lowerBound as osLower,
+    rankOf as osRank,
+    selectByRank as osSelect,
+    unionWith as osUnion,
+    upperBound as osUpper
+} from "kit/ordered_set"
+import {
+    deleteKey as slDelete,
+    empty as slEmpty,
+    get as slGet,
+    iter as slIter,
+    lowerBound as slLower,
+    put as slPut,
+    range as slRange,
+    rankOf as slRank,
+    selectByRank as slSelect,
+    upperBound as slUpper
+} from "kit/skip_list"
+
+import { drawU8 } from "../src/verify"
+
+import type { OrderedMap } from "kit/ordered_map"
+import type { OrderedSet } from "kit/ordered_set"
+import type { SkipList } from "kit/skip_list"
+import type { Tape } from "../src/verify"
+
+export default function checkOrdered(tape: Tape, steps: u64): u64 {
+    const map_skip_ok = checkOrderedMapAndSkipList(tape, steps)
+    const b10 = map_skip_ok ? 1024 : 0
+    const b11 = checkOrderedSet(tape, steps) ? 2048 : 0
+    const b12 = map_skip_ok ? 4096 : 0
+
+    return b10 | b11 | b12
+}
+
+function checkOrderedMapAndSkipList(tape: Tape, steps: u64): bool {
+    const om0: OrderedMap<u64> = omEmpty()
+    const sl0: SkipList<u64> = slEmpty()
+    const rk0: i64[] = []
+    const rv0: u64[] = []
+
+    return loop({
+        t: tape,
+        om: om0,
+        sl: sl0,
+        keys: rk0,
+        vals: rv0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const d3 = drawU8(d2.next)
+            const raw: i64 = d2.value % 17
+            const key: i64 = raw - 8
+            const val: u64 = d3.value
+
+            s.t = d3.next
+
+            if ((d1.value % 3).is_not_zero) {
+                const oi = omPut(mut s.om, key, val)
+                const si = slPut(mut s.sl, key, val)
+                const idx = s.keys.indexOf(key)
+
+                s.ok = oi == si && oi == idx.is_not_null
+
+                if (idx.is_not_null) {
+                    s.vals[idx] = val
+                } else {
+                    const ins = lowerIndex(s.keys, key)
+                    const kl = copy(s.keys.slice(0, ins)).push(key).value
+                    const kr = copy(s.keys.slice(ins, s.keys.length))
+                    const vl = copy(s.vals.slice(0, ins)).push(val).value
+                    const vr = copy(s.vals.slice(ins, s.vals.length))
+
+                    s.keys = kl.concat(kr).value
+                    s.vals = vl.concat(vr).value
+                }
+            } else {
+                const od = omDelete(mut s.om, key)
+                const sd = slDelete(mut s.sl, key)
+                const idx = s.keys.indexOf(key)
+
+                s.ok = od == sd
+
+                if (idx.is_not_null) {
+                    s.ok = s.ok && od == s.vals[idx]
+                    s.keys =
+                        copy(s.keys.slice(0, idx)).concat(
+                            copy(s.keys.slice(idx + 1, s.keys.length))
+                        ).value
+                    s.vals =
+                        copy(s.vals.slice(0, idx)).concat(
+                            copy(s.vals.slice(idx + 1, s.vals.length))
+                        ).value
+                } else {
+                    s.ok = s.ok && od.is_null
+                }
+            }
+
+            if (s.ok) {
+                const lb = lowerIndex(s.keys, key)
+                const ub = upperIndex(s.keys, key)
+                const om_lb = omLower(s.om, key)
+                const sl_lb = slLower(s.sl, key)
+                const om_ub = omUpper(s.om, key)
+                const sl_ub = slUpper(s.sl, key)
+                const mid = s.keys.length / 2
+                const om_mid = omSelect(s.om, mid)
+                const sl_mid = slSelect(s.sl, mid)
+                const sel_ok = match s.keys.is_empty {
+                    true => om_mid.is_null && sl_mid.is_null,
+                    _ => selPairEq(om_mid, sl_mid, {
+                        k: s.keys[mid],
+                        v: s.vals[mid]
+                    })
+                }
+                const lb_ok = boundPairEq(
+                    om_lb,
+                    sl_lb,
+                    s.keys,
+                    s.vals,
+                    lb
+                )
+                const ub_ok = boundPairEq(
+                    om_ub,
+                    sl_ub,
+                    s.keys,
+                    s.vals,
+                    ub
+                )
+                const om_all = omIter(s.om).collect()
+                const sl_all = slIter(s.sl).collect()
+                const om_rng = omRange(s.om, -3, 3).collect()
+                const sl_rng = slRange(s.sl, -3, 3).collect()
+                const om_got = omGet(s.om, key)
+                const sl_got = slGet(s.sl, key)
+                const base_ok = (
+                    - s.om.size == s.keys.length
+                    - and s.sl.size == s.keys.length
+                    - and om_got == sl_got
+                    - and omRank(s.om, key) == lb
+                    - and slRank(s.sl, key) == lb
+                )
+
+                s.ok = (
+                    - base_ok
+                    - and lb_ok
+                    - and ub_ok
+                    - and sel_ok
+                    - and om_all.length == sl_all.length
+                    - and om_rng.length == sl_rng.length
+                )
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function checkOrderedSet(tape: Tape, steps: u64): bool {
+    const a0: OrderedSet = osEmpty()
+    const b0: OrderedSet = osEmpty()
+    const ra0: i64[] = []
+    const rb0: i64[] = []
+
+    const res = loop({
+        t: tape,
+        a: a0,
+        b: b0,
+        ra: ra0,
+        rb: rb0,
+        i: 0,
+        ok: true
+    }, {
+        while: s => s.i < steps && s.ok,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const raw_key: i64 = d2.value % 13
+            const key: i64 = raw_key - 6
+
+            s.t = d2.next
+
+            if (d1.value.is_even) {
+                if (d2.value.is_even) {
+                    const added = osAdd(mut s.a, key)
+                    const has = s.ra.includes(key)
+
+                    s.ok = added == !has
+
+                    if (!has) {
+                        const ins = lowerIndex(s.ra, key)
+                        const kl = copy(s.ra.slice(0, ins)).push(key).value
+                        const kr = copy(s.ra.slice(ins, s.ra.length))
+
+                        s.ra = kl.concat(kr).value
+                    }
+                } else {
+                    const del = osDelete(mut s.a, key)
+                    const idx = s.ra.indexOf(key)
+
+                    s.ok = del == idx.is_not_null
+
+                    if (idx.is_not_null) {
+                        s.ra =
+                            copy(s.ra.slice(0, idx)).concat(
+                                copy(s.ra.slice(idx + 1, s.ra.length))
+                            ).value
+                    }
+                }
+            } else {
+                const added_b = osAdd(mut s.b, key)
+                const has_b = s.rb.includes(key)
+
+                s.ok = added_b == !has_b
+
+                if (!has_b) {
+                    const ins = lowerIndex(s.rb, key)
+                    const kl = copy(s.rb.slice(0, ins)).push(key).value
+                    const kr = copy(s.rb.slice(ins, s.rb.length))
+
+                    s.rb = kl.concat(kr).value
+                }
+            }
+
+            const lb = lowerIndex(s.ra, key)
+            const ub = upperIndex(s.ra, key)
+            const exp_lb: i64? = lb < s.ra.length ? s.ra[lb] : null
+            const exp_ub: i64? = ub < s.ra.length ? s.ra[ub] : null
+            const got_lb = osLower(s.a, key)
+            const got_ub = osUpper(s.a, key)
+            const sel0: i64? = s.ra.is_empty ? null : osSelect(s.a, 0)
+            const sel0_ok = (
+                - s.ra.is_empty
+                - or (sel0.is_not_null && sel0 == s.ra[0])
+            )
+
+            s.ok = (
+                - s.ok
+                - and osHas(s.a, key) == s.ra.includes(key)
+                - and osRank(s.a, key) == lb
+                - and got_lb == exp_lb
+                - and got_ub == exp_ub
+                - and sel0_ok
+            )
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const u = osUnion(res.a, res.b)
+    const n = osIntersect(res.a, res.b)
+    const d = osDiff(res.a, res.b)
+    const u_len = osIter(u).collect().length
+    const n_len = osIter(n).collect().length
+    const d_len = osIter(d).collect().length
+
+    return (
+        - res.ok
+        - and u_len == u.size
+        - and n_len == n.size
+        - and d_len == d.size
+        - and u_len == res.ra.length + res.rb.length - n_len
+        - and d_len + n_len == res.ra.length
+    )
+}
+
+function boundPairEq(
+    om_b: [i64, u64]?,
+    sl_b: [i64, u64]?,
+    keys: i64[],
+    vals: u64[],
+    idx: u64
+): bool {
+    if (idx < keys.length) {
+        return selPairEq(om_b, sl_b, {
+            k: keys[idx],
+            v: vals[idx]
+        })
+    }
+
+    return om_b.is_null && sl_b.is_null
+}
+
+function lowerIndex(keys: i64[], target: i64): u64 {
+    return loop({ i: 0 }, {
+        while: s => s.i < keys.length && keys[s.i] < target,
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+}
+
+function upperIndex(keys: i64[], target: i64): u64 {
+    return loop({ i: 0 }, {
+        while: s => s.i < keys.length && keys[s.i] <= target,
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+}
+
+function selPairEq(a: [i64, u64]?, b: [i64, u64]?, exp: { k: i64, v: u64 }): bool {
+    return (
+        - a.is_not_null
+        - and b.is_not_null
+        - and a.value == exp.k
+        - and a.part == exp.v
+        - and b.value == exp.k
+        - and b.part == exp.v
+    )
+}

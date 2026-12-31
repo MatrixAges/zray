@@ -1,0 +1,264 @@
+import {
+    aStar,
+    addDirectedEdge,
+    addNode,
+    bellmanFord,
+    createDirected,
+    dijkstra,
+    dijkstraPath,
+    none_id,
+    toCsr
+} from "kit/graph"
+
+import { drawU8 } from "../src/verify"
+import checkGraphAlgos from "./check_graph_algos"
+
+import type { CsrGraph, Graph } from "kit/graph"
+import type { Tape } from "../src/verify"
+
+export default function checkGraph(tape: Tape, compact: bool): u64 {
+    const n: u32 = compact ? 4 : 7
+    const built = buildDirectedGraph(tape, n)
+    const csr = toCsr(built.g)
+
+    const fw = floydWarshall(
+        n,
+        built.froms,
+        built.tos,
+        built.weights
+    )
+
+    const dist_ok = checkShortestPaths(csr, fw, n)
+
+    const algos_ok = checkGraphAlgos(
+        csr,
+        fw,
+        {
+            t: built.t,
+            froms: built.froms,
+            tos: built.tos,
+            weights: built.weights,
+            n
+        }
+    )
+
+    return (dist_ok && algos_ok) ? 2147483648 : 0
+}
+
+function buildDirectedGraph(tape: Tape, n: u32): {
+    t: Tape,
+    g: Graph<u64, u64, u64>,
+    froms: u32[],
+    tos: u32[],
+    weights: f64[]
+} {
+    const g0: Graph<u64, u64, u64> = createDirected()
+
+    const g_nodes = loop({ g: g0, i: 0 }, {
+        while: s => s.i < n,
+        next: s => {
+            const nid = addNode(mut s.g, s.i, s.i)
+
+            if (nid != none_id) {
+                s.i += 1
+            } else {
+                s.i += 1
+            }
+        },
+        return: s => s.g
+    })
+
+    const m: u64 = n * 2
+    const froms0: u32[] = []
+    const tos0: u32[] = []
+    const weights0: f64[] = []
+
+    return loop({
+        t: tape,
+        g: g_nodes,
+        froms: froms0,
+        tos: tos0,
+        weights: weights0,
+        e: 0
+    }, {
+        while: s => s.e < m,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const d3 = drawU8(d2.next)
+            const u: u32 = d1.value % n
+            const v: u32 = d2.value % n
+            const u64_k: u64 = u
+            const v64_k: u64 = v
+            const w: f64 = ((d3.value % 9) + 1).to_f64
+
+            s.t = d3.next
+
+            if (u != v) {
+                const eid = addDirectedEdge(
+                    mut s.g,
+                    u64_k,
+                    v64_k,
+                    w,
+                    s.e
+                )
+
+                if (eid != none_id) {
+                    s.froms = s.froms.push(u).value
+                    s.tos = s.tos.push(v).value
+                    s.weights = s.weights.push(w).value
+                }
+            }
+
+            s.e += 1
+        },
+        return: s => ({
+            t: s.t,
+            g: s.g,
+            froms: s.froms,
+            tos: s.tos,
+            weights: s.weights
+        })
+    })
+}
+
+function floydWarshall(
+    n: u32,
+    froms: u32[],
+    tos: u32[],
+    weights: f64[]
+): f64[] {
+    const n64: u64 = n
+    const dist0: f64[] = Array.filled(n64 * n64, 1e300)
+
+    const dist1 = loop({ i: 0, d: dist0 }, {
+        while: s => s.i < n64,
+        next: s => {
+            s.d[s.i * n64 + s.i] = 0.0
+            s.i += 1
+        },
+        return: s => s.d
+    })
+
+    const dist2 = loop({ e: 0, d: dist1 }, {
+        while: s => s.e < froms.length,
+        next: s => {
+            const idx = froms[s.e] * n64 + tos[s.e]
+
+            if (weights[s.e] < s.d[idx]) {
+                s.d[idx] = weights[s.e]
+            }
+
+            s.e += 1
+        },
+        return: s => s.d
+    })
+
+    return loop({ k: 0, d: dist2 }, {
+        while: s => s.k < n64,
+        next: s => {
+            s.d = loop({ i: 0, d: s.d }, {
+                while: x => x.i < n64,
+                next: x => {
+                    const dik = x.d[x.i * n64 + s.k]
+
+                    x.d = loop({ j: 0, d: x.d }, {
+                        while: y => y.j < n64,
+                        next: y => {
+                            const alt = dik + y.d[s.k * n64 + y.j]
+                            const ij = x.i * n64 + y.j
+
+                            if (alt < y.d[ij]) {
+                                y.d[ij] = alt
+                            }
+
+                            y.j += 1
+                        },
+                        return: y => y.d
+                    })
+                    x.i += 1
+                },
+                return: x => x.d
+            })
+            s.k += 1
+        },
+        return: s => s.d
+    })
+}
+
+function checkShortestPaths(csr: CsrGraph, fw: f64[], n: u32): bool {
+    const n64: u64 = n
+    const zero_h: f64[] = Array.filled(n64, 0.0)
+    const dij = dijkstra(csr, 0)
+    const bf = bellmanFord(csr, 0)
+
+    if (bf.has_neg_cycle) {
+        return false
+    }
+
+    return loop({ goal: 0, ok: true }, {
+        while: s => s.goal < n && s.ok,
+        next: s => {
+            const g32 = s.goal.trunc_u32
+            const oracle = fw[s.goal]
+            const path = dijkstraPath(csr, 0, g32)
+            const ast = aStar(
+                csr,
+                0,
+                g32,
+                zero_h
+            )
+
+            if (oracle >= 1e299) {
+                s.ok = (
+                    - !path.found
+                    - and !ast.found
+                    - and dij.dist[s.goal] >= 1e299
+                    - and bf.dist[s.goal] >= 1e299
+                )
+            } else {
+                const edge_sum = pathCost(csr, path.nodes)
+                const match_dist = (
+                    - (dij.dist[s.goal] - oracle).abs < 1e-9
+                    - and (bf.dist[s.goal] - oracle).abs < 1e-9
+                    - and (path.cost - oracle).abs < 1e-9
+                    - and (ast.cost - oracle).abs < 1e-9
+                    - and (edge_sum - oracle).abs < 1e-9
+                )
+
+                s.ok = path.found && ast.found && match_dist
+            }
+
+            s.goal += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function pathCost(csr: CsrGraph, nodes: u32[]): f64 {
+    return loop({ i: 0, acc: 0.0 }, {
+        while: s => s.i + 1 < nodes.length,
+        next: s => {
+            const u = nodes[s.i]
+            const v = nodes[s.i + 1]
+            const best = loop({
+                e: csr.offsets[u],
+                mn: 1e300
+            }, {
+                while: x => x.e < csr.offsets[u + 1],
+                next: x => {
+                    if (csr.targets[x.e] == v && csr.weights[x.e] < x.mn) {
+                        x.mn = csr.weights[x.e]
+                    }
+
+                    x.e += 1
+                },
+                return: x => x.mn
+            })
+
+            s.acc += best
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}

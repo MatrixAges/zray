@@ -1,0 +1,194 @@
+import {
+    empty as bkEmpty,
+    emptyU64,
+    insert as bkInsert,
+    insertU64,
+    search as bkSearch,
+    searchU64
+} from "kit/bk_tree"
+import { myersDistance } from "kit/fuzzy_map"
+import {
+    build as vpBuild,
+    kNearest as vpKNearest,
+    Metric,
+    withinRadius as vpRadius
+} from "kit/vp_tree"
+
+import { drawU8 } from "../src/verify"
+
+import type { BkTree, BkTreeU64 } from "kit/bk_tree"
+import type { Tape } from "../src/verify"
+
+export default function checkMetric(tape: Tape, steps: u64): u64 {
+    const count = steps < 8 ? 6 : 10
+    const b29 = checkBkTree(tape) ? 536870912 : 0
+    const b30 = checkVpTree(tape, count) ? 1073741824 : 0
+
+    return b29 | b30
+}
+
+function checkBkTree(tape: Tape): bool {
+    const words: string[] = [
+        "book",
+        "books",
+        "cake",
+        "boo",
+        "boon",
+        "cook",
+        "cart"
+    ]
+
+    const bks0: BkTree<u64> = bkEmpty()
+
+    const bks = loop({ i: 0, tr: bks0 }, {
+        while: s => s.i < words.length,
+        next: s => {
+            const updated = bkInsert(mut s.tr, words[s.i], s.i)
+
+            if (updated || !updated) {
+                s.i += 1
+            }
+        },
+        return: s => s.tr
+    })
+
+    const q = words[drawU8(tape).value % words.length]
+    const hits_s = bkSearch(bks, q, 2)
+
+    const exp_s = loop({ i: 0, c: 0 }, {
+        while: s => s.i < words.length,
+        next: s => {
+            if (myersDistance(q, words[s.i]) <= 2) {
+                s.c += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.c
+    })
+
+    const vals: u64[] = [
+        0b0001, 0b0011, 0b0111, 0b1111, 0b1010, 0b1100
+    ]
+
+    const bku0: BkTreeU64<u64> = emptyU64()
+
+    const bku = loop({ i: 0, tr: bku0 }, {
+        while: s => s.i < vals.length,
+        next: s => {
+            const updated = insertU64(mut s.tr, vals[s.i], s.i)
+
+            if (updated || !updated) {
+                s.i += 1
+            }
+        },
+        return: s => s.tr
+    })
+
+    const qu = vals[drawU8(tape).value % vals.length]
+    const hits_u = searchU64(bku, qu, 2)
+
+    const exp_u = loop({ i: 0, c: 0 }, {
+        while: s => s.i < vals.length,
+        next: s => {
+            if ((qu ^ vals[s.i]).ones_count <= 2) {
+                s.c += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.c
+    })
+
+    return hits_s.length == exp_s && hits_u.length == exp_u
+}
+
+function checkVpTree(tape: Tape, count: u64): bool {
+    const coords0: f64[] = []
+    const vals0: u64[] = []
+
+    const built = loop({
+        t: tape,
+        coords: coords0,
+        vals: vals0,
+        i: 0
+    }, {
+        while: s => s.i < count,
+        next: s => {
+            const d1 = drawU8(s.t)
+            const d2 = drawU8(d1.next)
+            const x: f64 = ((d1.value % 17) + 1).to_f64
+            const y: f64 = ((d2.value % 17) + 1).to_f64
+
+            s.t = d2.next
+            s.coords = s.coords.push(x).value.push(y).value
+            s.vals = s.vals.push(s.i).value
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const l2_tree = vpBuild(
+        2,
+        Metric.L2,
+        built.coords,
+        built.vals
+    )
+
+    const l1_tree = vpBuild(
+        2,
+        Metric.L1,
+        built.coords,
+        built.vals
+    )
+
+    const q: f64[] = [8.0, 8.0]
+    const l2_k = vpKNearest(l2_tree, q, 3)
+    const l1_k = vpKNearest(l1_tree, q, 3)
+    const l2_r = vpRadius(l2_tree, q, 6.0)
+    const l1_r = vpRadius(l1_tree, q, 8.0)
+
+    const bf = loop({
+        i: 0,
+        l2_min: 1e300,
+        l1_min: 1e300,
+        l2_c: 0,
+        l1_c: 0
+    }, {
+        while: s => s.i < count,
+        next: s => {
+            const dx = (built.coords[s.i * 2] - 8.0).abs
+            const dy = (built.coords[s.i * 2 + 1] - 8.0).abs
+            const dl2 = (dx * dx + dy * dy).sqrt
+            const dl1 = dx + dy
+
+            if (dl2 < s.l2_min) {
+                s.l2_min = dl2
+            }
+
+            if (dl1 < s.l1_min) {
+                s.l1_min = dl1
+            }
+
+            if (dl2 <= 6.0 + 1e-9) {
+                s.l2_c += 1
+            }
+
+            if (dl1 <= 8.0 + 1e-9) {
+                s.l1_c += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    return (
+        - l2_k.length == 3
+        - and l1_k.length == 3
+        - and (l2_k[0].distance - bf.l2_min).abs < 1e-9
+        - and (l1_k[0].distance - bf.l1_min).abs < 1e-9
+        - and l2_r.length == bf.l2_c
+        - and l1_r.length == bf.l1_c
+    )
+}
