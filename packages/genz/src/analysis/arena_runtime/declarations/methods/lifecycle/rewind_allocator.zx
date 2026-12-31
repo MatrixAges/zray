@@ -1,8 +1,20 @@
 import { stmtPos } from "@/analysis/runtime_ast"
-import { address, expressionStatement, identifier, result } from "@/ast/emit"
+import {
+    address,
+    assignment,
+    binary,
+    branch,
+    expressionStatement,
+    field,
+    identifier,
+    optionalUnwrap,
+    result
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
 import {
     addConst,
     addFn,
+    fieldsOf,
     methodCall,
     objectValues,
     stdPath
@@ -25,9 +37,134 @@ export default function rewindAllocator(mut s: RuntimeState, env: Env): void {
         [sym.rewind_limit]
     )
 
-    const rw_start = stmtPos(s)
+    const self_fields = fieldsOf(s.context, sym.self_id, [
+        "mapped_head",
+        "direct_head",
+        "first",
+        "free_heads",
+        "current",
+        "end",
+        "inline_end"
+    ])
+
+    const self_mapped = self_fields[0]
+    const self_direct = self_fields[1]
+    const self_first = self_fields[2]
+    const self_free_heads = self_fields[3]
+    const self_current = self_fields[4]
+    const self_end = self_fields[5]
+    const self_inline_end = self_fields[6]
+
+    const slab_inactive = binary(
+        s.context,
+        O.Equal,
+        sym.slab_gen,
+        sym.zero
+    )
+
+    const no_mapped = binary(
+        s.context,
+        O.Equal,
+        self_mapped,
+        sym.null_val
+    )
+
+    const no_direct = binary(
+        s.context,
+        O.Equal,
+        self_direct,
+        sym.null_val
+    )
+
+    const first_null = binary(
+        s.context,
+        O.Equal,
+        self_first,
+        sym.null_val
+    )
+
+    const first_val = optionalUnwrap(s.context, self_first)
+    const first_next = field(s.context, first_val, "next")
+    const first_size = field(s.context, first_val, "size")
+
+    const single_next = binary(
+        s.context,
+        O.Equal,
+        first_next,
+        sym.null_val
+    )
+
+    const within_rewind = binary(
+        s.context,
+        O.LessEqual,
+        first_size,
+        sym.rewind_limit
+    )
+
+    const single_small = binary(
+        s.context,
+        O.LogicalAnd,
+        single_next,
+        within_rewind
+    )
+
+    const chunks_fast = binary(
+        s.context,
+        O.LogicalOr,
+        first_null,
+        single_small
+    )
+
+    const fast_a = binary(
+        s.context,
+        O.LogicalAnd,
+        env.debug.disabled,
+        slab_inactive
+    )
+
+    const fast_b = binary(
+        s.context,
+        O.LogicalAnd,
+        fast_a,
+        no_mapped
+    )
+
+    const fast_c = binary(
+        s.context,
+        O.LogicalAnd,
+        fast_b,
+        no_direct
+    )
+
+    const fast_cond = binary(
+        s.context,
+        O.LogicalAnd,
+        fast_c,
+        chunks_fast
+    )
+
+    const yes_start = stmtPos(s)
+
+    assignment(s.context, self_free_heads, sym.free_heads_default)
+    assignment(s.context, self_current, self_first)
+    assignment(s.context, self_end, sym.zero)
+    assignment(s.context, self_inline_end, sym.zero)
+
+    const yes_count = stmtPos(s) - yes_start
+    const no_start = stmtPos(s)
 
     expressionStatement(s.context, reset_call)
+
+    const no_count = stmtPos(s) - no_start
+    const rw_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: fast_cond,
+        yes_start,
+        yes_count,
+        no_start,
+        no_count
+    })
 
     const body_count = stmtPos(s) - rw_start
 
@@ -39,6 +176,7 @@ export default function rewindAllocator(mut s: RuntimeState, env: Env): void {
         return_type: sym.void_prim,
         body_start: rw_start,
         body_count: body_count,
+        inlined: true,
         exported
     })
 
@@ -92,6 +230,7 @@ export default function rewindAllocator(mut s: RuntimeState, env: Env): void {
         return_type: alloc_type,
         body_start: a_start,
         body_count: a_count,
+        inlined: true,
         exported
     })
 }

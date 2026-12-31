@@ -1,23 +1,23 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-31 01:05`
-- **当前状态**：**健康 / 需跟进 `DX-121`（`23:05` 的 `DX-120` 纠偏已彻底清零：`emit` 压回 `8,013 ms`、`wall` `12.06 s`、`273 MB` `PASS`；在途 `plan-712` 37 项隔离测速 `0` 失败/`rss_over_1.50x=0`，正正常链接 `w712-stage1`；本周期发现新增 3 处重复 `Scope` 剥壳与 `alias_tuple_*.zx` 无索引全表扫风险，已排入 `DX-121`）**
+- **最新更新时间**：`2026-12-31 03:05`
+- **当前状态**：**健康 / 需跟进 `DX-122`（`01:05` 提示的 `DX-121` 已随 `wave-713` 清零：`emit 8,004 ms`、`wall 12.06 s`、`272 MB`、`15.82 MB +0 B PASS`；全套 `37` 项基准冗余 `reserveExclusive` `353 -> 143`、`12/37` 双线入线、`rss_over_1.50x=0`；在途 `plan-714` 正收尾测试准备跑 37 项基准与 `smoke_stage1.py`，本周期发现 `ir_lookup` 缺 `mut_bind` 导致 `mut_project_target.zx` 重复全扫、6 个文件紧贴 `360L` 与 `inlined.zx` 启发式耦合，已排入 `DX-122`）**
 - **目标会话**：`6c62c18b-576d-42b3-a638-561c9ebc0930`（用户手动开启的 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`）。
 
-## 1. 本周期核查结论（`23:05 -> 01:05`）
+## 1. 本周期核查结论（`01:05 -> 03:05`）
 
-1. **上周期纠偏已清零，主线推进正常**：
-    - `23:58` 已提交推送 `1d382c5f6`（`DX-120` `[x]`，`PROD_ZIG=-5`、`AR-31` 严守未碰 `packages/kit/` 与官网），包括 `EmitState` `-1,088 B` 瘦身、共享程序级 `caller_index`、跨 `Index` 位点持久化 `BodyMemo`/`MutDecision`（修复 `23:05` 指出的 `place.zx:95` `empty_memo` 漏接）、恢复 `function_analysis.zig` 4 条 `///` 注释，以及 `smoke_stage1.py` 15 波按模块数归一化累积爬坡检查。
-    - `smoke_stage1` 已大幅回落：`emit 8,944 -> 8,013 ms`（`-931 ms` / `-10.4%`）、`wall 13.04 -> 12.06 s`（相对 `15w_norm_low=11.88s@w707` `+1.5%` `PASS`）、`max_rss 276 -> 273 MB`、`bin=15.79 MB`；`46/46` 规则单测与 `387/387` 所有权/可变语义测试全绿。
-    - `00:08` 用户追问“是不是太过于慢了”，活跃会话已在 `00:15` 正面中文答复，并创建 `plan-712.md` 派发 2 路 `Gemini Helium (XHigh)` 子代理并行执行后均已及时清理；`37/37` 隔离基准 `failures=0`、`checksum_mismatches=0`、`rss_over_1.50x=0`（`persistent_map_hamt 1.260ms / 0.99x B / 1.00x Z`、`persistent_set_hamt 1.212ms / 1.00x B`、`segment_tree_lazy 1.62x->1.47x Z`、`suffix_array_lcp 2.06x->1.77x Z`、`deque_window 1.53x->1.36x B`；但 `lat_over_1.06x` 仍 `27/37`，含 `matrix_ikj_mul` `1.01x Z / 2.07x B`）。
-    - 当前后台 `task-39183`（`--max-rss-mb 12288`）正在正常链接单文件 `w712-stage1`（`zig build-exe` 约 `99%` CPU / `~4.5 GiB`）；此前 `task-39158` 漏传 `bootstrap-stage`、`task-39169` 按默认 `8192 MB` 触发 `OOM_GUARD`（`8297.9 MB`），均已自行修正。
-2. **源码级深挖发现（已直接排入 [todos_self_hosted.md](todos_self_hosted.md) `DX-121`）**：
-    - **重复 `Scope` 剥壳与错放 `ir_peel.zx`（已有能力的局部缺陷或未接通）**：`packages/genz/src/analysis/ir/unwrap_scopes.zx:1-26` 缺少 `extra.length` 边界校验与 `empty_only?: bool`（`rhs == 0`），导致 `plan-712` 新增 3 份平行 `Scope` 剥壳循环（`mutation/ir_peel.zx:82-96`、`scope/bindings/alias_tuple_source.zx:187-205`、`scope/bindings/alias_tuple_reach.zx:235-243`），且 `mutation/ir_peel.zx`（`314L`）将通用 `Scope`/`CaptureRef`/`FieldChain`/`LookupBinding`/`ObjField`/`SingleSpread` 错放在 `mutation/` 而非 `analysis/ir/`。
-    - **`smoke_stage1` `emit` 潜在 `O(N^2)` 反弹风险**：`alias_borrowed.zx:74` 移除全部 `TupleField` 的 `has_borrow` 门控后，`alias_tuple_source.zx:88-121` 对每个候选线性全扫 `0..expressions.kinds.length`，可变源还会调用 `alias_tuple_reach.zx:27`（分配 `bool[n]`+DFS）与 `alias_tuple_escape.zx:94-145`（最多 `6` 轮 `0..n` 全扫）；`w712` 尚未跑完 `smoke_stage1.py`，须立即重点盯防 `emit` 是否回弹。
-    - **硬编码常数与大文件逼近上限**：`packages/genz/src/analysis/entry/inlined.zx:164` 硬编码 `64` 未复用 `entry/const.zx` 命名常量；`exclusive_mut_birth_step.zx`（`357L`）、`exclusive_mut_param.zx`（`356L`）、`hoistable_cow_rhs.zx`（`347L`）、`hoistable_cow.zx`（`341L`）均紧贴 `360L` 上限。
-    - **缓存体量观察**：`packages/test/.zig-cache` 升至 **`24G`**（`o/` `23G`），`packages/compiler/.zig-cache` `8.0G`，根 `.zig-cache` `8.4G`，合计 `40.4G`（磁盘剩余 `613Gi`，暂安全，空闲时可顺手修剪）。
+1. **两笔大里程碑顺利落地，无跑偏、无撞车**：
+    - `01:07` 提交推送 `1b48295b5`（`KIT-6J`）：`smoke_stage1` 降至 `11.95 s / 273 MB / 15.82 MB`（`emit 7,923 ms`、`15w_norm_low +0.6% PASS`），`37/37` 基准 `rss_over_1.50x=0`。
+    - `02:14` 提交推送 `702d0e1f3`（`[x] DX-121` + `KIT-6K`，`AR-31` 零改 `packages/kit/` 与官网、`PROD_ZIG=0`）：收口全部 3 处重复 `Scope` 剥壳并归位 `analysis/ir/peel.zx`、改为按需零分配 `TupleScopeIndex` 与 `caller_live` 裁剪；`smoke_stage1` `12.06 s / 272 MB / 15.82 MB (+0 B)`（`emit 8,004 ms`、`15w_norm_low=11.89s@w707 +1.4% PASS`、`rss_curve -1MB/-0.2% PASS`），`388/388` 核心测试与 `7/7` `test-kit-*` 全绿；`kit-bench-713` 确认冗余 `reserveExclusive` `353 -> 143`（`-59.5%`）、`12/37` 双线 `<= 1.06x`（对 Blood 单独 `17/37 <= 1.06x`）、`rss_over_1.50x=0`。
+    - 在途 `plan-714`（`KIT-6L`）：3 路 `Gemini Helium (XHigh)` 子代理均在 `02:26` 及时清理，零 worktree、零残留进程；对 `KIT-6G` 单测补入 `external?: u64[]` 经核实属于保留别名场景继续验证 `cloneChunk` 上提（非放宽断言），`KIT-6L` 新增非外部场景零 `reserveExclusive` 验证；当前测试进程刚结束准备进入隔离基准与 `smoke_stage1`。
+    - 另有一条只读问答会话 `c9fc7343`（`01:19–01:22`，解释单文件链接 `~9 GB` 峰值内存原因），已 `IDLE` 无冲突；固定 `stage0` SHA-256 与 `HANDOFF.md` 一致。缓存合计 `40.4G -> 33.6G`（`packages/test/.zig-cache` `24G -> 26G`，根 `.zig-cache` `4.9G`，`compiler/.zig-cache` `2.7G`，剩余磁盘 `619Gi`）。
+2. **源码级深挖发现（已直接排入 [todos_self_hosted.md](todos_self_hosted.md) `DX-122`）**：
+    - **`ir_lookup.zx` 缺 `mut_bind` 引发重复全扫（已有能力的局部缺陷或未接通）**：`packages/genz/src/analysis/ir/lookup/ir_lookup.zx:137-296` 未处理 `ctrl.mut_bind_symbols`/`mut_bind_values`，导致 `plan-714` 在 `analysis/ir/peel.zx:254-265` 新增线性 `mut_bind_symbols` 扫，并在 `mutation/mut_project_target.zx:57-128`（每次 `hoistable_cow.zx:294` 遇 `Kind.MutProject` 触发）重复实现 `scanTopMutBinds` + 全表 `0..kinds.length` `Kind.Scope` 扫（L102 未用 `decodeOptional` 过滤 `none_id` 哨兵，L124 再做一次 `LookupBinding` 全扫）。
+    - **6 个文件紧贴 `360L` 上限**：`analysis/ir/peel.zx`（`357L`）、`hoistable_cow_rhs.zx`（`355L`）、`exclusive_mut_birth_step.zx`（`351L`）、`exclusive_mut_param.zx`（`350L`）、`hoistable_cow.zx`（`349L`）、`hoistable_cow_call.zx`（`344L`）。
+    - **`entry/inlined.zx` 耦合与 `thin_wrapper` 放开风险**：`inlined.zx:186-210` 将 `loop_leaf_ok` 绑死在 `wide && scan.has_switch`（漏掉非宽/无 `match` 的小标量循环叶子），而 `thin_wrapper`（`<= 24` 表达式）对任意被调方跳过 `has_call_alloc`，需紧盯 `plan-714` 的 `smoke_stage1` 体积、`emit` 与 `RSS`。
+    - **多遍 `kinds.includes` 扫描**：`function_init.zx:45-58` 与 `entry_init.zx:24-31` 对 `kinds` 独立扫最多 3 遍，并将 `include_mut_env` 扩至所有含局部 `MutRef`/`MutWrite`+`Index` 的纯函数。
 
 ## 2. 后续执行与验收提示（供活跃会话参考）
 
-1. **直接等当前 `w712-stage1` 完成并跑 `smoke_stage1.py`**：重点核查 `emit` 是否仍稳定在 `~8.0s` 且通过 `15w_norm_low` 累积爬坡检测；若 `alias_tuple_*.zx` 引起 `emit` 明显上升，请直接按 `DX-121` 收敛为单次按需索引再合入。
-2. **后续适时吸收 `DX-121`**：收口 `w712` 后，将 `DX-121`（统一 `ir/unwrap_scopes.zx` + 迁出通用 `ir_peel` 能力 + 消除 `alias_tuple_*.zx` 重复全扫 + 命名化 `inlined.zx` `64` 常量）并入下一轮编译器整理，并顺便清理 `packages/test/.zig-cache` 陈旧构建产物。
+1. **完成 `plan-714` 隔离测速后重点盯紧 `smoke_stage1.py`**：重点观察 `bin`（`thin_wrapper` 内联）、`emit`（`mut_project_target.zx` 与 `local_mut_index` 扩展）与 `max_rss` 是否相对 `15w_norm_low` 保持稳态；若出现爬坡或体积暴涨，立即收窄 `thin_wrapper` 或把 `mut_project_target.zx` 并入 `ir_lookup.zx`。
+2. **收口 `plan-714` 后安排吸收 `DX-122`**：先补齐 `ir_lookup.zx` 的 `mut_bind` 支持并替换 `mut_project_target.zx` 重复扫描，顺手拆分已到 `350–357L` 的 6 个大文件，再继续后续热点优化；空闲时可清理 `packages/test/.zig-cache`（已涨至 `26G`）。

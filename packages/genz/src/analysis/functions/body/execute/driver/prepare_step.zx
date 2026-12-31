@@ -69,11 +69,19 @@ export default function (in: Input): Output {
     })
 
     const kinds = in.body.expressions.kinds
+    const raw_idx = kinds.includes(ExpressionKind.Index)
     const has_iter = kinds.includes(ExpressionKind.Iteration)
-    const has_index = has_iter && kinds.includes(ExpressionKind.Index)
+    const has_index = has_iter && raw_idx
     const has_update = has_iter && kinds.includes(ExpressionKind.ListUpdate)
     const has_indexed_iter = has_index || has_update
-    const need_ctrl = in.body.mut_mask.is_not_zero || has_indexed_iter
+
+    const has_mut_op = (
+        - kinds.includes(ExpressionKind.MutRef)
+        - or kinds.includes(ExpressionKind.MutWrite)
+    )
+
+    const has_local_mut = raw_idx && has_mut_op
+    const need_ctrl = in.body.mut_mask.is_not_zero || has_indexed_iter || has_local_mut
     const no_ctrl: Control? = null
     const prev_extra = lower.env.extra
     const empty_extra: ProgramExtra[] = []

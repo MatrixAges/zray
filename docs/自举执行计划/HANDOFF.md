@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-713.md](waves/wave-713.md)：完成 `[x] DX-121` + `KIT-6K`（统一 `analysis/ir/{unwrap_scopes,peel}.zx` 并物理删除重复剥壳循环与 `mutation/ir_peel.zx`、按需零分配早退 `TupleScopeIndex` 与紧凑可达 `order` 逃逸判定、存活函数 `caller_index` 裁剪与循环捕获/SROA `Field`/深度 12 余归纳独占证明；全套 37 类基准冗余 `reserveExclusive` `353 -> 143`（`-59.5%`），`disjoint_set_uf 0.95x B / 1.00x Z`、`fenwick_prefix 0.65x B / 1.04x Z`、`linked_hash_map_order 1.05x B / 0.71x Z` 等 `12/37` 项入线，`segment_tree_lazy 1.47x->1.21x Z / 0.91x B`；`smoke_stage1` `12.06s / 272MB / 15.82MB PASS`，**388/388** 核心测试与 **7/7** `test-kit-*` 全绿）。
+- [wave-714.md](waves/wave-714.md)：完成 `KIT-6L`（`Arena.rewindRetainingCapacity` 内联快速路径、宽记录多分支纯标量循环核与纯薄包装内联、`MutBind` / 零下标 `MutProject` 别名链与局部 `mut` 切片独占证明；37 类基准 `reserveExclusive` `143 -> 36`（`-74.8%`，相对 `353` 累计 `-89.8%`），`matrix_ikj_mul 1.06x Z`、`segment_tree_lazy 1.17x Z / 0.90x B`、`ordered_map_btree 1.11x B / 1.14x Z`、`rss_over_1.50x=0`；`smoke_stage1` `12.06s / 274MB / 15.84MB PASS`（`emit 7980ms`），**389/389** 核心测试与 **7/7** `test-kit-*` 全绿）。
 
 ## Next Queue
 
-1. **`KIT-6L` 剩余热点第一性原理代码生成攻坚（`plan-714.md`，严守 `AR-31` 与 `15w_norm_low` 守卫）**：分析剩余 `lat_over_1.06x=25` 生成 `.zig`，从第一性原理攻克跨包小比较/度量辅助函数内联与无堆逃逸热循环栈/预留缓冲消除（`vp_tree_metric`、`interval_tree_stab`、`suffix_array_lcp`、`fuzzy_map_myers`、`ordered_set_rank`、`persistent_vec_trie`、`history_time_travel`、`matrix_ikj_mul`）。
+1. **`DX-122` + `KIT-6M` 收敛与剩余热点第一性原理攻坚（`plan-715.md`，严守 `AR-31` 与 `15w_norm_low` 守卫）**：在 `analysis/ir/lookup/ir_lookup.zx` 统一补齐 `mut_bind` 查找并消除 `mut_project_target.zx` 平行全表 `Scope` 扫描，拆解 6 个贴近 `360L` 上限文件，合并 `function_init.zx`/`entry_init.zx` 多遍扫描，并同步攻克剩余 `kit_4way` 热循环代码生成缺口。
 2. **`KIT-7` → `GS-1..4` → `DX-97..103, DX-105, DX-107..110, DX-112` → `AR-1..3, AR-8` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

@@ -9,6 +9,7 @@ import { CowQuery } from "./hoistable_cow_call"
 import cowRhs from "./hoistable_cow_rhs"
 import mutMemo from "./mut_memo"
 import { MemoQuery } from "./mut_memo"
+import mutProjectTarget from "./mut_project_target"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
@@ -28,7 +29,7 @@ export type Input = {
     ignore_capture?: bool
 }
 
-export type BodyEnv = [[Expressions, Control?], [Functions?, bool, u32?]]
+export type BodyEnv = [[Expressions, Control?], [Functions?, u8, u32?]]
 
 export type WorkState = {
     queue: CowTarget[],
@@ -111,14 +112,14 @@ export default function hoistableCow(mut memo: BodyMemo, req: Input): Output {
                 const table = is_fn ? req.functions.expressions[fn_id] : req.table
                 const ctrl: Control? = is_fn ? req.functions.control[fn_id] : req.control
                 const cur_owner: u32? = is_fn ? fn_id : req.owner
-                const ic = mode == 2 || req.ignore_capture.or_false
-                const env: BodyEnv = [[table, ctrl], [req.functions, ic, cur_owner]]
-                const cur_w: WorkState = {
-                    queue: s.queue,
-                    depths: s.depths,
-                    modes: s.modes,
-                    iter_left: s.iter_left
-                }
+                const b0: u8 = (mode == 2 || req.ignore_capture.or_false) ? 1 : 0
+                const env: BodyEnv = [[table, ctrl], [req.functions, b0 | f1, cur_owner]]
+                const cur_w = s.pick(
+                    "queue",
+                    "depths",
+                    "modes",
+                    "iter_left"
+                )
                 const [ok, meta, next_w] = scanBody(
                     mut s.memo,
                     [env, [ts, tp, depth]],
@@ -165,7 +166,7 @@ function scanBody(
 ): [bool, [u64, u32], WorkState] {
     const [env, target] = req
     const [table, ctrl] = env.value
-    const [functions, ignore_capture, cur_owner] = env.part
+    const [functions, env_flags, cur_owner] = env.part
     const [sym, path, depth] = target
 
     const kinds = table.kinds
@@ -173,7 +174,7 @@ function scanBody(
     const zero: u32 = 0
     const zmeta: [u64, u32] = [0, zero]
 
-    if (!ignore_capture && kinds.includes(Kind.Capture)) {
+    if ((env_flags & 1).is_zero && kinds.includes(Kind.Capture)) {
         return [false, zmeta, work]
     }
 
@@ -208,7 +209,7 @@ function scanBody(
             if (is_ref || is_write) {
                 const lhs = table.lhs[s.row]
                 const raw = match { is_ref => lhs, _ => unwrapMutRef({ table, id: lhs }) }
-                const idx = peelToIndex(table, raw)
+                const idx = irPeel(PeelQuery.PeelToIndex({ table, raw_id: raw })).opt_u32
 
                 if (idx.is_not_null) {
                     if (matchPrefix([table, ctrl], table.lhs[idx], [
@@ -290,9 +291,21 @@ function scanBody(
                     }
                 }
             } else if (k == Kind.MutProject) {
-                const base = table.extra[table.lhs[s.row]]
+                const allow_alias = (env_flags & 2).is_not_zero
+                const mp_site: [u32, u32, u32[]] = [integers.narrow(s.row), sym, path]
+                const mp = mutProjectTarget({
+                    body: env.value,
+                    meta: [cur_owner, allow_alias],
+                    site: mp_site
+                })
 
-                s.ok = matchPrefix([table, ctrl], base, [sym, path, true]).is_null
+                s.ok = mp.ok
+
+                if (mp.target.is_not_null) {
+                    s.queue = s.queue.push(mp.target).value
+                    s.depths = s.depths.push(depth).value
+                    s.modes = s.modes.push(0).value
+                }
             }
 
             s.row += 1
@@ -302,46 +315,29 @@ function scanBody(
 
     memo = res.memo
 
-    const out_w: WorkState = {
-        queue: res.queue,
-        depths: res.depths,
-        modes: res.modes,
-        iter_left: res.iter_left
-    }
+    const out_w = res.pick(
+        "queue",
+        "depths",
+        "modes",
+        "iter_left"
+    )
 
     return [res.ok, [res.writes, res.first], out_w]
 }
 
 function matchPrefix(
-    body: [Expressions, Control?],
+    b: [Expressions, Control?],
     raw_id: u32,
     target: [u32, u32[], bool]
 ): u32? {
-    const [table, ctrl] = body
-
-    return irPeel(PeelQuery.MatchPrefix({
-        table,
-        ctrl,
+    const q = {
+        table: b.value,
+        ctrl: b.part,
         raw_id,
         target
-    })).opt_u32
-}
+    }
 
-function peelToIndex(table: Expressions, id: u32): u32? {
-    const res = loop({ cur: id }, {
-        while: s => match table.kinds[s.cur] {
-            Kind.MutRef => true,
-            Kind.Field => true,
-            Kind.TupleField => true,
-            _ => false
-        },
-        next: s => {
-            s.cur = table.lhs[s.cur]
-        },
-        return: s => s.cur
-    })
-
-    return table.kinds[res] == Kind.Index ? res : null
+    return irPeel(PeelQuery.MatchPrefix(q)).opt_u32
 }
 
 function hasVisited(visited: CowTarget[], item: CowTarget): bool {

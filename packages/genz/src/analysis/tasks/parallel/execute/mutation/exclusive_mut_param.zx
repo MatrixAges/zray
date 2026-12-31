@@ -2,7 +2,6 @@ import { ExpressionKind as Kind } from "core/expression_table/kinds"
 import { mut_max_params, mut_multi_param_bit } from "core/function_table/const"
 
 import { irPeel, PeelQuery } from "@/analysis/ir"
-import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
 
 import exclusiveMutBirth from "./exclusive_mut_birth"
 import hoistableCow from "./hoistable_cow"
@@ -334,12 +333,8 @@ function checkCallOrigin(
         return [true, { fn_id: cfn, param: pp, path: copy(full_path) }]
     }
 
-    const bound = irLookup(LookupQuery.ScopeBindingRhs({
-        table: t,
-        control: ctrl,
-        sym: asym,
-        cross_iteration: true
-    })).expr
+    const lb = irPeel(PeelQuery.LookupBinding({ table: t, ctrl, sym: asym }))
+    const bound: u32? = lb.destructure_pos.is_null ? lb.found_expr : null
 
     const ok = exclusiveMutBirth(mut memo, {
         functions: fns,

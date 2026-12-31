@@ -40,10 +40,22 @@ export default function (in: Input): Output {
         - and fns.mut_masks[fn_idx].is_not_zero
     )
 
-    const mut_index = (
+    const empty_kinds: ExpressionKind[] = []
+    const fn_kinds = in_bounds ? fns.expressions[fn_idx].kinds : empty_kinds
+    const has_idx = fn_kinds.includes(ExpressionKind.Index)
+
+    const has_local_mut = (
+        - fn_kinds.includes(ExpressionKind.MutRef)
+        - or fn_kinds.includes(ExpressionKind.MutWrite)
+    )
+
+    const mut_index = in_bounds && has_mut && has_idx
+
+    const local_mut_index = (
         - in_bounds
-        - and has_mut
-        - and fns.expressions[fn_idx].kinds.includes(ExpressionKind.Index)
+        - and !has_mut
+        - and has_idx
+        - and has_local_mut
     )
 
     const bounds_hit = (
@@ -65,7 +77,7 @@ export default function (in: Input): Output {
         function_count: 0,
         build_caller_index: needs_caller,
         caller_target,
-        include_mut_env: mut_index
+        include_mut_env: mut_index || local_mut_index
     })
 
     return {

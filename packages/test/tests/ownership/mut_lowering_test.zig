@@ -2285,3 +2285,92 @@ test "KIT-6K: 5-level mut call chain, loop return captured slices, field-SROA lo
         .total = 4,
     }, null);
 }
+
+test "KIT-6L: MutBind local structs passed to mut helpers and local mut slices in pure functions emit zero reserveExclusive" {
+    var tmp = try compileProject(&.{
+        .{
+            .path = "pool/model.zx",
+            .source =
+            \\export type Pool = { vals: u32[], rc: u32[] }
+            ,
+        },
+        .{
+            .path = "pool/create.zx",
+            .source =
+            \\import type { Pool } from "./model"
+            \\
+            \\export default function createPool(): Pool {
+            \\    return { vals: [], rc: [] }
+            \\}
+            ,
+        },
+        .{
+            .path = "pool/bump.zx",
+            .source =
+            \\import type { Pool } from "./model"
+            \\
+            \\export default function bumpPool(mut p: Pool, x: u32): void {
+            \\    p.vals = p.vals.push(x).value
+            \\    p.rc = p.rc.push(1).value
+            \\    p.vals[0] += 1
+            \\    p.rc[0] += 1
+            \\}
+            ,
+        },
+        .{
+            .path = "pool/run.zx",
+            .source =
+            \\import bumpPool from "./bump"
+            \\import createPool from "./create"
+            \\
+            \\export default function run(n: u64, x: u32): { first_val: u32, first_rc: u32, vis0: bool } {
+            \\    const p0 = createPool()
+            \\    mut p = p0
+            \\
+            \\    bumpPool(mut p, x)
+            \\
+            \\    const vis0 = markVisited(n)
+            \\
+            \\    return { first_val: p.vals[0], first_rc: p.rc[0], vis0 }
+            \\}
+            \\
+            \\function markVisited(n: u64): bool {
+            \\    const visited_init: bool[] = Array.filled(n, false)
+            \\    mut visited = visited_init
+            \\
+            \\    visited[0] = true
+            \\
+            \\    return visited[0]
+            \\}
+            ,
+        },
+        .{
+            .path = "main.zx",
+            .source =
+            \\import run from "./pool/run"
+            \\
+            \\export type Input = { n: u64, x: u32 }
+            \\
+            \\export type Output = { first_val: u32, first_rc: u32, vis0: bool }
+            \\
+            \\export default function (in: Input): Output {
+            \\    return run(in.n, in.x)
+            \\}
+            ,
+        },
+    }, checkNoReserveExclusive);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        first_val: u32,
+        first_rc: u32,
+        vis0: bool,
+    };
+
+    try expectRun(tmp.dir, "{\"n\":4,\"x\":9}", Result{
+        .first_val = 10,
+        .first_rc = 2,
+        .vis0 = true,
+    }, null);
+}

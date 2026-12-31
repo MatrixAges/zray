@@ -8,6 +8,7 @@ import { address, dereference, field, identifier, initialize } from "@/ast/conte
 import { emitOrigin, publishContext } from "@lower_state/emit"
 import { materializeType } from "@state_analysis/elements"
 
+import exclusiveMutLocal from "./exclusive_mut_local"
 import exclusiveMutParam from "./exclusive_mut_param"
 import hoistableCow from "./hoistable_cow"
 import cowCall from "./hoistable_cow_call"
@@ -138,17 +139,14 @@ export default function (in: Input): Output {
 
                 const context = initialize(emitOrigin(item.state))
                 const nested = s.offset > in.offset && !s.indirect
-
                 const parent_ptr: Node = match {
                     nested => address({ state: context, value: s.value }),
                     _ => ({ state: context, id: s.value })
                 }
 
+                const pb = in.proven_bounds
                 const step_row: u64 = step
-                const proven = (
-                    - step_row < in.proven_bounds.length
-                    - and in.proven_bounds[step_row]
-                )
+                const proven = step_row < pb.length && pb[step_row]
 
                 const is_direct = parent == root.id
                 const is_single_field = (
@@ -159,17 +157,14 @@ export default function (in: Input): Output {
                 )
 
                 const ptr_or_val = indirect || (has_val_origin && is_direct)
-
-                const simple_mut = (
-                    - ptr_or_val
-                    - and is_param
-                    - and shadow.is_empty
-                    - and (is_direct || is_single_field)
-                )
+                const simple_any = ptr_or_val && shadow.is_empty
+                const simple_shape = is_direct || is_single_field
+                const simple_cand = list && simple_any && simple_shape
+                const simple_mut = simple_cand && is_param
 
                 const empty_path: u32[] = []
                 const field_path: u32[] = match {
-                    list && simple_mut && is_single_field => [table.rhs[parent]],
+                    simple_cand && is_single_field => [table.rhs[parent]],
                     _ => empty_path
                 }
 
@@ -178,20 +173,24 @@ export default function (in: Input): Output {
                 const empty_cows: HoistedCowGuard[] = []
                 const prev_decs = mc0.is_not_empty ? mc0[0].decisions : empty_decs
                 const prev_dec: MutDecision? = match {
-                    list && simple_mut => prev_decs.find(d => {
-                        const eq = cowCall(
-                            CowQuery.SamePath({ a: d.field_path, b: field_path })
-                        )
+                    simple_cand => prev_decs.find(d => {
+                        const q = CowQuery.SamePath({ a: d.field_path, b: field_path })
 
-                        return d.sym == sym && eq.same
+                        return d.sym == sym && cowCall(q).same
                     }),
                     _ => null
                 }
 
                 const excl_param = match {
-                    !list || !simple_mut => false,
+                    !simple_cand => false,
                     prev_dec.is_not_null => prev_dec.excl,
-                    _ => exclusiveMutParam(mut s.memo, {
+                    is_param => exclusiveMutParam(mut s.memo, {
+                        env: item.state.lower.env,
+                        table,
+                        sym,
+                        field_path
+                    }),
+                    _ => exclusiveMutLocal(mut s.memo, {
                         env: item.state.lower.env,
                         table,
                         sym,
@@ -200,9 +199,8 @@ export default function (in: Input): Output {
                 }
 
                 const existing_cows = mc0.is_not_empty ? mc0[0].cows : empty_cows
-
                 const candidate_field: u8[] = match {
-                    list && simple_mut && is_single_field => memberName({
+                    simple_mut && is_single_field => memberName({
                         names: types.field_names,
                         first: types.first[table.types[root.id]],
                         position: table.rhs[parent],
@@ -212,7 +210,7 @@ export default function (in: Input): Output {
                 }
 
                 const already_hoisted = match {
-                    list && simple_mut => existing_cows.some(g => (
+                    simple_mut => existing_cows.some(g => (
                         - g.sym == sym
                         - and bytes.equals(g.field_name, candidate_field)
                     )),
@@ -229,7 +227,7 @@ export default function (in: Input): Output {
                 const ex_owner = has_ext ? ext[0].active_function : no_owner
 
                 const hoist_cow = match {
-                    !list || !simple_mut => false,
+                    !simple_mut => false,
                     prev_dec.is_not_null => prev_dec.hoist,
                     excl_param => false,
                     has_val_origin && is_direct => true,
@@ -245,12 +243,8 @@ export default function (in: Input): Output {
                     })
                 }
 
-                const should_cache = (
-                    - list
-                    - and simple_mut
-                    - and prev_dec.is_null
-                    - and prev_decs.length < 64
-                )
+                const can_cache = prev_dec.is_null && prev_decs.length < 64
+                const should_cache = simple_cand && can_cache
 
                 const cow_lower = match {
                     hoist_cow && !already_hoisted => recordHoistedCow({
@@ -308,12 +302,9 @@ export default function (in: Input): Output {
                 s.offset += 1
             } else {
                 const selected = s.emit.cache.selected
-
                 const in_state = s.emit.lower.flags.state_active
-
                 const is_selected = type_id < selected.length && selected[type_id]
                 const has_unboxed = type_id < in.unboxed.length && in.unboxed[type_id]
-
                 const is_unboxed = in_state && is_selected && has_unboxed
 
                 if (!is_unboxed) {
@@ -339,7 +330,6 @@ export default function (in: Input): Output {
     })
 
     const state = initialize(emitOrigin(target.emit))
-
     const pointer = in.pointer || target.has_index
 
     const result: Node = match {

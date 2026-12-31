@@ -20,22 +20,36 @@ export default function (in: Input): Output {
     const req_count = entryRequestCount(in.program)
     const body = buildEntryBody(in.program)
 
-    const entry_mut_idx = (
-        - in.program.entry_mut_mask.is_not_zero
-        - and body.expressions.kinds.includes(ExpressionKind.Index)
+    const entry_kinds = body.expressions.kinds
+    const has_entry_idx = entry_kinds.includes(ExpressionKind.Index)
+
+    const has_entry_mut_op = (
+        - entry_kinds.includes(ExpressionKind.MutRef)
+        - or entry_kinds.includes(ExpressionKind.MutWrite)
     )
 
-    const inline_fn_mut = (
-        - !in.program.shard_functions
-        - and in.program.functions.mut_masks.some(m => m.is_not_zero)
-    )
+    const entry_local_mut = has_entry_idx && has_entry_mut_op
+    const entry_mut_idx = in.program.entry_mut_mask.is_not_zero && has_entry_idx
+
+    const any_fn_mut = in.program.functions.mut_masks.some(m => m.is_not_zero)
+
+    const any_fn_local = in.program.functions.expressions.some(e => {
+        const has_op = (
+            - e.kinds.includes(ExpressionKind.MutRef)
+            - or e.kinds.includes(ExpressionKind.MutWrite)
+        )
+
+        return e.kinds.includes(ExpressionKind.Index) && has_op
+    })
+
+    const inline_fn_mut = !in.program.shard_functions && (any_fn_mut || any_fn_local)
 
     const raw_emit = initEmit({
         program: in.program,
         function_count: req_count,
         build_caller_index: !in.program.shard_functions,
         caller_target: null,
-        include_mut_env: entry_mut_idx || inline_fn_mut
+        include_mut_env: entry_mut_idx || inline_fn_mut || entry_local_mut
     })
 
     const has_c_exports = match {

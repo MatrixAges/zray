@@ -6,14 +6,17 @@ import { Kind } from "core/type_table/model"
 import body from "../calls/body"
 import { expressionAllocates } from "../uniqueness/order"
 import {
-    minimum_record_fields,
-    maximum_routing_fields,
-    maximum_leaf_expressions,
     maximum_body_expressions,
+    maximum_leaf_expressions,
+    maximum_loop_leaf_expressions,
+    maximum_loop_leaf_iterations,
+    maximum_mut_leaf_expressions,
     maximum_result_fields,
+    maximum_routing_fields,
     maximum_scalar_expressions,
     maximum_scalar_input_fields,
-    maximum_mut_leaf_expressions
+    maximum_thin_wrapper_expressions,
+    minimum_record_fields
 } from "./const"
 import leafType from "./leaf_type"
 import recordResult from "./record_result"
@@ -107,9 +110,12 @@ export default function (in: Input): Output {
         bounded: true,
         cost: in.expressions.kinds.length,
         has_vector: input_leaf.vector || output_leaf.vector,
-        has_alloc: false,
+        has_direct_alloc: false,
+        has_call_alloc: false,
         has_mut: false,
-        has_call: false
+        has_call: false,
+        has_switch: false,
+        iter_count: 0
     }, {
         while: state => (
             - state.bounded
@@ -121,30 +127,42 @@ export default function (in: Input): Output {
 
             state.has_vector = state.has_vector || tag == kind_vector
 
-            const allocates = match {
-                expressionAllocates(in.types, in.expressions, state.index) => true,
-                _ => callAllocates(in.callee_allocates, in.expressions, state.index)
-            }
+            const direct_alloc =
+                expressionAllocates(in.types, in.expressions, state.index)
+            const callee_alloc =
+                callAllocates(in.callee_allocates, in.expressions, state.index)
 
             const is_mut = (
                 - expression == ExpressionKind.MutRef
                 - or expression == ExpressionKind.MutWrite
             )
 
-            state.has_alloc = state.has_alloc || allocates
+            const is_switch = (
+                - expression == ExpressionKind.Match
+                - or expression == ExpressionKind.UnionMatch
+            )
+
+            state.has_direct_alloc = state.has_direct_alloc || direct_alloc
+            state.has_call_alloc = state.has_call_alloc || callee_alloc
             state.has_mut = state.has_mut || is_mut
             state.has_call = state.has_call || expression == ExpressionKind.Call
+            state.has_switch = state.has_switch || is_switch
 
-            state.bounded = (
-                match expression {
-                    ExpressionKind.Iteration => false,
-                    ExpressionKind.Transform => false,
-                    ExpressionKind.Task => false,
-                    ExpressionKind.Parallel => false,
-                    ExpressionKind.MutProject => false,
-                    _ => true
-                }
-            )
+            if (expression == ExpressionKind.Iteration) {
+                state.iter_count += 1
+            }
+
+            const kind_bounded = match expression {
+                ExpressionKind.Transform => false,
+                ExpressionKind.Task => false,
+                ExpressionKind.Parallel => false,
+                ExpressionKind.MutProject => false,
+                _ => true
+            }
+
+            const iter_exceeded = state.iter_count > maximum_loop_leaf_iterations
+
+            state.bounded = kind_bounded && !iter_exceeded
 
             if (expression == ExpressionKind.Object) {
                 const fields: u64 = in.expressions.rhs[state.index]
@@ -160,16 +178,40 @@ export default function (in: Input): Output {
         }
     })
 
-    const large_mut_leaf = in.expressions.kinds.length > maximum_mut_leaf_expressions
+    const expr_len = in.expressions.kinds.length
+    const scalar_output = output_leaf.supported && !output_leaf.list
+    const wide_dispatch = wide && scan.has_switch
 
-    const mut_blocked = (
-        - scan.has_mut
-        - and (scan.has_call || large_mut_leaf)
+    const loop_leaf_ok = (
+        - scan.iter_count.is_not_zero
+        - and wide_dispatch
+        - and !scan.has_call
+        - and !scan.has_direct_alloc
+        - and !scan.has_mut
+        - and scalar_output
+        - and expr_len <= maximum_loop_leaf_expressions
     )
+
+    const iter_blocked = scan.iter_count.is_not_zero && !loop_leaf_ok
+
+    const thin_wrapper = (
+        - scan.iter_count.is_zero
+        - and !scan.has_mut
+        - and expr_len <= maximum_thin_wrapper_expressions
+    )
+
+    const alloc_blocked = (
+        - scan.has_direct_alloc
+        - or (scan.has_call_alloc && !thin_wrapper)
+    )
+
+    const large_mut_leaf = expr_len > maximum_mut_leaf_expressions
+    const mut_blocked = scan.has_mut && (scan.has_call || large_mut_leaf)
 
     const scan_rejected = (
         - !scan.bounded
-        - or scan.has_alloc
+        - or iter_blocked
+        - or alloc_blocked
         - or mut_blocked
     )
 
@@ -179,13 +221,18 @@ export default function (in: Input): Output {
 
     const has_list = input_leaf.list || output_leaf.list
 
-    const small = in.expressions.kinds.length <= (
+    const small = expr_len <= (
         has_list ? maximum_scalar_expressions : maximum_leaf_expressions
     )
 
     const vector_allowed = scan.has_vector && !has_list
 
-    const size_allowed = aggregate || vector_allowed || small
+    const size_allowed = (
+        - aggregate
+        - or vector_allowed
+        - or small
+        - or loop_leaf_ok
+    )
 
     if (!size_allowed) {
         return false

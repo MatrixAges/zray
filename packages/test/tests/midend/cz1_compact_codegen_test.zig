@@ -4170,7 +4170,7 @@ test "KIT-6G: element-only mut parameters emit zx_mut_val_ and cloneChunk hoists
     const source =
         \\export type Pool = { values: u64[], extra: u64[] }
         \\
-        \\export type Input = { src: u64, dst: u64 }
+        \\export type Input = { src: u64, dst: u64, external?: u64[] }
         \\
         \\export type Output = u64
         \\
@@ -4189,7 +4189,8 @@ test "KIT-6G: element-only mut parameters emit zx_mut_val_ and cloneChunk hoists
         \\    scaleInto(mut seeded, 2)
         \\
         \\    const init_extra: u64[] = []
-        \\    const pool0: Pool = { values: seeded, extra: init_extra }
+        \\    const vals0: u64[] = in.external.is_not_null ? in.external : seeded
+        \\    const pool0: Pool = { values: vals0, extra: init_extra }
         \\
         \\    mut pool = pool0
         \\
@@ -4252,6 +4253,7 @@ test "KIT-6G: element-only mut parameters emit zx_mut_val_ and cloneChunk hoists
         \\    try testing.expectEqual(@as(u64, 35), try gen.executeIn(arena.allocator(), .{
         \\        .src = 0,
         \\        .dst = 16,
+        \\        .external = null,
         \\    }));
         \\}
     );
