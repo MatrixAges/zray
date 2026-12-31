@@ -2533,3 +2533,143 @@ test "KIT-6N: swap-remove after pop on push-grown loop slice emits direct elemen
         .len = 3,
     }, null);
 }
+
+fn checkHasInlineCallValue(bundle: *const Bundle) !void {
+    var found = false;
+
+    for (bundle.modules) |mod| {
+        if (contains(mod.source, "pub inline fn callValue(")) {
+            found = true;
+        }
+    }
+
+    try testing.expect(found);
+}
+
+test "KIT-6O: zero-call zero-alloc pointer-rewiring mut leaf helper up to 160 expressions emits pub inline fn callValue" {
+    var tmp = try compileProject(&.{
+        .{
+            .path = "list/model.zx",
+            .source =
+            \\export const none_slot: u32 = 0xffff_ffff
+            \\
+            \\export type Node = { prev: u32, next: u32, active: bool }
+            \\
+            \\export type List = { nodes: Node[], head: u32, tail: u32 }
+            ,
+        },
+        .{
+            .path = "list/move_front.zx",
+            .source =
+            \\import { none_slot } from "./model"
+            \\
+            \\import type { List } from "./model"
+            \\
+            \\export default function moveToFront(mut list: List, slot: u32): bool {
+            \\    const slot_idx: u64 = slot
+            \\
+            \\    if (slot_idx >= list.nodes.length || !list.nodes[slot_idx].active) {
+            \\        return false
+            \\    }
+            \\
+            \\    if (list.head == slot) {
+            \\        return true
+            \\    }
+            \\
+            \\    const prev = list.nodes[slot_idx].prev
+            \\    const next = list.nodes[slot_idx].next
+            \\
+            \\    if (prev != none_slot) {
+            \\        const prev_idx: u64 = prev
+            \\
+            \\        list.nodes[prev_idx].next = next
+            \\    }
+            \\
+            \\    if (next == none_slot) {
+            \\        list.tail = prev
+            \\    } else {
+            \\        const next_idx: u64 = next
+            \\
+            \\        list.nodes[next_idx].prev = prev
+            \\    }
+            \\
+            \\    const old_head = list.head
+            \\
+            \\    list.nodes[slot_idx].prev = none_slot
+            \\    list.nodes[slot_idx].next = old_head
+            \\
+            \\    if (old_head != none_slot) {
+            \\        const old_head_idx: u64 = old_head
+            \\
+            \\        list.nodes[old_head_idx].prev = slot
+            \\    }
+            \\
+            \\    list.head = slot
+            \\
+            \\    return true
+            \\}
+            ,
+        },
+        .{
+            .path = "main.zx",
+            .source =
+            \\import { none_slot } from "./list/model"
+            \\import moveToFront from "./list/move_front"
+            \\
+            \\import type { List, Node } from "./list/model"
+            \\
+            \\export type Input = { first: u32, second: u32 }
+            \\
+            \\export type Output = { head: u32, tail: u32, mid: u32 }
+            \\
+            \\export default function (in: Input): Output {
+            \\    const empty_nodes: Node[] = Array.withCapacity(3)
+            \\
+            \\    const nodes = empty_nodes
+            \\        .appendAssumeCapacity({ prev: none_slot, next: 1, active: true })
+            \\        .appendAssumeCapacity({ prev: 0, next: 2, active: true })
+            \\        .appendAssumeCapacity({ prev: 1, next: none_slot, active: true })
+            \\
+            \\    const list0: List = { nodes, head: 0, tail: 2 }
+            \\    const targets: u32[] = [in.first, in.second]
+            \\
+            \\    return loop({ i: 0, list: list0 }, {
+            \\        while: s => s.i < targets.length,
+            \\        next: s => {
+            \\            const moved = moveToFront(mut s.list, targets[s.i])
+            \\
+            \\            if (!moved) {
+            \\                throw error.InvalidSlot
+            \\            }
+            \\
+            \\            s.i += 1
+            \\        },
+            \\        return: s => {
+            \\            const head_idx: u64 = s.list.head
+            \\
+            \\            return {
+            \\                head: s.list.head,
+            \\                tail: s.list.tail,
+            \\                mid: s.list.nodes[head_idx].next
+            \\            }
+            \\        }
+            \\    })
+            \\}
+            ,
+        },
+    }, checkHasInlineCallValue);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        head: u32,
+        tail: u32,
+        mid: u32,
+    };
+
+    try expectRun(tmp.dir, "{\"first\":2,\"second\":1}", Result{
+        .head = 1,
+        .tail = 0,
+        .mid = 2,
+    }, null);
+}

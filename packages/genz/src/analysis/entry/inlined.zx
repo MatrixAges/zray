@@ -8,6 +8,7 @@ import { expressionAllocates } from "../uniqueness/order"
 import {
     maximum_body_expressions,
     maximum_leaf_expressions,
+    maximum_loop_leaf_calls,
     maximum_loop_leaf_expressions,
     maximum_loop_leaf_iterations,
     maximum_mut_leaf_expressions,
@@ -188,10 +189,15 @@ export default function (in: Input): Output {
     const scalar_output = output_leaf.supported && !output_leaf.list
     const packed_loop_abi = input_kind == Kind.Tuple || (wide && scan.has_switch)
 
+    const loop_calls_ok = (
+        - !scan.has_call_alloc
+        - and scan.call_count <= maximum_loop_leaf_calls
+    )
+
     const loop_leaf_ok = (
         - scan.iter_count.is_not_zero
         - and packed_loop_abi
-        - and !has_call
+        - and loop_calls_ok
         - and !scan.has_direct_alloc
         - and !scan.has_mut
         - and scalar_output

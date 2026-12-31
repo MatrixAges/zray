@@ -1,5 +1,6 @@
 import readBool from "core/column_view/bool"
 import readU32 from "core/column_view/u32"
+import { maximum_body_expressions } from "genz/analysis/entry/const"
 
 import type { Input, Meta, Pending, State } from "./model"
 
@@ -55,7 +56,8 @@ export default function (in: Input): Output {
                     }
 
                     const variant: u8 = has_thread ? base_variant + 4 : base_variant
-                    const small_body = in.functions.expressions[idx].kinds.length <= 192
+                    const expr_len = in.functions.expressions[idx].kinds.length
+                    const small_body = expr_len <= maximum_body_expressions
                     const no_contracts = in.functions.contracts[idx].kinds.is_empty
 
                     const can_inline = (

@@ -5019,3 +5019,165 @@ test "KIT-6N: iteration zx.Arena recycles 8..32 KiB slabs across rewinds without
         \\}
     );
 }
+
+test "KIT-6O: single-function multi-branch wide-record metric loops unbox captured input slices without per-iteration fromSlice" {
+    const source =
+        \\export enum Metric {
+        \\    L1,
+        \\    L2,
+        \\    Cosine
+        \\}
+        \\
+        \\export type Input = {
+        \\    metric: Metric,
+        \\    a: f64[],
+        \\    a_off: u64,
+        \\    b: f64[],
+        \\    b_off: u64,
+        \\    dims: u64
+        \\}
+        \\
+        \\export type Output = f64
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in.metric == Metric.L2) {
+        \\        const a = in.a
+        \\        const b = in.b
+        \\        const span = { a_off: in.a_off, b_off: in.b_off, dims: in.dims }
+        \\
+        \\        return loop({ d: 0, acc: 0.0 }, {
+        \\            while: s => s.d < span.dims,
+        \\            next: s => {
+        \\                const diff = a[span.a_off + s.d] - b[span.b_off + s.d]
+        \\
+        \\                s.acc += diff * diff
+        \\                s.d += 1
+        \\            },
+        \\            return: s => s.acc.sqrt
+        \\        })
+        \\    } else if (in.metric == Metric.L1) {
+        \\        const a = in.a
+        \\        const b = in.b
+        \\        const span = { a_off: in.a_off, b_off: in.b_off, dims: in.dims }
+        \\
+        \\        return loop({ d: 0, acc: 0.0 }, {
+        \\            while: s => s.d < span.dims,
+        \\            next: s => {
+        \\                const diff = a[span.a_off + s.d] - b[span.b_off + s.d]
+        \\
+        \\                s.acc += diff.abs
+        \\                s.d += 1
+        \\            },
+        \\            return: s => s.acc
+        \\        })
+        \\    } else {
+        \\        const a = in.a
+        \\        const b = in.b
+        \\        const span = { a_off: in.a_off, b_off: in.b_off, dims: in.dims }
+        \\
+        \\        const sums = loop({
+        \\            d: 0,
+        \\            dot: 0.0,
+        \\            na: 0.0,
+        \\            nb: 0.0
+        \\        }, {
+        \\            while: s => s.d < span.dims,
+        \\            next: s => {
+        \\                const va = a[span.a_off + s.d]
+        \\                const vb = b[span.b_off + s.d]
+        \\
+        \\                s.dot += va * vb
+        \\                s.na += va * va
+        \\                s.nb += vb * vb
+        \\                s.d += 1
+        \\            },
+        \\            return: s => ({ dot: s.dot, na: s.na, nb: s.nb })
+        \\        })
+        \\
+        \\        if (sums.na.is_zero || sums.nb.is_zero) {
+        \\            return 1.0
+        \\        }
+        \\
+        \\        const denom = sums.na.sqrt * sums.nb.sqrt
+        \\
+        \\        if (denom.is_zero) {
+        \\            return 1.0
+        \\        }
+        \\
+        \\        const raw = sums.dot / denom
+        \\        const hi_clamped = raw > 1.0 ? 1.0 : raw
+        \\        const clamped = hi_clamped < -1.0 ? -1.0 : hi_clamped
+        \\
+        \\        return (2.0 * (1.0 - clamped)).sqrt
+        \\    }
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{ast.source});
+
+    const user = try userCode(ast.source);
+    var while_count: usize = 0;
+    var search: usize = 0;
+
+    while (std.mem.indexOfPos(u8, user, search, "while (")) |start| {
+        const open = std.mem.indexOfScalarPos(u8, user, start, '{') orelse
+            return error.MissingWhileBody;
+
+        var depth: usize = 1;
+        var cursor: usize = open + 1;
+
+        while (cursor < user.len and depth > 0) : (cursor += 1) {
+            if (user[cursor] == '{') {
+                depth += 1;
+            } else if (user[cursor] == '}') {
+                depth -= 1;
+            }
+        }
+
+        try testing.expect(depth == 0);
+        try testing.expect(std.mem.indexOf(u8, user[open..cursor], ".fromSlice(") == null);
+
+        while_count += 1;
+        search = cursor;
+    }
+
+    try testing.expect(while_count >= 3);
+
+    try emitAndRun(source,
+        \\test "single-function multi-branch metric loops compute exact distances without fromSlice" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const a = [_]f64{ 99.0, 0.0, 3.0 };
+        \\    const b = [_]f64{ 4.0, 0.0, 77.0 };
+        \\
+        \\    try testing.expectApproxEqAbs(@as(f64, 5.0), try gen.executeIn(arena.allocator(), .{
+        \\        .metric = .L2,
+        \\        .a = &a,
+        \\        .a_off = 1,
+        \\        .b = &b,
+        \\        .b_off = 0,
+        \\        .dims = 2,
+        \\    }), 1e-12);
+        \\    try testing.expectApproxEqAbs(@as(f64, 7.0), try gen.executeIn(arena.allocator(), .{
+        \\        .metric = .L1,
+        \\        .a = &a,
+        \\        .a_off = 1,
+        \\        .b = &b,
+        \\        .b_off = 0,
+        \\        .dims = 2,
+        \\    }), 1e-12);
+        \\    try testing.expectApproxEqAbs(std.math.sqrt(@as(f64, 2.0)), try gen.executeIn(arena.allocator(), .{
+        \\        .metric = .Cosine,
+        \\        .a = &a,
+        \\        .a_off = 1,
+        \\        .b = &b,
+        \\        .b_off = 0,
+        \\        .dims = 2,
+        \\    }), 1e-12);
+        \\}
+    );
+}

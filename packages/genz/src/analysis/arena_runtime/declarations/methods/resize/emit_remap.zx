@@ -59,17 +59,6 @@ export default function emitRemap(mut s: RuntimeState, sym: Symbols, b: BaseExpr
     })
 
     const inl_count = stmtPos(s) - inl_start
-    const sm_start = stmtPos(s)
-
-    branch(s.context, {
-        condition: b.same_small_class,
-        yes_start: ptr_ret_start,
-        yes_count: ptr_ret_count,
-        no_start: null_start,
-        no_count: null_count
-    })
-
-    const sm_count = stmtPos(s) - sm_start
     const fn_start = stmtPos(s)
 
     branch(s.context, {
@@ -112,8 +101,8 @@ export default function emitRemap(mut s: RuntimeState, sym: Symbols, b: BaseExpr
 
     branch(s.context, {
         condition: b.is_small,
-        yes_start: sm_start,
-        yes_count: sm_count,
+        yes_start: inl_start,
+        yes_count: inl_count,
         no_start: 0,
         no_count: 0
     })

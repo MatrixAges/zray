@@ -1,0 +1,271 @@
+import { binary, builtin, field, identifier, slice } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { slotClass } from "../alloc"
+import headerConst from "../header_const"
+
+import type { Context } from "@/ast/emit"
+import type { Env } from "../../model"
+import type { BaseExprs } from "./base_exprs"
+
+export type TipExprs = {
+    self_cur: u32,
+    self_end: u32,
+    header_expr: u32,
+    raw_expr: u32,
+    base_expr: u32,
+    old_cls_expr: u32,
+    old_slot_expr: u32,
+    new_cls_expr: u32,
+    new_slot_expr: u32,
+    align_mask: u32,
+    masked_addr: u32,
+    bounds_cond: u32,
+    rel_off_expr: u32,
+    fits_cond: u32,
+    new_end: u32,
+    verify_slice: u32,
+    bool_true: u32,
+    can_grow_cond: u32
+}
+
+export default function smallTipExprs(
+    mut ctx: Context,
+    env: Env,
+    b: BaseExprs
+): TipExprs {
+    const sym = env.symbols
+    const mem_addr_id = identifier(ctx, "mem_addr")
+    const chunk_var = identifier(ctx, "chunk")
+    const raw_id = identifier(ctx, "raw")
+    const hdr_id = identifier(ctx, "header")
+    const base_id = identifier(ctx, "base_addr")
+    const old_cls_id = identifier(ctx, "old_cls")
+    const old_slot_id = identifier(ctx, "old_slot_size")
+    const new_cls_id = identifier(ctx, "new_cls")
+    const new_slot_id = identifier(ctx, "new_slot_size")
+    const rel_off_id = identifier(ctx, "rel_off")
+    const align_mask_id = identifier(ctx, "align_mask")
+    const masked_addr_id = identifier(ctx, "masked_addr")
+
+    const self_cur = field(ctx, sym.self_id, "current")
+    const self_end = field(ctx, sym.self_id, "end")
+    const chunk_size = field(ctx, chunk_var, "size")
+
+    const header_expr = headerConst(ctx, sym)
+    const raw_expr = builtin(ctx, B.PtrCast, [chunk_var])
+    const raw_int = builtin(ctx, B.IntFromPtr, [raw_id])
+
+    const base_expr = binary(
+        ctx,
+        O.Add,
+        raw_int,
+        hdr_id
+    )
+
+    const old_slot = slotClass(
+        ctx,
+        sym,
+        { len_id: b.mem_len, align_bytes_id: b.align_bytes_id, cls_id: old_cls_id }
+    )
+
+    const new_slot = slotClass(
+        ctx,
+        sym,
+        { len_id: b.new_len_id, align_bytes_id: b.align_bytes_id, cls_id: new_cls_id }
+    )
+
+    const align_mask = binary(
+        ctx,
+        O.Subtract,
+        sym.chunk_align,
+        sym.one
+    )
+
+    const masked_addr = binary(
+        ctx,
+        O.BitAnd,
+        mem_addr_id,
+        align_mask_id
+    )
+
+    const addr_aligned = binary(
+        ctx,
+        O.Equal,
+        masked_addr_id,
+        sym.zero
+    )
+
+    const addr_ge_base = binary(
+        ctx,
+        O.GreaterEqual,
+        mem_addr_id,
+        base_id
+    )
+
+    const end_ge_old = binary(
+        ctx,
+        O.GreaterEqual,
+        self_end,
+        old_slot_id
+    )
+
+    const aligned_and_base = binary(
+        ctx,
+        O.LogicalAnd,
+        addr_aligned,
+        addr_ge_base
+    )
+
+    const bounds_cond = binary(
+        ctx,
+        O.LogicalAnd,
+        aligned_and_base,
+        end_ge_old
+    )
+
+    const rel_off_expr = binary(
+        ctx,
+        O.Subtract,
+        mem_addr_id,
+        base_id
+    )
+
+    const expected_rel = binary(
+        ctx,
+        O.Subtract,
+        self_end,
+        old_slot_id
+    )
+
+    const is_tip = binary(
+        ctx,
+        O.Equal,
+        rel_off_id,
+        expected_rel
+    )
+
+    const rel_le_size = binary(
+        ctx,
+        O.LessEqual,
+        rel_off_id,
+        chunk_size
+    )
+
+    const chunk_avail = binary(
+        ctx,
+        O.Subtract,
+        chunk_size,
+        rel_off_id
+    )
+
+    const new_fits = binary(
+        ctx,
+        O.LessEqual,
+        new_slot_id,
+        chunk_avail
+    )
+
+    const tip_and_rel = binary(
+        ctx,
+        O.LogicalAnd,
+        is_tip,
+        rel_le_size
+    )
+
+    const fits_cond = binary(
+        ctx,
+        O.LogicalAnd,
+        tip_and_rel,
+        new_fits
+    )
+
+    const new_end = binary(
+        ctx,
+        O.Add,
+        rel_off_id,
+        new_slot_id
+    )
+
+    const old_end = binary(
+        ctx,
+        O.Add,
+        rel_off_id,
+        old_slot_id
+    )
+
+    const verify_lo = binary(
+        ctx,
+        O.Add,
+        hdr_id,
+        old_end
+    )
+
+    const verify_hi = binary(
+        ctx,
+        O.Add,
+        hdr_id,
+        new_end
+    )
+
+    const verify_slice = slice(ctx, { target: raw_id, start: verify_lo, end: verify_hi })
+
+    const bool_true = binary(
+        ctx,
+        O.Equal,
+        sym.zero,
+        sym.zero
+    )
+
+    const len_gt_old = binary(
+        ctx,
+        O.Greater,
+        b.new_len_id,
+        b.mem_len
+    )
+
+    const len_le_small = binary(
+        ctx,
+        O.LessEqual,
+        b.new_len_id,
+        sym.small_max
+    )
+
+    const cache_and_gt = binary(
+        ctx,
+        O.LogicalAnd,
+        env.debug.cache,
+        len_gt_old
+    )
+
+    const can_grow_cond = binary(
+        ctx,
+        O.LogicalAnd,
+        cache_and_gt,
+        len_le_small
+    )
+
+    return {
+        self_cur,
+        self_end,
+        header_expr,
+        raw_expr,
+        base_expr,
+        old_cls_expr: old_slot.cls_expr,
+        old_slot_expr: old_slot.slot_size_expr,
+        new_cls_expr: new_slot.cls_expr,
+        new_slot_expr: new_slot.slot_size_expr,
+        align_mask,
+        masked_addr,
+        bounds_cond,
+        rel_off_expr,
+        fits_cond,
+        new_end,
+        verify_slice,
+        bool_true,
+        can_grow_cond
+    }
+}

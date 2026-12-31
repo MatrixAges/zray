@@ -1860,3 +1860,60 @@ test "MVS-6: ephemeral top-level scalar calls rewind zx_iteration_arena immediat
         \\}
     );
 }
+
+test "KIT-6O: zx.Arena chunk bump-tip realloc and remap grow 64B..4096B in-place without extra allocs or copies" {
+    const main_src =
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [7]
+        \\
+        \\    return xs.length
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, null, "const std = @import(\"std\");\nconst zxc_abi = @import(\"zxc_abi\");\n" ++ counting_allocator_src ++
+        \\test "chunk bump-tip remap grows 64B..4096B in-place" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var arena = zxc_abi.zx.Arena.init(counting.allocator());
+        \\        defer arena.deinit();
+        \\        const alloc = arena.allocator();
+        \\
+        \\        const hold = try alloc.alloc(u8, 1024);
+        \\        @memset(hold, 0x11);
+        \\        const prime = try alloc.alloc(u8, 4096);
+        \\        @memset(prime, 0x22);
+        \\        const pad = try alloc.alloc(u8, 64);
+        \\        @memset(pad, 0x33);
+        \\
+        \\        var buf = try alloc.alignedAlloc(u8, comptime std.mem.Alignment.fromByteUnits(64), 64);
+        \\        buf[0] = 0x5a;
+        \\        buf[63] = 0xa5;
+        \\        const orig_addr = @intFromPtr(buf.ptr);
+        \\        const allocs_after_chunk = counting.alloc_count;
+        \\
+        \\        for ([_]usize{ 128, 256, 512, 1024, 2048, 4096 }) |next_len| {
+        \\            const grown = alloc.remap(buf, next_len) orelse return error.TestUnexpectedResult;
+        \\            try std.testing.expectEqual(orig_addr, @intFromPtr(grown.ptr));
+        \\            try std.testing.expectEqual(@as(u8, 0x5a), grown[0]);
+        \\            try std.testing.expectEqual(@as(u8, 0xa5), grown[63]);
+        \\            grown[next_len - 1] = 0x7e;
+        \\            buf = @alignCast(grown);
+        \\        }
+        \\
+        \\        try std.testing.expectEqual(allocs_after_chunk, counting.alloc_count);
+        \\        try std.testing.expectEqual(@as(u8, 0x7e), buf[4095]);
+        \\        alloc.free(buf);
+        \\        alloc.free(pad);
+        \\        alloc.free(prime);
+        \\        alloc.free(hold);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}
