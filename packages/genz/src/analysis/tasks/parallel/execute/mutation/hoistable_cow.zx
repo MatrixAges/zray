@@ -26,7 +26,9 @@ export type Input = {
     sym: u32,
     field_pos?: u32,
     control?: Control,
-    functions?: Functions
+    functions?: Functions,
+    allow_single_write?: bool,
+    allow_zero_writes?: bool
 }
 
 export type Output = bool
@@ -82,11 +84,19 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    if (!res.ok || res.writes.is_zero) {
+    if (!res.ok) {
         return false
     }
 
-    if (res.writes >= 2) {
+    if (in.allow_zero_writes.or_false) {
+        return true
+    }
+
+    if (res.writes.is_zero) {
+        return false
+    }
+
+    if (in.allow_single_write.or_false || res.writes >= 2) {
         return true
     }
 
@@ -125,12 +135,35 @@ function scanBody(
         ]
     }
 
-    const empty_b: bool[] = []
+    const has_any_mut = (
+        - kinds.includes(ExpressionKind.MutRef)
+        - or kinds.includes(ExpressionKind.MutWrite)
+        - or kinds.includes(ExpressionKind.MutProject)
+    )
 
-    const skipped = match {
-        kinds.includes(ExpressionKind.MutRef) => markSkipped(table, n),
-        _ => empty_b
+    if (!has_any_mut) {
+        return [
+            true,
+            0,
+            work.value,
+            work.part,
+            zero
+        ]
     }
+
+    const summary = cowCall(CowQuery.BuildSummary({ table })).summary
+
+    if (summary.is_null) {
+        return [
+            false,
+            0,
+            work.value,
+            work.part,
+            zero
+        ]
+    }
+
+    const { skipped, call_rows } = summary
 
     const res = loop({
         row: 0,
@@ -180,6 +213,7 @@ function scanBody(
                         const hit = cowCall(CowQuery.ResolveCall({
                             table,
                             functions,
+                            call_rows,
                             ref_row: integers.narrow(s.row),
                             inner: raw,
                             sym,
@@ -229,7 +263,11 @@ function peelToIndex(table: Expressions, id: u32): u32? {
         return: s => s.cur
     })
 
-    return table.kinds[res] == ExpressionKind.Index ? res : null
+    if (table.kinds[res] == ExpressionKind.Index) {
+        return res
+    }
+
+    return null
 }
 
 function matches(table: Expressions, raw_id: u32, spec: [u32, u32?, bool]): bool {
@@ -314,33 +352,4 @@ function isExclusiveRhs(
     }
 
     return preserves && matches(table, table.extra[first + 1], [sym, field_pos, false])
-}
-
-function markSkipped(table: Expressions, n: u64): bool[] {
-    const flags: bool[] = Array.filled(n, false)
-
-    return loop({ r: 0, flags }, {
-        while: s => s.r < n,
-        next: s => {
-            const k = table.kinds[s.r]
-            const lhs = table.lhs[s.r]
-
-            const hit = match k {
-                ExpressionKind.Index => true,
-                ExpressionKind.MutWrite => true,
-                ExpressionKind.Field => true,
-                ExpressionKind.TupleField => true,
-                _ => false
-            }
-
-            const is_ref_lhs = lhs < n && table.kinds[lhs] == ExpressionKind.MutRef
-
-            if (hit && is_ref_lhs) {
-                s.flags[lhs] = true
-            }
-
-            s.r += 1
-        },
-        return: s => s.flags
-    })
 }

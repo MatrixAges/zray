@@ -284,10 +284,11 @@ export default function (in: Input): Output {
                             s.valid = false
                         }
                     } else {
+                        const is_list_op = e_kind == ExpressionKind.ListOperation
                         const is_leaf_list = (
                             - slot.is_zero
                             - and row < table.types.length
-                            - and isListType(in.types, table.types[row])
+                            - and (is_list_op || isListType(in.types, table.types[row]))
                         )
 
                         if (is_leaf_list) {

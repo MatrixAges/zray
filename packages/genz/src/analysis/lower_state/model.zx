@@ -1,4 +1,5 @@
 import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
 import type { Index as MemberIndex } from "core/integer/index/model"
 import type { Table as AuxiliaryTable } from "@ast/declarations/table"
@@ -111,7 +112,11 @@ export type ProgramEnv = {
     has_construct: bool,
     caller_index?: CallerIndex,
     functions?: Functions,
-    active_control?: Control
+    active_control?: Control,
+    active_function?: u32,
+    internal_functions?: bool[],
+    entry_expressions?: Expressions,
+    entry_control?: Control
 }
 
 export type LowerState = {

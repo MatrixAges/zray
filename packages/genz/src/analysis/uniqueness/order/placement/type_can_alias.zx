@@ -1,29 +1,9 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
-import {
-    kind_aligned_slice,
-    kind_atomic,
-    kind_enumeration,
-    kind_error_set,
-    kind_fixed_array,
-    kind_list,
-    kind_map,
-    kind_native_reference,
-    kind_object,
-    kind_optional,
-    kind_page_region,
-    kind_scalar,
-    kind_set,
-    kind_tagged_union,
-    kind_tuple,
-    kind_vector,
-    scalar_string,
-    scalar_u8
-} from "core/type_table/const"
+import { kind_list, kind_scalar, scalar_u8 } from "core/type_table/const"
+
+import { reaches } from "@/analysis/types/reachability"
 
 import type { Table } from "core/type_table/model"
-
-export type Queue = { ok: bool, queue: u32[], visited: u32[] }
 
 export type Input = { types: Table, ret_type: u32, root_list_type: u32 }
 
@@ -42,92 +22,13 @@ export default function (in: Input): Output {
         - and types.first[r_elem] == scalar_u8
     )
 
-    const init_q: Queue = { ok: true, queue: [ret_type], visited: [ret_type] }
+    const aligned_elem: u32? = r_list ? types.first[ru] : null
 
-    return loop({ q: init_q, cursor: 0 }, {
-        while: s => s.q.ok && s.cursor < s.q.queue.length,
-        next: s => {
-            const t = s.q.queue[s.cursor]
-            const tu: u64 = t
-
-            s.cursor += 1
-            if (tu < types.kinds.length) {
-                const tk = types.kinds[tu]
-                const first: u64 = types.first[tu]
-                const second: u64 = types.second[tu]
-                const is_str = tk == kind_scalar && first == scalar_string
-                const hit = t == root_list_type || (r_u8 && is_str)
-
-                if (hit) {
-                    s.q.ok = false
-                } else {
-                    const cls: u8 = match tk {
-                        kind_scalar => 0,
-                        kind_enumeration => 0,
-                        kind_error_set => 0,
-                        kind_native_reference => 0,
-                        kind_vector => 0,
-                        kind_atomic => 0,
-                        kind_page_region => 0,
-                        kind_optional => 1,
-                        kind_list => 1,
-                        kind_fixed_array => 1,
-                        kind_set => 1,
-                        kind_map => 2,
-                        kind_object => 3,
-                        kind_tuple => 4,
-                        kind_tagged_union => 5,
-                        kind_aligned_slice => 6,
-                        _ => 7
-                    }
-                    const bad_aligned = cls == 6 && r_list && first == r_elem
-
-                    if (cls == 7 || bad_aligned) {
-                        s.q.ok = false
-                    } else if (cls >= 1 && cls <= 5) {
-                        const is_small = cls == 1 || cls == 2
-                        const items: u32[] = match cls {
-                            1 => [integers.narrow(first)],
-                            2 => [integers.narrow(first), integers.narrow(second)],
-                            4 => types.children,
-                            _ => types.field_types
-                        }
-                        const off = is_small ? 0 : first
-                        const cnt = is_small ? items.length : second
-
-                        s.q = pushTypes(s.q, items, [off, cnt, cls == 5 ? 1 : 0])
-                    }
-                }
-            }
-        },
-        return: s => !s.q.ok
-    })
-}
-
-function pushTypes(q: Queue, items: u32[], span: [u64, u64, u64]): Queue {
-    const [first, count, skip_zero] = span
-
-    if (first > items.length || count > items.length - first) {
-        return { ok: false, queue: q.queue, visited: q.visited }
-    }
-
-    return loop({ i: 0, q }, {
-        while: s => s.q.ok && s.i < count,
-        next: s => {
-            const id = items[first + s.i]
-            const take = skip_zero.is_zero || (id.is_not_zero && id != max_u32)
-
-            if (take && !s.q.visited.includes(id)) {
-                if (s.q.visited.length >= 64) {
-                    s.q.ok = false
-                } else {
-                    s.q.visited = s.q.visited.push(id).value
-                    s.q.queue = s.q.queue.push(id).value
-                }
-            }
-
-            s.i += 1
-        },
-        return: s => s.q
+    return reaches({
+        types,
+        root: ret_type,
+        target: root_list_type,
+        match_u8_string: r_u8,
+        match_aligned_elem: aligned_elem
     })
 }

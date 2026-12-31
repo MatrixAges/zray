@@ -4434,3 +4434,118 @@ test "KIT-6G: counted loops hoist bounds checks on length-invariant loop-state s
         \\}
     );
 }
+
+test "KIT-6H: multi-step swap loop after conditional push/with reuses slice buffer directly without zx.duplicate" {
+    const source =
+        \\export type Input = { values: u64[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const hits: u64[] = []
+        \\
+        \\    const top = loop({ idx: 0, hits }, {
+        \\        while: s => s.idx < in.values.length,
+        \\        next: s => {
+        \\            const val = in.values[s.idx]
+        \\            const next = s.hits.length < 4 ? s.hits.push(val).value : s.hits.with(3, val)
+        \\            const sorted = loop({ i: next.length - 1, arr: next }, {
+        \\                while: r => r.i > 0 && r.arr[r.i] < r.arr[r.i - 1],
+        \\                next: r => {
+        \\                    const tmp = r.arr[r.i]
+        \\                    r.arr[r.i] = r.arr[r.i - 1]
+        \\                    r.arr[r.i - 1] = tmp
+        \\                    r.i -= 1
+        \\                },
+        \\                return: r => r.arr
+        \\            })
+        \\
+        \\            s.hits = sorted
+        \\            s.idx += 1
+        \\        },
+        \\        return: s => s.hits
+        \\    })
+        \\
+        \\    return loop({ i: 0, sum: 0 }, {
+        \\        while: s => s.i < top.length,
+        \\        next: s => {
+        \\            s.sum += top[s.i] * (s.i + 1)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    errdefer std.debug.print("generated executeIn:\n{s}\n", .{body});
+
+    try testing.expect(std.mem.indexOf(u8, body, "zx.duplicate") == null);
+
+    try emitAndRun(source,
+        \\test "conditional push/with swap loop maintains sorted top-k buffer in place" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const values = [_]u64{ 40, 10, 30, 20, 5, 15 };
+        \\
+        \\    try testing.expectEqual(@as(u64, 150), try gen.executeIn(arena.allocator(), .{
+        \\        .values = &values,
+        \\    }));
+        \\}
+    );
+}
+
+test "KIT-6H: internal mut helpers called exclusively with Array.filled struct fields omit reserveExclusive" {
+    const source =
+        \\export type Tree = { sum: i64[], lazy: i64[] }
+        \\
+        \\export type Input = { idx: u64, delta: i64 }
+        \\
+        \\export type Output = i64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const sum: i64[] = Array.filled(8, 0)
+        \\    const lazy: i64[] = Array.filled(8, 0)
+        \\    const tree: Tree = { sum, lazy }
+        \\
+        \\    pushNode(mut tree, in.idx, in.delta)
+        \\
+        \\    return tree.sum[in.idx * 2] + tree.sum[in.idx * 2 + 1] + tree.lazy[in.idx * 2]
+        \\}
+        \\
+        \\function pushNode(mut t: Tree, idx: u64, v: i64): void {
+        \\    applyLeaf(t, idx * 2, v)
+        \\    applyLeaf(t, idx * 2 + 1, v)
+        \\}
+        \\
+        \\function applyLeaf(mut t: Tree, idx: u64, v: i64): void {
+        \\    t.sum[idx] += v
+        \\    t.lazy[idx] = v
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{ast.source});
+
+    try testing.expect(std.mem.indexOf(u8, ast.source, "zx.reserveExclusive") == null);
+
+    try emitAndRun(source,
+        \\test "internal mut helpers on Array.filled struct fields update in place without reserveExclusive" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try testing.expectEqual(@as(i64, 21), try gen.executeIn(arena.allocator(), .{
+        \\        .idx = 2,
+        \\        .delta = 7,
+        \\    }));
+        \\}
+    );
+}

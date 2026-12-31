@@ -1,4 +1,5 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import { unaryOperator } from "core/expression_table/decode"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -56,6 +57,13 @@ export default function (in: Input): Output {
 
         if (kind(in.types.kinds[type_idx]) != Kind.List) {
             return false
+        }
+
+        if (
+            - k0 == ExpressionKind.Unary
+            - and unaryOperator(in.table.rhs[row0]) == UnaryOperator.Copy
+        ) {
+            return true
         }
 
         const source = heapSource([

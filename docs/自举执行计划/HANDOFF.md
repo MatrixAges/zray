@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-708.md](waves/wave-708.md)：完成 `KIT-6G` + `DX-118`（`mut T[]` 寄存器别名 + 归纳 `hoistable_cow`、栈上动态列表字面量 + 闭合 `Set<K>` 迭代区域收口、嵌套 `Scope`/多步状态切片 preheader 越界外提、`run_kit_bench.py` `RSS/B` 自动统计；`15.75 MiB`、`smoke_stage1=12.52s/274MB PASS`、**44/44** 规则单测、**84/84** `test-cz1`、**7/7** kit 单测与 **37/37** 基准全绿，**`rss_over_1.50x=0 []` 实测真正清零**，`inverted_index_gallop` `2.78 MiB` `1.20× B`、`graph_csr_algos` `0.225 ms`、`matrix_ikj_mul` `1.02× Z`）。
+- [wave-709.md](waves/wave-709.md)：完成 `DX-119`（`[x]`）+ `KIT-6H`（统一 `types/reachability/reaches.zx` `fail-closed` 类型图 BFS 与 `bounds/unwrap_scopes.zx` 带 `limit` 别名剥壳、按需 `hoistable_cow_call` 索引与一般性 `elem_only_mut` 判据、跨函数独占 `mut` 形参 `reserveExclusive` 消除、多步/条件 `carried_slot` + `heap` 溯源 `direct` 原地写；`15.78 MiB`、`smoke_stage1=13.06s/273MB (-1MB) PASS`、**44/44** 规则单测、**86/86** `test-cz1`、**7/7** kit 单测与 **37/37** 基准全绿，`rss_over_1.50x=0 []`，`persistent_stack_share` `0.174 ms` `-49.6%`、`matrix_ikj_mul` `0.965 ms` `0.98× Z`、`persistent_map_hamt` `1.02× Z`、`fenwick_prefix` `1.05× Z`）。
 
 ## Next Queue
 
-1. **`DX-119` + `KIT-6H`（`plan-709.md`）**：统一复用 `types/reachability` `fail-closed` 类型图 BFS 与 `bounds/unwrap_scopes` 别名剥壳、为 `hoistable_cow_call` 建单次调用点索引回落 `emit` 耗时、澄清/消除 `hasInlineMultiply` 启发式，并继续从第一性原理收敛剩余 `lat_over_1.06x` 延迟项。
+1. **`KIT-6I`（`plan-710.md`）**：导出并定位剩余 `KIT-6` `> 1.06x` 热点（如 `segment_tree_lazy`、`vp_tree_metric`、`interval_tree_stab`、`fuzzy_map_myers`、`persistent_stack_share`/`history_time_travel`/`persistent_vec_trie`、`graph_csr_algos`），从第一性原理在 `packages/compiler` 与 `packages/genz` 继续消除跨包单态化小函数内联/死 `Allocator`/小值句柄与切片循环阻碍。
 2. **`KIT-7` / `GS-1..4` / `DX-97..101, DX-105, DX-107..110, DX-112` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

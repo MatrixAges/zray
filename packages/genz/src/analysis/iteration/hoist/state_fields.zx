@@ -132,10 +132,13 @@ export default function (in: Input): Output {
                     val.is_null => is_step,
                     _ => isInvFieldVal(
                         expressions,
-                        aliases.slice(0, resolved.limit),
-                        val,
-                        env.step_sym,
-                        s.fp
+                        aliases,
+                        {
+                            limit: resolved.limit,
+                            val,
+                            step_sym: env.step_sym,
+                            fp: s.fp
+                        }
                     )
                 }
 
@@ -161,13 +164,17 @@ export default function (in: Input): Output {
 function isInvFieldVal(
     expressions: Expressions,
     aliases: Alias[],
-    val: u32,
-    step_sym: u32,
-    fp: u32
+    spec: {
+        limit: u64,
+        val: u32,
+        step_sym: u32,
+        fp: u32
+    }
 ): bool {
     return loop({
-        cur: val,
+        cur: spec.val,
         cur_aliases: aliases,
+        cur_limit: spec.limit,
         steps: 0,
         ok: false,
         done: false
@@ -178,12 +185,13 @@ function isInvFieldVal(
                 expressions,
                 aliases: s.cur_aliases,
                 start: s.cur,
+                limit: s.cur_limit,
                 extended: true
             })
 
             const is_field = (
                 - expressions.kinds[u.id] == ExpressionKind.Field
-                - and expressions.rhs[u.id] == fp
+                - and expressions.rhs[u.id] == spec.fp
             )
 
             if (!is_field) {
@@ -193,18 +201,19 @@ function isInvFieldVal(
                     expressions,
                     aliases: u.aliases,
                     raw_owner: expressions.lhs[u.id],
-                    limit: u.aliases.length,
-                    field_pos: fp
+                    limit: u.limit,
+                    field_pos: spec.fp
                 })
 
                 if (base.value.is_not_null) {
                     s.cur = base.value
-                    s.cur_aliases = u.aliases.slice(0, base.limit)
+                    s.cur_aliases = u.aliases
+                    s.cur_limit = base.limit
                     s.steps += 1
                 } else {
                     s.ok = (
                         - expressions.kinds[base.owner] == ExpressionKind.Reference
-                        - and expressions.lhs[base.owner] == step_sym
+                        - and expressions.lhs[base.owner] == spec.step_sym
                     )
                     s.done = true
                 }

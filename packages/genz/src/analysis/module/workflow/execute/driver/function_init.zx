@@ -35,16 +35,34 @@ export default function (in: Input): Output {
         - and in.program.internal_functions[fn_idx]
     )
 
-    const needs_caller = (
+    const has_mut = (
+        - fn_idx < fns.mut_masks.length
+        - and fns.mut_masks[fn_idx].is_not_zero
+    )
+
+    const mut_index = (
+        - is_internal
+        - and has_mut
+        - and fns.expressions[fn_idx].kinds.includes(ExpressionKind.Index)
+    )
+
+    const bounds_hit = (
         - is_internal
         - and hasBoundsCandidate(fns.expressions[fn_idx], types)
     )
+
+    const needs_caller = mut_index || bounds_hit
+
+    const caller_target: u32? = match {
+        mut_index => null,
+        _ => in.id
+    }
 
     const emit = initEmit({
         program: in.program,
         function_count: 0,
         build_caller_index: needs_caller,
-        caller_target: in.id
+        caller_target
     })
 
     return {

@@ -29,13 +29,20 @@ export default function (in: Input): Output {
     const defs = body.facts.definitions
     const owner: u32? = null
     const repeated = body.facts.nodes.repeated[target]
+    const pending: { node: u32, slot: u32, depth: u32 }[] = []
+    const max_conditional_depth: u32 = 4
+    const zero_u32: u32 = 0
 
     return loop({
         node: target,
         slot,
+        depth: zero_u32,
         linear: true,
         updated: false,
         owner,
+        owner_slot: zero_u32,
+        pending,
+        failed: false,
         active: true,
         steps: 0
     }, {
@@ -53,6 +60,7 @@ export default function (in: Input): Output {
                 })
 
                 if (part.is_null) {
+                    s.failed = true
                     s.active = false
                 } else {
                     s.node = part.node
@@ -62,10 +70,16 @@ export default function (in: Input): Output {
                 const part = aggregate({ body, node: s.node, slot: s.slot })
 
                 if (part.is_null) {
+                    s.failed = true
                     s.active = false
                 } else {
+                    const same_region = (
+                        - entry
+                        - or body.facts.nodes.repeated[s.node] == repeated
+                    )
+
                     s.linear = match {
-                        !(s.linear && entry) => false,
+                        !(s.linear && same_region) => false,
                         _ => usage({
                             body,
                             root: integers.narrow(body.symbols + s.node),
@@ -77,6 +91,43 @@ export default function (in: Input): Output {
                     s.node = part.node
                     s.slot = part.slot
                 }
+            } else if (tag == ExpressionKind.Scope) {
+                s.linear = match {
+                    !s.linear => false,
+                    _ => usage({
+                        body,
+                        root: integers.narrow(body.symbols + s.node),
+                        slot: s.slot,
+                        observe: false
+                    })
+                }
+
+                s.node = table.extra[lhs]
+            } else if (tag == ExpressionKind.Conditional) {
+                if (s.depth >= max_conditional_depth) {
+                    s.failed = true
+                    s.active = false
+                } else {
+                    s.linear = match {
+                        !s.linear => false,
+                        _ => usage({
+                            body,
+                            root: integers.narrow(body.symbols + s.node),
+                            slot: s.slot,
+                            observe: false
+                        })
+                    }
+
+                    const next_depth = s.depth + 1
+
+                    s.pending = s.pending.push({
+                        node: table.extra[lhs + 1],
+                        slot: s.slot,
+                        depth: next_depth
+                    }).value
+                    s.node = table.extra[lhs]
+                    s.depth = next_depth
+                }
             } else if (
                 - tag == ExpressionKind.ListOperation
                 - or tag == ExpressionKind.ListUpdate
@@ -85,6 +136,7 @@ export default function (in: Input): Output {
                 const preserves = update || preservesBuffer(table.extra[lhs])
 
                 if (s.slot != buffer_slot || !preserves) {
+                    s.failed = true
                     s.active = false
                 } else {
                     s.linear = match {
@@ -119,31 +171,61 @@ export default function (in: Input): Output {
                     s.node = defs.value[lhs]
                 } else {
                     const loop_id = defs.value[lhs]
-
-                    if (
+                    const is_carried = (
                         - definition == Definition.Carried
                         - and table.kinds[loop_id] == ExpressionKind.Iteration
-                    ) {
+                    )
+
+                    if (!is_carried) {
+                        s.failed = true
+                        s.active = false
+                    } else if (s.owner.is_null) {
                         s.owner = loop_id
-                        s.linear = s.linear && defs.repeated[lhs] == repeated
+                        s.owner_slot = s.slot
+                    } else if (s.owner != loop_id || s.owner_slot != s.slot) {
+                        s.failed = true
+                        s.active = false
                     }
 
-                    s.active = false
+                    if (s.active) {
+                        s.linear = s.linear && defs.repeated[lhs] == repeated
+
+                        if (s.pending.is_empty) {
+                            s.active = false
+                        } else {
+                            const [rest, next_branch] = s.pending.pop()
+                            s.pending = rest
+
+                            if (next_branch.is_null) {
+                                s.active = false
+                            } else {
+                                s.node = next_branch.node
+                                s.slot = next_branch.slot
+                                s.depth = next_branch.depth
+                                s.steps = 0
+                            }
+                        }
+                    }
                 }
             } else {
+                s.failed = true
                 s.active = false
             }
 
             s.steps += 1
         },
-        return: s => match {
-            s.owner.is_not_null => {
-                owner: s.owner,
-                slot: s.slot,
-                linear: s.linear,
-                updated: s.updated
-            },
-            _ => null
+        return: s => {
+            const valid = !s.failed && !s.active && s.pending.is_empty
+
+            return match {
+                valid && s.owner.is_not_null => {
+                    owner: s.owner,
+                    slot: s.owner_slot,
+                    linear: s.linear,
+                    updated: s.updated
+                },
+                _ => null
+            }
         }
     })
 }

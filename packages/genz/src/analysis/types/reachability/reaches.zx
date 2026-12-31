@@ -1,0 +1,126 @@
+import { max_u32 } from "core/const"
+import { kind_type_template, scalar_string } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import aggregate from "./aggregate"
+import children from "./children"
+import unary from "./unary"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    types: Table,
+    root: u32,
+    target?: u32,
+    match_u8_string?: bool,
+    match_aligned_elem?: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { types, target } = in
+
+    const aligned_elem = in.match_aligned_elem
+    const match_str = in.match_u8_string.or_false
+    const empty: u32[] = []
+
+    return loop({
+        queue: [in.root],
+        visited: [in.root],
+        cursor: 0,
+        items: empty,
+        pos: 0,
+        end: 0,
+        skip_unit: false,
+        hit: false
+    }, {
+        while: s => (
+            - !s.hit
+            - and (s.pos < s.end || s.cursor < s.queue.length)
+        ),
+        next: s => {
+            if (s.pos < s.end) {
+                const id = s.items[s.pos]
+                const skip = s.skip_unit && (id.is_zero || id == max_u32)
+
+                s.pos += 1
+
+                if (!skip && !s.visited.includes(id)) {
+                    if (s.visited.length >= 64) {
+                        s.hit = true
+                    } else {
+                        s.visited = s.visited.push(id).value
+                        s.queue = s.queue.push(id).value
+                    }
+                }
+            } else {
+                const t = s.queue[s.cursor]
+                const tu: u64 = t
+
+                s.cursor += 1
+
+                if (target.is_not_null && t == target) {
+                    s.hit = true
+                } else if (tu >= types.kinds.length) {
+                    s.hit = true
+                } else {
+                    const raw = types.kinds[tu]
+                    const form = kind(raw)
+                    const str_hit = match_str && form == Kind.Scalar
+
+                    if (raw > kind_type_template) {
+                        s.hit = true
+                    } else if (str_hit && types.first[tu] == scalar_string) {
+                        s.hit = true
+                    } else if (form == Kind.AlignedSlice) {
+                        if (aligned_elem.is_not_null && types.first[tu] == aligned_elem) {
+                            s.hit = true
+                        }
+                    } else if (form == Kind.Map) {
+                        s.items = [
+                            types.first[tu],
+                            types.second[tu]
+                        ]
+                        s.pos = 0
+                        s.end = 2
+                        s.skip_unit = false
+                    } else if (unary(form) || aggregate(form)) {
+                        const range = children({ types, row: tu, form })
+                        const bad_range = (
+                            - range.first > range.items.length
+                            - or range.end < range.first
+                            - or range.end > range.items.length
+                        )
+
+                        if (bad_range) {
+                            s.hit = true
+                        } else {
+                            s.items = range.items
+                            s.pos = range.first
+                            s.end = range.end
+                            s.skip_unit = form == Kind.TaggedUnion
+                        }
+                    } else if (!isLeafKind(form)) {
+                        s.hit = true
+                    }
+                }
+            }
+        },
+        return: s => s.hit
+    })
+}
+
+function isLeafKind(form: Kind): bool {
+    return match form {
+        Kind.Scalar => true,
+        Kind.Enumeration => true,
+        Kind.ErrorSet => true,
+        Kind.NativeReference => true,
+        Kind.Vector => true,
+        Kind.Atomic => true,
+        Kind.PageRegion => true,
+        _ => false
+    }
+}

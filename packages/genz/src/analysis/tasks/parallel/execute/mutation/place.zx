@@ -8,6 +8,7 @@ import { address, dereference, field, identifier, initialize } from "@/ast/conte
 import { emitOrigin, publishContext } from "@lower_state/emit"
 import { materializeType } from "@state_analysis/elements"
 
+import exclusiveMutParam from "./exclusive_mut_param"
 import hoistableCow from "./hoistable_cow"
 import indexAddress from "./index_address"
 
@@ -159,6 +160,16 @@ export default function (in: Input): Output {
                     _ => null
                 }
 
+                const excl_param = match {
+                    list && simple_mut => exclusiveMutParam({
+                        env: item.state.lower.env,
+                        table,
+                        sym,
+                        field_pos
+                    }),
+                    _ => false
+                }
+
                 const existing_cows = item.state.lower.placement.hoisted_cows
 
                 const candidate_field: u8[] = match {
@@ -181,6 +192,7 @@ export default function (in: Input): Output {
 
                 const hoist_cow = match {
                     !list || !simple_mut => false,
+                    excl_param => false,
                     has_val_origin && is_direct => true,
                     already_hoisted => true,
                     _ => hoistableCow({
@@ -188,7 +200,9 @@ export default function (in: Input): Output {
                         sym,
                         field_pos,
                         control: item.state.lower.env.active_control,
-                        functions: item.state.lower.env.functions
+                        functions: item.state.lower.env.functions,
+                        allow_single_write:
+                            item.state.lower.env.active_function.is_not_null
                     })
                 }
 
@@ -216,13 +230,14 @@ export default function (in: Input): Output {
                     element: list ? item.id : null,
                     entry: match { parent == root.id => shadow, _ => [] },
                     shared: item.state.lower.flags.shared_types,
-                    skip_reserve: hoist_cow
+                    skip_reserve: excl_param || hoist_cow
                 })
 
                 s.emit = publishContext({ emit: elem_emit, context: elem.state })
+                const needs_alloc = list && !excl_param
                 s.emit.lower.flags.uses_allocator = (
                     - s.emit.lower.flags.uses_allocator
-                    - or list
+                    - or needs_alloc
                 )
                 s.value = elem.id
                 s.indirect = true

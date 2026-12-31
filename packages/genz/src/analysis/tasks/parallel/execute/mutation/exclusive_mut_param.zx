@@ -1,0 +1,355 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import { mut_max_params, mut_multi_param_bit } from "core/function_table/const"
+
+import { unwrapMutRef } from "@/analysis/ir"
+import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
+
+import exclusiveMutBirth from "./exclusive_mut_birth"
+import hoistableCow from "./hoistable_cow"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { ProgramEnv } from "@/analysis/lower_state"
+import type { Graph } from "./exclusive_mut_birth_step"
+
+export type Input = {
+    env: ProgramEnv,
+    table: Expressions,
+    sym: u32,
+    field_pos?: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { env, table, sym, field_pos } = in
+
+    const ok_env = env.active_function.is_not_null && env.active_control.is_not_null
+    const ok_fns = env.functions.is_not_null && env.internal_functions.is_not_null
+    const ok_idx = env.caller_index.is_not_null && env.caller_index.single_target.is_null
+    const ready0 = ok_env && ok_fns && ok_idx
+
+    if (!ready0) {
+        return false
+    }
+
+    const fn_id = env.active_function
+    const fns = env.functions
+    const c_idx = env.caller_index
+    const internal = env.internal_functions
+    const p0 = symToParam(fns, [table, env.active_control], [fn_id, sym])
+
+    if (p0.is_null) {
+        return false
+    }
+
+    const hoisted = hoistableCow({
+        table,
+        sym,
+        field_pos,
+        control: env.active_control,
+        functions: fns,
+        allow_single_write: true
+    })
+
+    if (!hoisted) {
+        return false
+    }
+
+    const start: [u32, u32, u32?] = [fn_id, p0, field_pos]
+    const entry: [Expressions?, Control?] = [env.entry_expressions, env.entry_control]
+    const g: Graph = [fns, entry]
+
+    return loop({ work: [start], visited: [start], ok: true }, {
+        while: s => s.ok && s.work.is_not_empty,
+        next: s => {
+            const w = s.work[s.work.length - 1]
+            const wi: u64 = w.first
+
+            s.work = s.work.pop().value
+
+            const ok_fn = (
+                - wi < internal.length
+                - and internal[wi]
+                - and wi < fns.externals.length
+            )
+
+            const ok_ci = wi < c_idx.entry_calls.length && wi + 1 < c_idx.offsets.length
+            const has_entry = ok_ci && c_idx.entry_calls[wi]
+            const es: u64 = ok_ci ? c_idx.offsets[wi] : 0
+            const ee: u64 = ok_ci ? c_idx.offsets[wi + 1] : 0
+            const need_entry = has_entry && entry.value.is_null
+            const has_caller = has_entry || es < ee
+            const live = ok_fn && ok_ci && fns.externals[wi].is_null
+            const ready = live && has_caller && !need_entry
+
+            const empty_w: [u32, u32, u32?][] = []
+            const sr = match {
+                ready => checkSite(g, w, w.first),
+                _ => [false, 0, empty_w]
+            }
+
+            const er = match {
+                !ready || !sr.first => [false, 0, empty_w],
+                has_entry => checkSite(g, w, null),
+                _ => [true, 1, empty_w]
+            }
+
+            if (!er.first || er.second.is_zero) {
+                s.ok = false
+            } else {
+                const res = loop({
+                    ci: es,
+                    ok: sr.first,
+                    work: s.work,
+                    visited: s.visited,
+                    q: sr.third
+                }, {
+                    while: c => c.ok && (c.ci < ee || c.q.is_not_empty),
+                    next: c => {
+                        if (c.q.is_not_empty) {
+                            const it = c.q[c.q.length - 1]
+
+                            c.q = c.q.pop().value
+
+                            const seen = c.visited.some(v => (
+                                - v.first == it.first
+                                - and v.second == it.second
+                                - and v.third == it.third
+                            ))
+
+                            if (!seen && c.visited.length >= 16) {
+                                c.ok = false
+                            } else if (!seen) {
+                                c.visited = c.visited.push(it).value
+                                c.work = c.work.push(it).value
+                            }
+                        } else {
+                            const cr = checkSite(g, w, c_idx.callers[c.ci])
+
+                            c.ok = cr.first
+                            c.q = cr.third
+                            c.ci += 1
+                        }
+                    },
+                    return: c => c
+                })
+
+                s.ok = res.ok
+                s.work = res.work
+                s.visited = res.visited
+            }
+        },
+        return: s => s.ok
+    })
+}
+
+function symToParam(
+    fns: Functions,
+    body: [Expressions, Control?],
+    who: [u32?, u32]
+): u32? {
+    const [fn_id, sym] = who
+    const [t, ctrl] = body
+
+    const none: u32? = null
+    const zero: u32 = 0
+    const zero_opt: u32? = 0
+    const bad_fn = fn_id.is_null || ctrl.is_null || fn_id >= fns.mut_masks.length
+
+    if (bad_fn) {
+        return none
+    }
+
+    const mask = fns.mut_masks[fn_id]
+
+    if (mask < mut_multi_param_bit) {
+        return sym.is_zero && mask.is_odd ? zero_opt : none
+    }
+
+    const max_k: u32 = 31
+
+    return loop({ i: 0, n: 0, hit: none }, {
+        while: s => s.n < 2 && s.i < ctrl.constant_symbols.length,
+        next: s => {
+            const v = ctrl.constant_values[s.i]
+
+            const is_tf = (
+                - ctrl.constant_symbols[s.i] == sym
+                - and v < t.kinds.length
+                - and t.kinds[v] == ExpressionKind.TupleField
+            )
+
+            const b: u32 = is_tf ? t.lhs[v] : zero
+            const k: u32 = is_tf ? t.rhs[v] : max_k
+            const ok_b = (
+                - is_tf
+                - and b < t.kinds.length
+                - and t.kinds[b] == ExpressionKind.Reference
+            )
+            const ok_k = ok_b && t.lhs[b].is_zero && k < mut_max_params
+
+            if (ok_k && (mask >> k).is_odd) {
+                s.n += 1
+                s.hit = k
+            }
+
+            s.i += 1
+        },
+        return: s => s.n == 1 ? s.hit : none
+    })
+}
+
+function checkSite(
+    g: Graph,
+    w: [u32, u32, u32?],
+    cfn: u32?
+): [bool, u64, [u32, u32, u32?][]] {
+    const [fns, entry] = g
+
+    const t: Expressions? = match {
+        cfn.is_not_null => fns.expressions[cfn],
+        _ => entry.value
+    }
+
+    const empty: [u32, u32, u32?][] = []
+
+    if (t.is_null) {
+        return [false, 0, empty]
+    }
+
+    const n = t.kinds.length
+    const mask = fns.mut_masks[w.first]
+
+    return loop({
+        row: 0,
+        ok: true,
+        hits: 0,
+        pushed: empty
+    }, {
+        while: s => s.ok && s.row < n,
+        next: s => {
+            const f: u64 = t.lhs[s.row]
+
+            const is_c = (
+                - t.kinds[s.row] == ExpressionKind.Call
+                - and f + 1 < t.extra.length
+                - and t.extra[f] == w.first
+            )
+
+            if (is_c) {
+                s.hits += 1
+                const carg = t.extra[f + 1]
+                const tup = carg < n && t.kinds[carg] == ExpressionKind.Tuple
+                const tf_ok = tup && w.second < t.rhs[carg]
+                const tf_idx: u64 = tf_ok ? t.lhs[carg] + w.second : 0
+
+                const raw: u32? = match {
+                    mask < mut_multi_param_bit && w.second.is_zero => carg,
+                    mask < mut_multi_param_bit => null,
+                    tf_ok && tf_idx < t.extra.length => t.extra[tf_idx],
+                    _ => null
+                }
+
+                const u = match {
+                    raw.is_not_null => unwrapMutRef({ table: t, id: raw }),
+                    _ => n.trunc_u32
+                }
+
+                const uk = u < n ? t.kinds[u] : ExpressionKind.None
+                const is_ref = uk == ExpressionKind.Reference
+                const is_fld = w.third.is_null && uk == ExpressionKind.Field
+
+                const fb = match {
+                    is_fld => unwrapMutRef({
+                        table: t,
+                        id: t.lhs[u]
+                    }),
+                    _ => n.trunc_u32
+                }
+
+                const ok_fb = fb < n && t.kinds[fb] == ExpressionKind.Reference
+
+                if (!is_ref && !ok_fb) {
+                    s.ok = false
+                } else {
+                    const asym = is_ref ? t.lhs[u] : t.lhs[fb]
+                    const ef: u32? = match {
+                        is_ref => w.third,
+                        _ => t.rhs[u]
+                    }
+                    const [orig_ok, orig_next] = checkOrigin(g, [cfn, asym], ef)
+
+                    if (!orig_ok) {
+                        s.ok = false
+                    } else if (orig_next.is_not_null) {
+                        s.pushed = s.pushed.push(orig_next).value
+                    }
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => [s.ok, s.hits, s.pushed]
+    })
+}
+
+function checkOrigin(g: Graph, who: [u32?, u32], ef: u32?): [bool, [u32, u32, u32?]?] {
+    const [fns, entry] = g
+    const [cfn, asym] = who
+
+    const t: Expressions? = match {
+        cfn.is_not_null => fns.expressions[cfn],
+        _ => entry.value
+    }
+
+    const ctrl: Control? = match {
+        cfn.is_not_null => fns.control[cfn],
+        _ => entry.part
+    }
+
+    const no_w: [u32, u32, u32?]? = null
+
+    if (t.is_null) {
+        return [false, no_w]
+    }
+
+    const keep = hoistableCow({
+        table: t,
+        sym: asym,
+        field_pos: ef,
+        control: ctrl,
+        functions: fns,
+        allow_zero_writes: true
+    })
+
+    if (!keep) {
+        return [false, no_w]
+    }
+
+    const pp = symToParam(fns, [t, ctrl], [cfn, asym])
+
+    if (pp.is_not_null && cfn.is_not_null) {
+        return [true, [cfn, pp, ef]]
+    }
+
+    const bound = irLookup(LookupQuery.ScopeBindingRhs({
+        table: t,
+        control: ctrl,
+        sym: asym,
+        cross_iteration: true
+    })).expr
+
+    const ok = exclusiveMutBirth({
+        functions: fns,
+        entry_expressions: entry.value,
+        entry_control: entry.part,
+        owner: cfn,
+        bound,
+        iter_sym: asym,
+        field_pos: ef
+    })
+
+    return [ok, no_w]
+}

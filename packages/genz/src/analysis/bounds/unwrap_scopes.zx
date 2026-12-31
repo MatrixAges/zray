@@ -9,19 +9,29 @@ export type Input = {
     expressions: Expressions,
     aliases: Alias[],
     start: u32,
-    extended?: bool
+    limit?: u64,
+    extended?: bool,
+    peel_ref?: bool,
+    unwrap_widen?: bool,
+    empty_scopes_only?: bool
 }
 
-export type Output = { id: u32, aliases: Alias[] }
+export type Output = { id: u32, aliases: Alias[], limit: u64 }
 
 export default function (in: Input): Output {
     const { expressions } = in
 
     const extended = in.extended.or_false
+    const peel_ref = in.peel_ref ?? extended
+    const allow_widen = in.unwrap_widen.or_true
+    const empty_only = in.empty_scopes_only.or_false
+    const raw_lim = in.limit ?? in.aliases.length
+    const init_limit = raw_lim <= in.aliases.length ? raw_lim : in.aliases.length
 
     return loop({
         id: in.start,
         aliases: copy(in.aliases),
+        limit: init_limit,
         steps: 0,
         done: false
     }, {
@@ -34,48 +44,57 @@ export default function (in: Input): Output {
                 const first: u64 = expressions.lhs[s.id]
                 const count: u64 = expressions.rhs[s.id]
 
-                s.aliases = loop({ list: s.aliases, i: 0 }, {
-                    while: a => a.i < count,
-                    next: a => {
-                        const sym = decodeOptional(expressions.extra[first + 1 + a.i])
-
-                        if (sym.is_not_null) {
-                            a.list = a.list.push({
-                                symbol: sym,
-                                value: expressions.extra[first + 1 + count + a.i]
-                            }).value
+                if (empty_only && count.is_not_zero) {
+                    s.done = true
+                } else {
+                    if (count.is_not_zero) {
+                        if (s.limit < s.aliases.length) {
+                            s.aliases = copy(s.aliases.slice(0, s.limit))
                         }
 
-                        a.i += 1
-                    },
-                    return: a => a.list
-                })
-                s.id = expressions.extra[first]
+                        const sym_base = first + 1
+                        const val_base = sym_base + count
+
+                        s.aliases = loop({ list: s.aliases, i: 0 }, {
+                            while: a => a.i < count,
+                            next: a => {
+                                const sym =
+                                    decodeOptional(expressions.extra[sym_base + a.i])
+
+                                if (sym.is_not_null) {
+                                    a.list = a.list.push({
+                                        symbol: sym,
+                                        value: expressions.extra[val_base + a.i]
+                                    }).value
+                                }
+
+                                a.i += 1
+                            },
+                            return: a => a.list
+                        })
+                        s.limit = s.aliases.length
+                    }
+
+                    s.id = expressions.extra[first]
+                }
             } else if (k == ExpressionKind.Unary) {
                 const uop = decodeUnaryOperator(expressions.rhs[s.id])
 
-                const unwrap_u = match uop {
-                    UnaryOperator.Widen => true,
-                    UnaryOperator.StringBytes => extended,
-                    UnaryOperator.BytesToString => extended,
-                    UnaryOperator.Copy => extended,
-                    _ => false
-                }
-
-                if (unwrap_u) {
+                if (isUnwrappableUnary(uop, allow_widen, extended)) {
                     s.id = expressions.lhs[s.id]
                 } else {
                     s.done = true
                 }
             } else if (extended && k == ExpressionKind.ListUpdate) {
                 s.id = expressions.rhs[s.id]
-            } else if (extended && k == ExpressionKind.Reference) {
-                const hit = findAlias(s.aliases, expressions.lhs[s.id])
+            } else if (peel_ref && k == ExpressionKind.Reference) {
+                const hit = findAlias(s.aliases, s.limit, expressions.lhs[s.id])
 
                 if (hit.is_not_null) {
                     const a = s.aliases[hit]
 
                     s.aliases = s.aliases.slice(0, hit)
+                    s.limit = hit
                     s.id = a.value
                 } else {
                     s.done = true
@@ -84,15 +103,26 @@ export default function (in: Input): Output {
                 s.done = true
             }
         },
-        return: s => ({ id: s.id, aliases: s.aliases })
+        return: s => ({ id: s.id, aliases: s.aliases, limit: s.limit })
     })
 }
 
-function findAlias(aliases: Alias[], sym: u32): u64? {
+function isUnwrappableUnary(uop: UnaryOperator, allow_widen: bool, extended: bool): bool {
+    return match uop {
+        UnaryOperator.Widen => allow_widen,
+        UnaryOperator.StringBytes => extended,
+        UnaryOperator.BytesToString => extended,
+        UnaryOperator.Copy => extended,
+        _ => false
+    }
+}
+
+function findAlias(aliases: Alias[], limit: u64, sym: u32): u64? {
+    const start = limit <= aliases.length ? limit : aliases.length
     const zero: u64 = 0
     const none: u64? = null
 
-    return loop({ pos: aliases.length, found: false, idx: zero }, {
+    return loop({ pos: start, found: false, idx: zero }, {
         while: s => !s.found && s.pos.is_positive,
         next: s => {
             s.pos -= 1

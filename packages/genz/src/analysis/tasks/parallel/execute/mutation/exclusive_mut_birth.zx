@@ -1,0 +1,119 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import stepFrame from "./exclusive_mut_birth_step"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { Frame, Graph } from "./exclusive_mut_birth_step"
+
+export type Input = {
+    functions: Functions,
+    entry_expressions?: Expressions,
+    entry_control?: Control,
+    owner?: u32,
+    bound?: u32,
+    iter_sym: u32,
+    field_pos?: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { functions: fns, owner, bound, iter_sym, field_pos } = in
+
+    const entry: [Expressions?, Control?] = [in.entry_expressions, in.entry_control]
+    const graph: Graph = [fns, entry]
+    const none: u32? = null
+
+    const init_frames: Frame[] = match {
+        bound.is_not_null => [{
+            site: [owner, 0],
+            target: [bound, field_pos],
+            same: [none, none]
+        }],
+        _ => findIterPair(graph, owner, [iter_sym, field_pos])
+    }
+
+    if (init_frames.is_empty) {
+        return false
+    }
+
+    return loop({ items: init_frames, ok: true, steps: 0 }, {
+        while: s => s.ok && s.items.is_not_empty,
+        next: s => {
+            const top = s.items[s.items.length - 1]
+            const next = match {
+                s.steps >= 128 => null,
+                _ => stepFrame({ graph, frame: top })
+            }
+
+            s.items = s.items.pop().value
+            s.steps += 1
+            if (next.is_null) {
+                s.ok = false
+            } else {
+                s.items = s.items.concat(next).value
+            }
+        },
+        return: s => s.ok
+    })
+}
+
+function findIterPair(graph: Graph, cfn: u32?, target: [u32, u32?]): Frame[] {
+    const [fns, entry] = graph
+
+    const t: Expressions? = match {
+        cfn.is_not_null => fns.expressions[cfn],
+        _ => entry.value
+    }
+
+    if (t.is_null) {
+        return []
+    }
+
+    const [asym, ef] = target
+
+    const none: u32? = null
+
+    const it = loop({
+        r: 0,
+        count: 0,
+        init: none,
+        body: none
+    }, {
+        while: s => s.count < 2 && s.r < t.kinds.length,
+        next: s => {
+            const b: u64 = t.lhs[s.r]
+            const hit = (
+                - t.kinds[s.r] == ExpressionKind.Iteration
+                - and b + 5 < t.extra.length
+                - and t.extra[b + 2] == asym
+            )
+
+            if (hit) {
+                s.count += 1
+                s.init = t.extra[b]
+                s.body = t.extra[b + 5]
+            }
+
+            s.r += 1
+        },
+        return: s => s
+    })
+
+    const { count, init, body } = it
+
+    if (count != 1 || init.is_null) {
+        return []
+    }
+
+    if (body.is_null) {
+        return []
+    }
+
+    return [
+        { site: [cfn, 0], target: [init, ef], same: [none, none] },
+        { site: [cfn, 1], target: [body, ef], same: [asym, ef] }
+    ]
+}

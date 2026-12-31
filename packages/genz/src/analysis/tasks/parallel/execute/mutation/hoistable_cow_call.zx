@@ -9,16 +9,22 @@ import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
 
+export type BodySummary = { skipped: bool[], call_rows: u32[] }
+
+export type ResolveReq = {
+    table: Expressions,
+    functions?: Functions,
+    call_rows: u32[],
+    ref_row: u32,
+    inner: u32,
+    sym: u32,
+    field_pos?: u32,
+    depth: u32
+}
+
 export enum CowQuery {
-    ResolveCall({
-        table: Expressions,
-        functions?: Functions,
-        ref_row: u32,
-        inner: u32,
-        sym: u32,
-        field_pos?: u32,
-        depth: u32
-    }),
+    BuildSummary({ table: Expressions }),
+    ResolveCall(ResolveReq),
     PeelValue({
         table: Expressions,
         ctrl?: Control,
@@ -29,119 +35,197 @@ export enum CowQuery {
 
 export type Input = CowQuery
 
-export type Output = { callee?: [u32?, u32, u32?], next_depth: u32, value: u32 }
+export type Output = {
+    callee?: [u32?, u32, u32?],
+    next_depth: u32,
+    value: u32,
+    summary?: BodySummary
+}
 
 export default function (in: Input): Output {
-    return match in {
-        CowQuery.ResolveCall(q) => resolveCallOutput(q),
-        CowQuery.PeelValue(q) => peelValueOutput(q)
-    }
-}
-
-function resolveCallOutput(q: {
-    table: Expressions,
-    functions?: Functions,
-    ref_row: u32,
-    inner: u32,
-    sym: u32,
-    field_pos?: u32,
-    depth: u32
-}): Output {
-    const res = resolveCall(q)
-
-    return {
-        callee: res.is_not_null ? res.value : null,
-        next_depth: res.is_not_null ? res.part : 0,
-        value: 0
-    }
-}
-
-function peelValueOutput(q: {
-    table: Expressions,
-    ctrl?: Control,
-    skipped: bool[],
-    raw_id: u32
-}): Output {
     const no_callee: [u32?, u32, u32?]? = null
-    const p = peelValue(q)
+    const no_sum: BodySummary? = null
 
-    const t0 = (
-        - p < q.table.kinds.length
-        - and q.table.kinds[p] == ExpressionKind.TupleField
-        - and q.table.rhs[p].is_zero
-    )
-
-    const value = match {
-        t0 => peelValue({
-            ...q,
-            raw_id: q.table.lhs[p]
-        }),
-        _ => p
+    return match in {
+        CowQuery.BuildSummary(q) => {
+            callee: no_callee,
+            next_depth: 0,
+            value: 0,
+            summary: buildSummary(q.table)
+        },
+        CowQuery.ResolveCall(q) => resolveCall(q),
+        CowQuery.PeelValue(q) => {
+            callee: no_callee,
+            next_depth: 0,
+            value: peelValue(q),
+            summary: no_sum
+        }
     }
-
-    return { callee: no_callee, next_depth: 0, value }
 }
 
-function resolveCall(q: {
-    table: Expressions,
-    functions?: Functions,
-    ref_row: u32,
-    inner: u32,
-    sym: u32,
-    field_pos?: u32,
-    depth: u32
-}): [[u32?, u32, u32?], u32]? {
-    const { table, functions, ref_row, inner, sym, field_pos, depth } = q
+function buildSummary(table: Expressions): BodySummary {
+    const kinds = table.kinds
+    const n = kinds.length
+
+    if (!kinds.includes(ExpressionKind.MutRef)) {
+        return { skipped: [], call_rows: [] }
+    }
+
+    return loop({ r: 0, skipped: Array.filled(n, false), call_rows: [] }, {
+        while: s => s.r < n,
+        next: s => {
+            const k = kinds[s.r]
+
+            if (k == ExpressionKind.Call) {
+                s.call_rows = s.call_rows.push(integers.narrow(s.r)).value
+            } else {
+                const lhs = table.lhs[s.r]
+                const hit = match k {
+                    ExpressionKind.Index => true,
+                    ExpressionKind.MutWrite => true,
+                    ExpressionKind.Field => true,
+                    ExpressionKind.TupleField => true,
+                    _ => false
+                }
+
+                const is_ref_lhs = lhs < n && kinds[lhs] == ExpressionKind.MutRef
+
+                if (hit && is_ref_lhs) {
+                    s.skipped[lhs] = true
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => s.pick("skipped", "call_rows")
+    })
+}
+
+function collectMutatedSyms(table: Expressions, skipped: bool[]): u32[] {
+    const kinds = table.kinds
+    const n = kinds.length
+    const empty_syms: u32[] = []
+
+    return loop({ r: 0, syms: empty_syms }, {
+        while: s => s.r < n,
+        next: s => {
+            const k = kinds[s.r]
+            const unskipped_ref = (
+                - k == ExpressionKind.MutRef
+                - and s.r < skipped.length
+                - and !skipped[s.r]
+            )
+            const dst: u32? = match {
+                k == ExpressionKind.MutWrite =>
+                    unwrapMutRef({
+                        table,
+                        id: table.lhs[s.r]
+                    }),
+                k == ExpressionKind.MutProject => table.extra[table.lhs[s.r]],
+                unskipped_ref => table.lhs[s.r],
+                _ => null
+            }
+
+            if (dst.is_not_null) {
+                const root = peelToRef(table, dst)
+
+                if (root < n && kinds[root] == ExpressionKind.Reference) {
+                    const rs = table.lhs[root]
+
+                    if (!s.syms.includes(rs)) {
+                        s.syms = s.syms.push(rs).value
+                    }
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => s.syms
+    })
+}
+
+function peelToRef(table: Expressions, start: u32): u32 {
+    const n = table.kinds.length
+
+    return loop({ cur: start, done: false }, {
+        while: s => !s.done && s.cur < n,
+        next: s => {
+            const step = match table.kinds[s.cur] {
+                ExpressionKind.Field => true,
+                ExpressionKind.TupleField => true,
+                ExpressionKind.Index => true,
+                ExpressionKind.MutRef => true,
+                _ => false
+            }
+
+            if (step) {
+                s.cur = table.lhs[s.cur]
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.cur
+    })
+}
+
+function resolveCall(q: ResolveReq): Output {
+    const { table, functions, call_rows, ref_row, inner, sym, field_pos, depth } = q
+
+    const none_out: Output = {
+        callee: null,
+        next_depth: 0,
+        value: 0,
+        summary: null
+    }
 
     if (depth + 1 >= 4 || functions.is_null) {
-        return null
+        return none_out
     }
 
     const empty_arg: [u32, u32, bool]? = null
 
-    const found = loop({ row: 0, hits: 0, hit: empty_arg }, {
-        while: s => s.hits < 2 && s.row < table.kinds.length,
+    const found = loop({ i: 0, hits: 0, hit: empty_arg }, {
+        while: s => s.hits < 2 && s.i < call_rows.length,
         next: s => {
-            if (table.kinds[s.row] == ExpressionKind.Call) {
-                const first: u64 = table.lhs[s.row]
-                const callee = table.extra[first]
-                const arg = table.extra[first + 1]
+            const row: u64 = call_rows[s.i]
+            const first: u64 = table.lhs[row]
+            const callee = table.extra[first]
+            const arg = table.extra[first + 1]
 
-                if (arg == ref_row) {
-                    s.hits += 1
-                    s.hit = [callee, 0, true]
-                } else if (
-                    - arg < table.kinds.length
-                    - and table.kinds[arg] == ExpressionKind.Tuple
-                ) {
-                    const tf: u64 = table.lhs[arg]
-                    const tc: u64 = table.rhs[arg]
+            if (arg == ref_row) {
+                s.hits += 1
+                s.hit = [callee, 0, true]
+            } else if (
+                - arg < table.kinds.length
+                - and table.kinds[arg] == ExpressionKind.Tuple
+            ) {
+                const tf: u64 = table.lhs[arg]
+                const tc: u64 = table.rhs[arg]
 
-                    const sub = loop({ j: 0, hits: s.hits, hit: s.hit }, {
-                        while: b => b.hits < 2 && b.j < tc,
-                        next: b => {
-                            if (table.extra[tf + b.j] == ref_row) {
-                                b.hits += 1
-                                b.hit = [callee, integers.narrow(b.j), false]
-                            }
+                const sub = loop({ j: 0, hits: s.hits, hit: s.hit }, {
+                    while: b => b.hits < 2 && b.j < tc,
+                    next: b => {
+                        if (table.extra[tf + b.j] == ref_row) {
+                            b.hits += 1
+                            b.hit = [callee, integers.narrow(b.j), false]
+                        }
 
-                            b.j += 1
-                        },
-                        return: b => b.pick("hits", "hit")
-                    })
+                        b.j += 1
+                    },
+                    return: b => b.pick("hits", "hit")
+                })
 
-                    s.hits = sub.hits
-                    s.hit = sub.hit
-                }
+                s.hits = sub.hits
+                s.hit = sub.hit
             }
 
-            s.row += 1
+            s.i += 1
         },
-        return: s => s.hits == 1 ? s.hit : null
+        return: s => s.hits == 1 ? s.hit : empty_arg
     })
 
     if (found.is_null) {
-        return null
+        return none_out
     }
 
     const [callee, idx, direct] = found
@@ -158,7 +242,7 @@ function resolveCall(q: {
     )
 
     if (!ok_bounds || is_ext) {
-        return null
+        return none_out
     }
 
     const mask = functions.mut_masks[callee]
@@ -179,24 +263,20 @@ function resolveCall(q: {
     }
 
     if (callee_sym.is_null) {
-        return null
+        return none_out
     }
 
     const u = unwrapMutRef({ table, id: inner })
-
-    const is_whole = (
-        - table.kinds[u] == ExpressionKind.Reference
-        - and table.lhs[u] == sym
-    )
-
-    const next_field: u32? = match {
-        is_whole => field_pos,
-        _ => none
-    }
-
+    const is_whole = table.kinds[u] == ExpressionKind.Reference && table.lhs[u] == sym
+    const next_field: u32? = is_whole ? field_pos : none
     const cid: u32? = callee
 
-    return [[cid, callee_sym, next_field], depth + 1]
+    return {
+        callee: [cid, callee_sym, next_field],
+        next_depth: depth + 1,
+        value: 0,
+        summary: null
+    }
 }
 
 function findParamSym(table: Expressions, ctrl: Control, param_idx: u32): u32? {
@@ -209,7 +289,6 @@ function findParamSym(table: Expressions, ctrl: Control, param_idx: u32): u32? {
 
             if (v < table.kinds.length && table.kinds[v] == ExpressionKind.TupleField) {
                 const base = table.lhs[v]
-
                 const ok = (
                     - table.rhs[v] == param_idx
                     - and base < table.kinds.length
@@ -225,7 +304,7 @@ function findParamSym(table: Expressions, ctrl: Control, param_idx: u32): u32? {
 
             s.i += 1
         },
-        return: s => s.count == 1 ? s.hit : null
+        return: s => s.count == 1 ? s.hit : empty
     })
 }
 
@@ -237,7 +316,9 @@ function peelValue(q: {
 }): u32 {
     const { table, ctrl, skipped } = q
 
-    return loop({ cur: q.raw_id, hops: 0 }, {
+    const mutated_syms = collectMutatedSyms(table, skipped)
+
+    return loop({ cur: q.raw_id, hops: 0, peeled_tuple: false }, {
         while: s => s.hops < 8 && s.cur < table.kinds.length,
         next: s => {
             const u = unwrapScopes({ table, start: s.cur })
@@ -247,57 +328,28 @@ function peelValue(q: {
                 s.hops += 1
             } else if (table.kinds[u] == ExpressionKind.Reference) {
                 const ref_sym = table.lhs[u]
-
-                const mut_hit = loop({ row: 0, hit: false }, {
-                    while: m => !m.hit && m.row < table.kinds.length,
-                    next: m => {
-                        const mk = table.kinds[m.row]
-
-                        const dst: u32? = match {
-                            mk == ExpressionKind.MutWrite =>
-                                unwrapMutRef({
-                                    table,
-                                    id: table.lhs[m.row]
-                                }),
-                            mk == ExpressionKind.MutProject =>
-                                table.extra[table.lhs[m.row]],
-                            mk == ExpressionKind.MutRef && !skipped[m.row] =>
-                                table.lhs[m.row],
-                            _ => null
-                        }
-
-                        if (dst.is_not_null && dst < table.kinds.length) {
-                            m.hit = (
-                                - table.kinds[dst] == ExpressionKind.Reference
-                                - and table.lhs[dst] == ref_sym
-                            )
-                        }
-
-                        m.row += 1
-                    },
-                    return: m => m.hit
-                })
-
-                const lookup = LookupQuery.ScopeBindingRhs({
-                    table,
-                    control: ctrl,
-                    sym: ref_sym,
-                    cross_iteration: true
-                })
-
                 const found: u32? = match {
-                    mut_hit => null,
-                    _ => irLookup(lookup).expr
+                    mutated_syms.includes(ref_sym) => null,
+                    _ => irLookup(LookupQuery.ScopeBindingRhs({
+                        table,
+                        control: ctrl,
+                        sym: ref_sym,
+                        cross_iteration: true
+                    })).expr
                 }
 
-                if (found.is_not_null) {
-                    s.cur = found
-                    s.hops += 1
-                } else {
-                    s.hops = 8
-                }
+                s.cur = found ?? s.cur
+                s.hops = found.is_not_null ? s.hops + 1 : 8
             } else {
-                s.hops = 8
+                const is_t0 = (
+                    - !s.peeled_tuple
+                    - and table.kinds[u] == ExpressionKind.TupleField
+                    - and table.rhs[u].is_zero
+                )
+
+                s.peeled_tuple = is_t0 ? true : s.peeled_tuple
+                s.cur = is_t0 ? table.lhs[u] : s.cur
+                s.hops = is_t0 ? 0 : 8
             }
         },
         return: s => s.cur

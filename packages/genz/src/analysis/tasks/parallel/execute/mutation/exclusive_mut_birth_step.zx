@@ -1,0 +1,316 @@
+import {
+    binaryOperator,
+    collectionKind,
+    unaryOperator
+} from "core/expression_table/decode"
+import {
+    BinaryOperator,
+    CollectionKind,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import { unwrapScopes } from "@/analysis/ir"
+import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
+
+import hoistableCow from "./hoistable_cow"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+
+export type Frame = { site: [u32?, u32], target: [u32, u32?], same: [u32?, u32?] }
+
+export type Graph = [Functions, [Expressions?, Control?]]
+
+export type Input = { graph: Graph, frame: Frame }
+
+export type Output = Frame[]?
+
+export default function (in: Input): Output {
+    const g = in.graph
+    const c = in.frame
+
+    const [fns] = g
+    const [owner, d] = c.site
+    const [expr, fp] = c.target
+    const [ssym, sf] = c.same
+    const [t, ctrl] = siteTables(g, owner)
+
+    const bad: Frame[]? = null
+
+    if (t.is_null) {
+        return bad
+    }
+
+    const n = t.kinds.length
+    const none: u32? = null
+    const empty: Frame[] = []
+    const ns: [u32?, u32] = [owner, d + 1]
+
+    if (d > 4 || expr >= n) {
+        return bad
+    }
+
+    const u = unwrapScopes({ table: t, start: expr })
+
+    if (u >= n) {
+        return bad
+    }
+
+    const k = t.kinds[u]
+    const lhs = t.lhs[u]
+
+    if (k == ExpressionKind.TupleField && t.rhs[u].is_zero) {
+        return [{ ...c, target: [lhs, fp] }]
+    }
+
+    if (ssym.is_not_null) {
+        const r_same = k == ExpressionKind.Reference && lhs == ssym
+
+        const f_same = (
+            - fp.is_null
+            - and sf.is_not_null
+            - and k == ExpressionKind.Field
+            - and t.rhs[u] == sf
+        )
+
+        const f_base = (
+            - lhs < n
+            - and t.kinds[lhs] == ExpressionKind.Reference
+            - and t.lhs[lhs] == ssym
+        )
+
+        const fp_eq = match {
+            fp.is_null => sf.is_null,
+            sf.is_not_null => fp == sf,
+            _ => false
+        }
+
+        const hit_ref = r_same && fp_eq
+        const hit_fld = f_same && f_base
+
+        if (hit_ref || hit_fld) {
+            return empty
+        }
+    }
+
+    if (k == ExpressionKind.Reference) {
+        const rhs = irLookup(LookupQuery.ScopeBindingRhs({
+            table: t,
+            control: ctrl,
+            sym: lhs,
+            cross_iteration: true
+        })).expr
+
+        if (rhs.is_null) {
+            return bad
+        }
+
+        const keep = hoistableCow({
+            table: t,
+            sym: lhs,
+            field_pos: fp,
+            control: ctrl,
+            functions: fns,
+            allow_zero_writes: true
+        })
+
+        if (keep) {
+            return [{ ...c, site: ns, target: [rhs, fp] }]
+        }
+
+        return bad
+    }
+
+    if (k == ExpressionKind.Iteration) {
+        const ib: u64 = lhs
+
+        if (ib + 5 >= t.extra.length) {
+            return bad
+        }
+
+        const ii = t.extra[ib]
+        const ip = t.extra[ib + 2]
+        const bd = t.extra[ib + 5]
+
+        const keep = hoistableCow({
+            table: t,
+            sym: ip,
+            field_pos: fp,
+            control: ctrl,
+            functions: fns,
+            allow_zero_writes: true
+        })
+
+        return match keep {
+            true => [
+                { site: ns, target: [ii, fp], same: [none, none] },
+                { site: ns, target: [bd, fp], same: [ip, fp] }
+            ],
+            _ => bad
+        }
+    }
+
+    if (k == ExpressionKind.Call) {
+        const cid = t.extra[lhs]
+
+        const ok_c = (
+            - cid < fns.expressions.length
+            - and cid < fns.control.length
+            - and cid < fns.externals.length
+        )
+
+        if (!ok_c || fns.externals[cid].is_not_null) {
+            return bad
+        }
+
+        const rs = fns.control[cid].results
+        const co: u32? = cid
+
+        return loop({ j: 0, ok: rs.is_not_empty, out: empty }, {
+            while: r => r.ok && r.j < rs.length,
+            next: r => {
+                const rv = rs[r.j]
+
+                if (rv.is_null) {
+                    r.ok = false
+                } else {
+                    r.out = r.out.push({
+                        site: [co, d + 1],
+                        target: [rv, fp],
+                        same: [none, none]
+                    }).value
+                }
+
+                r.j += 1
+            },
+            return: r => match {
+                r.ok => r.out,
+                _ => bad
+            }
+        })
+    }
+
+    if (k == ExpressionKind.Conditional) {
+        const cb: u64 = lhs
+
+        return [
+            {
+                ...c,
+                site: ns,
+                target: [
+                    t.extra[cb],
+                    fp
+                ]
+            },
+            {
+                ...c,
+                site: ns,
+                target: [
+                    t.extra[cb + 1],
+                    fp
+                ]
+            }
+        ]
+    }
+
+    if (fp.is_not_null) {
+        const fv = k == ExpressionKind.Object ? objField(t, u, fp) : none
+
+        if (fv.is_not_null) {
+            return [{ ...c, site: ns, target: [fv, none] }]
+        }
+
+        return bad
+    }
+
+    const ok_empty: Frame[]? = empty
+    const lf: u64 = lhs
+    const uop = k == ExpressionKind.Unary ? unaryOperator(t.rhs[u]) : UnaryOperator.Not
+    const ok_u = uop == UnaryOperator.ArrayWithCapacity || uop == UnaryOperator.Copy
+    const ok_op = k == ExpressionKind.ListOperation && isPreservingListOp(t.extra[lf])
+
+    return match k {
+        ExpressionKind.List => t.rhs[u].is_zero ? ok_empty : bad,
+        ExpressionKind.Binary =>
+            binaryOperator(t.rhs[u]) == BinaryOperator.ArrayFilled ? ok_empty : bad,
+        ExpressionKind.Unary => ok_u ? ok_empty : bad,
+        ExpressionKind.ListUpdate => [{
+            ...c,
+            target: [
+                t.rhs[u],
+                fp
+            ]
+        }],
+        ExpressionKind.Field => [{
+            site: ns,
+            target: [
+                lhs,
+                t.rhs[u]
+            ],
+            same: [none, none]
+        }],
+        ExpressionKind.ListOperation => match ok_op {
+            true => [{
+                ...c,
+                target: [
+                    t.extra[lf + 1],
+                    fp
+                ]
+            }],
+            _ => bad
+        },
+        _ => bad
+    }
+}
+
+function siteTables(g: Graph, owner: u32?): [Expressions?, Control?] {
+    const [fns, entry] = g
+
+    if (owner.is_null) {
+        return entry
+    }
+
+    return [
+        fns.expressions[owner],
+        fns.control[owner]
+    ]
+}
+
+function isPreservingListOp(raw: u32): bool {
+    return match collectionKind(raw) {
+        CollectionKind.Push => true,
+        CollectionKind.Pop => true,
+        CollectionKind.Append => true,
+        CollectionKind.Concat => true,
+        CollectionKind.Reverse => true,
+        CollectionKind.Sort => true,
+        CollectionKind.AppendAssumeCapacity => true,
+        CollectionKind.AppendSliceAssumeCapacity => true,
+        _ => false
+    }
+}
+
+function objField(t: Expressions, row: u32, fp: u32): u32? {
+    const off: u64 = t.lhs[row]
+    const cnt: u64 = t.rhs[row]
+    const none: u32? = null
+
+    if (off + 1 + 2 * cnt > t.extra.length) {
+        return none
+    }
+
+    return loop({ j: 0, n: 0, hit: none }, {
+        while: s => s.n < 2 && s.j < cnt,
+        next: s => {
+            if (t.extra[off + 1 + s.j] == fp) {
+                s.n += 1
+                s.hit = t.extra[off + 1 + cnt + s.j]
+            }
+
+            s.j += 1
+        },
+        return: s => s.n == 1 ? s.hit : none
+    })
+}
