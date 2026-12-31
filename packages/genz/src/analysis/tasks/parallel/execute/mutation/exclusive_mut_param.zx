@@ -13,24 +13,26 @@ import type { Table as Functions } from "core/function_table/model"
 import type { ProgramEnv } from "@/analysis/lower_state"
 import type { Graph } from "./exclusive_mut_birth_step"
 
+export type ParamWork = { fn_id: u32, param: u32, path: u32[] }
+
 export type Input = {
     env: ProgramEnv,
     table: Expressions,
     sym: u32,
-    field_pos?: u32
+    field_path: u32[]
 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { env, table, sym, field_pos } = in
+    const { env, table, sym, field_path } = in
 
     const ok_env = env.active_function.is_not_null && env.active_control.is_not_null
     const ok_fns = env.functions.is_not_null && env.internal_functions.is_not_null
     const ok_idx = env.caller_index.is_not_null && env.caller_index.single_target.is_null
     const ready0 = ok_env && ok_fns && ok_idx
 
-    if (!ready0) {
+    if (!ready0 || field_path.length > 3) {
         return false
     }
 
@@ -47,102 +49,114 @@ export default function (in: Input): Output {
     const hoisted = hoistableCow({
         table,
         sym,
-        field_pos,
+        field_path,
         control: env.active_control,
         functions: fns,
-        allow_single_write: true
+        allow_single_write: true,
+        ignore_capture: true
     })
 
     if (!hoisted) {
         return false
     }
 
-    const start: [u32, u32, u32?] = [fn_id, p0, field_pos]
+    const start: ParamWork = { fn_id, param: p0, path: copy(field_path) }
+    const init_visited: ParamWork[] = [{ fn_id, param: p0, path: copy(field_path) }]
     const entry: [Expressions?, Control?] = [env.entry_expressions, env.entry_control]
     const g: Graph = [fns, entry]
 
-    return loop({ work: [start], visited: [start], ok: true }, {
+    return loop({ work: [start], visited: init_visited, ok: true }, {
         while: s => s.ok && s.work.is_not_empty,
         next: s => {
-            const w = s.work[s.work.length - 1]
-            const wi: u64 = w.first
+            const [rest_w, w] = s.work.pop()
 
-            s.work = s.work.pop().value
+            s.work = rest_w
 
-            const ok_fn = (
-                - wi < internal.length
-                - and internal[wi]
-                - and wi < fns.externals.length
-            )
-
-            const ok_ci = wi < c_idx.entry_calls.length && wi + 1 < c_idx.offsets.length
-            const has_entry = ok_ci && c_idx.entry_calls[wi]
-            const es: u64 = ok_ci ? c_idx.offsets[wi] : 0
-            const ee: u64 = ok_ci ? c_idx.offsets[wi + 1] : 0
-            const need_entry = has_entry && entry.value.is_null
-            const has_caller = has_entry || es < ee
-            const live = ok_fn && ok_ci && fns.externals[wi].is_null
-            const ready = live && has_caller && !need_entry
-
-            const empty_w: [u32, u32, u32?][] = []
-            const sr = match {
-                ready => checkSite(g, w, w.first),
-                _ => [false, 0, empty_w]
-            }
-
-            const er = match {
-                !ready || !sr.first => [false, 0, empty_w],
-                has_entry => checkSite(g, w, null),
-                _ => [true, 1, empty_w]
-            }
-
-            if (!er.first || er.second.is_zero) {
+            if (w.is_null) {
                 s.ok = false
             } else {
-                const res = loop({
-                    ci: es,
-                    ok: sr.first,
-                    work: s.work,
-                    visited: s.visited,
-                    q: sr.third
-                }, {
-                    while: c => c.ok && (c.ci < ee || c.q.is_not_empty),
-                    next: c => {
-                        if (c.q.is_not_empty) {
-                            const it = c.q[c.q.length - 1]
+                const wi: u64 = w.fn_id
+                const ext = fns.externals
+                const ok_fn = wi < internal.length && internal[wi] && wi < ext.length
+                const ec = c_idx.entry_calls
+                const ok_ci = wi < ec.length && wi + 1 < c_idx.offsets.length
+                const has_entry = ok_ci && ec[wi]
+                const es: u64 = ok_ci ? c_idx.offsets[wi] : 0
+                const ee: u64 = ok_ci ? c_idx.offsets[wi + 1] : 0
+                const need_entry = has_entry && entry.value.is_null
+                const has_caller = has_entry || es < ee
+                const live = ok_fn && ok_ci && ext[wi].is_null
+                const ready = live && has_caller && !need_entry
+                const empty_w: ParamWork[] = []
+                const sr = match {
+                    ready => checkSite(g, w, w.fn_id),
+                    _ => [false, 0, empty_w]
+                }
+                const er = match {
+                    !ready || !sr.first => [false, 0, empty_w],
+                    has_entry => checkSite(g, w, null),
+                    _ => [true, 1, empty_w]
+                }
 
-                            c.q = c.q.pop().value
+                if (!er.first || er.second.is_zero) {
+                    s.ok = false
+                } else {
+                    const res = loop({
+                        ci: es,
+                        ok: sr.first,
+                        work: s.work,
+                        visited: s.visited,
+                        q: sr.third
+                    }, {
+                        while: c => c.ok && (c.ci < ee || c.q.is_not_empty),
+                        next: c => {
+                            if (c.q.is_not_empty) {
+                                const [rest_q, it] = c.q.pop()
 
-                            const seen = c.visited.some(v => (
-                                - v.first == it.first
-                                - and v.second == it.second
-                                - and v.third == it.third
-                            ))
+                                c.q = rest_q
 
-                            if (!seen && c.visited.length >= 16) {
-                                c.ok = false
-                            } else if (!seen) {
-                                c.visited = c.visited.push(it).value
-                                c.work = c.work.push(it).value
+                                if (it.is_null) {
+                                    c.ok = false
+                                } else {
+                                    const item = it
+                                    const seen = c.visited.some(v => (
+                                        - v.fn_id == item.fn_id
+                                        - and v.param == item.param
+                                        - and samePath(v.path, item.path)
+                                    ))
+
+                                    if (!seen && c.visited.length >= 32) {
+                                        c.ok = false
+                                    } else if (!seen) {
+                                        const dup = { ...item, path: copy(item.path) }
+
+                                        c.visited = c.visited.push(dup).value
+                                        c.work = c.work.push(item).value
+                                    }
+                                }
+                            } else {
+                                const cr = checkSite(g, w, c_idx.callers[c.ci])
+
+                                c.ok = cr.first
+                                c.q = cr.third
+                                c.ci += 1
                             }
-                        } else {
-                            const cr = checkSite(g, w, c_idx.callers[c.ci])
+                        },
+                        return: c => c
+                    })
 
-                            c.ok = cr.first
-                            c.q = cr.third
-                            c.ci += 1
-                        }
-                    },
-                    return: c => c
-                })
-
-                s.ok = res.ok
-                s.work = res.work
-                s.visited = res.visited
+                    s.ok = res.ok
+                    s.work = res.work
+                    s.visited = res.visited
+                }
             }
         },
         return: s => s.ok
     })
+}
+
+function samePath(a: u32[], b: u32[]): bool {
+    return a.length == b.length && a.every((x, i) => x == b[i])
 }
 
 function symToParam(
@@ -153,41 +167,34 @@ function symToParam(
     const [fn_id, sym] = who
     const [t, ctrl] = body
 
+    const tk = t.kinds
     const none: u32? = null
-    const zero: u32 = 0
     const zero_opt: u32? = 0
-    const bad_fn = fn_id.is_null || ctrl.is_null || fn_id >= fns.mut_masks.length
 
-    if (bad_fn) {
+    if (fn_id.is_null || ctrl.is_null) {
+        return none
+    }
+
+    if (fn_id >= fns.mut_masks.length) {
         return none
     }
 
     const mask = fns.mut_masks[fn_id]
+    const c = ctrl
 
     if (mask < mut_multi_param_bit) {
         return sym.is_zero && mask.is_odd ? zero_opt : none
     }
 
-    const max_k: u32 = 31
-
     return loop({ i: 0, n: 0, hit: none }, {
-        while: s => s.n < 2 && s.i < ctrl.constant_symbols.length,
+        while: s => s.n < 2 && s.i < c.constant_symbols.length,
         next: s => {
-            const v = ctrl.constant_values[s.i]
-
-            const is_tf = (
-                - ctrl.constant_symbols[s.i] == sym
-                - and v < t.kinds.length
-                - and t.kinds[v] == ExpressionKind.TupleField
-            )
-
-            const b: u32 = is_tf ? t.lhs[v] : zero
-            const k: u32 = is_tf ? t.rhs[v] : max_k
-            const ok_b = (
-                - is_tf
-                - and b < t.kinds.length
-                - and t.kinds[b] == ExpressionKind.Reference
-            )
+            const v = c.constant_values[s.i]
+            const hit_s = c.constant_symbols[s.i] == sym
+            const is_tf = hit_s && v < tk.length && tk[v] == ExpressionKind.TupleField
+            const b: u32 = is_tf ? t.lhs[v] : 0
+            const k: u32 = is_tf ? t.rhs[v] : 31
+            const ok_b = is_tf && b < tk.length && tk[b] == ExpressionKind.Reference
             const ok_k = ok_b && t.lhs[b].is_zero && k < mut_max_params
 
             if (ok_k && (mask >> k).is_odd) {
@@ -201,11 +208,7 @@ function symToParam(
     })
 }
 
-function checkSite(
-    g: Graph,
-    w: [u32, u32, u32?],
-    cfn: u32?
-): [bool, u64, [u32, u32, u32?][]] {
+function checkSite(g: Graph, w: ParamWork, cfn: u32?): [bool, u64, ParamWork[]] {
     const [fns, entry] = g
 
     const t: Expressions? = match {
@@ -213,89 +216,89 @@ function checkSite(
         _ => entry.value
     }
 
-    const empty: [u32, u32, u32?][] = []
+    const empty: ParamWork[] = []
 
     if (t.is_null) {
         return [false, 0, empty]
     }
 
-    const n = t.kinds.length
-    const mask = fns.mut_masks[w.first]
+    const tbl = t
+    const tk = tbl.kinds
+    const ex = tbl.extra
+    const n = tk.length
+    const wid = w.fn_id
+    const mask = fns.mut_masks[wid]
+    const init_out: [u64, ParamWork[]] = [0, empty]
 
-    return loop({
-        row: 0,
-        ok: true,
-        hits: 0,
-        pushed: empty
-    }, {
+    return loop({ row: 0, ok: true, out: init_out }, {
         while: s => s.ok && s.row < n,
         next: s => {
-            const f: u64 = t.lhs[s.row]
-
-            const is_c = (
-                - t.kinds[s.row] == ExpressionKind.Call
-                - and f + 1 < t.extra.length
-                - and t.extra[f] == w.first
-            )
+            const f: u64 = tbl.lhs[s.row]
+            const k = tk[s.row]
+            const is_c = k == ExpressionKind.Call && f + 1 < ex.length && ex[f] == wid
 
             if (is_c) {
-                s.hits += 1
-                const carg = t.extra[f + 1]
-                const tup = carg < n && t.kinds[carg] == ExpressionKind.Tuple
-                const tf_ok = tup && w.second < t.rhs[carg]
-                const tf_idx: u64 = tf_ok ? t.lhs[carg] + w.second : 0
-
+                s.out = [s.out.value + 1, s.out.part]
+                const carg = ex[f + 1]
+                const tup = carg < n && tk[carg] == ExpressionKind.Tuple
+                const tf_ok = tup && w.param < tbl.rhs[carg]
+                const tf_idx: u64 = tf_ok ? tbl.lhs[carg] + w.param : 0
                 const raw: u32? = match {
-                    mask < mut_multi_param_bit && w.second.is_zero => carg,
+                    mask < mut_multi_param_bit && w.param.is_zero => carg,
                     mask < mut_multi_param_bit => null,
-                    tf_ok && tf_idx < t.extra.length => t.extra[tf_idx],
+                    tf_ok && tf_idx < ex.length => ex[tf_idx],
                     _ => null
                 }
-
                 const u = match {
-                    raw.is_not_null => unwrapMutRef({ table: t, id: raw }),
+                    raw.is_not_null => unwrapMutRef({ table: tbl, id: raw }),
                     _ => n.trunc_u32
                 }
+                const empty_f: u32[] = []
+                const peeled = loop({ cur: u, rev: empty_f }, {
+                    while: p => (
+                        - p.cur < n
+                        - and tk[p.cur] == ExpressionKind.Field
+                        - and p.rev.length <= 3
+                    ),
+                    next: p => {
+                        const next = tbl.lhs[p.cur]
 
-                const uk = u < n ? t.kinds[u] : ExpressionKind.None
-                const is_ref = uk == ExpressionKind.Reference
-                const is_fld = w.third.is_null && uk == ExpressionKind.Field
+                        p.rev = p.rev.push(tbl.rhs[p.cur]).value
+                        p.cur = unwrapMutRef({ table: tbl, id: next })
+                    },
+                    return: p => p
+                })
+                const ok_r = peeled.cur < n && tk[peeled.cur] == ExpressionKind.Reference
 
-                const fb = match {
-                    is_fld => unwrapMutRef({
-                        table: t,
-                        id: t.lhs[u]
-                    }),
-                    _ => n.trunc_u32
-                }
-
-                const ok_fb = fb < n && t.kinds[fb] == ExpressionKind.Reference
-
-                if (!is_ref && !ok_fb) {
+                if (!ok_r || peeled.rev.length + w.path.length > 3) {
                     s.ok = false
                 } else {
-                    const asym = is_ref ? t.lhs[u] : t.lhs[fb]
-                    const ef: u32? = match {
-                        is_ref => w.third,
-                        _ => t.rhs[u]
-                    }
-                    const [orig_ok, orig_next] = checkOrigin(g, [cfn, asym], ef)
+                    const asym = tbl.lhs[peeled.cur]
+                    const full_path = loop({ i: peeled.rev.length, out: empty_f }, {
+                        while: p => p.i.is_positive,
+                        next: p => {
+                            p.i -= 1
+                            p.out = p.out.push(peeled.rev[p.i]).value
+                        },
+                        return: p => p.out.concat(w.path).value
+                    })
+                    const [orig_ok, orig_next] = checkOrigin(g, [cfn, asym], full_path)
 
                     if (!orig_ok) {
                         s.ok = false
                     } else if (orig_next.is_not_null) {
-                        s.pushed = s.pushed.push(orig_next).value
+                        s.out = [s.out.value, s.out.part.push(orig_next).value]
                     }
                 }
             }
 
             s.row += 1
         },
-        return: s => [s.ok, s.hits, s.pushed]
+        return: s => [s.ok, s.out.value, s.out.part]
     })
 }
 
-function checkOrigin(g: Graph, who: [u32?, u32], ef: u32?): [bool, [u32, u32, u32?]?] {
+function checkOrigin(g: Graph, who: [u32?, u32], full_path: u32[]): [bool, ParamWork?] {
     const [fns, entry] = g
     const [cfn, asym] = who
 
@@ -309,7 +312,7 @@ function checkOrigin(g: Graph, who: [u32?, u32], ef: u32?): [bool, [u32, u32, u3
         _ => entry.part
     }
 
-    const no_w: [u32, u32, u32?]? = null
+    const no_w: ParamWork? = null
 
     if (t.is_null) {
         return [false, no_w]
@@ -318,10 +321,11 @@ function checkOrigin(g: Graph, who: [u32?, u32], ef: u32?): [bool, [u32, u32, u3
     const keep = hoistableCow({
         table: t,
         sym: asym,
-        field_pos: ef,
+        field_path: full_path,
         control: ctrl,
         functions: fns,
-        allow_zero_writes: true
+        allow_zero_writes: true,
+        ignore_capture: true
     })
 
     if (!keep) {
@@ -331,7 +335,7 @@ function checkOrigin(g: Graph, who: [u32?, u32], ef: u32?): [bool, [u32, u32, u3
     const pp = symToParam(fns, [t, ctrl], [cfn, asym])
 
     if (pp.is_not_null && cfn.is_not_null) {
-        return [true, [cfn, pp, ef]]
+        return [true, { fn_id: cfn, param: pp, path: copy(full_path) }]
     }
 
     const bound = irLookup(LookupQuery.ScopeBindingRhs({
@@ -348,7 +352,7 @@ function checkOrigin(g: Graph, who: [u32?, u32], ef: u32?): [bool, [u32, u32, u3
         owner: cfn,
         bound,
         iter_sym: asym,
-        field_pos: ef
+        field_path: full_path
     })
 
     return [ok, no_w]

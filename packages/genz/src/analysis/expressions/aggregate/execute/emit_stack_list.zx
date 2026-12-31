@@ -37,11 +37,13 @@ export default function (in: Input): Output {
     const idx: u64 = in.row
     const sa = in.emit.lower.placement.stack_templates
     const raw: u32 = idx < sa.length ? sa[idx] : 0
-    const cap_mask: u32 = 2147483647
+    const exact_bit: u32 = 2147483648
+    const cap_mask: u32 = 1073741823
     const cap: u32 = raw & cap_mask
     const cap_u64: u64 = cap
+    const is_exact = (raw & exact_bit).is_not_zero && cap.is_not_zero
 
-    if (cap.is_zero || cap_u64 != in.values.length) {
+    if (!is_exact || cap_u64 != in.values.length) {
         return { emit: in.emit, value: null }
     }
 

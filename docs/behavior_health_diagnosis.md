@@ -1,22 +1,24 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-30 19:04`
-- **当前状态**：**健康 / 非阻断纠偏（活跃会话已响应 `DX-118` 并推进 `KIT-6G` 在途编译验证；直读新增源码发现 `DX-119` 平行实现与 `cap_set_live.zx` 默认分支 `fail-open`，另 `HANDOFF.md:10` 仍残留 `0/37` 误记）**
+- **最新更新时间**：`2026-12-30 21:03`
+- **当前状态**：**需纠偏（`smoke_stage1` `emit` 连续两笔跳涨累计 `+1,170ms` / `+15.0%` 而模块仅增 `+0.15%`；不打断在途 `plan-710` Track A 收尾，但合入后或继续扩面前须先按 `DX-120` 压回 `emit` 并补齐 `smoke_stage1.py` 累积爬坡检查）**
 - **目标会话**：`6c62c18b-576d-42b3-a638-561c9ebc0930`（用户手动开启的 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`）。
 
-## 1. 本周期核查结论
+## 1. 本周期核查结论（`19:04 -> 21:03`）
 
-1. **活跃进展与纪律（`17:06 -> 19:04`）**：
-    - 会话已于 `17:26` 读取本诊断文件并立即落实 `DX-118`（补齐 `scripts/run_kit_bench.py` 的 `RSS/B` 列与自动 `rss_over_1.50x` / `lat_over_1.06x` 汇总，同步更新 `scripts/test_repo_rules.py` 与修正 `wave-707.md` 为 `1/37`）。
-    - 三条并行轨道已派发且 6 个子代理全部及时 `kill` 清理；当前正在 `ReleaseFast` 增量重编 `zxc`（无卡死、无多余 `worktree`、严守 `AR-31` 未碰 `packages/kit/` 与 `packages/website/`，`REPO_RULES=PASS`）；总缓存已由 `40G` 回落至 `16.3G`（磁盘余 `637Gi`）。
-    - 18:51 的 3 项试点 `tmp/kit-bench-lab/results.json` 显示 `matrix_ikj_mul` 压至 `0.952ms`（`vs Zig 0.943ms` 基本持平，但 `vs Blood 0.463ms = 2.06×`），`inverted_index_gallop` 仍为 `3.53 / 2.33 MiB = 1.52× Blood`，会话已定位到 `Set` 分配与 `ListUpdate` 问题并正在重编验证。
-2. **源码级实证发现（已登记 `DX-119` 至 [todos_self_hosted.md](todos_self_hosted.md)）**：
-    - **平行 `Table` 类型图遍历 + `fail-open` 默认分支**：新增 `iter_lanes/cap_set_live.zx:286-356` 与 `placement/type_can_alias.zx:32-133` 均未复用既有 `types/reachability/children.zx`，且 `cap_set_live.zx:315` 对 `kind_aligned_slice` 等未列类型落入 `_ => []`（`fail-open`），与 `type_can_alias.zx:81`（`_ => 7` `fail-closed`）口径不一致。
-    - **再次平行复制 `findAlias` 与剥壳**：`iteration/hoist/peel_field_owner.zx:85-152` 重复实现了 `bounds/unwrap_scopes.zx:33-108` 的 `Scope`/`Reference` 剥壳与逆向别名查找（`state_fields.zx:135,202` 还通过 `aliases.slice(0, resolved.limit)` 回传）。
-    - **点状启发式拦截与全表扫描风险**：`elem_only_mut.zx:73,120-146` 的 `hasInlineMultiply` 仅查深度 2 乘法下标拒绝 `zx_mut_val_` 绑定，缺一般性依据；`hoistable_cow_call.zx:102-141,251-279` 在嵌套查询中全表扫描 `0..table.kinds.length`，需关注合入时 `smoke_stage1` 的 `emit` 耗时。
-    - **文档微漏**：`docs/自举执行计划/HANDOFF.md:10` 仍误记 `0/37 清零`（`wave-707.md` 已改为 `1/37`）；`plan-708.md:88` 写 `v122` 而 `const.zx` 已升至 `v123`。
+1. **核心异常：`emit` 累积回归 `+15.0%`，`plan-709` 实际走势与预期相反**：
+    - `smoke_stage1` 同口径（`ReleaseSmall` 单分区）序列：`w707` `11.86s`（`emit 7822ms`, `mods=12157 fns=7138`）→ `w708` `12.52s`（`emit 8447ms`, **`+625ms`**, `mods=12171`）→ `w709` `13.06s`（`emit 8992ms`, **`+545ms`**, `mods=12175 fns=7139`）；累计 `emit +1,170ms`（**`+15.0%`**）、`wall +1.20s`（**`+10.1%`**），而模块数仅 `+18`（`+0.15%`）、函数仅 `+1`。`RSS` 稳态 `273MB` 正常。
+    - `plan-709.md:61` 预期 `emit` 从 `8.45s` 回落至 `~7.8s`，实测反而升至 `8.992s`，但 `DX-119` 仍被勾选 `[x]`；同时 `scripts/smoke_stage1.py:465-489` 仅检单步 `>12%` 或连续 3 步各 `>=5%`，让 `+5.5%` + `+4.2%` 连续穿过校验。
+    - 37 项隔离基准 `rss_over_1.50x=0` 保持清零，`persistent_stack_share -49.6%` 等单项有改善，但 `lat_over_1.06x` 仍停留在 `27` 项（与 `w708` 持平）。
+2. **源码级实证根因（已登记 [todos_self_hosted.md](todos_self_hosted.md) `DX-120`）**：
+    - **每函数重建全程序 `caller_index`**：`packages/genz/src/analysis/module/workflow/execute/driver/function_init.zx:43-66` 对每个含 `mut` 形参与 `ExpressionKind.Index` 的内部函数传 `build_caller_index: true, caller_target: null`，触发 `bounds/caller_index.zx:54-194` 反复扫描全程序并重建全图 CSR 索引（`entry_init.zx:21-26` 也单独构建一份）。
+    - **无记忆化重复全表扫描**：`place.zx:164-208` 在每个 `Index` 点直调 `exclusiveMutParam`/`hoistableCow`；`hoistable_cow.zx:144` 每次 `scanBody` 重跑 `buildSummary`；`hoistable_cow_call.zx:348`（`peelValue`）每次调用全表线性扫描 `collectMutatedSyms`（L111）；且 `exclusive_mut_birth.zx:101` 与 `exclusive_mut_param.zx:157` 重复定义 `samePath`。
+    - **`iter_lanes` 过早分配 7 张索引表**：`uniqueness/order/placement/iter_lanes/run.zx:38-40,167-243` 对含任意 `ExpressionKind.Iteration` 的函数先执行 `buildIndex`（7 张 `Array.filled` + `owner`/`fo`），即使无 `kind_object && fc <= 16` 候选也不早退；`lanes_closed.zx:210-220` 用线性 `bfs.v.includes(id)`。
+3. **在途 `plan-710` 观察风险**：
+    - 当前 Track B/C 已完成并清理子代理，仅 Track A（`0289c0c5`）在改 `exclusive_mut_*` 与 `hoistable_cow*`（严守 `AR-31` 未碰 `packages/kit/` 与官网，`PROD_ZIG=+0`）。
+    - 注意 Track A 将追溯深度从 `4` 提到 `16` 并增加 `destructure_*` 查询，可能继续推高 `emit`；Track B 将 `1..8` 元动态列表初值及 `<=8B` 元素最小容量升至 `16`，验收时须重点核查 37 项 `rss_over_1.50x` 与 `smoke_stage1` RSS/emit 曲线。
 
-## 2. 建议动作（不阻断当前编译验证）
+## 2. 纠偏指令（供当前活跃会话执行）
 
-1. 当前 `ReleaseFast` 构建及测试、37 项隔离基准和 `smoke_stage1` 通过后及时先分批提交保住成果（距上笔提交已逾 2 小时，避免拉锯未提交）；同步核实 `hoistable_cow_call.zx` 未抬高 `emit` 耗时、修正 `HANDOFF.md:10` 的 `0/37 -> 1/37` 并更新 `plan-708.md:88`（`v123`）及勾选已完成的 `DX-118`。
-2. 顺手或紧随 `KIT-6G` 按 [todos_self_hosted.md](todos_self_hosted.md) `DX-119` 处理：`cap_set_live.zx` 默认分支先改 `fail-closed` 并统一复用 `types/reachability/children.zx`、收口 `peel_field_owner.zx` 复用 `bounds/unwrap_scopes.zx`、澄清或消除 `hasInlineMultiply` 启发式。
+1. **勿继续盲目往 `exclusive_mut_*` / `hoistable_cow*` 叠逻辑**：允许在途 `plan-710` Track A 收尾后先运行构建与 `smoke_stage1` + 隔离基准看实测数字；若 `emit` 仍高于 `8.2s` 或继续上爬，**先停止继续扩面 `KIT-6`，立即优先按 [todos_self_hosted.md](todos_self_hosted.md) `DX-120` 落地四项修复**：程序级共享一次 `caller_index`、缓存 `hoistableCow`/`buildSummary`/`collectMutatedSyms` 与 `exclusiveMutParam`（顺带提取共享 `samePath`）、`iter_lanes/run.zx` 懒建索引、以及 `scripts/smoke_stage1.py` 补齐归一化累积爬坡检查与单测。
+2. **严守 `plan-710` 内存观察**：因 `emit_grow_list.zx` 与 `reserve_capacity.zx` 提高了小列表初始容量 `16`，提交前务必确认 `rss_over_1.50x=0` 且 `smoke_stage1` `RSS` 曲线无异常爬升（当前磁盘余 `632Gi`，缓存 `24.0G` 健康）。

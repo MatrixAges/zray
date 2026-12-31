@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-709.md](waves/wave-709.md)：完成 `DX-119`（`[x]`）+ `KIT-6H`（统一 `types/reachability/reaches.zx` `fail-closed` 类型图 BFS 与 `bounds/unwrap_scopes.zx` 带 `limit` 别名剥壳、按需 `hoistable_cow_call` 索引与一般性 `elem_only_mut` 判据、跨函数独占 `mut` 形参 `reserveExclusive` 消除、多步/条件 `carried_slot` + `heap` 溯源 `direct` 原地写；`15.78 MiB`、`smoke_stage1=13.06s/273MB (-1MB) PASS`、**44/44** 规则单测、**86/86** `test-cz1`、**7/7** kit 单测与 **37/37** 基准全绿，`rss_over_1.50x=0 []`，`persistent_stack_share` `0.174 ms` `-49.6%`、`matrix_ikj_mul` `0.965 ms` `0.98× Z`、`persistent_map_hamt` `1.02× Z`、`fenwick_prefix` `1.05× Z`）。
+- [wave-710.md](waves/wave-710.md)：完成 `KIT-6I`（多层 `field_path: u32[]` 独占 `mut` 形参证明与 `control.destructure_*` 首项剥壳、`256` 项定长栈数组 + 不逃逸 `grow_seed_bit` 初始栈种子 `cap = 16` 预置、多捕获只读循环元组拆包；`15.78 MiB (+0 B)`、`smoke_stage1=13.04s/276MB PASS`、**44/44** 规则单测、**89/89** `test-cz1`、**166/166** `test-ownership-contracts`、**7/7** kit 单测与 **37/37** 基准全绿，`rss_over_1.50x=0 []`，`fuzzy_map_myers` `4.705 ms` `-10.7%`、`matrix_ikj_mul` `0.949 ms` `0.97× Z`、`fenwick_prefix` `2.490 ms` `1.01× Z`、`persistent_map_hamt` `1.351 ms` `1.05× Z`）。
 
 ## Next Queue
 
-1. **`KIT-6I`（`plan-710.md`）**：导出并定位剩余 `KIT-6` `> 1.06x` 热点（如 `segment_tree_lazy`、`vp_tree_metric`、`interval_tree_stab`、`fuzzy_map_myers`、`persistent_stack_share`/`history_time_travel`/`persistent_vec_trie`、`graph_csr_algos`），从第一性原理在 `packages/compiler` 与 `packages/genz` 继续消除跨包单态化小函数内联/死 `Allocator`/小值句柄与切片循环阻碍。
-2. **`KIT-7` / `GS-1..4` / `DX-97..101, DX-105, DX-107..110, DX-112` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。
+1. **`DX-120`（`plan-711.md`，最高优先纠偏）**：复用 `facts/collect_errors.rx` 已构建的程序级共享 `caller_index` 消除 `function_init.zx`/`entry_init.zx` 逐函数重建，为 `hoistableCow`/`buildSummary`/`collectMutatedSyms` 与 `exclusiveMutParam` 增加函数级记忆化并抽取共享 `samePath`，在 `iter_lanes/run.zx` 先筛候选再懒建 7 表索引并消除线性查重，在 `scripts/smoke_stage1.py` 补齐相对近期低点窗口的归一化累积爬坡检查与单测，把 `smoke_stage1` `emit` 压回 `~7.8–8.0s`。
+2. **`KIT-6` 剩余热点 / `KIT-7` / `GS-1..4` / `DX-97..101, DX-105, DX-107..110, DX-112` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

@@ -91,12 +91,10 @@ export default function (in: Input): Output {
         id: source.symbol_types[sym_idx]
     })
 
-    const tuple_alias = is_tuple_field && (is_atomic || has_borrow)
-
     const resolved_src: u32? = match {
         is_ref => source.expressions.lhs[row],
-        tuple_alias =>
-            resolveAtomicTupleSource({ expressions: source.expressions, row }),
+        is_tuple_field =>
+            resolveTupleFieldSource({ expressions: source.expressions, row }),
         _ => null
     }
 
@@ -240,7 +238,7 @@ export default function (in: Input): Output {
     }
 }
 
-function resolveAtomicTupleSource(req: { expressions: Expressions, row: u64 }): u32? {
+function resolveTupleFieldSource(req: { expressions: Expressions, row: u64 }): u32? {
     const expressions = req.expressions
     const tuple_ref: u64 = expressions.lhs[req.row]
     const field_idx: u64 = expressions.rhs[req.row]

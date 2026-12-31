@@ -69,7 +69,33 @@
         <Return value={$ctx.finishSpans} />
     </If>
 
-    <Call fn="@/analysis/lower_state/emit.emitOrigin" in={$ctx.emit_stack_list.emit} />
+    <Call
+        fn="emit_grow_list"
+        in={{
+            emit: $ctx.emit_stack_list.emit,
+            row: $in.cursor.source.id,
+            type_id: $in.cursor.source.type_id,
+            selected: $ctx.selectType,
+            has_scratch: $in.cursor.source.scratch.is_not_null,
+            element: $ctx.materializeType.id,
+            values: $in.cursor.values
+        }}
+    />
+
+    <If on={$ctx.emit_grow_list.value.is_not_null}>
+        <Call
+            fn="@/analysis/aggregate/execute.finishSpans"
+            in={{
+                emit: $ctx.emit_grow_list.emit,
+                value: $ctx.emit_grow_list.value,
+                spans: $in.cursor.spans
+            }}
+        />
+
+        <Return value={$ctx.finishSpans} />
+    </If>
+
+    <Call fn="@/analysis/lower_state/emit.emitOrigin" in={$ctx.emit_grow_list.emit} />
 
     <Call
         module="@/analysis/aggregate/list/build"
@@ -85,7 +111,7 @@
     <Call
         fn="publish_sequence_list"
         in={{
-            emit: $ctx.emit_stack_list.emit,
+            emit: $ctx.emit_grow_list.emit,
             base: $ctx.emitOrigin.expression_base,
             rows: $ctx.build
         }}

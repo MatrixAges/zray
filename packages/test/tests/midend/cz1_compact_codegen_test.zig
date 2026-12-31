@@ -4549,3 +4549,378 @@ test "KIT-6H: internal mut helpers called exclusively with Array.filled struct f
         \\}
     );
 }
+
+test "KIT-6I: nested loop-state mut container and tuple-destructured append/pop omit zx.reserveExclusive" {
+    const source =
+        \\export type Pool = { vals: u64[], free: u32[], count: u64 }
+        \\
+        \\export type Input = { steps: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const pool = makePool(8)
+        \\
+        \\    return loop({ i: 0, acc: 0, pool }, {
+        \\        while: s => s.i < in.steps,
+        \\        next: s => {
+        \\            const idx = pushSlot(mut s.pool, s.i + 1)
+        \\
+        \\            bumpSlot(mut s.pool, idx, 10)
+        \\            s.acc += s.pool.vals[idx]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc + s.pool.count + s.pool.vals[0]
+        \\    })
+        \\}
+        \\
+        \\function makePool(n: u64): Pool {
+        \\    const raw: u64[] = Array.filled(n, 0)
+        \\
+        \\    const step1 = loop({ i: 0, vals: raw }, {
+        \\        while: s => s.i < n,
+        \\        next: s => {
+        \\            s.vals[s.i] = s.i + 1
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.vals
+        \\    })
+        \\
+        \\    const step2 = loop({ i: 0, vals: step1 }, {
+        \\        while: s => s.i < n,
+        \\        next: s => {
+        \\            s.vals[s.i] += 1
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.vals
+        \\    })
+        \\
+        \\    return { vals: step2, free: [], count: 0 }
+        \\}
+        \\
+        \\function pushSlot(mut pool: Pool, v: u64): u32 {
+        \\    if (pool.free.is_not_empty) {
+        \\        const [nf, idx] = pool.free.pop()
+        \\
+        \\        pool.free = nf
+        \\
+        \\        if (idx.is_not_null) {
+        \\            pool.vals[idx] = v
+        \\            pool.count += 1
+        \\
+        \\            return idx
+        \\        }
+        \\    }
+        \\
+        \\    const [nv, id] = pool.vals.append(v)
+        \\
+        \\    pool.vals = nv
+        \\    pool.count += 1
+        \\
+        \\    return id
+        \\}
+        \\
+        \\function bumpSlot(mut pool: Pool, idx: u32, delta: u64): void {
+        \\    pool.vals[idx] += delta
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{ast.source});
+
+    try testing.expect(std.mem.indexOf(u8, ast.source, "zx.reserveExclusive") == null);
+
+    try emitAndRun(source,
+        \\test "nested loop-state mut container updates in place without reserveExclusive" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try testing.expectEqual(@as(u64, 41), try gen.executeIn(arena.allocator(), .{
+        \\        .steps = 3,
+        \\    }));
+        \\}
+    );
+}
+
+test "KIT-6I: 256-entry exact Array.filled stack-allocates without heap and growing 1-item list seed pre-sizes capacity" {
+    const stack_source =
+        \\export type Input = { pattern: u8[], query: u8 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const empty: u64[] = Array.filled(256, 0)
+        \\    const one: u64 = 1
+        \\
+        \\    const peq = loop({ i: 0, table: empty }, {
+        \\        while: s => s.i < in.pattern.length,
+        \\        next: s => {
+        \\            const b: u64 = in.pattern[s.i]
+        \\
+        \\            s.table[b] = s.table[b] | (one << s.i)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.table
+        \\    })
+        \\
+        \\    const q: u64 = in.query
+        \\
+        \\    return peq[q]
+        \\}
+    ;
+
+    var ast_a = try compileZx(stack_source);
+
+    defer freeZig(&ast_a);
+    errdefer std.debug.print("generated Zig (256-entry):\n{s}\n", .{ast_a.source});
+
+    const has_stack_table = std.mem.indexOf(u8, ast_a.source, "[256]u64 = undefined") != null or
+        std.mem.indexOf(u8, ast_a.source, "[256]u64=undefined") != null;
+
+    try testing.expect(has_stack_table);
+
+    try emitAndRun(stack_source,
+        \\test "256-entry exact Array.filled runs with failing_allocator" {
+        \\    try testing.expectEqual(@as(u64, 5), try gen.executeIn(testing.failing_allocator, .{
+        \\        .pattern = "abac",
+        \\        .query = 'a',
+        \\    }));
+        \\}
+    );
+
+    const seed_source =
+        \\export type Input = { root: u32, left: i32[], right: i32[], vals: u64[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const stack: u32[] = [in.root]
+        \\
+        \\    return loop({ stack, sum: 0 }, {
+        \\        while: s => s.stack.is_not_empty,
+        \\        next: s => {
+        \\            const [rest, node_opt] = s.stack.pop()
+        \\
+        \\            s.stack = rest
+        \\
+        \\            if (node_opt.is_not_null) {
+        \\                const node: u64 = node_opt
+        \\
+        \\                s.sum += in.vals[node]
+        \\
+        \\                const r = in.right[node]
+        \\
+        \\                if (r.is_non_negative) {
+        \\                    s.stack = s.stack.push(r.try_u32.or_zero).value
+        \\                }
+        \\
+        \\                const l = in.left[node]
+        \\
+        \\                if (l.is_non_negative) {
+        \\                    s.stack = s.stack.push(l.try_u32.or_zero).value
+        \\                }
+        \\            }
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\}
+    ;
+
+    var ast_b = try compileZx(seed_source);
+
+    defer freeZig(&ast_b);
+
+    const body_b = try executeInBody(ast_b.source);
+
+    errdefer std.debug.print("generated executeIn (DFS):\n{s}\n", .{body_b});
+
+    const has_cap16 = std.mem.indexOf(u8, body_b, ".cap = 16") != null or
+        std.mem.indexOf(u8, body_b, ".cap=16") != null;
+
+    try testing.expect(has_cap16);
+    try testing.expect(std.mem.indexOf(u8, body_b, ".dupe(u32,") == null);
+
+    try emitAndRun(seed_source,
+        \\test "growing 1-item list seed pre-sizes capacity and computes DFS sum" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const left = [_]i32{ 1, -1, -1 };
+        \\    const right = [_]i32{ 2, -1, -1 };
+        \\    const vals = [_]u64{ 10, 20, 30 };
+        \\
+        \\    try testing.expectEqual(@as(u64, 60), try gen.executeIn(arena.allocator(), .{
+        \\        .root = 0,
+        \\        .left = &left,
+        \\        .right = &right,
+        \\        .vals = &vals,
+        \\    }));
+        \\}
+    );
+}
+
+test "KIT-6I: multi-capture slice and struct loop unboxes outer bindings without per-iteration fromSlice" {
+    const source =
+        \\export enum Metric {
+        \\    L1,
+        \\    L2,
+        \\    Cosine
+        \\}
+        \\
+        \\export type Input = {
+        \\    metric: Metric,
+        \\    a: f64[],
+        \\    a_off: u64,
+        \\    b: f64[],
+        \\    b_off: u64,
+        \\    dims: u64
+        \\}
+        \\
+        \\export type Output = f64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match in.metric {
+        \\        Metric.L2 => l2Dist(in.a, in.b, { a_off: in.a_off, b_off: in.b_off, dims: in.dims }),
+        \\        Metric.L1 => l1Dist(in.a, in.b, { a_off: in.a_off, b_off: in.b_off, dims: in.dims }),
+        \\        _ => cosineDist(in.a, in.b, { a_off: in.a_off, b_off: in.b_off, dims: in.dims })
+        \\    }
+        \\}
+        \\
+        \\function l2Dist(a: f64[], b: f64[], span: { a_off: u64, b_off: u64, dims: u64 }): f64 {
+        \\    return loop({ d: 0, acc: 0.0 }, {
+        \\        while: s => s.d < span.dims,
+        \\        next: s => {
+        \\            const diff = a[span.a_off + s.d] - b[span.b_off + s.d]
+        \\
+        \\            s.acc += diff * diff
+        \\            s.d += 1
+        \\        },
+        \\        return: s => s.acc.sqrt
+        \\    })
+        \\}
+        \\
+        \\function l1Dist(a: f64[], b: f64[], span: { a_off: u64, b_off: u64, dims: u64 }): f64 {
+        \\    return loop({ d: 0, acc: 0.0 }, {
+        \\        while: s => s.d < span.dims,
+        \\        next: s => {
+        \\            const diff = a[span.a_off + s.d] - b[span.b_off + s.d]
+        \\
+        \\            s.acc += diff.abs
+        \\            s.d += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+        \\
+        \\function cosineDist(
+        \\    a: f64[],
+        \\    b: f64[],
+        \\    span: { a_off: u64, b_off: u64, dims: u64 }
+        \\): f64 {
+        \\    const sums = loop({
+        \\        d: 0,
+        \\        dot: 0.0,
+        \\        na: 0.0,
+        \\        nb: 0.0
+        \\    }, {
+        \\        while: s => s.d < span.dims,
+        \\        next: s => {
+        \\            const va = a[span.a_off + s.d]
+        \\            const vb = b[span.b_off + s.d]
+        \\
+        \\            s.dot += va * vb
+        \\            s.na += va * va
+        \\            s.nb += vb * vb
+        \\            s.d += 1
+        \\        },
+        \\        return: s => ({ dot: s.dot, na: s.na, nb: s.nb })
+        \\    })
+        \\
+        \\    if (sums.na.is_zero || sums.nb.is_zero) {
+        \\        return 1.0
+        \\    }
+        \\
+        \\    const denom = sums.na.sqrt * sums.nb.sqrt
+        \\
+        \\    if (denom.is_zero) {
+        \\        return 1.0
+        \\    }
+        \\
+        \\    const raw = sums.dot / denom
+        \\    const hi_clamped = raw > 1.0 ? 1.0 : raw
+        \\    const clamped = hi_clamped < -1.0 ? -1.0 : hi_clamped
+        \\
+        \\    return (2.0 * (1.0 - clamped)).sqrt
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{ast.source});
+
+    const user = try userCode(ast.source);
+    var while_count: usize = 0;
+    var search: usize = 0;
+
+    while (std.mem.indexOfPos(u8, user, search, "while (")) |start| {
+        const open = std.mem.indexOfScalarPos(u8, user, start, '{') orelse
+            return error.MissingWhileBody;
+
+        var depth: usize = 1;
+        var cursor: usize = open + 1;
+
+        while (cursor < user.len and depth > 0) : (cursor += 1) {
+            if (user[cursor] == '{') {
+                depth += 1;
+            } else if (user[cursor] == '}') {
+                depth -= 1;
+            }
+        }
+
+        try testing.expect(depth == 0);
+        try testing.expect(std.mem.indexOf(u8, user[open..cursor], ".fromSlice(") == null);
+
+        while_count += 1;
+        search = cursor;
+    }
+
+    try testing.expect(while_count >= 3);
+
+    try emitAndRun(source,
+        \\test "multi-capture metric loops compute exact distances without fromSlice" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const a = [_]f64{ 99.0, 0.0, 3.0 };
+        \\    const b = [_]f64{ 4.0, 0.0, 77.0 };
+        \\
+        \\    try testing.expectApproxEqAbs(@as(f64, 5.0), try gen.executeIn(arena.allocator(), .{
+        \\        .metric = .L2,
+        \\        .a = &a,
+        \\        .a_off = 1,
+        \\        .b = &b,
+        \\        .b_off = 0,
+        \\        .dims = 2,
+        \\    }), 1e-12);
+        \\    try testing.expectApproxEqAbs(@as(f64, 7.0), try gen.executeIn(arena.allocator(), .{
+        \\        .metric = .L1,
+        \\        .a = &a,
+        \\        .a_off = 1,
+        \\        .b = &b,
+        \\        .b_off = 0,
+        \\        .dims = 2,
+        \\    }), 1e-12);
+        \\    try testing.expectApproxEqAbs(std.math.sqrt(@as(f64, 2.0)), try gen.executeIn(arena.allocator(), .{
+        \\        .metric = .Cosine,
+        \\        .a = &a,
+        \\        .a_off = 1,
+        \\        .b = &b,
+        \\        .b_off = 0,
+        \\        .dims = 2,
+        \\    }), 1e-12);
+        \\}
+    );
+}

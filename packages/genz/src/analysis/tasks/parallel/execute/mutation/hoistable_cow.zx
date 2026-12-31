@@ -1,6 +1,9 @@
-import prefix expr_decode from "core/expression_table/decode"
-
 import integers from "std:integer"
+import {
+    binaryOperator,
+    collectionKind,
+    unaryOperator
+} from "core/expression_table/decode"
 import {
     BinaryOperator,
     CollectionKind,
@@ -10,9 +13,6 @@ import {
 
 import { unwrapMutRef } from "@/analysis/ir"
 import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
-import decodeBinaryOperator from "@expr_decode/binary_operator"
-import decodeCollectionKind from "@expr_decode/collection_kind"
-import decodeUnaryOperator from "@expr_decode/unary_operator"
 
 import cowCall from "./hoistable_cow_call"
 import { CowQuery } from "./hoistable_cow_call"
@@ -20,23 +20,31 @@ import { CowQuery } from "./hoistable_cow_call"
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
+import type { CowTarget } from "./hoistable_cow_call"
 
 export type Input = {
     table: Expressions,
     sym: u32,
-    field_pos?: u32,
+    field_path: u32[],
     control?: Control,
     functions?: Functions,
     allow_single_write?: bool,
-    allow_zero_writes?: bool
+    allow_zero_writes?: bool,
+    ignore_capture?: bool
 }
+
+export type BodyEnv = [[Expressions, Control?], [Functions?, bool]]
 
 export type Output = bool
 
 export default function (in: Input): Output {
+    if (in.field_path.length > 3) {
+        return false
+    }
+
     const zero: u32 = 0
     const none: u32? = null
-    const init_q: [u32?, u32, u32?][] = [[none, in.sym, in.field_pos]]
+    const init_q: CowTarget[] = [{ fn_id: none, sym: in.sym, path: copy(in.field_path) }]
     const init_d: u32[] = [0]
 
     const res = loop({
@@ -48,37 +56,40 @@ export default function (in: Input): Output {
     }, {
         while: s => s.ok && s.queue.is_not_empty,
         next: s => {
-            const [fn_id, sym, field_pos] = s.queue[s.queue.length - 1]
-            const depth = s.depths[s.depths.length - 1]
+            const [rest_q, top] = s.queue.pop()
+            const [rest_d, depth] = s.depths.pop()
 
-            s.queue = s.queue.pop().value
-            s.depths = s.depths.pop().value
+            s.queue = rest_q
+            s.depths = rest_d
 
-            const is_fn = fn_id.is_not_null && in.functions.is_not_null
+            if (top.is_null || depth.is_null) {
+                s.ok = false
+            } else {
+                const fn_id = top.fn_id
+                const is_fn = fn_id.is_not_null && in.functions.is_not_null
+                const table = match {
+                    is_fn => in.functions.expressions[fn_id],
+                    _ => in.table
+                }
+                const ctrl: Control? = match {
+                    is_fn => in.functions.control[fn_id],
+                    _ => in.control
+                }
+                const ic = in.ignore_capture.or_false
+                const [ok, meta, next_work] = scanBody(
+                    [[table, ctrl], [in.functions, ic]],
+                    [top.sym, top.path, depth],
+                    [s.queue, s.depths]
+                )
 
-            const table = match {
-                is_fn => in.functions.expressions[fn_id],
-                _ => in.table
-            }
+                s.ok = ok
+                s.queue = next_work.value
+                s.depths = next_work.part
 
-            const ctrl: Control? = match {
-                is_fn => in.functions.control[fn_id],
-                _ => in.control
-            }
-
-            const next = scanBody(
-                { table, ctrl, functions: in.functions },
-                [sym, field_pos, depth],
-                [s.queue, s.depths]
-            )
-
-            s.ok = next[0]
-            s.queue = next[2]
-            s.depths = next[3]
-
-            if (fn_id.is_null) {
-                s.writes = next[1]
-                s.first = next[4]
+                if (fn_id.is_null) {
+                    s.writes = meta.value
+                    s.first = meta.part
+                }
             }
         },
         return: s => s
@@ -108,31 +119,22 @@ export default function (in: Input): Output {
 }
 
 function scanBody(
-    env: { table: Expressions, ctrl: Control?, functions: Functions? },
-    target: [u32, u32?, u32],
-    work: [[u32?, u32, u32?][], u32[]]
-): [
-    bool,
-    u64,
-    [u32?, u32, u32?][],
-    u32[],
-    u32
-] {
-    const { table, ctrl, functions } = env
-    const [sym, field_pos, depth] = target
+    env: BodyEnv,
+    target: [u32, u32[], u32],
+    work: [CowTarget[], u32[]]
+): [bool, [u64, u32], [CowTarget[], u32[]]] {
+    const [body, cfg] = env
+    const [table, ctrl] = body
+    const [functions, ignore_capture] = cfg
+    const [sym, path, depth] = target
 
     const kinds = table.kinds
     const n = kinds.length
     const zero: u32 = 0
+    const zmeta: [u64, u32] = [0, zero]
 
-    if (kinds.includes(ExpressionKind.Capture)) {
-        return [
-            false,
-            0,
-            work.value,
-            work.part,
-            zero
-        ]
+    if (!ignore_capture && kinds.includes(ExpressionKind.Capture)) {
+        return [false, zmeta, work]
     }
 
     const has_any_mut = (
@@ -142,25 +144,13 @@ function scanBody(
     )
 
     if (!has_any_mut) {
-        return [
-            true,
-            0,
-            work.value,
-            work.part,
-            zero
-        ]
+        return [true, zmeta, work]
     }
 
     const summary = cowCall(CowQuery.BuildSummary({ table })).summary
 
     if (summary.is_null) {
-        return [
-            false,
-            0,
-            work.value,
-            work.part,
-            zero
-        ]
+        return [false, zmeta, work]
     }
 
     const { skipped, call_rows } = summary
@@ -180,59 +170,63 @@ function scanBody(
             const is_write = k == ExpressionKind.MutWrite
 
             if (is_ref || is_write) {
+                const lhs = table.lhs[s.row]
                 const raw = match {
-                    is_ref => table.lhs[s.row],
-                    _ => unwrapMutRef({
-                        table,
-                        id: table.lhs[s.row]
-                    })
+                    is_ref => lhs,
+                    _ => unwrapMutRef({ table, id: lhs })
                 }
-
                 const idx = peelToIndex(table, raw)
 
                 if (idx.is_not_null) {
-                    if (matches(table, table.lhs[idx], [sym, field_pos, false])) {
+                    const base_id = table.lhs[idx]
+                    const exact = matchPrefixLen(table, base_id, [sym, path, false])
+
+                    if (exact.is_not_null) {
                         s.writes += 1
 
                         if (s.writes == 1) {
                             s.first = integers.narrow(s.row)
                         }
                     }
-                } else if (matches(table, raw, [sym, field_pos, true])) {
-                    if (is_write) {
-                        s.ok = isExclusiveRhs(
-                            env,
-                            [
-                                table.rhs[s.row],
-                                sym,
-                                field_pos
-                            ],
-                            skipped
-                        )
-                    } else {
-                        const hit = cowCall(CowQuery.ResolveCall({
-                            table,
-                            functions,
-                            call_rows,
-                            ref_row: integers.narrow(s.row),
-                            inner: raw,
-                            sym,
-                            field_pos,
-                            depth
-                        }))
+                } else {
+                    const ml = matchPrefixLen(table, raw, [sym, path, true])
 
-                        if (hit.callee.is_null) {
-                            s.ok = false
+                    if (ml.is_not_null) {
+                        if (is_write) {
+                            const exact_w: u64 = ml
+                            const rhs = table.rhs[s.row]
+                            const excl = isExclusiveRhs(
+                                [table, ctrl],
+                                [rhs, sym, path],
+                                skipped
+                            )
+
+                            s.ok = exact_w == path.length && excl
                         } else {
-                            s.queue = s.queue.push(hit.callee).value
-                            s.depths = s.depths.push(hit.next_depth).value
+                            const off: u64 = ml
+                            const rem = copy(path.slice(off, path.length))
+                            const hit = cowCall(CowQuery.ResolveCall({
+                                table,
+                                functions,
+                                call_rows,
+                                ref_row: integers.narrow(s.row),
+                                rem_path: rem,
+                                depth
+                            }))
+
+                            if (hit.callee.is_null) {
+                                s.ok = false
+                            } else {
+                                s.queue = s.queue.push(hit.callee).value
+                                s.depths = s.depths.push(hit.next_depth).value
+                            }
                         }
                     }
                 }
             } else if (k == ExpressionKind.MutProject) {
                 const base = table.extra[table.lhs[s.row]]
 
-                s.ok = !matches(table, base, [sym, field_pos, true])
+                s.ok = matchPrefixLen(table, base, [sym, path, true]).is_null
             }
 
             s.row += 1
@@ -240,13 +234,7 @@ function scanBody(
         return: s => s
     })
 
-    return [
-        res.ok,
-        res.writes,
-        res.queue,
-        res.depths,
-        res.first
-    ]
+    return [res.ok, [res.writes, res.first], [res.queue, res.depths]]
 }
 
 function peelToIndex(table: Expressions, id: u32): u32? {
@@ -263,83 +251,77 @@ function peelToIndex(table: Expressions, id: u32): u32? {
         return: s => s.cur
     })
 
-    if (table.kinds[res] == ExpressionKind.Index) {
-        return res
-    }
-
-    return null
+    return table.kinds[res] == ExpressionKind.Index ? res : null
 }
 
-function matches(table: Expressions, raw_id: u32, spec: [u32, u32?, bool]): bool {
-    const [sym, field_pos, whole] = spec
+function matchPrefixLen(table: Expressions, raw_id: u32, spec: [u32, u32[], bool]): u32? {
+    const [sym, path, prefix_ok] = spec
 
-    const id = unwrapMutRef({ table, id: raw_id })
-    const is_ref = table.kinds[id] == ExpressionKind.Reference && table.lhs[id] == sym
+    const kinds = table.kinds
+    const empty_steps: u32[] = []
 
-    if (field_pos.is_null) {
-        return is_ref
-    }
+    const walked = loop({ cur: unwrapMutRef({ table, id: raw_id }), steps: empty_steps }, {
+        while: s => (
+            - s.cur < kinds.length
+            - and kinds[s.cur] == ExpressionKind.Field
+            - and s.steps.length <= 4
+        ),
+        next: s => {
+            const next_id = table.lhs[s.cur]
 
-    if (whole && is_ref) {
-        return true
-    }
-
-    if (table.kinds[id] != ExpressionKind.Field || table.rhs[id] != field_pos) {
-        return false
-    }
-
-    const owner = unwrapMutRef({
-        table,
-        id: table.lhs[id]
+            s.steps = s.steps.push(table.rhs[s.cur]).value
+            s.cur = unwrapMutRef({ table, id: next_id })
+        },
+        return: s => s
     })
 
-    return table.kinds[owner] == ExpressionKind.Reference && table.lhs[owner] == sym
+    const ok_root = (
+        - walked.cur < kinds.length
+        - and kinds[walked.cur] == ExpressionKind.Reference
+    )
+
+    const ok_sym = ok_root && table.lhs[walked.cur] == sym
+    const slen = walked.steps.length
+    const len_ok = prefix_ok ? slen <= path.length : slen == path.length
+
+    if (!ok_sym || !len_ok) {
+        return null
+    }
+
+    const eq = walked.steps.every((x, i) => x == path[slen - 1 - i])
+
+    return eq ? slen.trunc_u32 : null
 }
 
 function isExclusiveRhs(
-    env: { table: Expressions, ctrl: Control?, functions: Functions? },
-    rhs_spec: [u32, u32, u32?],
+    body: [Expressions, Control?],
+    rhs_spec: [u32, u32, u32[]],
     skipped: bool[]
 ): bool {
-    const { table, ctrl } = env
-    const [rhs, sym, field_pos] = rhs_spec
+    const [table, ctrl] = body
+    const [rhs, sym, path] = rhs_spec
 
-    const cur = cowCall(CowQuery.PeelValue({
+    const pv = CowQuery.PeelValue({
         table,
         ctrl,
         skipped,
         raw_id: rhs
-    })).value
+    })
+
+    const cur = cowCall(pv).value
 
     if (cur >= table.kinds.length) {
         return false
     }
 
     const k = table.kinds[cur]
+    const r = table.rhs[cur]
+    const is_lo = k == ExpressionKind.ListOperation
+    const first: u64 = is_lo ? table.lhs[cur] : 0
+    const recv: u32 = is_lo ? table.extra[first + 1] : 0
+    const raw_op: u32 = is_lo ? table.extra[first] : 0
 
-    if (k == ExpressionKind.Unary) {
-        return decodeUnaryOperator(table.rhs[cur]) == UnaryOperator.ArrayWithCapacity
-    }
-
-    if (k == ExpressionKind.Binary) {
-        return decodeBinaryOperator(table.rhs[cur]) == BinaryOperator.ArrayFilled
-    }
-
-    if (k == ExpressionKind.List) {
-        return true
-    }
-
-    if (k == ExpressionKind.ListUpdate) {
-        return matches(table, table.rhs[cur], [sym, field_pos, false])
-    }
-
-    if (k != ExpressionKind.ListOperation) {
-        return false
-    }
-
-    const first: u64 = table.lhs[cur]
-
-    const preserves = match decodeCollectionKind(table.extra[first]) {
+    const ok_op = match collectionKind(raw_op) {
         CollectionKind.Push => true,
         CollectionKind.Pop => true,
         CollectionKind.Append => true,
@@ -351,5 +333,16 @@ function isExclusiveRhs(
         _ => false
     }
 
-    return preserves && matches(table, table.extra[first + 1], [sym, field_pos, false])
+    const preserves = is_lo && ok_op
+    const ok_recv = is_lo && matchPrefixLen(table, recv, [sym, path, false]).is_not_null
+
+    return match k {
+        ExpressionKind.Unary => unaryOperator(r) == UnaryOperator.ArrayWithCapacity,
+        ExpressionKind.Binary => binaryOperator(r) == BinaryOperator.ArrayFilled,
+        ExpressionKind.List => true,
+        ExpressionKind.ListUpdate =>
+            matchPrefixLen(table, r, [sym, path, false]).is_not_null,
+        ExpressionKind.ListOperation => preserves && ok_recv,
+        _ => false
+    }
 }

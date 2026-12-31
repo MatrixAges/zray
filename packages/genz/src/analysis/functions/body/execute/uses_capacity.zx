@@ -13,7 +13,7 @@ import decodeUnaryOperator from "@expr_decode/unary_operator"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = { expressions: Expressions, mut_mask: u32 }
+export type Input = { expressions: Expressions, mut_mask: u32, iter_grow?: bool }
 
 export type Output = bool
 
@@ -23,6 +23,8 @@ export default function (in: Input): Output {
     }
 
     const table = in.expressions
+    const has_iter = table.kinds.includes(ExpressionKind.Iteration)
+    const grow_iter = in.iter_grow.or_false && has_iter
 
     return loop({ row: 0, found: false }, {
         while: state => !state.found && state.row < table.kinds.length,
@@ -52,6 +54,8 @@ export default function (in: Input): Output {
                     CollectionKind.AppendAssumeCapacity => true,
                     CollectionKind.AppendSliceAssumeCapacity => true,
                     CollectionKind.AssumeCapacitySlice => true,
+                    CollectionKind.Push => grow_iter,
+                    CollectionKind.Append => grow_iter,
                     _ => false
                 }
             }

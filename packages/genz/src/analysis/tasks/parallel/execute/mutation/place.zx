@@ -155,9 +155,10 @@ export default function (in: Input): Output {
                     - and (is_direct || is_single_field)
                 )
 
-                const field_pos: u32? = match {
-                    is_single_field => table.rhs[parent],
-                    _ => null
+                const empty_path: u32[] = []
+                const field_path: u32[] = match {
+                    list && simple_mut && is_single_field => [table.rhs[parent]],
+                    _ => empty_path
                 }
 
                 const excl_param = match {
@@ -165,7 +166,7 @@ export default function (in: Input): Output {
                         env: item.state.lower.env,
                         table,
                         sym,
-                        field_pos
+                        field_path
                     }),
                     _ => false
                 }
@@ -198,7 +199,7 @@ export default function (in: Input): Output {
                     _ => hoistableCow({
                         table,
                         sym,
-                        field_pos,
+                        field_path,
                         control: item.state.lower.env.active_control,
                         functions: item.state.lower.env.functions,
                         allow_single_write:

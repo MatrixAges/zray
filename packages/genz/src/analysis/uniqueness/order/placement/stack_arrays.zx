@@ -56,9 +56,12 @@ export default function (in: Input): Output {
     const adj = buildAdjacency(in.placement)
     const zero: u32 = 0
     const exact_bit: u32 = 2147483648
-    const max_stack: u64 = 1024
-    const max_single: u64 = 512
-    const max_elems: u64 = 128
+    const grow_seed_bit: u32 = 1073741824
+    const max_stack: u64 = 4096
+    const max_exact_single: u64 = 2048
+    const max_exact_elems: u64 = 256
+    const max_dyn_single: u64 = 512
+    const max_dyn_elems: u64 = 128
     const empty_u32: u32[] = []
     const empty_bool: bool[] = []
 
@@ -73,8 +76,15 @@ export default function (in: Input): Output {
             const r = s.r
             const rk = exprs.kinds[r]
             const eb = candidateElemBytes(in, r)
+            const need_slice = rk == Expr.List && order.nodes.repeated[r] != func_local
+            const ng_req = {
+                placement: in.placement,
+                adj,
+                root: r,
+                require_slice_use: need_slice
+            }
 
-            if (eb.is_not_null && noGrow({ placement: in.placement, adj, root: r })) {
+            if (eb.is_not_null && noGrow(ng_req)) {
                 const defs = order.graph.definitions
 
                 const exact_k: u64? = match rk {
@@ -84,12 +94,12 @@ export default function (in: Input): Output {
                 }
 
                 const ek = exact_k.or_zero
-                const exact_bound = ek.is_positive && ek <= max_elems
+                const exact_bound = ek.is_positive && ek <= max_exact_elems
                 const exact_need = exact_bound ? ek * eb : 0
-                const cap_lim = max_single / eb
-                const dyn_cap = cap_lim < max_elems ? cap_lim : max_elems
+                const cap_lim = max_dyn_single / eb
+                const dyn_cap = cap_lim < max_dyn_elems ? cap_lim : max_dyn_elems
                 const need = exact_k.is_not_null ? exact_need : dyn_cap * eb
-                const exact_ok = exact_bound && exact_need <= max_single
+                const exact_ok = exact_bound && exact_need <= max_exact_single
                 const cap_ok = exact_k.is_null && dyn_cap >= 8
                 const fits = (exact_ok || cap_ok) && s.total + need <= max_stack
 
@@ -114,6 +124,25 @@ export default function (in: Input): Output {
 
                     s.total += need
                 }
+            } else if (eb.is_not_null) {
+                const seed_cnt = exprs.rhs[r]
+                const is_seed = (
+                    - rk == Expr.List
+                    - and order.nodes.repeated[r] == func_local
+                    - and seed_cnt.is_positive
+                    - and seed_cnt <= 8
+                )
+
+                if (is_seed) {
+                    if (s.sa.is_empty) {
+                        s.sa = match in.existing.is_empty {
+                            true => Array.filled(n, zero),
+                            _ => copy(in.existing)
+                        }
+                    }
+
+                    s.sa[r] = grow_seed_bit
+                }
             }
 
             s.r += 1
@@ -137,7 +166,7 @@ function isArrayAlloc(exprs: Expressions, types: Table, r: u64): bool {
     }
 
     const count = exprs.rhs[r]
-    const in_range = count.is_positive && count <= 128
+    const in_range = count.is_positive && count <= 256
 
     if (rk != Expr.List || !in_range) {
         return false

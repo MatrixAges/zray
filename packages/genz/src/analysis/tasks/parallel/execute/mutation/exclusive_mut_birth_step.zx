@@ -11,15 +11,22 @@ import {
 } from "core/expression_table/kinds"
 
 import { unwrapScopes } from "@/analysis/ir"
-import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
 
 import hoistableCow from "./hoistable_cow"
+import cowCall from "./hoistable_cow_call"
+import { CowQuery } from "./hoistable_cow_call"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
 
-export type Frame = { site: [u32?, u32], target: [u32, u32?], same: [u32?, u32?] }
+export type Frame = {
+    site: [u32?, u32],
+    expr: u32,
+    path: u32[],
+    same_sym?: u32,
+    same_path: u32[]
+}
 
 export type Graph = [Functions, [Expressions?, Control?]]
 
@@ -28,14 +35,22 @@ export type Input = { graph: Graph, frame: Frame }
 export type Output = Frame[]?
 
 export default function (in: Input): Output {
-    const g = in.graph
+    const [fns, entry] = in.graph
+
     const c = in.frame
 
-    const [fns] = g
     const [owner, d] = c.site
-    const [expr, fp] = c.target
-    const [ssym, sf] = c.same
-    const [t, ctrl] = siteTables(g, owner)
+    const { expr, path, same_sym: ssym, same_path: spath } = c
+
+    const t: Expressions? = match {
+        owner.is_not_null => fns.expressions[owner],
+        _ => entry.value
+    }
+
+    const ctrl: Control? = match {
+        owner.is_not_null => fns.control[owner],
+        _ => entry.part
+    }
 
     const bad: Frame[]? = null
 
@@ -44,11 +59,9 @@ export default function (in: Input): Output {
     }
 
     const n = t.kinds.length
-    const none: u32? = null
-    const empty: Frame[] = []
-    const ns: [u32?, u32] = [owner, d + 1]
+    const bad_arg = d > 12 || expr >= n || path.length > 3
 
-    if (d > 4 || expr >= n) {
+    if (bad_arg) {
         return bad
     }
 
@@ -60,67 +73,44 @@ export default function (in: Input): Output {
 
     const k = t.kinds[u]
     const lhs = t.lhs[u]
+    const none: u32? = null
+    const empty: Frame[] = []
+    const ep: u32[] = []
+    const ns: [u32?, u32] = c.site
+    const step_site: [u32?, u32] = [owner, d + 1]
+    const keep_info: [u32[], u32?, u32[]] = [path, ssym, spath]
 
-    if (k == ExpressionKind.TupleField && t.rhs[u].is_zero) {
-        return [{ ...c, target: [lhs, fp] }]
+    const hc_ctx = {
+        table: t,
+        control: ctrl,
+        functions: fns,
+        allow_zero_writes: true,
+        ignore_capture: true
     }
 
-    if (ssym.is_not_null) {
-        const r_same = k == ExpressionKind.Reference && lhs == ssym
+    if (k == ExpressionKind.TupleField && t.rhs[u].is_zero) {
+        return [mkFrame(c.site, lhs, keep_info)]
+    }
 
-        const f_same = (
-            - fp.is_null
-            - and sf.is_not_null
-            - and k == ExpressionKind.Field
-            - and t.rhs[u] == sf
-        )
-
-        const f_base = (
-            - lhs < n
-            - and t.kinds[lhs] == ExpressionKind.Reference
-            - and t.lhs[lhs] == ssym
-        )
-
-        const fp_eq = match {
-            fp.is_null => sf.is_null,
-            sf.is_not_null => fp == sf,
-            _ => false
-        }
-
-        const hit_ref = r_same && fp_eq
-        const hit_fld = f_same && f_base
-
-        if (hit_ref || hit_fld) {
-            return empty
-        }
+    if (ssym.is_not_null && matchesSame(t, u, [ssym, path, spath])) {
+        return empty
     }
 
     if (k == ExpressionKind.Reference) {
-        const rhs = irLookup(LookupQuery.ScopeBindingRhs({
-            table: t,
-            control: ctrl,
-            sym: lhs,
-            cross_iteration: true
-        })).expr
-
-        if (rhs.is_null) {
+        if (!hoistableCow({ ...hc_ctx, sym: lhs, field_path: path })) {
             return bad
         }
 
-        const keep = hoistableCow({
-            table: t,
-            sym: lhs,
-            field_pos: fp,
-            control: ctrl,
-            functions: fns,
-            allow_zero_writes: true
-        })
+        const q = CowQuery.LookupBinding({ table: t, ctrl, sym: lhs })
+        const rhs = cowCall(q).found_expr
 
-        if (keep) {
-            return [{ ...c, site: ns, target: [rhs, fp] }]
+        if (rhs.is_not_null) {
+            return [mkFrame(ns, rhs, keep_info)]
         }
 
-        return bad
+        const pair = iterPairForSym(t, [step_site, lhs], path)
+
+        return pair.is_not_empty ? pair : bad
     }
 
     if (k == ExpressionKind.Iteration) {
@@ -133,20 +123,12 @@ export default function (in: Input): Output {
         const ii = t.extra[ib]
         const ip = t.extra[ib + 2]
         const bd = t.extra[ib + 5]
-
-        const keep = hoistableCow({
-            table: t,
-            sym: ip,
-            field_pos: fp,
-            control: ctrl,
-            functions: fns,
-            allow_zero_writes: true
-        })
+        const keep = hoistableCow({ ...hc_ctx, sym: ip, field_path: path })
 
         return match keep {
             true => [
-                { site: ns, target: [ii, fp], same: [none, none] },
-                { site: ns, target: [bd, fp], same: [ip, fp] }
+                mkFrame(step_site, ii, [path, none, ep]),
+                mkFrame(step_site, bd, [path, ip, path])
             ],
             _ => bad
         }
@@ -154,12 +136,8 @@ export default function (in: Input): Output {
 
     if (k == ExpressionKind.Call) {
         const cid = t.extra[lhs]
-
-        const ok_c = (
-            - cid < fns.expressions.length
-            - and cid < fns.control.length
-            - and cid < fns.externals.length
-        )
+        const ok_ec = cid < fns.expressions.length && cid < fns.control.length
+        const ok_c = ok_ec && cid < fns.externals.length
 
         if (!ok_c || fns.externals[cid].is_not_null) {
             return bad
@@ -176,19 +154,14 @@ export default function (in: Input): Output {
                 if (rv.is_null) {
                     r.ok = false
                 } else {
-                    r.out = r.out.push({
-                        site: [co, d + 1],
-                        target: [rv, fp],
-                        same: [none, none]
-                    }).value
+                    const f = mkFrame([co, d + 1], rv, [path, none, ep])
+
+                    r.out = r.out.push(f).value
                 }
 
                 r.j += 1
             },
-            return: r => match {
-                r.ok => r.out,
-                _ => bad
-            }
+            return: r => r.ok ? r.out : bad
         })
     }
 
@@ -196,30 +169,41 @@ export default function (in: Input): Output {
         const cb: u64 = lhs
 
         return [
-            {
-                ...c,
-                site: ns,
-                target: [
-                    t.extra[cb],
-                    fp
-                ]
-            },
-            {
-                ...c,
-                site: ns,
-                target: [
-                    t.extra[cb + 1],
-                    fp
-                ]
-            }
+            mkFrame(ns, t.extra[cb], keep_info),
+            mkFrame(ns, t.extra[cb + 1], keep_info)
         ]
     }
 
-    if (fp.is_not_null) {
-        const fv = k == ExpressionKind.Object ? objField(t, u, fp) : none
+    if (k == ExpressionKind.Field) {
+        if (path.length >= 3) {
+            return bad
+        }
+
+        const np = [t.rhs[u]].concat(path).value
+
+        return [mkFrame(ns, lhs, [np, ssym, spath])]
+    }
+
+    if (path.is_not_empty) {
+        if (k != ExpressionKind.Object) {
+            return bad
+        }
+
+        const fv = objField(t, u, path[0])
 
         if (fv.is_not_null) {
-            return [{ ...c, site: ns, target: [fv, none] }]
+            return [mkFrame(ns, fv, [path.tail, ssym, spath])]
+        }
+
+        const off: u64 = t.lhs[u]
+        const cnt: u64 = t.rhs[u]
+        const has_hdr = off + 1 + 2 * cnt < t.extra.length
+        const spreads: u64 = has_hdr ? t.extra[off] : 0
+        const sid: u32 = spreads == 1 ? t.extra[off + 1 + 2 * cnt] : n.trunc_u32
+        const ok_sp = spreads == 1 && sid < n && t.types[sid] == t.types[u]
+
+        if (ok_sp) {
+            return [mkFrame(ns, sid, keep_info)]
         }
 
         return bad
@@ -236,46 +220,105 @@ export default function (in: Input): Output {
         ExpressionKind.Binary =>
             binaryOperator(t.rhs[u]) == BinaryOperator.ArrayFilled ? ok_empty : bad,
         ExpressionKind.Unary => ok_u ? ok_empty : bad,
-        ExpressionKind.ListUpdate => [{
-            ...c,
-            target: [
-                t.rhs[u],
-                fp
-            ]
-        }],
-        ExpressionKind.Field => [{
-            site: ns,
-            target: [
-                lhs,
-                t.rhs[u]
-            ],
-            same: [none, none]
-        }],
+        ExpressionKind.ListUpdate => [mkFrame(c.site, t.rhs[u], keep_info)],
         ExpressionKind.ListOperation => match ok_op {
-            true => [{
-                ...c,
-                target: [
-                    t.extra[lf + 1],
-                    fp
-                ]
-            }],
+            true => [mkFrame(c.site, t.extra[lf + 1], keep_info)],
             _ => bad
         },
         _ => bad
     }
 }
 
-function siteTables(g: Graph, owner: u32?): [Expressions?, Control?] {
-    const [fns, entry] = g
+function mkFrame(site: [u32?, u32], expr: u32, info: [u32[], u32?, u32[]]): Frame {
+    return {
+        site,
+        expr,
+        path: copy(info.first),
+        same_sym: info.second,
+        same_path: copy(info.third)
+    }
+}
 
-    if (owner.is_null) {
-        return entry
+function matchesSame(t: Expressions, u: u32, spec: [u32, u32[], u32[]]): bool {
+    const [ssym, path, spath] = spec
+
+    const tk = t.kinds
+    const empty_steps: u32[] = []
+
+    const walked = loop({ cur: u, rev: empty_steps }, {
+        while: s => (
+            - s.cur < tk.length
+            - and tk[s.cur] == ExpressionKind.Field
+            - and s.rev.length < 3
+        ),
+        next: s => {
+            s.rev = s.rev.push(t.rhs[s.cur]).value
+            s.cur = t.lhs[s.cur]
+        },
+        return: s => s
+    })
+
+    const rlen = walked.rev.length
+    const ok_root = walked.cur < tk.length && tk[walked.cur] == ExpressionKind.Reference
+    const ok_sym = ok_root && t.lhs[walked.cur] == ssym
+
+    if (!ok_sym || rlen + path.length != spath.length) {
+        return false
     }
 
-    return [
-        fns.expressions[owner],
-        fns.control[owner]
-    ]
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < spath.length,
+        next: s => {
+            const want = s.i < rlen ? walked.rev[rlen - 1 - s.i] : path[s.i - rlen]
+
+            s.ok = want == spath[s.i]
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function iterPairForSym(t: Expressions, who: [[u32?, u32], u32], path: u32[]): Frame[] {
+    const [ns, sym] = who
+
+    const none: u32? = null
+    const ep: u32[] = []
+
+    const it = loop({
+        r: 0,
+        count: 0,
+        init: none,
+        body: none
+    }, {
+        while: s => s.count < 2 && s.r < t.kinds.length,
+        next: s => {
+            const b: u64 = t.lhs[s.r]
+            const is_it = t.kinds[s.r] == ExpressionKind.Iteration
+            const ex = t.extra
+            const hit = is_it && b + 5 < ex.length && ex[b + 2] == sym
+
+            if (hit) {
+                s.count += 1
+                s.init = ex[b]
+                s.body = ex[b + 5]
+            }
+
+            s.r += 1
+        },
+        return: s => s
+    })
+
+    const { init, body } = it
+
+    if (it.count != 1 || init.is_null) {
+        return []
+    }
+
+    if (body.is_null) {
+        return []
+    }
+
+    return [mkFrame(ns, init, [path, none, ep]), mkFrame(ns, body, [path, sym, path])]
 }
 
 function isPreservingListOp(raw: u32): bool {

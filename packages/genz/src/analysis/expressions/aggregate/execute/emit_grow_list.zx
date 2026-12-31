@@ -1,0 +1,138 @@
+import { publishAst as publish } from "@/analysis/collections/workflow"
+import { allocator_name } from "@/analysis/construction"
+import { head } from "@/analysis/state/list"
+import { ptr_field } from "@/analysis/types/state"
+import { assignment as bodyAssignment, bind, block } from "@/ast/body"
+import {
+    checked,
+    field,
+    identifier,
+    initialize,
+    integer,
+    method,
+    subscript
+} from "@/ast/context"
+import { empty as emptyFields } from "@/ast/fields"
+import { Representation } from "@ast/builder/types"
+import { emitMaterialize, emitOrigin } from "@lower_state/emit"
+
+import type { Body } from "@/ast/body"
+import type { EmitState } from "@lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    row: u32,
+    type_id: u32,
+    selected: bool,
+    has_scratch: bool,
+    element: u32,
+    values: u32[]
+}
+
+export type Output = { emit: EmitState, value?: u32 }
+
+export default function (in: Input): Output {
+    const count = in.values.length
+    const in_range = count.is_positive && count <= 8
+    const idx: u64 = in.row
+    const sa = in.emit.lower.placement.stack_templates
+    const tpl_raw: u32 = idx < sa.length ? sa[idx] : 0
+    const grow_seed_bit: u32 = 1073741824
+
+    const eligible = (
+        - in.selected
+        - and !in.has_scratch
+        - and (tpl_raw & grow_seed_bit).is_not_zero
+        - and in_range
+    )
+
+    if (!eligible) {
+        return { emit: in.emit, value: null }
+    }
+
+    const init_cap: u64 = 16
+
+    const mat = emitMaterialize({
+        state: in.emit,
+        type_id: in.type_id,
+        representation: Representation.StateType
+    })
+
+    const bases = emitOrigin(mat.state)
+    const ctx0 = initialize(bases)
+    const empty_body: Body = { tags: [], offsets: [] }
+    const alloc_id = identifier({ state: ctx0, name: allocator_name.bytes })
+    const cap_arg = integer({ state: alloc_id.state, value: init_cap })
+
+    const alloc_call = checked(method({
+        state: cap_arg.state,
+        target: alloc_id.id,
+        path: ["alloc"],
+        arguments: [in.element, cap_arg.id]
+    }))
+
+    const raw = bind({
+        state: { context: alloc_call.state, body: empty_body },
+        value: alloc_call.id
+    })
+
+    const filled = loop({ i: 0, state: raw.state }, {
+        while: s => s.i < count,
+        next: s => {
+            const { context, body } = s.state
+            const idx_node = integer({ state: context, value: s.i })
+
+            const slot = subscript({
+                state: idx_node.state,
+                target: raw.id,
+                index: idx_node.id
+            })
+
+            s.state = bodyAssignment({
+                state: { context: slot.state, body },
+                target: slot.id,
+                value: in.values[s.i]
+            })
+            s.i += 1
+        },
+        return: s => s.state
+    })
+
+    const ptr_node = field({
+        state: filled.context,
+        target: raw.id,
+        name: ptr_field.bytes
+    })
+
+    const len_node = integer({ state: ptr_node.state, value: count })
+    const cap_node = integer({ state: len_node.state, value: init_cap })
+
+    const result = head({
+        context: cap_node.state,
+        fields: emptyFields({}),
+        first: bases.field_base,
+        layout: mat.id,
+        ptr: ptr_node.id,
+        len: len_node.id,
+        cap: cap_node.id
+    })
+
+    const blk = block({
+        state: { context: result.context, body: filled.body },
+        value: result.root
+    })
+
+    const published = publish({
+        emit: mat.state,
+        output: {
+            state: { context: blk.state, body: empty_body },
+            fields: result.fields,
+            root: blk.id,
+            serial: blk.state.serial,
+            uses_allocator: true,
+            valid: blk.state.valid
+        }
+    })
+
+    return { emit: published.emit, value: published.root }
+}

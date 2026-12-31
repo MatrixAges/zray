@@ -22,22 +22,29 @@ export type Adjacency = {
     ref_next: u32[]
 }
 
-export type EdgeStep = { ok: bool, added: u32[] }
+export type EdgeStep = { ok: bool, slice_use: bool, added: u32[] }
 
-export type Input = { placement: Placement, adj: Adjacency, root: u64 }
+export type Input = {
+    placement: Placement,
+    adj: Adjacency,
+    root: u64,
+    require_slice_use: bool
+}
 
 export type Output = bool
 
 export default function (in: Input): Output {
     const start: u32 = integers.narrow(in.root)
     const root_type = in.placement.source.expressions.types[in.root]
+    const need_use = in.require_slice_use
     const cap: u64 = 256
 
     return loop({
         queue: [start],
         visited: [start],
         cursor: 0,
-        ok: true
+        ok: true,
+        slice_use: false
     }, {
         while: s => s.ok && s.cursor < s.queue.length,
         next: s => {
@@ -48,6 +55,7 @@ export default function (in: Input): Output {
             const walk = loop({
                 edge: in.adj.edge_head[cur],
                 ok: true,
+                slice_use: s.slice_use,
                 queue: s.queue,
                 visited: s.visited
             }, {
@@ -60,6 +68,8 @@ export default function (in: Input): Output {
                         edge: w.edge,
                         root_type
                     })
+
+                    w.slice_use = w.slice_use || res.slice_use
 
                     if (!res.ok) {
                         w.ok = false
@@ -99,10 +109,11 @@ export default function (in: Input): Output {
             })
 
             s.ok = walk.ok
+            s.slice_use = walk.slice_use
             s.queue = walk.queue
             s.visited = walk.visited
         },
-        return: s => s.ok
+        return: s => s.ok && (!need_use || s.slice_use)
     })
 }
 
@@ -119,8 +130,9 @@ function stepEdge(arg: {
     const role = order.graph.edges.role[arg.edge]
     const parent = order.graph.edges.parent[arg.edge]
     const empty: u32[] = []
-    const keep: EdgeStep = { ok: true, added: empty }
-    const fail: EdgeStep = { ok: false, added: empty }
+    const keep: EdgeStep = { ok: true, slice_use: false, added: empty }
+    const keep_use: EdgeStep = { ok: true, slice_use: true, added: empty }
+    const fail: EdgeStep = { ok: false, slice_use: false, added: empty }
 
     if (role == Role.bind) {
         const sym: u64 = order.graph.edges.index[arg.edge]
@@ -134,7 +146,7 @@ function stepEdge(arg: {
             return fail
         }
 
-        return { ok: true, added: collectSymRefs(arg.adj, sym, empty) }
+        return { ok: true, slice_use: false, added: collectSymRefs(arg.adj, sym, empty) }
     }
 
     if (parent == max_u32) {
@@ -210,7 +222,7 @@ function stepEdge(arg: {
         }
 
         if (!is_recv && arg_op) {
-            return keep
+            return keep_use
         }
 
         const recv_op = match op {
@@ -243,7 +255,7 @@ function stepEdge(arg: {
 
         if (!ret_free) {
             if (has_mut && mutCallReadOnly({ source, callee, pass_through: true })) {
-                return { ok: true, added: [parent] }
+                return { ok: true, slice_use: true, added: [parent] }
             }
 
             const can_alias = typeCanAliasList({
@@ -258,7 +270,7 @@ function stepEdge(arg: {
                 - and isScalarStringSafeCall({ source, row: parent })
             )
 
-            return non_alias ? keep : fail
+            return non_alias ? keep_use : fail
         }
 
         const ok = match {
@@ -266,9 +278,9 @@ function stepEdge(arg: {
             _ => isScalarStringSafeCall({ source, row: parent })
         }
 
-        return ok ? keep : fail
+        return ok ? keep_use : fail
     } else if (act == 1) {
-        return keep
+        return pk == Expr.Length ? keep_use : keep
     } else if (act.is_zero) {
         return fail
     }
@@ -283,10 +295,14 @@ function stepEdge(arg: {
         const step_sym: u64 = exprs.extra[plhs + 2]
         const with_cond = collectSymRefs(arg.adj, cond_sym, [parent])
 
-        return { ok: true, added: collectSymRefs(arg.adj, step_sym, with_cond) }
+        return {
+            ok: true,
+            slice_use: true,
+            added: collectSymRefs(arg.adj, step_sym, with_cond)
+        }
     }
 
-    return { ok: true, added: [parent] }
+    return { ok: true, slice_use: pk == Expr.ListOperation, added: [parent] }
 }
 
 function collectSymRefs(adj: Adjacency, sym: u64, seed: u32[]): u32[] {
