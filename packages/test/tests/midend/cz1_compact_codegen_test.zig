@@ -4926,3 +4926,96 @@ test "KIT-6I: multi-capture slice and struct loop unboxes outer bindings without
         \\}
     );
 }
+
+test "KIT-6N: iteration zx.Arena recycles 8..32 KiB slabs across rewinds without repeated child rawAlloc/rawFree" {
+    const source =
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ q: 0, acc: 0 }, {
+        \\        while: s => s.q < in,
+        \\        next: s => {
+        \\            s.acc += scratchSum(s.q)
+        \\            s.q += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+        \\
+        \\function scratchSum(seed: u64): u64 {
+        \\    const buf: u64[] = Array.filled(2048, seed + 1)
+        \\
+        \\    return buf[0] + buf[2047]
+        \\}
+    ;
+
+    try emitAndRun(source,
+        \\const CountingChild = struct {
+        \\    child: std.mem.Allocator,
+        \\    alloc_calls: usize = 0,
+        \\    current_bytes: usize = 0,
+        \\
+        \\    fn allocator(self: *CountingChild) std.mem.Allocator {
+        \\        return .{ .ptr = self, .vtable = &vtable };
+        \\    }
+        \\
+        \\    fn recordResize(self: *CountingChild, old_len: usize, new_len: usize) void {
+        \\        if (new_len >= old_len) {
+        \\            self.current_bytes += new_len - old_len;
+        \\        } else {
+        \\            self.current_bytes -= old_len - new_len;
+        \\        }
+        \\    }
+        \\
+        \\    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        \\        const self: *CountingChild = @ptrCast(@alignCast(ctx));
+        \\        const ptr = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+        \\        self.alloc_calls += 1;
+        \\        self.current_bytes += len;
+        \\        return ptr;
+        \\    }
+        \\
+        \\    fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        \\        const self: *CountingChild = @ptrCast(@alignCast(ctx));
+        \\        if (!self.child.rawResize(memory, alignment, new_len, ret_addr)) return false;
+        \\        self.recordResize(memory.len, new_len);
+        \\        return true;
+        \\    }
+        \\
+        \\    fn remap(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        \\        const self: *CountingChild = @ptrCast(@alignCast(ctx));
+        \\        const ptr = self.child.rawRemap(memory, alignment, new_len, ret_addr) orelse return null;
+        \\        self.recordResize(memory.len, new_len);
+        \\        return ptr;
+        \\    }
+        \\
+        \\    fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        \\        const self: *CountingChild = @ptrCast(@alignCast(ctx));
+        \\        self.child.rawFree(memory, alignment, ret_addr);
+        \\        self.current_bytes -= memory.len;
+        \\    }
+        \\
+        \\    const vtable: std.mem.Allocator.VTable = .{
+        \\        .alloc = alloc,
+        \\        .resize = resize,
+        \\        .remap = remap,
+        \\        .free = free,
+        \\    };
+        \\};
+        \\
+        \\test "iteration zx.Arena recycles 8..32 KiB slabs across rewinds without repeated child rawAlloc/rawFree" {
+        \\    var counting = CountingChild{ .child = testing.allocator };
+        \\    {
+        \\        var arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\        defer arena.deinit();
+        \\
+        \\        const total = try gen.execute(&arena, 20);
+        \\        try testing.expectEqual(@as(u64, 420), total);
+        \\        try testing.expect(counting.alloc_calls <= 3);
+        \\    }
+        \\    try testing.expectEqual(@as(usize, 0), counting.current_bytes);
+        \\}
+    );
+}

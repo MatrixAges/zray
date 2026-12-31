@@ -98,6 +98,7 @@ function listOpLeaf(types: Table, table: Expressions, row: u64): Output {
     return match collectionKind(table.extra[base]) {
         CollectionKind.Push => { valid: true, allocated: true, previous: no_prev },
         CollectionKind.Append => { valid: true, allocated: true, previous: no_prev },
+        CollectionKind.Pop => { valid: false, allocated: false, previous: prev },
         CollectionKind.Reverse => { valid: false, allocated: false, previous: prev },
         CollectionKind.Sort => { valid: false, allocated: false, previous: prev },
         CollectionKind.AppendAssumeCapacity => {

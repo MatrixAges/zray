@@ -2466,3 +2466,70 @@ test "KIT-6M: match-initialized fresh slices in structs mutated via mut helpers 
         .len = 2,
     }, null);
 }
+
+fn checkNoZxDuplicate(bundle: *const Bundle) !void {
+    try testing.expect(!contains(bundle.entry.source, "zx.duplicate("));
+
+    for (bundle.modules) |mod| {
+        try testing.expect(!contains(mod.source, "zx.duplicate("));
+    }
+}
+
+test "KIT-6N: swap-remove after pop on push-grown loop slice emits direct element store without zx.duplicate" {
+    var tmp = try compileSingle(
+        \\export type Input = { n: u32, drop_idx: u64 }
+        \\
+        \\export type Output = { sum: u32, len: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init_slots: u32[] = []
+        \\
+        \\    const filled = loop({ i: 0, slots: init_slots }, {
+        \\        while: s => s.i < in.n,
+        \\        next: s => {
+        \\            const val = (s.i + 10).trunc_u32
+        \\
+        \\            s.slots = s.slots.push(val).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.slots
+        \\    })
+        \\
+        \\    const [rest, popped] = filled.pop()
+        \\    const after = loop({ k: 0, slots: rest }, {
+        \\        while: s => s.k < 1,
+        \\        next: s => {
+        \\            if (in.drop_idx < s.slots.length && popped.is_not_null) {
+        \\                s.slots[in.drop_idx] = popped
+        \\            }
+        \\
+        \\            s.k += 1
+        \\        },
+        \\        return: s => s.slots
+        \\    })
+        \\
+        \\    const total = loop({ j: 0, acc: 0 }, {
+        \\        while: s => s.j < after.length,
+        \\        next: s => {
+        \\            s.acc += after[s.j]
+        \\            s.j += 1
+        \\        },
+        \\        return: s => s.acc.trunc_u32
+        \\    })
+        \\
+        \\    return { sum: total, len: after.length }
+        \\}
+    , checkNoZxDuplicate);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        sum: u32,
+        len: u64,
+    };
+
+    try expectRun(tmp.dir, "{\"n\":4,\"drop_idx\":1}", Result{
+        .sum = 10 + 13 + 12,
+        .len = 3,
+    }, null);
+}

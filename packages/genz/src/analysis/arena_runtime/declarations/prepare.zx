@@ -32,6 +32,7 @@ import {
     large_cache_limit_bytes,
     large_cache_max_bytes,
     large_cache_min_bytes,
+    large_cache_shift,
     min_slot_bytes,
     rewind_retain_limit,
     small_max_align,
@@ -55,7 +56,7 @@ export default function prepare(mut s: RuntimeState): Env {
     const two = integer(s.context, 2)
     const five = integer(s.context, 5)
     const eight = integer(s.context, freelist_classes)
-    const sixteen = integer(s.context, 16)
+    const large_shift = integer(s.context, large_cache_shift)
     const thirty_two = integer(s.context, min_slot_bytes)
     const chunk_align = integer(s.context, small_max_align)
     const min_chunk = integer(s.context, 512)
@@ -65,7 +66,7 @@ export default function prepare(mut s: RuntimeState): Env {
     const large_min = integer(s.context, large_cache_min_bytes)
     const large_max = integer(s.context, large_cache_max_bytes)
     const large_limit = integer(s.context, large_cache_limit_bytes)
-    const base_slab = integer(s.context, large_cache_min_bytes * 2)
+    const base_slab = integer(s.context, small_max_bytes * 2)
     const chunk_cap = integer(s.context, chunk_size_cap)
     const rewind_limit = integer(s.context, rewind_retain_limit)
 
@@ -151,7 +152,7 @@ export default function prepare(mut s: RuntimeState): Env {
             two,
             five,
             eight,
-            sixteen,
+            large_shift,
             thirty_two,
             chunk_align,
             min_chunk,
