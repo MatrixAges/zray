@@ -4,11 +4,7 @@ import memory from "memory"
 
 import type { Output, Signature } from "./model"
 
-export type Input = [Signature, u64]
-
-export default function (in: Input): Output {
-    const [signature, row] = in
-
+export default function readSignature(signature: Signature, row: u64): Output {
     const kind = readByte({ column: signature.kinds, row })
 
     if (kind == signature.callable) {

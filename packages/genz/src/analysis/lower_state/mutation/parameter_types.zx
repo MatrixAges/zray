@@ -5,13 +5,7 @@ import type { Table } from "core/type_table/model"
 
 export const multi_param: u32 = mut_multi_param_bit
 
-export type Input = [Table, u32, u32]
-
-export type Output = u32[]
-
-export default function (in: Input): Output {
-    const [types, id, mask] = in
-
+export default function parameterTypes(types: Table, id: u32, mask: u32): u32[] {
     if (mask.is_zero) {
         return []
     }

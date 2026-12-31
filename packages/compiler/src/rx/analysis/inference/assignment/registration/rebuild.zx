@@ -3,22 +3,9 @@ import { max_u32 } from "core/const"
 
 import type { Insertion } from "./model"
 
-export type Input = [u64[], Insertion[], u64]
-
-export type Output = u32[]
-
-export default function (in: Input): Output {
-    const [keys, rows, capacity] = in
-
+export default function rebuild(keys: u64[], rows: Insertion[], capacity: u64): u32[] {
     const count = keys.length + rows.length
-    const empty: u32[] = []
-
-    const buckets = loop(empty, {
-        while: buckets => buckets.length < capacity,
-        next: buckets => {
-            buckets = buckets.push(max_u32).value
-        }
-    })
+    const buckets: u32[] = Array.filled(capacity, max_u32)
 
     return loop({ buckets, position: 0 }, {
         while: state => state.position < count,

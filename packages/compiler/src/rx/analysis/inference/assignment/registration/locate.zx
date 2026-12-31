@@ -5,13 +5,7 @@ import get from "core/integer/wide_index/get"
 import type { Position } from "./model"
 import type { LoopWork, Storage } from "./workflow"
 
-export type Input = [Storage, LoopWork, u64]
-
-export type Output = Position
-
-export default function (in: Input): Output {
-    const [storage, work, key] = in
-
+export default function locate(storage: Storage, work: LoopWork, key: u64): Position {
     const buckets = work.buckets ?? storage.buckets
     const base = storage.keys.length
 

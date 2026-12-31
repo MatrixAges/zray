@@ -5,13 +5,7 @@ import type { State as Output } from "./model"
 export type Input = {}
 
 export default function (in: Input): Output {
-    const empty: u64[] = []
-
-    const dense = loop({ words: empty }, {
-        while: state => state.words.length < dense_word_count,
-        next: state => { state.words = state.words.push(0).value },
-        return: state => state.words
-    })
+    const dense: u64[] = Array.filled(dense_word_count, 0)
 
     return {
         index: 0,

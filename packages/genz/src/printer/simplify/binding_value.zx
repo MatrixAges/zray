@@ -8,13 +8,7 @@ import unwrapExpr from "./unwrap"
 
 import type { Plan } from "./model"
 
-export type Input = [Plan, u32, u32]
-
-export type Output = u32
-
-export default function (in: Input): Output {
-    const [input, stmt, id] = in
-
+export default function bindingValue(input: Plan, stmt: u32, id: u32): u32 {
     const tree = input.ast[0].expressions
     const row = tree.offsets[id]
 

@@ -1,13 +1,13 @@
 import { append } from "@/analysis/node_headers/block/sequence"
 
 import type { StateConversion } from "ast_rows"
-import type { Sequence as Output } from "@/analysis/node_headers/block/sequence"
+import type { Sequence } from "@/analysis/node_headers/block/sequence"
 
-export type Input = [StateConversion, u64, StateConversion]
-
-export default function (in: Input): Output {
-    const [argument, binding, result] = in
-
+export default function bodySpans(
+    argument: StateConversion,
+    binding: u64,
+    result: StateConversion
+): Sequence {
     const groups = [
         argument.parts,
         [argument.last, binding],

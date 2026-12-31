@@ -3,13 +3,10 @@ import { restoreFinishMeta } from "../continuation"
 import type { ProjectionSkippedMeta, ProjectionSkippedState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput.Omit("emit"), ProjectionSkippedState]
-
-export type Output = ProjectionSkippedMeta
-
-export default function (in: Input): Output {
-    const [source, matched] = in
-
+export default function unwrapSkipped(
+    source: BaseInput.Omit("emit"),
+    matched: ProjectionSkippedState
+): ProjectionSkippedMeta {
     return {
         finish: {
             source: restoreFinishMeta([source, matched.finish.source]),

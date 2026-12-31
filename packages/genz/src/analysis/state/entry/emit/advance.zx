@@ -1,10 +1,6 @@
-import type { Cursor as Output, RowOutput } from "./execute_model"
+import type { Cursor, RowOutput } from "./execute_model"
 
-export type Input = [Output, RowOutput]
-
-export default function (in: Input): Output {
-    const [cursor, row] = in
-
+export default function advance(cursor: Cursor, row: RowOutput): Cursor {
     const index = cursor.index + 1
 
     return {

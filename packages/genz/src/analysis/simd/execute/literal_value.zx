@@ -1,10 +1,6 @@
-import type { Literals as Output } from "./model"
+import type { Literals } from "./model"
 
-export type Input = [Output, u32]
-
-export default function (in: Input): Output {
-    const [cursor, value] = in
-
+export default function literalValue(cursor: Literals, value: u32): Literals {
     if (cursor.vector_complete) {
         return {
             ...cursor,

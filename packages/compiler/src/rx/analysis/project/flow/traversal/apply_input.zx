@@ -1,13 +1,10 @@
 import { Region } from "./model"
 
-import type { Input as Output } from "./effect"
+import type { Input as Result } from "./effect"
 import type { Batch } from "./model"
 import type { Current } from "./workflow"
 
-export type Input = [Current, Batch]
-
-export default function (in: Input): Output {
-    const [request, batch] = in
+export default function applyInput(request: Current, batch: Batch): Result {
     const { cursor } = request
 
     const item: u64 = cursor.item

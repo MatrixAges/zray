@@ -1,10 +1,11 @@
 import type { Output as Lookup } from "./lookup"
-import type { Cursor as Output, Diagnostic } from "./request"
+import type { Cursor, Diagnostic } from "./request"
 
-export type Input = [Output, Lookup, Diagnostic?]
-
-export default function (in: Input): Output {
-    const [cursor, lookup, diagnostic] = in
+export default function advanceCursor(
+    cursor: Cursor,
+    lookup: Lookup,
+    diagnostic: Diagnostic?
+): Cursor {
     const { req, step, diag, published, table } = cursor
 
     if (diagnostic.is_not_null) {

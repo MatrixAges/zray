@@ -1,12 +1,6 @@
 export type Effects = { uses_context: bool, uses_parallel: bool, uses_io: bool }
 
-export type Input = [Effects, Effects]
-
-export type Output = Effects
-
-export default function (in: Input): Output {
-    const [before, observed] = in
-
+export default function setEffects(before: Effects, observed: Effects): Effects {
     return {
         uses_context: before.uses_context || observed.uses_context,
         uses_parallel: before.uses_parallel || observed.uses_parallel,

@@ -3,13 +3,11 @@ import memory from "memory"
 import type { Scope } from "./model"
 import type { Source } from "./symbols"
 
-export type Input = [Source, Scope.Omit("names", "types"), u64]
-
-export type Output = Scope
-
-export default function (in: Input): Output {
-    const [source, target, statements] = in
-
+export default function scope(
+    source: Source,
+    target: Scope.Omit("names", "types"),
+    statements: u64
+): Scope {
     const count = statements - 1
 
     return {

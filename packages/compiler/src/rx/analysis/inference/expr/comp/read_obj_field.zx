@@ -6,19 +6,13 @@ import type { ExprTree } from "@frontend/parser/expressions/state"
 import type { Span } from "../../graph"
 import type { ExprEnv } from "../model"
 
-export type Input = [ExprEnv, ExprTree, u64]
-
-export type Output = {
+export default function readObjField(env: ExprEnv, tree: ExprTree, field_row: u64): {
     name: string,
     spread: bool,
     value_node: u64,
     name_span: Span,
     val_span: Span
-}
-
-export default function (in: Input): Output {
-    const [env, tree, field_row] = in
-
+} {
     const f = tree.fields[field_row]
     const v = tree.nodes[f.value]
 

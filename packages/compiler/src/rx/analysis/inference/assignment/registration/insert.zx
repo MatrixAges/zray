@@ -13,12 +13,9 @@ import endpoints from "./endpoints"
 import locate from "./locate"
 import rebuild from "./rebuild"
 
-import type { Cursor as Output } from "./workflow"
+import type { Cursor } from "./workflow"
 
-export type Input = [Output, u32]
-
-export default function (in: Input): Output {
-    const [cursor, right] = in
+export default function insert(cursor: Cursor, right: u32): Cursor {
     const { storage, types, params, table, work } = cursor
     const { next, rows, buckets, slots, status } = work
 

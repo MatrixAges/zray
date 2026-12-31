@@ -14,14 +14,7 @@ export default function (in: Input): Output {
         return { valid: unique({ names, count }), export_index: [] }
     }
 
-    const empty: u64[] = []
-
-    const buckets = loop(empty, {
-        while: items => items.length < index_capacity,
-        next: items => {
-            items = items.push(0).value
-        }
-    })
+    const buckets: u64[] = Array.filled(index_capacity, 0)
 
     return loop({ buckets, row: 0, valid: true }, {
         while: state => state.valid && state.row < count,

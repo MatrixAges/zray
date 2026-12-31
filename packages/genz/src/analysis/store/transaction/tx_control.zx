@@ -36,18 +36,12 @@ export type Dispatch = {
     eff_uses_process: bool
 }
 
-export type Input = [Bases, Dispatch]
-
-export type Output = {
+export default function txControl(bases: Bases, info: Dispatch): {
     expressions: Expressions,
     forms: Forms,
     statements: Statements,
     valid: bool
-}
-
-export default function (in: Input): Output {
-    const [bases, info] = in
-
+} {
     if (info.tx_op == 3) {
         const base = initialize(bases)
 
@@ -121,7 +115,12 @@ export default function (in: Input): Output {
     }
 }
 
-function emitDeferEffect(bases: Bases, info: Dispatch): Output {
+function emitDeferEffect(bases: Bases, info: Dispatch): {
+    expressions: Expressions,
+    forms: Forms,
+    statements: Statements,
+    valid: bool
+} {
     const base = initialize(bases)
 
     const callee = resolveCallee({

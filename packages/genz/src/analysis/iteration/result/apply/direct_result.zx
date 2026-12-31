@@ -2,12 +2,10 @@ import { DispatchState, Stage } from "./model"
 
 import type { Dispatch, ProjectOutcome, ProjectionState } from "./model"
 
-export type Input = [ProjectionState, ProjectOutcome]
-
-export type Output = Dispatch
-
-export default function (in: Input): Output {
-    const [projection, result] = in
+export default function directResult(
+    projection: ProjectionState,
+    result: ProjectOutcome
+): Dispatch {
     const { emit, work, value } = result
 
     if (work.is_not_null) {

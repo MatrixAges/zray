@@ -4,12 +4,10 @@ import step from "./step"
 import type { Output as Registered } from "./model"
 import type { Cursor } from "./workflow"
 
-export type Output = Cursor.Omit("table")
-
-export type Input = [Output, Registered]
-
-export default function (in: Input): Output {
-    const [cursor, registered] = in
+export default function resume(
+    cursor: Cursor.Omit("table"),
+    registered: Registered
+): Cursor.Omit("table") {
     const { next, end, type_id, remaining, value, action } = registered
     const { request } = cursor
 

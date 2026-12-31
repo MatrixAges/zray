@@ -1,13 +1,7 @@
 import type { Input as EqualityInput } from "../../comparison/equality/model"
 import type { Input as Source, Policy } from "../model"
 
-export type Input = [Source, Policy]
-
-export type Output = EqualityInput
-
-export default function (in: Input): Output {
-    const [source, policy] = in
-
+export default function equalityInput(source: Source, policy: Policy): EqualityInput {
     return {
         ...source.pick(
             "types",

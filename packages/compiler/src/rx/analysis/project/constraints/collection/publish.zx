@@ -2,13 +2,9 @@ import { scalar_void } from "core/type_table/const"
 
 import readShortcut from "../../workflow/derive/columns"
 
-import type { Request, RowPublish, StepOutcome as Output } from "./model"
+import type { Request, RowPublish, StepOutcome } from "./model"
 
-export type Input = [Request, RowPublish]
-
-export default function (in: Input): Output {
-    const [request, row] = in
-
+export default function publish(request: Request, row: RowPublish): StepOutcome {
     const already_fixed = request.fixed[row.row]
     const next = row.row + 1
 

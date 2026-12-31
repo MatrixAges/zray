@@ -3,13 +3,10 @@ import restoreBody from "./restore_body"
 import type { GuardResult, GuardResultState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, GuardResultState]
-
-export type Output = GuardResult
-
-export default function (in: Input): Output {
-    const [source, matched] = in
-
+export default function unwrapGuardFinish(
+    source: BaseInput,
+    matched: GuardResultState
+): GuardResult {
     return {
         source: {
             body: restoreBody([source, matched.source.body]),

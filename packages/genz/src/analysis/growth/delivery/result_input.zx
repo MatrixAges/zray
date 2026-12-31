@@ -4,15 +4,15 @@ import { emitPublish } from "@lower_state/emit"
 
 import { layout, word_radix } from "../../node_headers/block"
 
-import type { ResultRequest as Output } from "../../aggregate/binding"
+import type { ResultRequest } from "../../aggregate/binding"
 import type { LayoutRequest } from "../../node_headers/block"
 import type { Continuation } from "./execute_model"
 
-export type Input = [Continuation, u32, u64[]]
-
-export default function (in: Input): Output {
-    const [request, value, spans] = in
-
+export default function resultInput(
+    request: Continuation,
+    value: u32,
+    spans: u64[]
+): ResultRequest {
     const span_request: LayoutRequest = {
         starts: [],
         counts: [],

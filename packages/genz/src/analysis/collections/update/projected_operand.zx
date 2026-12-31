@@ -4,13 +4,11 @@ import { lookup } from "../../expressions/cache"
 
 import type { FreshSource } from "./workflow"
 
-export type Input = [FreshSource, ExpressionKind, u64]
-
-export type Output = u32?
-
-export default function (in: Input): Output {
-    const [source, kind, payload] = in
-
+export default function projectedOperand(
+    source: FreshSource,
+    kind: ExpressionKind,
+    payload: u64
+): u32? {
     if (kind != ExpressionKind.Field && kind != ExpressionKind.TupleField) {
         return null
     }

@@ -4,12 +4,10 @@ import type { EmitState as LowerEmit } from "@lower_state/emit"
 import type { EmitState } from "./emission_model"
 import type { Emission } from "./flow_model"
 
-export type Input = [EmitState, LowerEmit, u64]
-
-export type Output = Emission
-
-export default function (in: Input): Output {
-    const [source, emit, growth] = in
-
+export default function emissionDrain(
+    source: EmitState,
+    emit: LowerEmit,
+    growth: u64
+): Emission {
     return { emit, state: EmissionState.Drain({ source, growth }) }
 }

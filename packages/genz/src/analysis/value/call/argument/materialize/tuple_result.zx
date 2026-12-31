@@ -1,9 +1,8 @@
-import type { StateConversion as Output, StatementSpan, StatementValue } from "ast_rows"
+import type { StateConversion, StatementSpan, StatementValue } from "ast_rows"
 
-export type Input = [StatementValue, StatementSpan[]]
-
-export default function (in: Input): Output {
-    const [value, parts] = in
-
+export default function tupleResult(
+    value: StatementValue,
+    parts: StatementSpan[]
+): StateConversion {
     return { root: value.root, parts, last: value.span }
 }

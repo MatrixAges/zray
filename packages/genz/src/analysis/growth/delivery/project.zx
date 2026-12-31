@@ -6,12 +6,10 @@ import type { ConvertedValue } from "ast_rows"
 import type { EmitState } from "@lower_state/emit"
 import type { Continuation as Request } from "./execute_model"
 
-export type Input = [Request, bool]
-
-export type Output = { emit: EmitState, value: ConvertedValue }
-
-export default function (in: Input): Output {
-    const [request, project] = in
+export default function projectValue(
+    request: Request,
+    project: bool
+): { emit: EmitState, value: ConvertedValue } {
     const { owner, value, type_id } = request.expression
 
     if (!project) {

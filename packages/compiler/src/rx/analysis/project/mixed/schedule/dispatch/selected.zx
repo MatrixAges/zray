@@ -4,11 +4,11 @@ import claim from "../claim"
 import type { Output as Claim } from "../claim"
 import type { Input as Request, Output, Selected } from "./model"
 
-export type Input = [Request, Selected, Action?]
-
-export default function (in: Input): Output {
-    const [request, selected, action] = in
-
+export default function dispatchSelected(
+    request: Request,
+    selected: Selected,
+    action: Action?
+): Output {
     if (action.is_null) {
         return { prepared_next: request.prepared_cursor }
     }

@@ -2,13 +2,7 @@ import integers from "std:integer"
 
 import type { Link, TypeHashIndex } from "./model"
 
-export type Input = [TypeHashIndex, u64]
-
-export type Output = Link
-
-export default function (in: Input): Output {
-    const [index, hash] = in
-
+export default function link(index: TypeHashIndex, hash: u64): Link {
     const slot = integers.andBits(hash, index.buckets.length - 1)
 
     return {

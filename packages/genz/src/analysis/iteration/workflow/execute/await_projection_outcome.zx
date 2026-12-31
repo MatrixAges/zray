@@ -3,12 +3,10 @@ import { Continuation, ExitContinuation } from "./flow_model"
 import type { Suspended } from "../../result/apply/model"
 import type { Outcome, ProjectionDestination } from "./flow_model"
 
-export type Input = [ProjectionDestination, Suspended]
-
-export type Output = Outcome
-
-export default function (in: Input): Output {
-    const [destination, suspended] = in
+export default function awaitProjectionOutcome(
+    destination: ProjectionDestination,
+    suspended: Suspended
+): Outcome {
     const { emit, work } = suspended
 
     return {

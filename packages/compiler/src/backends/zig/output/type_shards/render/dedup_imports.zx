@@ -1,7 +1,8 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 import integers from "std:integer"
+import { empty as emptyInterner, intern } from "core/interner"
 
+import type { Interner } from "core/interner"
 import type { Alias } from "./model"
 
 export type Input = Alias[]
@@ -13,16 +14,17 @@ export default function (in: Input): Output {
         return in
     }
 
-    const paths: string[] = []
-    const vias: u8[]?[] = []
+    const init_table: Interner<{ path: string, has_via: bool, via: u8[] }> =
+        emptyInterner()
+
+    const empty_via: u8[] = []
     const counts: u64[] = []
     const groups: u64[] = []
     const sentinel = in.length
 
     const pass1 = loop({
         row: 0,
-        paths,
-        vias,
+        table: init_table,
         counts,
         groups,
         has_dup: false
@@ -37,43 +39,16 @@ export default function (in: Input): Output {
                 state.groups = state.groups.push(sentinel).value
             } else {
                 const via = alias.via
-                const path_bytes = path.bytes
+                const prev_len = state.table.items.length
+                const key = { path, has_via: via.is_not_null, via: via ?? empty_via }
+                const gid: u64 = intern(mut state.table, key)
 
-                const found = loop({ idx: 0, matched: state.paths.length }, {
-                    while: scan => (
-                        - scan.matched == state.paths.length
-                        - and scan.idx < state.paths.length
-                    ),
-                    next: scan => {
-                        const prev_path = state.paths[scan.idx].bytes
-                        const prev_via = state.vias[scan.idx]
-
-                        const same_via = match {
-                            prev_via.is_null && via.is_null => true,
-                            prev_via.is_not_null && via.is_not_null =>
-                                bytes.equals(prev_via, via),
-                            _ => false,
-                        }
-
-                        if (bytes.equals(prev_path, path_bytes) && same_via) {
-                            scan.matched = scan.idx
-                        } else {
-                            scan.idx += 1
-                        }
-                    },
-                    return: scan => scan.matched
-                })
-
-                if (found < state.paths.length) {
-                    const next_count = state.counts[found] + 1
-
-                    state.counts = state.counts.with(found, next_count)
-                    state.groups = state.groups.push(found).value
+                if (gid < prev_len) {
+                    state.counts = state.counts.with(gid, state.counts[gid] + 1)
+                    state.groups = state.groups.push(gid).value
                     state.has_dup = true
                 } else {
-                    state.groups = state.groups.push(state.paths.length).value
-                    state.paths = state.paths.push(path).value
-                    state.vias = state.vias.push(via).value
+                    state.groups = state.groups.push(gid).value
                     state.counts = state.counts.push(1).value
                 }
             }
@@ -91,9 +66,10 @@ export default function (in: Input): Output {
     const shard_names: u8[]?[] = []
 
     const pass2 = loop({ group: 0, preamble, shard_names }, {
-        while: state => state.group < pass1.paths.length,
+        while: state => state.group < pass1.table.items.length,
         next: state => {
             if (pass1.counts[state.group] >= 2) {
+                const key = pass1.table.items[state.group]
                 const idx = state.preamble.length
                 const tag = match {
                     idx < 256 => encoding.encodeHex([integers.narrowByte(idx)]),
@@ -106,8 +82,8 @@ export default function (in: Input): Output {
 
                 state.preamble = state.preamble.push({
                     name: shard_name,
-                    path: pass1.paths[state.group],
-                    via: pass1.vias[state.group],
+                    path: key.path,
+                    via: key.has_via ? key.via : null,
                     member: null,
                     exported: false
                 }).value

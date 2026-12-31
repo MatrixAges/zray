@@ -8,13 +8,7 @@ import {
 
 import { ipv6_word_digits } from "../const"
 
-export type Input = [u8[], u64]
-
-export type Output = u64
-
-export default function (in: Input): Output {
-    const [source, start] = in
-
+export default function wordEnd(source: u8[], start: u64): u64 {
     const end = start + ipv6_word_digits + 1
 
     return loop(start, {

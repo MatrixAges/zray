@@ -15,13 +15,7 @@ export default function (in: Input): Output {
         _ => in.slots.length * capacity_growth
     }
 
-    const empty: u64[] = []
-
-    const initialized = loop({ slots: empty }, {
-        while: state => state.slots.length < capacity,
-        next: state => { state.slots = state.slots.push(0).value },
-        return: state => state.slots
-    })
+    const initialized: u64[] = Array.filled(capacity, 0)
 
     return loop({ slots: initialized, index: 0 }, {
         while: state => state.index < in.slots.length,

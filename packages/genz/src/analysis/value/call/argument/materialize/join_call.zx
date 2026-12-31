@@ -1,11 +1,10 @@
-import type { StateConversion as Output } from "ast_rows"
+import type { StateConversion } from "ast_rows"
 import type { BorrowedOperand } from "../borrow/model"
 
-export type Input = [BorrowedOperand, BorrowedOperand]
-
-export default function (in: Input): Output {
-    const [operand, call] = in
-
+export default function joinCall(
+    operand: BorrowedOperand,
+    call: BorrowedOperand
+): StateConversion {
     return {
         root: call.root,
         parts: copy(operand.parts).push(operand.last).value.concat(call.parts).value,

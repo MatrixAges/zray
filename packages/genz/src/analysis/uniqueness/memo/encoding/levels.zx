@@ -3,13 +3,7 @@ import integers from "std:integer"
 import { output_level_modulus } from "../../replay/ordered"
 import { level_pair_radix } from "./const"
 
-export type Input = [u8[], u64]
-
-export type Output = u8
-
-export default function (in: Input): Output {
-    const [row, index] = in
-
+export default function levels(row: u8[], index: u64): u8 {
     const lower: u64 = row[index] % output_level_modulus
 
     const upper: u64 = match {

@@ -9,13 +9,10 @@ import type { Index } from "core/bytes/index"
 import type { File } from "../inventory/model"
 import type { Sections } from "../parallel"
 
-export type Input = [Sections, u32[]]
-
-export type Output = { files: File[], folders: u8[][] }
-
-export default function (in: Input): Output {
-    const [sections, changed] = in
-
+export default function writeWork(
+    sections: Sections,
+    changed: u32[]
+): { files: File[], folders: u8[][] } {
     const files: File[] = []
 
     const seen: Index = { keys: [], values: [], buckets: [] }

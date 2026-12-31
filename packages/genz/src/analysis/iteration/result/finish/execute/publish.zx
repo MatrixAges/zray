@@ -8,12 +8,11 @@ import type { Snapshot } from "^iteration/workflow/execute"
 import type { Value } from "../model"
 import type { Input as Request } from "./model"
 
-export type Input = [Request, Value, Snapshot]
-
-export type Output = { emit: EmitState, value: u32 }
-
-export default function (in: Input): Output {
-    const [request, value, body] = in
+export default function publish(
+    request: Request,
+    value: Value,
+    body: Snapshot
+): { emit: EmitState, value: u32 } {
     const { emit } = request
 
     const projected_type = resolveProjectedType(request)

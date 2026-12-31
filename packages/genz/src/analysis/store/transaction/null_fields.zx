@@ -4,14 +4,10 @@ import { append, empty as emptyFields } from "@/ast/fields"
 import slotName from "../slot_name"
 
 import type { Input as Bases } from "@/ast/context"
-import type { State as Output } from "./initial_model"
+import type { State } from "./initial_model"
 import type { Input as Request } from "./initialize_input"
 
-export type Input = [Request, Bases]
-
-export default function (in: Input): Output {
-    const [request, bases] = in
-
+export default function nullFields(request: Request, bases: Bases): State {
     const fields = loop({ context: initialize(bases), fields: emptyFields({}), index: 0 }, {
         while: current => current.index < request.store_count,
         next: current => {

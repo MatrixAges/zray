@@ -3,12 +3,7 @@ import closure from "./closure"
 import type { Catalog } from "../model"
 import type { Selection } from "./model"
 
-export type Input = [Catalog, Selection]
-
-export type Output = string[]
-
-export default function (in: Input): Output {
-    const [catalog, selection] = in
+export default function bucketPaths(catalog: Catalog, selection: Selection): string[] {
     const { shards, buckets, types } = catalog
 
     const rows = closure({

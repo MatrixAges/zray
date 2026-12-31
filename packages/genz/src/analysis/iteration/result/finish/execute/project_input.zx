@@ -3,13 +3,7 @@ import { Preparation } from "../model"
 import type { Output as Plan } from "../model"
 import type { Input as Request, ProjectionState } from "./model"
 
-export type Input = [Request, Plan]
-
-export type Output = ProjectionState?
-
-export default function (in: Input): Output {
-    const [request, plan] = in
-
+export default function projectInput(request: Request, plan: Plan): ProjectionState? {
     const consumer = request.consumer
 
     if (consumer.is_null) {

@@ -6,17 +6,11 @@ import type { Output as FinishPlan } from "^iteration/result/finish/model"
 import type { State as History } from "^iteration/transfer/history/model"
 import type { Finish } from "../emission_model"
 
-export type Input = [
-    { source: Finish.Omit("result"), value: u32, history: History },
-    FinishPlan,
-    Cache
-]
-
-export type Output = ProjectionDestination
-
-export default function (in: Input): Output {
-    const [finish, plan, cached] = in
-
+export default function skipped(
+    finish: { source: Finish.Omit("result"), value: u32, history: History },
+    plan: FinishPlan,
+    cached: Cache
+): ProjectionDestination {
     return ProjectionDestination.Skipped({
         finish: {
             source: packFinish(finish.source),

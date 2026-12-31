@@ -2,13 +2,7 @@ import append from "./append"
 
 import type { Sequence } from "./model"
 
-export type Input = [u64[], u64, u64]
-
-export type Output = Sequence
-
-export default function (in: Input): Output {
-    const [parts, last, span] = in
-
+export default function record(parts: u64[], last: u64, span: u64): Sequence {
     const updated = append({ last, span })
 
     const emitted = updated.emit

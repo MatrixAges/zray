@@ -2,12 +2,7 @@ import sourceSpan from "../source_span"
 
 import type { LoopState } from "../model"
 
-export type Input = [LoopState, u64]
-
-export type Output = LoopState
-
-export default function (in: Input): Output {
-    const [loop_state, node_idx] = in
+export default function pushListElem(loop_state: LoopState, node_idx: u64): LoopState {
     const { attr, span_offset } = loop_state.env
 
     const tree = attr.tree

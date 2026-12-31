@@ -17,38 +17,22 @@ export type Input = { control: Control, root_block?: u32, symbol_count: u64 }
 export type Output = BindingsState
 
 export default function (in: Input): Output {
-    const empty_bools: bool[] = []
-    const empty_u32: u32[] = []
     const zero_u32: u32 = 0
-
-    const init = loop({
-        is_local: empty_bools,
-        has_rhs: empty_bools,
-        rhs: empty_u32,
-        is_part: empty_bools,
-        part_rhs: empty_u32,
-        part_index: empty_u32
-    }, {
-        while: s => s.is_local.length < in.symbol_count,
-        next: s => {
-            s.is_local = s.is_local.push(false).value
-            s.has_rhs = s.has_rhs.push(false).value
-            s.rhs = s.rhs.push(zero_u32).value
-            s.is_part = s.is_part.push(false).value
-            s.part_rhs = s.part_rhs.push(zero_u32).value
-            s.part_index = s.part_index.push(zero_u32).value
-        },
-        return: s => s
-    })
+    const is_local: bool[] = Array.filled(in.symbol_count, false)
+    const has_rhs: bool[] = Array.filled(in.symbol_count, false)
+    const rhs: u32[] = Array.filled(in.symbol_count, zero_u32)
+    const is_part: bool[] = Array.filled(in.symbol_count, false)
+    const part_rhs: u32[] = Array.filled(in.symbol_count, zero_u32)
+    const part_index: u32[] = Array.filled(in.symbol_count, zero_u32)
 
     return loop({
         blocks: [in.root_block ?? zero_u32],
-        is_local: init.is_local,
-        has_rhs: init.has_rhs,
-        rhs: init.rhs,
-        is_part: init.is_part,
-        part_rhs: init.part_rhs,
-        part_index: init.part_index
+        is_local,
+        has_rhs,
+        rhs,
+        is_part,
+        part_rhs,
+        part_index
     }, {
         while: b => b.blocks.is_not_empty,
         next: b => {

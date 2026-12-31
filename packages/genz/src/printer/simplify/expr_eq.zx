@@ -4,15 +4,9 @@ import { ExpressionsKind as E } from "../model"
 
 import type { Expressions } from "../model"
 
-export type Input = [Expressions, u32, u32]
-
-export type Output = bool
-
 export type Pair = { a: u32, b: u32, depth: u64 }
 
-export default function (in: Input): Output {
-    const [tree, a, b] = in
-
+export default function exprEq(tree: Expressions, a: u32, b: u32): bool {
     if (a == b) {
         return true
     }

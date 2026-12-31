@@ -18,22 +18,16 @@ export type Input = {
 export type Output = Activations
 
 export default function (in: Input): Output {
-    const flags: bool[] = []
-
-    const initialized = loop({
-        flags,
-        count: in.layout.parents.length,
-        symbols: in.program.symbols.types.length
-    }, {
-        while: current => current.flags.length < current.count,
-        next: current => {
-            current.flags =
-                current.flags.push(current.flags.length < current.symbols).value
-        }
-    })
+    const total = in.layout.parents.length
+    const symbols = in.program.symbols.types.length
+    const true_count = symbols < total ? symbols : total
+    const false_count = total - true_count
+    const trues: bool[] = Array.filled(true_count, true)
+    const falses: bool[] = Array.filled(false_count, false)
+    const initialized_flags = false_count.is_zero ? trues : trues.concat(falses).value
 
     const locals = loop({
-        flags: initialized.flags,
+        flags: initialized_flags,
         symbols: in.domains.symbols,
         first: in.domains.first[in.expression],
         count: in.domains.count[in.expression],

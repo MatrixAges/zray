@@ -6,12 +6,10 @@ import type {
 } from "../../expressions/aggregate/execute/object"
 import type { Input as Match } from "../match/model"
 
-export type Output = ObjectInput.Omit("emit")
-
-export type Input = [Source.Omit("emit"), Match]
-
-export default function (in: Input): Output {
-    const [source, context] = in
+export default function objectInput(
+    source: Source.Omit("emit"),
+    context: Match
+): ObjectInput.Omit("emit") {
     const { expressions, types } = context
 
     const id: u64 = source.id

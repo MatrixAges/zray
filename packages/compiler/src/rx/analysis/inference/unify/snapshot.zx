@@ -1,13 +1,7 @@
 import type { Output as Admission } from "../unification/admission"
 import type { Frame, View } from "./model"
 
-export type Input = [View, Admission]
-
-export type Output = Frame
-
-export default function (in: Input): Output {
-    const [view, plan] = in
-
+export default function snapshot(view: View, plan: Admission): Frame {
     const parent: u64 = plan.left
     const child: u64 = plan.right
     const source: u64 = plan.source

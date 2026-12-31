@@ -1,13 +1,7 @@
 import type { Indexed } from "./model"
 import type { Input as RawTree, Output as Raw } from "./raw/model"
 
-export type Input = [RawTree, Raw]
-
-export type Output = Indexed
-
-export default function (in: Input): Output {
-    const [source, raw] = in
-
+export default function rawVisit(source: RawTree, raw: Raw): Indexed {
     return {
         capacity: raw.capacity,
         body: {

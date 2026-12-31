@@ -6,17 +6,11 @@ import type { Output as FinishPlan } from "^iteration/result/finish/model"
 import type { Finish } from "../emission_model"
 import type { Snapshot } from "../spans"
 
-export type Input = [
-    { source: Finish.Omit("result"), spans: Snapshot },
-    FinishPlan,
-    Cache
-]
-
-export type Output = ProjectionDestination
-
-export default function (in: Input): Output {
-    const [assembly, plan, cached] = in
-
+export default function finish(
+    assembly: { source: Finish.Omit("result"), spans: Snapshot },
+    plan: FinishPlan,
+    cached: Cache
+): ProjectionDestination {
     return ProjectionDestination.Finish({
         assembly: { source: packFinish(assembly.source), spans: assembly.spans },
         plan,

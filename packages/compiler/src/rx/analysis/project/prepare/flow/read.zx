@@ -2,13 +2,9 @@ import integers from "std:integer"
 
 import { check_task_phase, event_stride, returns } from "@/rx/dependency_graph/flow"
 
-import type { Body, Event as Output } from "./model"
+import type { Body, Event } from "./model"
 
-export type Input = [Body, u64]
-
-export default function (in: Input): Output {
-    const [body, remaining] = in
-
+export default function read(body: Body, remaining: u64): Event {
     const index = body.index
 
     return loop({

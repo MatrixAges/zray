@@ -14,12 +14,7 @@ export type Bindings = {
     symbols: SymbolTables
 }
 
-export type Input = [Bindings, u32]
-
-export type Output = u32
-
-export default function (in: Input): Output {
-    const [input, id] = in
+export default function constant(input: Bindings, id: u32): u32 {
     const { expressions, control, symbols } = input
 
     return loop({ id, hops: 0, running: true }, {

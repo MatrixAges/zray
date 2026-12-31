@@ -3,13 +3,10 @@ import restoreBody from "./restore_body"
 import type { InitialGuard, InitialGuardState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, InitialGuardState]
-
-export type Output = InitialGuard
-
-export default function (in: Input): Output {
-    const [source, matched] = in
-
+export default function unwrapGuardStart(
+    source: BaseInput,
+    matched: InitialGuardState
+): InitialGuard {
     return {
         body: restoreBody([source, matched.body]),
         root: matched.root,

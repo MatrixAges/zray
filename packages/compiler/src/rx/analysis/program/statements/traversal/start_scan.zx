@@ -4,13 +4,7 @@ import type { Control } from "../../control/write"
 import type { Event } from "./model"
 import type { LoopState, Request, Scan } from "./workflow"
 
-export type Input = [Request, Event[]]
-
-export type Output = LoopState
-
-export default function (in: Input): Output {
-    const [request, events] = in
-
+export default function startScan(request: Request, events: Event[]): LoopState {
     const {
         capacity,
         block_firsts,

@@ -4,13 +4,10 @@ import type { Adapter } from "./function_program"
 import type { AdapterFlags } from "./kind/operation"
 import type { Function } from "./model"
 
-export type Input = [Function, AdapterFlags?]
-
-export type Output = Adapter?
-
-export default function (in: Input): Output {
-    const [source, flags] = in
-
+export default function adapterSelection(
+    source: Function,
+    flags: AdapterFlags?
+): Adapter? {
     if (flags.is_null) {
         return null
     }

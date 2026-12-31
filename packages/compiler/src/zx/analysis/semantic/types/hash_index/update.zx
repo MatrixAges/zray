@@ -14,13 +14,11 @@ export type Row = { slot: u64, hash: u64 }
 
 export type Update = { refreshed?: TypeHashIndex, rows: Row[] }
 
-export type Input = [Table, Table, TypeHashIndex?]
-
-export type Output = Update?
-
-export default function (in: Input): Output {
-    const [base, delta, previous] = in
-
+export default function update(
+    base: Table,
+    delta: Table,
+    previous: TypeHashIndex?
+): Update? {
     const base_count = base.kinds.length
     const count = base_count + delta.kinds.length
 

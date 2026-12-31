@@ -5,13 +5,7 @@ import resolveSite from "./site"
 import type { SpanSite } from "../solve"
 import type { State } from "./model"
 
-export type Input = [State, u32[], SpanSite]
-
-export type Output = State
-
-export default function (in: Input): Output {
-    const [state, types, site] = in
-
+export default function addMany(state: State, types: u32[], site: SpanSite): State {
     if (types.is_empty) {
         return state
     }

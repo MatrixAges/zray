@@ -1,16 +1,12 @@
 import { Variant } from "@/analysis/functions/requests"
 
 import type {
-    Execute as Output
+    Execute
 } from "@/analysis/functions/requests/reference/execute_model"
 import type { EmitState } from "@lower_state/emit"
 import type { Branch } from "./model"
 
-export type Input = [Branch, EmitState]
-
-export default function (in: Input): Output {
-    const [branch, emit] = in
-
+export default function functionReference(branch: Branch, emit: EmitState): Execute {
     return {
         emit,
         target: {

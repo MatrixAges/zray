@@ -19,12 +19,7 @@ import structural from "./structural"
 
 import type { Input as Merge, State } from "./model"
 
-export type Input = [Merge, u32[]]
-
-export type Output = State
-
-export default function (in: Input): Output {
-    const [merge, mapping] = in
+export default function append(merge: Merge, mapping: u32[]): State {
     const { request, state } = merge
 
     const first = request.first - request.source_first

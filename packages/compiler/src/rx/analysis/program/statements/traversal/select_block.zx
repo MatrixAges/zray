@@ -2,13 +2,7 @@ import { blockCells } from "../../control/write"
 
 import type { Scan } from "./workflow"
 
-export type Input = [Scan, u32]
-
-export type Output = Scan
-
-export default function (in: Input): Output {
-    const [scan, block] = in
-
+export default function selectBlock(scan: Scan, block: u32): Scan {
     if (scan.selected == block) {
         return scan
     }

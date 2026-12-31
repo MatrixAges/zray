@@ -1,12 +1,7 @@
 import type { Cursor, Output as Event } from "./model"
 import type { Header } from "./payload/shape"
 
-export type Input = [Cursor, Event]
-
-export type Output = Cursor
-
-export default function (in: Input): Output {
-    const [cursor, event] = in
+export default function place(cursor: Cursor, event: Event): Cursor {
     const { header, implicit_header } = event
 
     const headers: Header[] = match {

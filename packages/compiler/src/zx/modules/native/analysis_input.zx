@@ -1,11 +1,7 @@
 import type { NativeOutput } from "../../frontend/parser/native/model"
-import type { Analysis as Output, Load } from "./load_model"
+import type { Analysis, Load } from "./load_model"
 
-export type Input = [Load, NativeOutput]
-
-export default function (in: Input): Output {
-    const [load, parsed] = in
-
+export default function analysisInput(load: Load, parsed: NativeOutput): Analysis {
     return {
         ...load.omit("base", "source"),
         ...parsed.pick(

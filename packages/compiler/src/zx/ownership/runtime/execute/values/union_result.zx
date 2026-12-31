@@ -6,13 +6,7 @@ import { State } from "^ownership/places"
 import type { Frame } from "../../work"
 import type { Machine } from "../model"
 
-export type Input = [Machine, Frame]
-
-export type Output = Machine
-
-export default function (in: Input): Output {
-    const [current, frame] = in
-
+export default function unionResult(current: Machine, frame: Frame): Machine {
     const type_id = current.program.expressions.types[frame.subject]
 
     const count: u64 = row({ tables: current.program.types, id: type_id }).second

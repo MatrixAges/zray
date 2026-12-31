@@ -1,11 +1,10 @@
-import type { Input as Output } from "./body_exports/model"
+import type { Input as BodyExportsInput } from "./body_exports/model"
 import type { BodyMerge } from "./model"
 
-export type Input = [BodyMerge, u32?]
-
-export default function (in: Input): Output {
-    const [merge, entry] = in
-
+export default function bodyExportsFromMerge(
+    merge: BodyMerge,
+    entry: u32?
+): BodyExportsInput {
     const own_types = merge.types.own.rows
     const fwd_types = merge.types.forwarded.rows
 

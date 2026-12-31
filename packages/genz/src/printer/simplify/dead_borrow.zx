@@ -4,13 +4,7 @@ import { ExpressionsKind as E } from "../model"
 
 import type { Plan } from "./model"
 
-export type Input = [Plan, u32, bool]
-
-export type Output = bool
-
-export default function (in: Input): Output {
-    const [plan, inner, counted] = in
-
+export default function deadBorrow(plan: Plan, inner: u32, counted: bool): bool {
     const tree = plan.ast[0].expressions
 
     if (tree.tags[inner] != E.Dereference) {

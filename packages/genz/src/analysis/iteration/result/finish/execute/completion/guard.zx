@@ -8,12 +8,10 @@ import { Completion } from "../../model"
 import type { EmitState } from "@lower_state/emit"
 import type { Input as Request } from "../model"
 
-export type Input = [Request, Completion]
-
-export type Output = { emit: EmitState, condition?: u32 }
-
-export default function (in: Input): Output {
-    const [request, completion] = in
+export default function guard(
+    request: Request,
+    completion: Completion
+): { emit: EmitState, condition?: u32 } {
     const { emit, changed_name } = request
 
     const skip = (

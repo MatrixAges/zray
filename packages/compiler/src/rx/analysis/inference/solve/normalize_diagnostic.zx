@@ -2,13 +2,12 @@ import { Action } from "./model"
 import spanSite from "./span_site"
 
 import type { Diagnostic as SiteDiagnostic } from "../projections"
-import type { Cursor, StepOutcome as Output } from "./model"
+import type { Cursor, StepOutcome } from "./model"
 
-export type Input = [Cursor, SiteDiagnostic?]
-
-export default function (in: Input): Output {
-    const [cursor, maybe_diag] = in
-
+export default function normalizeDiagnostic(
+    cursor: Cursor,
+    maybe_diag: SiteDiagnostic?
+): StepOutcome {
     if (maybe_diag.is_null) {
         return { running: true, action: Action.Step, cursor }
     }

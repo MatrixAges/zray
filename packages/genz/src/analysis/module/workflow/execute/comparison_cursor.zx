@@ -1,9 +1,5 @@
-import type { Comparison as Output, Comparisons } from "./model"
+import type { Comparison, Comparisons } from "./model"
 
-export type Input = [Comparisons, u64]
-
-export default function (in: Input): Output {
-    const [source, index] = in
-
+export default function comparisonCursor(source: Comparisons, index: u64): Comparison {
     return { ...source, index, running: index < source.comparisons.length }
 }

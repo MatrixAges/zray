@@ -1,13 +1,7 @@
 import type { Emit, EmitState } from "../emission_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, EmitState]
-
-export type Output = Emit
-
-export default function (in: Input): Output {
-    const [source, state] = in
-
+export default function restoreEmit(source: BaseInput, state: EmitState): Emit {
     const state_active = source.state_active || state.initial_plan.state_scope
 
     const assignment_facts = {

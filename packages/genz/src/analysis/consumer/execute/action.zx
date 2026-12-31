@@ -1,13 +1,9 @@
 import { Decision } from "./model"
 
-import type { Attempt as Output } from "./attempt"
+import type { Attempt } from "./attempt"
 import type { Input as Request } from "./run_model"
 
-export type Input = [Request, Decision]
-
-export default function (in: Input): Output {
-    const [request, decision] = in
-
+export default function action(request: Request, decision: Decision): Attempt {
     return {
         ...request.pick("symbol", "value", "result"),
         simd: decision == Decision.Simd,

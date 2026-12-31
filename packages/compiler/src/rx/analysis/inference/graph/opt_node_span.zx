@@ -1,11 +1,5 @@
 import type { Span } from "./span_model"
 
-export type Input = [Span[], u32?, Span]
-
-export type Output = Span
-
-export default function (in: Input): Output {
-    const [spans, node, fallback] = in
-
+export default function optNodeSpan(spans: Span[], node: u32?, fallback: Span): Span {
     return node.is_not_null ? spans[node] : fallback
 }

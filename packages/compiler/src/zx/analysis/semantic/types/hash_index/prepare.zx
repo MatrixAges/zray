@@ -7,13 +7,7 @@ import rechain from "./rechain"
 import type { Table } from "core/type_table/model"
 import type { TypeHashIndex } from "./model"
 
-export type Input = [Table, TypeHashIndex]
-
-export type Output = TypeHashIndex
-
-export default function (in: Input): Output {
-    const [table, previous] = in
-
+export default function prepare(table: Table, previous: TypeHashIndex): TypeHashIndex {
     const count = table.kinds.length
 
     if (previous.hashes.length == count && count < previous.buckets.length / 2) {

@@ -24,13 +24,7 @@ export type CommitApply = {
     conflicts: bool[]
 }
 
-export type Input = [State, CommitApply]
-
-export type Output = Node
-
-export default function (in: Input): Output {
-    const [base, apply] = in
-
+export default function commitApplyValue(base: State, apply: CommitApply): Node {
     const callee = resolveCallee({
         state: base,
         module: apply.module,

@@ -4,13 +4,7 @@ import utf8 from "./utf8"
 
 import type { Part } from "../../model"
 
-export type Input = [u8[], Part[]]
-
-export type Output = u8[]
-
-export default function (in: Input): Output {
-    const [source, parts] = in
-
+export default function decode(source: u8[], parts: Part[]): u8[] {
     const empty: u8[][] = []
 
     const chunks = loop({ index: 0, parts: empty }, {

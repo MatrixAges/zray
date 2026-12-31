@@ -2,14 +2,14 @@
 
 > 轻量接力指针（仅指向基线工具与下一步队列，**正文严禁超过 35 行**；完整任务清单一律见 [todos_self_hosted.md](../../todos_self_hosted.md)）。
 
-- **Pinned `stage0`**: `/Users/xwd/Documents/MatrixAges/zxc/.zig-cache/verification-tmp/w723-stage3/bin/zxc-bootstrap`（`17,002,384 B` / `16.21 MiB`, `ReleaseSmall`, `-Dgenerated-partitions=0`, `SHA-256 867875ad71a4bc84295dae8ab4615d933d9afc53494270aa019370f82bba7233`）
+- **Pinned `stage0`**: `/Users/xwd/Documents/MatrixAges/zxc/.zig-cache/verification-tmp/w724-stage3/bin/zxc-bootstrap`（`16,936,720 B` / `16.15 MiB`, `ReleaseSmall`, `-Dgenerated-partitions=0`, `SHA-256 984cf1ae5a153dba6459b96f530937db8f2949fe37f7104938e0de3eeb70ec4d`）
 - **Mode**: 手动 `/goal` 会话（严禁自动开新会话、严禁调 `relay_goal_session.py`）；`CODEX_DELEGATION=off`（内置 `invoke_subagent` 并发编排：2–3 路上限 3 路、显式 `Model="Gemini Helium (XHigh)"`、`Workspace="inherit"` 严格互斥 `--owns`，主控亲自完成设计并拆步指导执行、适当复用子会话，禁 `worktree` 与 worker 内 `zig build`）；不管官网 `packages/website/`；先做计划再执行、自主拍板定案不标“待确认”、`AR-31` 编译器与基准分提交、跑基准用 `--zxc /Users/xwd/Documents/MatrixAges/zxc/zig-out/bin/zxc`。
 
 ## Latest Completed Wave
 
-- [wave-723.md](waves/wave-723.md)：一次性收口 **`[x] DX-130`**、**`[x] DX-107`**、**`[x] DX-109`**、**`[x] DX-124`**、**`[x] DX-129`**、**`[x] DX-127`**、**`[x] DX-108`**、**`[x] DX-93`** 并晋升冷态三阶段 `stage0`（`w723-stage2 == w723-stage3` 逐字节一致 `17,002,384 B`）：单态化增量校验与零拷贝函数表复用将 `main.pkg.yaml` 实装泛型 `writeKeyAt<K>` 的 `smoke_stage1` 从 `15.04s / 1,259 MB` 压回 **`12.10s / 288 MB PASS`**（`-971 MB`、`infer 3531ms`、`norm_vs_w722 +0.0%`）并净删 `monomorphize.zig` 重复 `copy*`；补齐泛型比较/三元推导、12 分支顺序 `yield` + `reduce` 死 `$done` 分叉消除、带 `mut` 原地调用语句丢弃普通返回值（含循环体 `owned ref` 即时释放与删除 `manifest.zx` `touchDigest` 包装壳）、单文件 `Seq` `zxc lint --semantic` 与 `while:`/`=>`/`=`/`return` 条件列表双括号折叠。
+- [wave-724.md](waves/wave-724.md)：收口 **`[x] GS-3`** 并晋升三阶段 `stage0`（`w724-stage2 == w724-stage3` 逐字节一致 `16,936,720 B` / `16.15 MiB`，较 `w723` 净缩减 `-65,664 B`）：在 `packages/core/src/interner/` 落地共享泛型 `Interner<T>`（`empty`/`intern`/`dedup`/`allUnique`），跨 `packages/{compiler,genz}` 物理删除 **6 个**手搓去重/置零/入队微文件、将 `46` 处从零初始化循环收敛为 `Array.filled`、简化 **478 个**无外部类型引用的 `0..3` 参叶拆包壳（源码净删 `~2,250` 行，`PROD_ZIG=0`），并补齐 `genz` 在 `state_active` 下对未选中聚合体与直接 `const` 指针别名的借用透传（`test-cz1` `93/93`、`smoke_stage1` `12.23s / 290 MB PASS`、7 清单 `unref == 0`）。
 
 ## Next Queue
 
-1. **`GS-3`：`packages/compiler` 与 `packages/genz` 手搓容器收编、去重驻留池统一与 `0..3` 参元组/零参叶拆包壳按域瘦身（`plan-724.md`，3 轨并发，`PROD_ZIG == 0`）**：依托已晋升的 `w723-stage3`（零单态化 RSS 尖峰 + `mut` 原地调用直接语句丢弃），分 3 条严格互斥轨道（`compiler/src/zx`、`compiler/src/{rx,backends,inputs,library}`、`genz/src`）收编手搓队列/去重驻留表并简化无外部类型引用的 `0..3` 参叶拆包壳。
-2. **`GS-4` → `DX-96..103, DX-105, DX-110, DX-112, DX-125..126, DX-128` → `AR-1..3, AR-8, AR-24, AR-28` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。
+1. **`GS-4`：`packages/lint/src/semantic/` 温和写法引导与 `GS-1..4` 整体收口（`plan-725.md`）**：为“未被任何外部模块类型导入且参数 `<= 3` 个的元组 `Input` + 首行拆包”模式补充零误报轻量提示与正反例单测，确认全仓 `zxc format --check`、`zxc lint`、`unref == 0` 全绿并勾选 `[x] GS-4` / `[x] GS-1..4`。
+2. **`DX-131..132, DX-96..103, DX-105, DX-110, DX-112, DX-125..126, DX-128` → `AR-1..3, AR-8, AR-24, AR-28` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

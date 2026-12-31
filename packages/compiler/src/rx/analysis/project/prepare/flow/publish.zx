@@ -6,13 +6,9 @@ import write from "./write"
 import type { Layout, Output } from "./model"
 import type { Header } from "./payload/shape"
 
-export type Input = [u32[], Layout]
-
 export type Slot = { lane: u64, kind: Kind }
 
-export default function (in: Input): Output {
-    const [cursors, layout] = in
-
+export default function publish(cursors: u32[], layout: Layout): Output {
     const slot: Slot? = match layout.route {
         Route.Call => { lane: calls, kind: Kind.Call },
         Route.Result => { lane: results, kind: Kind.Result },

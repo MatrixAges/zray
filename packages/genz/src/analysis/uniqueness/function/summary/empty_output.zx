@@ -5,12 +5,7 @@ export type Input = u64
 export type Output = Knowledge[]
 
 export default function (in: Input): Output {
-    const levels: Knowledge[] = []
+    const levels: Knowledge[] = Array.filled(in, Knowledge.None)
 
-    return loop(levels, {
-        while: state => state.length < in,
-        next: state => {
-            state = state.push(Knowledge.None).value
-        }
-    })
+    return levels
 }

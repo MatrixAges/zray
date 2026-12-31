@@ -3,13 +3,7 @@ import { SpanSource } from "../solve"
 import type { SpanSite } from "../solve"
 import type { CollectSpans, Span } from "./span_model"
 
-export type Input = [CollectSpans, SpanSite]
-
-export type Output = Span
-
-export default function (in: Input): Output {
-    const [spans, site] = in
-
+export default function lookupSpan(spans: CollectSpans, site: SpanSite): Span {
     return match site.source {
         SpanSource.Node => spans.nodes[site.row],
         SpanSource.Assignment => spans.assignments[site.row],

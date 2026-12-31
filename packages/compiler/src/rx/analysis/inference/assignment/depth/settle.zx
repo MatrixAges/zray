@@ -8,13 +8,11 @@ import initialUpper from "./upper"
 import type { Edges } from "../model"
 import type { Graph, Solution } from "./model"
 
-export type Input = [Graph, Edges, Edges]
-
-export type Output = Solution
-
-export default function (in: Input): Output {
-    const [graph, assignments, optionals] = in
-
+export default function settle(
+    graph: Graph,
+    assignments: Edges,
+    optionals: Edges
+): Solution {
     const assignment_count = assignments.left.length
     const edge_count = assignment_count + optionals.left.length
     const nodes = graph.nodes

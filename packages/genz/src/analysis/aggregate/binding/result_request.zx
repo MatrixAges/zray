@@ -1,13 +1,7 @@
 import type { LogOrigin } from "@/ast/log"
 import type { Result, ResultRequest } from "./publication"
 
-export type Input = [ResultRequest, LogOrigin]
-
-export type Output = Result
-
-export default function (in: Input): Output {
-    const [request, origin] = in
-
+export default function resultRequest(request: ResultRequest, origin: LogOrigin): Result {
     const guard = request.guard
 
     return {

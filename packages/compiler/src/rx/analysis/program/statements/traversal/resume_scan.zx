@@ -2,13 +2,7 @@ import { applyConstants, blockCells } from "../../control/write"
 
 import type { Reply, Scan } from "./workflow"
 
-export type Input = [Scan, Reply?]
-
-export type Output = Scan
-
-export default function (in: Input): Output {
-    const [scan, reply] = in
-
+export default function resumeScan(scan: Scan, reply: Reply?): Scan {
     if (reply.is_null) {
         return scan
     }

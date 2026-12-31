@@ -1,13 +1,7 @@
 import type { Parameters } from "@state_analysis/locals"
 import type { Input as Request } from "../model"
 
-export type Input = [Request, u32]
-
-export type Output = Parameters
-
-export default function (in: Input): Output {
-    const [source, list] = in
-
+export default function localParameters(source: Request, list: u32): Parameters {
     const { active, types, selected, element_storage, state_elements } =
         source.ast.elements
 

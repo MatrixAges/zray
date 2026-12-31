@@ -1,9 +1,7 @@
 import readU32 from "core/column_view/u32"
 import memory from "memory"
 
-import enqueueColumn from "./enqueue_column"
-import enqueueImports from "./enqueue_imports"
-
+import type { ReadColumn } from "memory"
 import type { SelectInput, SelectOutput } from "./model"
 
 export type Input = SelectInput
@@ -78,13 +76,8 @@ export default function (in: Input): Output {
     })
 
     const empty_seen: Set<string> = Set.empty()
-
-    const after_entries = enqueueColumn({ column: in.entry_imports, seen: empty_seen })
-
-    const after_support = enqueueColumn({
-        column: in.support_imports,
-        seen: after_entries
-    })
+    const after_entries = enqueueColumn(in.entry_imports, empty_seen)
+    const after_support = enqueueColumn(in.support_imports, after_entries)
 
     const bfs = loop({ cursor: 0, seen: after_support }, {
         while: s => s.cursor < s.seen.size,
@@ -97,7 +90,7 @@ export default function (in: Input): Output {
                     - coalesce empty_list
                 )
 
-                s.seen = enqueueImports({ imports, seen: s.seen })
+                s.seen = addImports(s.seen, imports)
             }
 
             s.cursor += 1
@@ -123,4 +116,30 @@ export default function (in: Input): Output {
     })
 
     return { root_decl_names: bfs.values, selected_rows }
+}
+
+function enqueueColumn(column: ReadColumn, seen: Set<string>): Set<string> {
+    const empty: string[] = []
+
+    return loop({ row: 0, seen }, {
+        while: s => s.row < column.count,
+        next: s => {
+            const imports = memory.readTextListColumn(column, s.row, false) ?? empty
+
+            s.seen = addImports(s.seen, imports)
+            s.row += 1
+        },
+        return: s => s.seen
+    })
+}
+
+function addImports(seen: Set<string>, imports: string[]): Set<string> {
+    return loop({ idx: 0, seen }, {
+        while: it => it.idx < imports.length,
+        next: it => {
+            it.seen = it.seen.add(imports[it.idx]).value
+            it.idx += 1
+        },
+        return: it => it.seen
+    })
 }

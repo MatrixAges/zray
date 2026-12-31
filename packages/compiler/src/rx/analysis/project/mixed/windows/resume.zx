@@ -1,9 +1,9 @@
-import type { Cursor as Output } from "../windows"
+import type { Cursor } from "../windows"
 
-export type Input = [Output, u64, u64]
-
-export default function (in: Input): Output {
-    const [cursor, position, prepared_cursor] = in
-
+export default function resume(
+    cursor: Cursor,
+    position: u64,
+    prepared_cursor: u64
+): Cursor {
     return { ...cursor, position, prepared_cursor }
 }

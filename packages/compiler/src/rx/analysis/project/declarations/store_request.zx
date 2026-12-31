@@ -1,10 +1,7 @@
-import type { Prepare as Output, Stores } from "../../store/references/model"
+import type { Prepare, Stores } from "../../store/references/model"
 import type { Selection } from "./workflow"
 
-export type Input = [Selection, Stores]
-
-export default function (in: Input): Output {
-    const [selection, stores] = in
+export default function storeRequest(selection: Selection, stores: Stores): Prepare {
     const { cursor, edge, hit } = selection
 
     return {

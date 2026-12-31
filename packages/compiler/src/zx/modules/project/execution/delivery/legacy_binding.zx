@@ -1,11 +1,8 @@
 import type { External } from "../../interface"
 
-export type Input = [External.Omit("first"), u64]
-
-export type Output = External
-
-export default function (in: Input): Output {
-    const [legacy, first] = in
-
+export default function legacyBinding(
+    legacy: External.Omit("first"),
+    first: u64
+): External {
     return { ...legacy, first }
 }

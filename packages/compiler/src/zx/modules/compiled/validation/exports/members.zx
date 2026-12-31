@@ -1,10 +1,9 @@
 import { readU32 as readListU32 } from "core/column_view/list"
+import { allUnique } from "core/interner"
 import selectColumn from "core/list_column/select"
 import memory from "memory"
 
 import text from "@zx_ir/canonical/native/text"
-
-import unique from "../unique"
 
 import type { Complete } from "core/function_table/complete"
 import type { ListColumn } from "memory"
@@ -55,7 +54,7 @@ export default function (in: Input): Output {
             return: state => state.names
         })
 
-        if (!unique(values)) {
+        if (!allUnique(values)) {
             return false
         }
     }

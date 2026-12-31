@@ -3,14 +3,14 @@ import { reuseLoopAssignment } from "@uniqueness/owned"
 import { Assignment } from "../../step/model"
 
 import type { LogOrigin } from "@/ast/log"
-import type { Input as Output } from "../../assignment/model"
+import type { Input as Result } from "../../assignment/model"
 import type { Assignment as Request } from "./emission_model"
 
-export type Input = [Request, u32, LogOrigin]
-
-export default function (in: Input): Output {
-    const [request, value, origin] = in
-
+export default function assignmentInput(
+    request: Request,
+    value: u32,
+    origin: LogOrigin
+): Result {
     const active = request.schedule.assignment == Assignment.State && request.state_active
 
     const reuse = reuseLoopAssignment({

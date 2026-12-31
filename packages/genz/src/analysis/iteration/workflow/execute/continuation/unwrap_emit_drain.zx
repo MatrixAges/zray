@@ -3,12 +3,6 @@ import restoreEmit from "./restore_emit"
 import type { Drain, DrainState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, DrainState]
-
-export type Output = Drain
-
-export default function (in: Input): Output {
-    const [source, matched] = in
-
+export default function unwrapEmitDrain(source: BaseInput, matched: DrainState): Drain {
     return { source: restoreEmit([source, matched.source]), growth: matched.growth }
 }

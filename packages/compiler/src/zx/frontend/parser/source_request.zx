@@ -1,9 +1,9 @@
-import type { Request as Output } from "../storage"
+import type { Request } from "../storage"
 
-export type Input = [u8[], bool, bool]
-
-export default function (in: Input): Output {
-    const [source, omit_tokens, omit_comments] = in
-
+export default function sourceRequest(
+    source: u8[],
+    omit_tokens: bool,
+    omit_comments: bool
+): Request {
     return { source, omit_tokens, omit_comments }
 }

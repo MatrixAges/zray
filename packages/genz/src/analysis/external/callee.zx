@@ -7,13 +7,9 @@ import { allocator_name } from "../construction"
 import targetFunction from "./target"
 
 import type { Input as Bases } from "../../ast/context"
-import type { Input as Definition, Source, State as Output } from "./model"
+import type { Input as Definition, Source, State } from "./model"
 
-export type Input = [Source, Bases]
-
-export default function (in: Input): Output {
-    const [request, bases] = in
-
+export default function buildCallee(request: Source, bases: Bases): State {
     const definition: Definition = { ...request.omit("emit"), bases }
 
     const root = identifier({ state: initialize(bases), name: definition.native })

@@ -1,13 +1,13 @@
 import type { LogOrigin } from "@/ast/log"
 import type { Execute } from "./execute_model"
-import type { Input as Output } from "./model"
+import type { Input as Result } from "./model"
 import type { Output as Resolved } from "./resolve"
 
-export type Input = [Execute, Resolved, LogOrigin]
-
-export default function (in: Input): Output {
-    const [request, resolved, origin] = in
-
+export default function buildInput(
+    request: Execute,
+    resolved: Resolved,
+    origin: LogOrigin
+): Result {
     return {
         ...request.pick("type_id", "value", "history"),
         kind: resolved.kind,

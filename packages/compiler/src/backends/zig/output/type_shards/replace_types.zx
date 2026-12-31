@@ -4,13 +4,11 @@ import { types_file } from "../assembly"
 
 import type { File } from "../assembly"
 
-export type Input = [File[], string, File[]]
-
-export type Output = File[]
-
-export default function (in: Input): Output {
-    const [head, facade, ref_files] = in
-
+export default function replaceTypes(
+    head: File[],
+    facade: string,
+    ref_files: File[]
+): File[] {
     const expected = types_file.bytes
 
     const replaced = head.map(file => match {

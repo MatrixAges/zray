@@ -1,7 +1,6 @@
 import { max_u64 } from "core/const"
 import memory from "memory"
 
-import { zeroes } from "../../source_graph"
 import forward from "../forward"
 
 import type { Input, Output } from "./model"
@@ -9,7 +8,7 @@ import type { Input, Output } from "./model"
 export default function (in: Input): Output {
     const { modules, forwarding } = in
 
-    const indices = zeroes(in.source_count)
+    const indices: u64[] = Array.filled(in.source_count, 0)
     const forwards: u64[] = []
 
     return loop({ row: 0, indices, forwards }, {
@@ -26,7 +25,7 @@ export default function (in: Input): Output {
 
                 if (modules.deferred[offset].is_not_zero) {
                     if (state.forwards.is_empty) {
-                        state.forwards = zeroes(modules.count)
+                        state.forwards = Array.filled(modules.count, 0)
                     }
 
                     const target = forward({

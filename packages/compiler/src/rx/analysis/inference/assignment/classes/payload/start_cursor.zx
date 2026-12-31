@@ -1,13 +1,7 @@
 import type { State } from "../request"
 import type { Cursor, Iteration } from "./model"
 
-export type Input = [Iteration, State?]
-
-export type Output = Cursor
-
-export default function (in: Input): Output {
-    const [bounds, state] = in
-
+export default function startCursor(bounds: Iteration, state: State?): Cursor {
     if (state.is_not_null) {
         return state.cursor
     }

@@ -3,13 +3,11 @@ import { applyTable as applyEffect, blockCells } from "../../control/write"
 import type { Statement } from "../../control/write"
 import type { Scan } from "./workflow"
 
-export type Input = [Scan, Statement, u32]
-
-export type Output = Scan
-
-export default function (in: Input): Output {
-    const [scan, statement, unit] = in
-
+export default function applyStatement(
+    scan: Scan,
+    statement: Statement,
+    unit: u32
+): Scan {
     const updated = applyEffect({
         table: scan.table,
         cursors: scan.cursors,

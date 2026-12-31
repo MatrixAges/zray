@@ -3,13 +3,13 @@ import spanSite from "./span_site"
 
 import type { StepOutcome as IndexOutcome } from "../index/workflow"
 import type { WatchUpdate } from "../watchlist"
-import type { Cursor, StepOutcome as Output } from "./model"
+import type { Cursor, StepOutcome } from "./model"
 
-export type Input = [Cursor, IndexOutcome, WatchUpdate?]
-
-export default function (in: Input): Output {
-    const [cursor, idx, watch_update] = in
-
+export default function normalizeIndex(
+    cursor: Cursor,
+    idx: IndexOutcome,
+    watch_update: WatchUpdate?
+): StepOutcome {
     const app = idx.application
 
     if (app.is_null) {

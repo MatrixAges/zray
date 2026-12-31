@@ -28,14 +28,7 @@ export default function (in: Input): Output {
     }
 
     const total = in.table.kinds.length
-    const empty_bools: bool[] = []
-
-    const initial_seen = loop(empty_bools, {
-        while: items => items.length < total,
-        next: items => {
-            items = items.push(false).value
-        }
-    })
+    const initial_seen: bool[] = Array.filled(total, false)
 
     const stack: u64[] = [index]
 

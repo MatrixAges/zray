@@ -4,13 +4,7 @@ import type { Snapshot } from "./spans"
 
 export type Fragment = { spans: u64[], last?: u64 }
 
-export type Input = [Snapshot, Fragment]
-
-export type Output = Snapshot
-
-export default function (in: Input): Output {
-    const [before, publication] = in
-
+export default function appendSpans(before: Snapshot, publication: Fragment): Snapshot {
     const sequence = loop({
         value: { parts: copy(before.parts), last: before.last },
         index: 0

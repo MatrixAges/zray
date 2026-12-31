@@ -1,11 +1,7 @@
 import type { Output } from "./model"
 import type { Output as Rows } from "./rows"
 
-export type Input = [Rows?, u32[], u64]
-
-export default function (in: Input): Output {
-    const [rows, bindings, base] = in
-
+export default function finish(rows: Rows?, bindings: u32[], base: u64): Output {
     if (rows.is_null) {
         return { rows: [], bindings, count: 0 }
     }

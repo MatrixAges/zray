@@ -12,12 +12,7 @@ export default function (in: Input): Output {
         return indices
     }
 
-    const empty: u32[] = []
-
-    const scratch = loop(empty, {
-        while: values => values.length < indices.length,
-        next: values => { values = values.push(0).value }
-    })
+    const scratch: u32[] = Array.filled(indices.length, 0)
 
     return loop({ source: indices, target: scratch, width: 1 }, {
         while: state => state.width < indices.length,

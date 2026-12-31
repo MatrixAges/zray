@@ -11,14 +11,7 @@ export default function (in: Input): Output {
     const base_count = in.tables.base.kinds.length
     const total = base_count + in.tables.delta.kinds.length
     const zero_u8: u8 = 0
-    const empty_u8: u8[] = []
-
-    const color = loop(empty_u8, {
-        while: items => items.length < total,
-        next: items => {
-            items = items.push(zero_u8).value
-        }
-    })
+    const color: u8[] = Array.filled(total, zero_u8)
 
     const one_u8: u8 = 1
     const start: u64 = in.start

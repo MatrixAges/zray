@@ -1,13 +1,9 @@
 import { Admission } from "../../load"
 import { Action } from "./model"
 
-import type { Effect as Output } from "./model"
+import type { Effect } from "./model"
 
-export type Input = [Admission, u64]
-
-export default function (in: Input): Output {
-    const [admission, row] = in
-
+export default function initialEffect(admission: Admission, row: u64): Effect {
     return {
         action: match admission {
             Admission.Push => Action.Push,

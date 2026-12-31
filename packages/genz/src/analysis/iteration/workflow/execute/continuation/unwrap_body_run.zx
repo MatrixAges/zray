@@ -8,13 +8,14 @@ import type {
     ParametersOutcome
 } from "../model"
 
-export type Input = [BaseInput, [BodyState, InitialValue, ParametersOutcome]]
-
-export type Output = [Body, InitialValue, ParametersOutcome]
-
-export default function (in: Input): Output {
-    const [source, matched] = in
-
+export default function unwrapBodyRun(
+    source: BaseInput,
+    matched: [
+        BodyState,
+        InitialValue,
+        ParametersOutcome
+    ]
+): [Body, InitialValue, ParametersOutcome] {
     return [
         restoreBody([
             source,

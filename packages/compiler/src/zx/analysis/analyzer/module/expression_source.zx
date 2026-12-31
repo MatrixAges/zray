@@ -2,13 +2,12 @@ import { typeOnlyImports } from "../source"
 
 import type { Values } from "core/constant/model"
 import type { ModuleInput } from "../context"
-import type { Source as Output } from "../expressions"
+import type { Source } from "../expressions"
 
-export type Input = [ModuleInput, Values?]
-
-export default function (in: Input): Output {
-    const [module, constant_values] = in
-
+export default function expressionSource(
+    module: ModuleInput,
+    constant_values: Values?
+): Source {
     return {
         file_name: module.file_name,
         bytes: module.bytes,

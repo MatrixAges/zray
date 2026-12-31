@@ -1,4 +1,4 @@
-import children from "../ir/children"
+import { children } from "../ir"
 
 import type { Expressions } from "core/expression_table/model"
 
@@ -8,15 +8,7 @@ export type Output = bool[]
 
 export default function (in: Input): Output {
     const count = in.expressions.kinds.length
-    const empty: bool[] = []
-
-    const mask = loop(empty, {
-        while: s => s.length < count,
-        next: s => {
-            s = s.push(false).value
-        },
-        return: s => s
-    })
+    const mask: bool[] = Array.filled(count, false)
 
     return loop({ stack: [in.root], mask, expressions: in.expressions }, {
         while: s => s.stack.is_not_empty,

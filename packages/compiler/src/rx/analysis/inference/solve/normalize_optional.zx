@@ -6,13 +6,12 @@ import { SpanSource } from "./span_site"
 import type {
     OptionalRequest
 } from "../assignment/application/materialization/model"
-import type { Cursor, StepOutcome as Output, UnifyItem } from "./model"
+import type { Cursor, StepOutcome, UnifyItem } from "./model"
 
-export type Input = [Cursor, OptionalRequest[]?]
-
-export default function (in: Input): Output {
-    const [cursor, maybe_optionals] = in
-
+export default function normalizeOptional(
+    cursor: Cursor,
+    maybe_optionals: OptionalRequest[]?
+): StepOutcome {
     if (maybe_optionals.is_null) {
         return { running: true, action: Action.Step, cursor }
     }

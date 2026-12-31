@@ -1,14 +1,14 @@
 import { BodyKind } from "../materializing/body/body"
 import { emptyTables } from "../type_builder"
 
-import type { Request as Output } from "../planning/prepare_model"
+import type { Request as PrepareRequest } from "../planning/prepare_model"
 import type { Isolated } from "../type_builder"
 import type { Input as Extraction } from "./model"
 
-export type Input = [Extraction, Isolated?]
-
-export default function (in: Input): Output {
-    const [extraction, isolated] = in
+export default function request(
+    extraction: Extraction,
+    isolated: Isolated?
+): PrepareRequest {
     const { preparation, materialization } = extraction
     const { exported, imported, function_imports, members } = materialization.surface
 

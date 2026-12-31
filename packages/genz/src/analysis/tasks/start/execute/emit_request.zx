@@ -1,12 +1,11 @@
 import type { EmitState } from "@lower_state/emit"
-import type { Input as Output } from "./model"
+import type { Input as Result } from "./model"
 import type { Input as Request, Worker } from "./request"
 
-export type Input = [Request & { emit: EmitState }, Worker]
-
-export default function (in: Input): Output {
-    const [request, worker] = in
-
+export default function emitRequest(
+    request: Request & { emit: EmitState },
+    worker: Worker
+): Result {
     return {
         ...request.omit("task"),
         ...worker.pick(

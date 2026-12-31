@@ -1,3 +1,5 @@
+import { allUnique } from "core/interner"
+
 import type { Modules } from "core/native_module_table/model"
 
 export type Input = Modules
@@ -12,44 +14,7 @@ export default function (in: Input): Output {
                 - and current.index < current.modules.specifiers.length
             ),
         next: current => {
-            const bindings = loop({
-                names: current.modules.type_names[current.index],
-                index: 0,
-                valid: true
-            }, {
-                while: binding =>
-                    (
-                        - binding.valid
-                        - and binding.index < binding.names.length
-                    ),
-                next: binding => {
-                    const duplicate = loop({
-                        names: binding.names,
-                        name: binding.names[binding.index],
-                        count: binding.index,
-                        index: 0,
-                        found: false
-                    }, {
-                        while: previous =>
-                            (
-                                - !previous.found
-                                - and previous.index < previous.count
-                            ),
-                        next: previous => {
-                            previous.found =
-                                previous.names[previous.index] ==
-                                previous.name
-                            previous.index += 1
-                        }
-                    })
-
-                    binding.valid = !duplicate.found
-                    binding.index += 1
-                }
-            })
-
-            current.valid = bindings.valid
-
+            current.valid = allUnique(current.modules.type_names[current.index])
             current.index += 1
         },
         return: state => state.valid

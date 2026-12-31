@@ -1,9 +1,5 @@
-import type { Step as Output } from "./workflow"
+import type { Step } from "./workflow"
 
-export type Input = [u64, u32?]
-
-export default function (in: Input): Output {
-    const [bindings, value] = in
-
+export default function scopeEffect(bindings: u64, value: u32?): Step {
     return { effect: { scope: { bindings, value } }, reject: false }
 }

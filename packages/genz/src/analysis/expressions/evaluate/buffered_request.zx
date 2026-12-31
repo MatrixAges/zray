@@ -5,13 +5,7 @@ import { Route } from "../../iteration/evaluation/model"
 import type { Output as Plan } from "../../iteration/evaluation/model"
 import type { Request } from "./buffered_model"
 
-export type Input = [Plan, u32]
-
-export type Output = Request?
-
-export default function (in: Input): Output {
-    const [plan, id] = in
-
+export default function bufferedRequest(plan: Plan, id: u32): Request? {
     if (plan.route == Route.Fallback || plan.route == Route.Binary) {
         return { regular: plan.probe }
     }

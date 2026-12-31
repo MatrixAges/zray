@@ -6,7 +6,6 @@ import { Kind } from "@/rx/path_kind"
 import normalize from "@/rx/path_segments/normalize"
 
 import resolve from "../resolve_source_path"
-import zeroes from "../zeroes"
 import { duplicate_path, duplicate_store, invalid_registration } from "./const"
 import probe from "./probe"
 
@@ -17,7 +16,8 @@ export type Output = Index & { issue?: PathIssue }
 export default function (in: Input): Output {
     const { ranges, paths, root } = in
 
-    const initial: Output = { keys: [], buckets: zeroes(in.capacity) }
+    const buckets: u64[] = Array.filled(in.capacity, 0)
+    const initial: Output = { keys: [], buckets }
 
     return loop(initial, {
         while: index => index.issue.is_null && index.keys.length < ranges.end,

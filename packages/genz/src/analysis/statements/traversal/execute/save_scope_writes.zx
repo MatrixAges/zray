@@ -1,10 +1,10 @@
 import type { Write } from "../commit"
-import type { State as Output } from "./model"
+import type { State } from "./model"
 
-export type Input = [Output, u64, Write[]]
-
-export default function (in: Input): Output {
-    const [state, scope, writes] = in
-
+export default function saveScopeWrites(
+    state: State,
+    scope: u64,
+    writes: Write[]
+): State {
     return { ...state, scope_writes: state.scope_writes.with(scope, writes) }
 }

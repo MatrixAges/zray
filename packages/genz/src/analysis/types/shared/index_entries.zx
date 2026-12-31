@@ -17,15 +17,9 @@ export default function (in: Input): Output {
 
     const grow = in.entries.length * 2 > in.buckets.length
     const capacity = in.buckets.is_empty ? initial_buckets : in.buckets.length * 2
-    const empty: u32[] = []
 
-    const buckets = match {
-        grow => loop({ values: empty, capacity }, {
-            while: current => current.values.length < current.capacity,
-            next: current => { current.values =
-                current.values.push(max_u32).value },
-            return: state => state.values
-        }),
+    const buckets: u32[] = match {
+        grow => Array.filled(capacity, max_u32),
         _ => in.buckets
     }
 

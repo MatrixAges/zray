@@ -1,11 +1,11 @@
 import type { State as Cache } from "@expr_analysis/cache"
-import type { Request as Output } from "../../fields/prepare/model"
+import type { Request } from "../../fields/prepare/model"
 import type { PrepareFields } from "./model"
 
-export type Input = [PrepareFields.Omit("emit"), Cache]
-
-export default function (in: Input): Output {
-    const [source, cached] = in
+export default function fieldInput(
+    source: PrepareFields.Omit("emit"),
+    cached: Cache
+): Request {
     const { types, selected } = source.ownership_facts
     const { expressions, symbol_types, flags } = source
 

@@ -1,0 +1,19 @@
+export default function allUnique<T>(items: T[]): bool {
+    if (items.length <= 1) {
+        return true
+    }
+
+    const init_seen: Set<T> = Set.empty()
+
+    return loop({ idx: 0, seen: init_seen, ok: true }, {
+        while: s => s.ok && s.idx < items.length,
+        next: s => {
+            const [next_seen, added] = s.seen.add(items[s.idx])
+
+            s.seen = next_seen
+            s.ok = added
+            s.idx += 1
+        },
+        return: s => s.ok
+    })
+}

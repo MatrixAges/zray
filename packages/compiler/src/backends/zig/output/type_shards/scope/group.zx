@@ -11,16 +11,9 @@ export default function (in: Input): Output {
     const owners = functions.map(file => filePartition(file)).value
 
     const count: u64 = partitions
-    const initial_counts: u64[] = []
     const starts: u64[] = []
 
-    const counts = loop({ counts: initial_counts }, {
-        while: state => state.counts.length < count,
-        next: state => {
-            state.counts = state.counts.push(0).value
-        },
-        return: state => state.counts
-    })
+    const counts: u64[] = Array.filled(count, 0)
 
     const source_counts = loop({ file: 0, counts }, {
         while: state => state.file < owners.length,
@@ -45,15 +38,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const blank: string[] = []
-
-    const slots = loop({ sources: blank }, {
-        while: state => state.sources.length < offsets.total,
-        next: state => {
-            state.sources = state.sources.push("").value
-        },
-        return: state => state.sources
-    })
+    const slots: string[] = Array.filled(offsets.total, "")
 
     const sources = loop({
         file: 0,

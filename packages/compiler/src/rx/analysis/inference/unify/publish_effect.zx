@@ -3,12 +3,10 @@ import { Kind } from "../unification"
 import type { Output as Commit } from "../unification/commit/model"
 import type { Publication, PublishEffect } from "./model"
 
-export type Input = [Publication, Commit]
-
-export type Output = PublishEffect
-
-export default function (in: Input): Output {
-    const [publication, committed] = in
+export default function publishEffect(
+    publication: Publication,
+    committed: Commit
+): PublishEffect {
     const { frame, members, view } = publication
 
     const same = frame.parent == frame.child

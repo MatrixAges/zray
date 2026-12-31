@@ -1,13 +1,9 @@
 import { Decision, Phase } from "./model"
 
 import type { Output as Choice } from "./model"
-import type { Cursor as Output } from "./run_model"
+import type { Cursor } from "./run_model"
 
-export type Input = [Output, u32?, Choice]
-
-export default function (in: Input): Output {
-    const [cursor, root, choice] = in
-
+export default function advance(cursor: Cursor, root: u32?, choice: Choice): Cursor {
     if (choice.decision == Decision.None) {
         return { ...cursor, running: false }
     }

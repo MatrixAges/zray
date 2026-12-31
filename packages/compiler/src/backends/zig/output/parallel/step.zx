@@ -1,10 +1,7 @@
-import type { File as Output } from "../inventory/model"
+import type { File } from "../inventory/model"
 import type { Sections } from "./model"
 
-export type Input = [Sections, u64]
-
-export default function (in: Input): Output {
-    const [sections, index] = in
+export default function step(sections: Sections, index: u64): File {
     const { head, functions } = sections
 
     return match {

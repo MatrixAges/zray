@@ -2,13 +2,7 @@ import { probe } from "core/bytes/index"
 
 import type { Index } from "core/bytes/index"
 
-export type Input = [Index, u8[]]
-
-export type Output = u64?
-
-export default function (in: Input): Output {
-    const [index, key] = in
-
+export default function locate(index: Index, key: u8[]): u64? {
     const row = index.buckets[probe({ index, key })]
 
     return row.is_null ? null : row

@@ -4,13 +4,11 @@ import type { Contracts } from "core/contract_table/model"
 import type { Complete } from "core/function_table/complete"
 import type { Registration, Source } from "./model"
 
-export type Input = [Source?, Complete?, bool]
-
-export type Output = Registration?
-
-export default function (in: Input): Output {
-    const [source, privates, split] = in
-
+export default function functionTable(
+    source: Source?,
+    privates: Complete?,
+    split: bool
+): Registration? {
     const has_privates = privates.is_not_null && privates.files.is_not_empty
 
     if (source.is_null && !has_privates) {

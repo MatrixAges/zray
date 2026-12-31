@@ -1,12 +1,7 @@
 import type { Batch, Walk } from "./model"
 
-export type Input = [Walk, Batch]
-
-export type Output = Walk
-
-export default function (in: Input): Output {
-    const [walk, step] = in
-    const { frames } = walk
+export default function move(flow_walk: Walk, step: Batch): Walk {
+    const { frames } = flow_walk
 
     if (step.pop) {
         return { frames: frames.slice(0, frames.length - 1) }

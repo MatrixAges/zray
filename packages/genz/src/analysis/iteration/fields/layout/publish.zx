@@ -7,10 +7,7 @@ import { emitPublish } from "@lower_state/emit"
 
 import type { Built, Output, Request } from "./model"
 
-export type Input = [Request, Built]
-
-export default function (in: Input): Output {
-    const [request, built] = in
+export default function publish(request: Request, built: Built): Output {
     const { emit } = request
 
     requireAllocation(built.valid)

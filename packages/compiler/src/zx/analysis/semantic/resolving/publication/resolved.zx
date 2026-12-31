@@ -5,13 +5,7 @@ import lookup from "./lookup"
 
 import type { State } from "../model"
 
-export type Input = [State, string]
-
-export type Output = u32?
-
-export default function (in: Input): Output {
-    const [state, name] = in
-
+export default function resolved(state: State, name: string): u32? {
     const key = name.bytes
 
     const completed = get({ index: state.cache_index, key })

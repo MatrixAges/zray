@@ -4,12 +4,7 @@ import type { Catalog } from "../model"
 import type { Selection } from "../scope"
 import type { Alias } from "./model"
 
-export type Input = [Catalog, Selection?]
-
-export type Output = Alias[]
-
-export default function (in: Input): Output {
-    const [catalog, selection] = in
+export default function facadeAliases(catalog: Catalog, selection: Selection?): Alias[] {
     const { names, exported } = catalog.types
 
     const aliases: Alias[] = []

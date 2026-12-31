@@ -1,12 +1,9 @@
 import type { TransferCursor } from "./model"
 
-export type Input = [TransferCursor, u32?]
-
-export type Output = TransferCursor
-
-export default function (in: Input): Output {
-    const [cursor, cached] = in
-
+export default function advanceTransfer(
+    cursor: TransferCursor,
+    cached: u32?
+): TransferCursor {
     const row = cursor.row + 1
 
     const slots = match {

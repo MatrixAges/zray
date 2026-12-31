@@ -9,14 +9,7 @@ export type Output = u64[]
 export default function (in: Input): Output {
     const { keys, capacity } = in
 
-    const empty: u64[] = []
-
-    const buckets = loop(empty, {
-        while: items => items.length < capacity,
-        next: items => {
-            items = items.push(0).value
-        }
-    })
+    const buckets: u64[] = Array.filled(capacity, 0)
 
     return loop({ buckets, row: 0 }, {
         while: state => state.row < keys.length,

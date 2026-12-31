@@ -1,10 +1,4 @@
-export type Input = [u32[], u32]
-
-export type Output = u32
-
-export default function (in: Input): Output {
-    const [parents, id] = in
-
+export default function root(parents: u32[], id: u32): u32 {
     return loop(id, {
         while: cur => parents[cur] != cur,
         next: cur => { cur = parents[cur] }

@@ -4,13 +4,11 @@ import type { Diagnostic, Span } from "../../frontend/lexer"
 import type { Declaration } from "../../frontend/parser/declarations"
 import type { Walk } from "./layout_model"
 
-export type Input = [u8[], Declaration[], Diagnostic]
-
-export type Output = { walk?: Walk, diagnostic: Diagnostic }
-
-export default function (in: Input): Output {
-    const [source, declarations, diagnostic] = in
-
+export default function layout(
+    source: u8[],
+    declarations: Declaration[],
+    diagnostic: Diagnostic
+): { walk?: Walk, diagnostic: Diagnostic } {
     if (diagnostic.message.is_not_empty) {
         return { diagnostic }
     }

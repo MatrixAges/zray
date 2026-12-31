@@ -13,13 +13,7 @@ import relocate from "./relocate_operand"
 import type { Symbols } from "./operands/symbol"
 import type { Initial, Linked, Request } from "./workflow"
 
-export type Input = [Request, Initial]
-
-export type Output = Linked?
-
-export default function (in: Input): Output {
-    const [source, initial] = in
-
+export default function linkRows(source: Request, initial: Initial): Linked? {
     const data = source.expressions
     const rows = initial.rows
 

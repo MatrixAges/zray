@@ -1,13 +1,13 @@
 import edges from "./edges"
 
 import type { Index } from "../../store/references/model"
-import type { Found, Selection as Output, Visit } from "./workflow"
+import type { Found, Selection, Visit } from "./workflow"
 
-export type Input = [Visit.Omit("namespaces"), Index, Found]
-
-export default function (in: Input): Output {
-    const [cursor, namespaces, hit] = in
-
+export default function selectionInput(
+    cursor: Visit.Omit("namespaces"),
+    namespaces: Index,
+    hit: Found
+): Selection {
     return {
         cursor,
         namespaces,

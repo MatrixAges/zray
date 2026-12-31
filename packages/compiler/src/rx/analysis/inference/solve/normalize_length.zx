@@ -4,13 +4,13 @@ import spanSite from "./span_site"
 
 import type { LengthOutcome } from "../projections"
 import type { WatchUpdate } from "../watchlist"
-import type { Cursor, StepOutcome as Output, UnifyItem } from "./model"
+import type { Cursor, StepOutcome, UnifyItem } from "./model"
 
-export type Input = [Cursor, LengthOutcome?, WatchUpdate?]
-
-export default function (in: Input): Output {
-    const [cursor, maybe_app, watch_update] = in
-
+export default function normalizeLength(
+    cursor: Cursor,
+    maybe_app: LengthOutcome?,
+    watch_update: WatchUpdate?
+): StepOutcome {
     if (maybe_app.is_null) {
         return { running: true, action: Action.Step, cursor }
     }

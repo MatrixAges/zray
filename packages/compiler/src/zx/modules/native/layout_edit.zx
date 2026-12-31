@@ -3,26 +3,22 @@ import memory from "memory"
 
 import type { Walk } from "./layout_model"
 
-export type Input = [Walk, u8[]]
+export default function layoutEdit(layout_walk: Walk, formatted: u8[]): Walk {
+    const row = layout_walk.row
+    const span = layout_walk.spans[row]
 
-export type Output = Walk
-
-export default function (in: Input): Output {
-    const [walk, formatted] = in
-
-    const row = walk.row
-    const span = walk.spans[row]
-    const source = memory.borrowU8Range(walk.source, span.start, span.end - span.start)
+    const source =
+        memory.borrowU8Range(layout_walk.source, span.start, span.end - span.start)
 
     if (bytes.equals(source, formatted)) {
-        return { ...walk, row: row + 1 }
+        return { ...layout_walk, row: row + 1 }
     }
 
     return {
-        ...walk,
+        ...layout_walk,
         row: row + 1,
-        first_change: walk.first_change ?? span,
-        edits: walk.edits.push({
+        first_change: layout_walk.first_change ?? span,
+        edits: layout_walk.edits.push({
             start: span.start,
             end: span.end,
             replacement: formatted

@@ -1,0 +1,18 @@
+import integers from "std:integer"
+
+import type { Interner } from "./model"
+
+export default function intern<T>(mut table: Interner<T>, item: T): u32 {
+    const existing = table.map.get(item)
+
+    if (existing.is_not_null) {
+        return existing
+    }
+
+    const id = integers.narrow(table.items.length)
+
+    table.items = table.items.push(item).value
+    table.map = table.map.set(item, id).value
+
+    return id
+}

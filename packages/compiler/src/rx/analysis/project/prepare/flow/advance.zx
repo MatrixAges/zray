@@ -1,11 +1,7 @@
 import { Route } from "./model"
 
-import type { Output as Event, Cursor as Output } from "./model"
+import type { Cursor, Output as Event } from "./model"
 
-export type Input = [Output, Event]
-
-export default function (in: Input): Output {
-    const [cursor, event] = in
-
+export default function advance(cursor: Cursor, event: Event): Cursor {
     return { ...cursor, remaining: event.route == Route.Done ? 0 : event.remaining }
 }

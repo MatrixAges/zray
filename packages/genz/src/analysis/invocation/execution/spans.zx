@@ -1,10 +1,10 @@
-import type { StateConversion as Output, StatementValue } from "ast_rows"
+import type { StateConversion, StatementValue } from "ast_rows"
 
-export type Input = [Output, StatementValue, Output]
-
-export default function (in: Input): Output {
-    const [argument, call, value] = in
-
+export default function spans(
+    argument: StateConversion,
+    call: StatementValue,
+    value: StateConversion
+): StateConversion {
     const emitted = argument.parts.push(argument.last).value.push(call.span).value
 
     return {

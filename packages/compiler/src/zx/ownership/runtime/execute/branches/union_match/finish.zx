@@ -8,13 +8,7 @@ import { Action } from "^runtime/snapshots/state/model"
 import type { Frame } from "^runtime/work"
 import type { Machine } from "../../model"
 
-export type Input = [Machine, Frame]
-
-export type Output = Machine
-
-export default function (in: Input): Output {
-    const [current, frame] = in
-
+export default function finish(current: Machine, frame: Frame): Machine {
     const expressions = current.program.expressions
     const count = expressions.rhs[frame.subject]
     const first: u64 = expressions.lhs[frame.subject]

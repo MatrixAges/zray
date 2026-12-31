@@ -7,41 +7,17 @@ export type Input = Modules
 export type Output = bool
 
 export default function (in: Input): Output {
-    return loop({ modules: in, index: 0, valid: true }, {
-        while: current =>
-            (
-                - current.valid
-                - and current.index < current.modules.specifiers.length
-            ),
+    const init_seen: Set<[string, string]> = Set.empty()
+
+    return loop({ index: 0, seen: init_seen, valid: true }, {
+        while: current => current.valid && current.index < in.specifiers.length,
         next: current => {
-            const duplicate = loop({
-                modules: current.modules,
-                owner: key({ modules: current.modules, index: current.index }),
-                name: current.modules.import_names[current.index],
-                count: current.index,
-                index: 0,
-                found: false
-            }, {
-                while: previous =>
-                    (
-                        - !previous.found
-                        - and previous.index < previous.count
-                    ),
-                next: previous => {
-                    const same_owner =
-                        key({ modules: previous.modules, index: previous.index }) ==
-                        previous.owner
-                    const same_name =
-                        previous.modules.import_names[previous.index] ==
-                        previous.name
+            const owner = key({ modules: in, index: current.index })
+            const name = in.import_names[current.index]
+            const [next_seen, added] = current.seen.add([owner, name])
 
-                    previous.found = same_owner && same_name
-                    previous.index += 1
-                }
-            })
-
-            current.valid = !duplicate.found
-
+            current.seen = next_seen
+            current.valid = added
             current.index += 1
         },
         return: state => state.valid

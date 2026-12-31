@@ -3,13 +3,13 @@ import { SpanSource } from "./span_site"
 
 import type { StepOutcome as NonNullOutcome } from "../non_null/model"
 import type { WatchUpdate } from "../watchlist"
-import type { Cursor, StepOutcome as Output } from "./model"
+import type { Cursor, StepOutcome } from "./model"
 
-export type Input = [Cursor, NonNullOutcome, WatchUpdate?]
-
-export default function (in: Input): Output {
-    const [cursor, nn, watch_update] = in
-
+export default function normalizeNonNull(
+    cursor: Cursor,
+    nn: NonNullOutcome,
+    watch_update: WatchUpdate?
+): StepOutcome {
     const right_wrap = match {
         nn.infer => WrapRight.Optional,
         nn.register => WrapRight.Known,

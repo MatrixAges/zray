@@ -2,12 +2,6 @@ import type { Request } from "../publication/model"
 import type { PlanFacts } from "./body_effect"
 import type { BodyOptions } from "./model"
 
-export type Input = [PlanFacts, BodyOptions]
-
-export type Output = Request
-
-export default function (in: Input): Output {
-    const [facts, options] = in
-
+export default function bodyPlan(facts: PlanFacts, options: BodyOptions): Request {
     return { ...options, check_ownership: false, ...facts }
 }

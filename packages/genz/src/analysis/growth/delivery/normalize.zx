@@ -8,13 +8,11 @@ import type { EmitState } from "@lower_state/emit"
 import type { Input as Normalization } from "../normalize/model"
 import type { Continuation as Request } from "./execute_model"
 
-export type Input = [Request, ConvertedValue, u32]
-
-export type Output = { emit: EmitState, request: Normalization }
-
-export default function (in: Input): Output {
-    const [request, qualified, element] = in
-
+export default function normalize(
+    request: Request,
+    qualified: ConvertedValue,
+    element: u32
+): { emit: EmitState, request: Normalization } {
     const expression = request.expression
 
     const layout = match {

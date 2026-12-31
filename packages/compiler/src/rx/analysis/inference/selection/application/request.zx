@@ -1,13 +1,9 @@
 import { Mode } from "../../fields"
 
 import type { Output as Projection } from "../model"
-import type { Input as Selection, Request as Output } from "./model"
+import type { Input as Selection, Request } from "./model"
 
-export type Input = [Selection, Projection]
-
-export default function (in: Input): Output {
-    const [selection, projection] = in
-
+export default function request(selection: Selection, projection: Projection): Request {
     return {
         ...selection.source,
         ...projection.omit("status"),

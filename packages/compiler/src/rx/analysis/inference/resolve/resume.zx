@@ -1,12 +1,8 @@
 import { Route } from "./model"
 
-import type { Request as Output } from "./model"
+import type { Request } from "./model"
 
-export type Input = [Output, u32?]
-
-export default function (in: Input): Output {
-    const [request, completed] = in
-
+export default function resume(request: Request, completed: u32?): Request {
     const value: u32? = match {
         completed.is_not_null => completed,
         _ => request.completed

@@ -3,12 +3,7 @@ import { parallel_minimum } from "./preparation"
 import type { Candidate, Outcome, Request } from "./preparation"
 import type { Output as Preview } from "./preview"
 
-export type Input = [Request, Preview]
-
-export type Output = Outcome
-
-export default function (in: Input): Output {
-    const [request, preview] = in
+export default function prepared(request: Request, preview: Preview): Outcome {
     const { selection, workers, continuation } = request
 
     const recorded = continuation.is_null ? 0 : continuation.recorded

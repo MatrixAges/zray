@@ -8,17 +8,11 @@ import { worker_prefix } from "./const"
 import type { ExpressionRows } from "ast_rows"
 import type { ModelColumns as Declarations } from "@/ast/declarations"
 
-export type Input = [u64, u32]
-
-export type Output = {
-    expressions: ExpressionRows,
-    declarations: Declarations,
-    valid: bool
-}
-
-export default function (in: Input): Output {
-    const [index, expression_base] = in
-
+export default function reserve(
+    index: u64,
+    expression_base:
+        u32
+): { expressions: ExpressionRows, declarations: Declarations, valid: bool } {
     const name = integer({ output: copy(worker_prefix.bytes), value: index })
 
     const value = header({

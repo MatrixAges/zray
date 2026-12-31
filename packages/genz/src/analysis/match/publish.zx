@@ -8,12 +8,10 @@ import emptyForms from "../../ast/expressions/forms/empty"
 import type { EmitState } from "@lower_state/emit"
 import type { Output as Emission } from "./model"
 
-export type Input = [EmitState, Emission]
-
-export type Output = { emit: EmitState, root: u32 }
-
-export default function (in: Input): Output {
-    const [emit, emission] = in
+export default function publish(
+    emit: EmitState,
+    emission: Emission
+): { emit: EmitState, root: u32 } {
     const { nodes } = emission
 
     const published = emitPublish({

@@ -7,18 +7,12 @@ import { word_radix } from "../node_headers/block"
 import type { ExpressionExtensions, ExpressionRows } from "ast_rows"
 import type { ModelColumns as Declarations } from "../../ast/declarations"
 
-export type Input = [u8[], u32, u64]
-
-export type Output = {
+export default function publish(name: u8[], expression_base: u32, span: u64): {
     expressions: ExpressionRows,
     extensions: ExpressionExtensions,
     declarations: Declarations,
     valid: bool
-}
-
-export default function (in: Input): Output {
-    const [name, expression_base, span] = in
-
+} {
     const value = namespace({
         table: {
             tags: [],

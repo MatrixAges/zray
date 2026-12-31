@@ -1,10 +1,10 @@
 import type { Block, Output, Signature } from "./result_model"
 
-export type Input = [Signature, Block?, bool]
-
-export default function (in: Input): Output {
-    const [signature, block, uses_allocator] = in
-
+export default function functionResult(
+    signature: Signature,
+    block: Block?,
+    uses_allocator: bool
+): Output {
     return {
         ...signature,
         start: block.is_null ? 0 : block.start,

@@ -1,11 +1,6 @@
 import type { Execution, Input as Source, PrepareCursor } from "./model"
 
-export type Input = [Execution, PrepareCursor]
-
-export type Output = Source
-
-export default function (in: Input): Output {
-    const [request, cursor] = in
+export default function refreshBases(request: Execution, cursor: PrepareCursor): Source {
     const { source } = request
 
     return {

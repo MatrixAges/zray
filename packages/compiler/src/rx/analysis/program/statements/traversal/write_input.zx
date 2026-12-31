@@ -1,11 +1,11 @@
 import type { Actual as BaseFunctions } from "../../functions/model"
-import type { Reply, Scan, Write as Output } from "./workflow"
+import type { Reply, Scan, Write } from "./workflow"
 
-export type Input = [Scan, BaseFunctions, Reply?]
-
-export default function (in: Input): Output {
-    const [scan, base_functions, reply] = in
-
+export default function writeInput(
+    scan: Scan,
+    base_functions: BaseFunctions,
+    reply: Reply?
+): Write {
     return {
         ...scan.pick(
             "control",

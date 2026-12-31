@@ -1,10 +1,6 @@
-import type { Body, View, Wrapper as Output } from "./kind/operation"
+import type { Body, View, Wrapper } from "./kind/operation"
 
-export type Input = [Body, View?]
-
-export default function (in: Input): Output {
-    const [body, view] = in
-
+export default function viewWrapper(body: Body, view: View?): Wrapper {
     return {
         ...body.pick(
             "name",

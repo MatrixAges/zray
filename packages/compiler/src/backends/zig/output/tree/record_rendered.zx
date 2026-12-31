@@ -3,12 +3,13 @@ import encoding from "std:encoding"
 
 import { functions_file, root_file } from "../../partition/placement/const"
 
-import type { File, Render as Output } from "./model"
+import type { File, Render } from "./model"
 
-export type Input = [Output, u8[][], u8[][]?]
-
-export default function (in: Input): Output {
-    const [state, stubs, root] = in
+export default function recordRendered(
+    state: Render,
+    stubs: u8[][],
+    root: u8[][]?
+): Render {
     const { prefix, bodies } = state.shards[state.row]
 
     const chunks = copy(state.header).concat(bodies).value.concat(stubs).value

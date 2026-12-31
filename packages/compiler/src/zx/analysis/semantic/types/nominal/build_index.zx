@@ -5,13 +5,7 @@ import type { Tables } from "core/type_table/model"
 import type { Origins } from "core/type_table/nominal"
 import type { TypeHashIndex } from "../hash_index"
 
-export type Input = [Tables, Origins]
-
-export type Output = TypeHashIndex
-
-export default function (in: Input): Output {
-    const [tables, origins] = in
-
+export default function buildIndex(tables: Tables, origins: Origins): TypeHashIndex {
     const base_count = origins.base.ids.length
     const count = base_count + origins.delta.ids.length
     const base_types = tables.base.kinds.length

@@ -2,13 +2,7 @@ import { call_list_view, ExpressionsKind as E } from "../model"
 
 import type { Expressions } from "../model"
 
-export type Input = [Expressions, u32]
-
-export type Output = u32?
-
-export default function (in: Input): Output {
-    const [tree, id] = in
-
+export default function viewReceiver(tree: Expressions, id: u32): u32? {
     const row = tree.offsets[id]
 
     if (tree.tags[id] != E.Call || tree.call_kind[row] != call_list_view) {

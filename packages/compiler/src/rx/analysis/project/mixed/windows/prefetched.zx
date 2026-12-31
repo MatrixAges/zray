@@ -1,10 +1,7 @@
-import type { Cursor as Output, Prefetch } from "../windows"
+import type { Cursor, Prefetch } from "../windows"
 import type { Output as Batch } from "./batch_end"
 
-export type Input = [Prefetch, Batch]
-
-export default function (in: Input): Output {
-    const [prefetch, batch] = in
+export default function prefetched(prefetch: Prefetch, batch: Batch): Cursor {
     const { cursor } = prefetch
 
     return {

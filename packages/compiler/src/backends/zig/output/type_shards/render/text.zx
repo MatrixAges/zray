@@ -1,13 +1,7 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
 
-export type Input = [u8[][], string[]]
-
-export type Output = string
-
-export default function (in: Input): Output {
-    const [aliases, declarations] = in
-
+export default function text(aliases: u8[][], declarations: string[]): string {
     const paragraph = "\n\n"
 
     const chunks = loop({ row: 0, chunks: aliases }, {

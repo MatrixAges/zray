@@ -1,14 +1,10 @@
 import { policy as transaction } from "../../store/transaction"
 
 import type { Facts } from "./attempt"
-import type { Input as Output } from "./model"
+import type { Input as Result } from "./model"
 import type { Cursor } from "./run_model"
 
-export type Input = [Cursor, Facts]
-
-export default function (in: Input): Output {
-    const [cursor, receipt] = in
-
+export default function readFacts(cursor: Cursor, receipt: Facts): Result {
     return {
         ...cursor.pick("source", "phase"),
         facts: {

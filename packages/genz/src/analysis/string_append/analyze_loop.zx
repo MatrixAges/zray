@@ -45,21 +45,8 @@ export default function (in: Input): Output {
     }
 
     const expr_count = in.expressions.kinds.length
-    const empty_bools: bool[] = []
-
-    const allowed_init = loop(empty_bools, {
-        while: items => items.length < expr_count,
-        next: items => {
-            items = items.push(false).value
-        }
-    })
-
-    const cand_init = loop(empty_bools, {
-        while: items => items.length < field_count,
-        next: items => {
-            items = items.push(false).value
-        }
-    })
+    const allowed_init: bool[] = Array.filled(expr_count, false)
+    const cand_init: bool[] = Array.filled(field_count, false)
 
     const empty_matches: TemplateMatch[] = []
 
@@ -197,15 +184,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const none_u32: u32? = null
-    const empty_slots: u32?[] = []
-
-    const field_to_slot = loop(empty_slots, {
-        while: items => items.length < field_count,
-        next: items => {
-            items = items.push(none_u32).value
-        }
-    })
+    const field_to_slot: u32?[] = Array.filled(field_count, null)
 
     const empty_u32: u32[] = []
 

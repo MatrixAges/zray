@@ -1,12 +1,6 @@
 import type { File, Rendered } from "./model"
 
-export type Input = [File[], Rendered[]]
-
-export type Output = File[]
-
-export default function (in: Input): Output {
-    const [files, patches] = in
-
+export default function applyRendered(files: File[], patches: Rendered[]): File[] {
     return loop({ row: 0, files }, {
         while: state => state.row < patches.length,
         next: state => {

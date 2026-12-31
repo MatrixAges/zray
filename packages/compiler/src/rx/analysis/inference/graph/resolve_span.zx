@@ -4,13 +4,11 @@ import resolveSite from "./site"
 import type { Reject, SpanSites } from "./model"
 import type { CollectSpans, SpanReject } from "./span_model"
 
-export type Input = [CollectSpans, SpanSites, Reject]
-
-export type Output = SpanReject
-
-export default function (in: Input): Output {
-    const [spans, sites, reject] = in
-
+export default function resolveSpan(
+    spans: CollectSpans,
+    sites: SpanSites,
+    reject: Reject
+): SpanReject {
     if (reject.type_construction) {
         return {
             type_construction: true,

@@ -28,21 +28,9 @@ export default function (in: Input): Output {
 
     const count = positions.is_empty ? 1 : positions.length
 
-    const empty: u32?[] = []
-
     const progress: BoxProgress = match {
         cursor.box_progress.is_not_null => cursor.box_progress,
-        _ => {
-            row: 0,
-            values: loop({ values: empty }, {
-                while: state => state.values.length < source.field_names.length,
-                next: state => {
-                    state.values = state.values.push(null).value
-                },
-                return: state => state.values
-            }),
-            spans: []
-        }
+        _ => emptyProgress(source.field_names.length)
     }
 
     const resolved = match {
@@ -73,4 +61,10 @@ export default function (in: Input): Output {
     }
 
     return { emit: resolved.emit, progress: resolved.progress, child }
+}
+
+function emptyProgress(count: u64): BoxProgress {
+    const values: u32?[] = Array.filled(count, null)
+
+    return { row: 0, values, spans: [] }
 }

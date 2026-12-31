@@ -3,12 +3,11 @@ import { Reach, Route } from "./model"
 
 import type { Edges, Output as Selection, Positions } from "./model"
 
-export type Input = [Positions, Edges, u64[]]
-
-export type Output = Selection
-
-export default function (in: Input): Output {
-    const [positions, edges, pending] = in
+export default function choose(
+    positions: Positions,
+    edges: Edges,
+    pending: u64[]
+): Selection {
     const { candidates, elements } = positions
 
     return loop({

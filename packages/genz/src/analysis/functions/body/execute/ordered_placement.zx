@@ -2,11 +2,7 @@ import select from "@uniqueness/order/placement/placement"
 
 import type { Output, Request, Plan } from "@uniqueness/order"
 
-export type Input = [Request, Plan]
-
-export default function (in: Input): Output {
-    const [source, order] = in
-
+export default function orderedPlacement(source: Request, order: Plan): Output {
     return select({
         source: source.omit(
             "control",

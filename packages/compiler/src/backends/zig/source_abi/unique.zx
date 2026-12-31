@@ -1,56 +1,48 @@
-import bytes from "std:bytes"
-
 import type { Alias } from "genz/analysis/abi/view/model"
 import type { Candidates as Input } from "./model"
 
 export type Output = Alias[]
 
 export default function (in: Input): Output {
-    const aliases: Alias[] = []
+    const init_seen: Map<string, { identity: string, conflict: bool }> = Map.empty()
 
-    return loop({ source: in, aliases, index: 0 }, {
-        while: current => current.index < current.source.names.length,
-        next: current => {
-            const name = current.source.names[current.index]
-            const identity = current.source.identities[current.index]
-            const matches = loop({
-                source: current.source,
-                name: name.bytes,
-                identity: identity.bytes,
-                selected: current.index,
-                index: 0,
-                repeated: false,
-                conflicting: false
-            }, {
-                while: other =>
-                    (
-                        - !other.conflicting
-                        - and other.index < other.source.names.length
-                    ),
-                next: other => {
-                    if (
-                        bytes.equals(
-                            other.source.names[other.index].bytes,
-                            other.name
-                        )
-                    ) {
-                        other.conflicting = !bytes.equals(
-                            other.source.identities[other.index].bytes,
-                            other.identity
-                        )
-                        other.repeated = other.repeated || other.index < other.selected
-                    }
+    const table = loop({ idx: 0, seen: init_seen }, {
+        while: s => s.idx < in.names.length,
+        next: s => {
+            const name = in.names[s.idx]
+            const identity = in.identities[s.idx]
+            const prev = s.seen.get(name)
 
-                    other.index += 1
-                }
-            })
-
-            if (!matches.repeated && !matches.conflicting) {
-                current.aliases = current.aliases.push({ name, identity }).value
+            if (prev.is_null) {
+                s.seen = s.seen.set(name, { identity, conflict: false }).value
+            } else if (!prev.conflict && prev.identity != identity) {
+                s.seen = s.seen.set(
+                    name,
+                    { identity: prev.identity, conflict: true }
+                ).value
             }
 
-            current.index += 1
+            s.idx += 1
         },
-        return: state => state.aliases
+        return: s => s.seen
+    })
+
+    const keys = table.keys
+    const vals = table.values
+    const init_out: Alias[] = []
+
+    return loop({ idx: 0, out: init_out }, {
+        while: s => s.idx < keys.length,
+        next: s => {
+            if (!vals[s.idx].conflict) {
+                s.out = s.out.push({
+                    name: keys[s.idx],
+                    identity: vals[s.idx].identity
+                }).value
+            }
+
+            s.idx += 1
+        },
+        return: s => s.out
     })
 }

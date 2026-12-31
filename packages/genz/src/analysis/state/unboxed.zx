@@ -17,15 +17,8 @@ export type Output = bool[]
 
 export default function (in: Input): Output {
     const types = in.program.types
-    const empty: bool[] = []
     const unboxed_initial: bool[] = []
-
-    const initial = loop(empty, {
-        while: items => items.length < types.kinds.length,
-        next: items => {
-            items = items.push(false).value
-        }
-    })
+    const initial: bool[] = Array.filled(types.kinds.length, false)
 
     const root_marked = loop({
         flags: initial,

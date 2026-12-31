@@ -3,13 +3,7 @@ import exprPrec from "./precedence"
 
 import type { Expressions, Frame } from "../model"
 
-export type Input = [Expressions, Frame]
-
-export type Output = bool
-
-export default function (in: Input): Output {
-    const [tree, frame] = in
-
+export default function needsParens(tree: Expressions, frame: Frame): bool {
     const kind = tree.tags[frame.id]
 
     if (kind == ExpressionsKind.CatchValue) {

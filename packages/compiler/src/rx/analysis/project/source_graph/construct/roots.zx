@@ -6,13 +6,9 @@ import locate from "./entry"
 import type { Input as Request, Output, RootIssue } from "./model"
 import type { Output as Registration } from "./register"
 
-export type Input = [Request, Registration]
-
 export type Explicit = { row: u64, roots: u64[], issue?: RootIssue }
 
-export default function (in: Input): Output {
-    const [paths, registration] = in
-
+export default function roots(paths: Request, registration: Registration): Output {
     if (registration.issue.is_not_null) {
         return { path_issue: registration.issue }
     }

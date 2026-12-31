@@ -3,13 +3,7 @@ import { incompatible_assignment } from "./const"
 import type { Diagnostic } from "../../projections"
 import type { LoopState } from "./model"
 
-export type Input = [LoopState, u64]
-
-export type Output = Diagnostic
-
-export default function (in: Input): Output {
-    const [state, row] = in
-
+export default function reject(state: LoopState, row: u64): Diagnostic {
     return {
         spans: state.request.spans,
         row,

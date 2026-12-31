@@ -1,12 +1,12 @@
 import type { Diagnostic } from "../../lexer"
 import type { Output as Expansion } from "../expansion/model"
-import type { SourceResult as Output } from "./model"
+import type { SourceResult } from "./model"
 
-export type Input = [u8[], Expansion?, Diagnostic?]
-
-export default function (in: Input): Output {
-    const [source, expansion, diagnostic] = in
-
+export default function finish(
+    source: u8[],
+    expansion: Expansion?,
+    diagnostic: Diagnostic?
+): SourceResult {
     if (expansion.is_null) {
         return { source, origins: [], diagnostic }
     }

@@ -4,13 +4,12 @@ import { Alias, alias_bits, aliased_bit, encode } from "../levels"
 
 import type { Settled } from "../summary/model"
 import type { ReadColumns } from "./columns"
-import type { SettlementResult as Output } from "./model"
+import type { SettlementResult } from "./model"
 
-export type Input = [Settled, ReadColumns?]
-
-export default function (in: Input): Output {
-    const [settled, reads] = in
-
+export default function settlementResult(
+    settled: Settled,
+    reads: ReadColumns?
+): SettlementResult {
     return {
         passed: settled.passed,
         levels: settled.levels.map((value, idx) => {

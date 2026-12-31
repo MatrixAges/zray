@@ -3,14 +3,14 @@ import { Mode } from "@state_analysis/conversion"
 import { Preparation } from "../model"
 
 import type {
-    Execute as Output
+    Execute
 } from "@state_analysis/conversion/emit/lowering/execute_model"
 import type { Input as PreparationRequest } from "./prepare_model"
 
-export type Input = [PreparationRequest, u32?]
-
-export default function (in: Input): Output {
-    const [preparation, bound] = in
+export default function conversionInput(
+    preparation: PreparationRequest,
+    bound: u32?
+): Execute {
     const [request, plan] = preparation
 
     const consumer = request.consumer

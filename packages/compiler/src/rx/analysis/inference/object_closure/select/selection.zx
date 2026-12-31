@@ -6,18 +6,12 @@ import { Action } from "../query"
 import type { Output as Plan } from "../query"
 import type { View } from "../replay/replay"
 
-export type Input = [View, u64, bool]
-
-export type Output = {
+export default function selection(view: View, start: u64, final: bool): {
     row: u64,
     root: u32,
     plan: Plan,
     key?: u32
-}
-
-export default function (in: Input): Output {
-    const [view, start, final] = in
-
+} {
     const rows = view.selections
     const cache = view.readiness.cache
 

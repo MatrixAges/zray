@@ -6,13 +6,11 @@ import type { Actual as BaseFunctions } from "../../functions/model"
 import type { Scope } from "./model"
 import type { HostWriteEffect, LoopState, Scan, Step } from "./workflow"
 
-export type Input = [Scan, BaseFunctions, Step]
-
-export type Output = LoopState
-
-export default function (in: Input): Output {
-    const [scan, base_functions, step] = in
-
+export default function advance(
+    scan: Scan,
+    base_functions: BaseFunctions,
+    step: Step
+): LoopState {
     const waiting = (
         - step.reject
         - or step.prepare_call.is_not_null

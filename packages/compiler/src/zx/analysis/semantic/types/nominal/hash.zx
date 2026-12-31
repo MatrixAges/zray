@@ -3,13 +3,7 @@ import integers from "std:integer"
 
 import type { Origin } from "core/type_table/nominal"
 
-export type Input = [Origin, string]
-
-export type Output = u64
-
-export default function (in: Input): Output {
-    const [origin, label] = in
-
+export default function hash(origin: Origin, label: string): u64 {
     const owner = bytes.hashSeeded(integers.hash(origin.kind), origin.owner.bytes)
 
     const member = bytes.hashSeeded(owner, origin.member.bytes)

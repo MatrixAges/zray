@@ -4,12 +4,7 @@ import type { ObjectOutcome } from "../../object_closure"
 import type { State } from "../workflow"
 import type { Batch, StepOutcome } from "./model"
 
-export type Input = [State, Batch]
-
-export type Output = StepOutcome
-
-export default function (in: Input): Output {
-    const [full_state, batch] = in
+export default function finish(full_state: State, batch: Batch): StepOutcome {
     const { step, expectations } = batch
 
     const restored: State = { ...full_state, ...step.state }

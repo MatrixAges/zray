@@ -3,13 +3,7 @@ import columns from "memory/columns"
 
 import type { Visit } from "@/rx/schema/tree"
 
-export type Input = [Visit, u64, u8[]]
-
-export type Output = string
-
-export default function (in: Input): Output {
-    const [visit, row, data] = in
-
+export default function attributeName(visit: Visit, row: u64, data: u8[]): string {
     const layout = visit.tree.layout
 
     if (layout.is_not_null) {

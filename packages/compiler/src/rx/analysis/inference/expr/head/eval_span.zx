@@ -4,13 +4,7 @@ import type { ExprTree } from "@frontend/parser/expressions/state"
 import type { Span } from "../../graph"
 import type { ExprEnv } from "../model"
 
-export type Input = [ExprEnv, ExprTree, u64]
-
-export type Output = Span
-
-export default function (in: Input): Output {
-    const [env, tree, node_idx] = in
-
+export default function evalSpan(env: ExprEnv, tree: ExprTree, node_idx: u64): Span {
     const s = tree.nodes[node_idx].span
 
     return sourceSpan([

@@ -1,13 +1,10 @@
 import type { Registered } from "../model"
 import type { Cursor } from "./workflow"
 
-export type Input = [Cursor, Registered?]
-
-export type Output = { value: u32, remaining: u64 }
-
-export default function (in: Input): Output {
-    const [cursor, registered] = in
-
+export default function continueMerge(
+    cursor: Cursor,
+    registered: Registered?
+): { value: u32, remaining: u64 } {
     if (registered.is_not_null) {
         return { value: registered.id, remaining: registered.remaining }
     }

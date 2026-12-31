@@ -5,13 +5,10 @@ import lexeme from "./lexeme"
 
 import type { CollectorReference, Node, References, RxModule } from "./model"
 
-export type Input = [RxModule, Map<string, u64>]
-
-export type Output = References
-
-export default function (in: Input): Output {
-    const [module, aliases] = in
-
+export default function scanRxAliases(
+    module: RxModule,
+    aliases: Map<string, u64>
+): References {
     const refs: CollectorReference[] = []
 
     const referenced = loop({ i: 0, refs }, {

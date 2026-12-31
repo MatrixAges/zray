@@ -63,19 +63,13 @@ export default function (in: Input): Output {
 
     const row_buckets = owner.map(cluster => root_buckets[cluster]).value
 
-    const initial_counts: u64[] = []
     const initial_indices: u64[] = []
     const ids: u64[] = []
     const starts: u64[] = []
     const ends: u64[] = []
     const zero: u64 = 0
 
-    const counts = loop(initial_counts, {
-        while: rows => rows.length < total_buckets,
-        next: rows => {
-            rows = rows.push(zero).value
-        }
-    })
+    const counts: u64[] = Array.filled(total_buckets, 0)
 
     const sizes = loop({ row: 0, counts }, {
         while: state => state.row < row_buckets.length,
@@ -124,15 +118,7 @@ export default function (in: Input): Output {
     ).value
 
     const live_count = layout.ends.is_empty ? zero : layout.ends[layout.ends.length - 1]
-    const empty_members: u64[] = []
-
-    const initial_members = loop({ rows: empty_members }, {
-        while: state => state.rows.length < live_count,
-        next: state => {
-            state.rows = state.rows.push(zero).value
-        },
-        return: state => state.rows
-    })
+    const initial_members: u64[] = Array.filled(live_count, 0)
 
     const members = loop({ row: 0, cursors: layout.starts, rows: initial_members }, {
         while: state => state.row < dense.length,

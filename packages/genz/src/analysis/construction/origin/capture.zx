@@ -8,13 +8,7 @@ import type { Output as Shape } from "../shape"
 
 export type Source = { base: u32, ast: Ast, value: u32 }
 
-export type Input = [Source, Shape, Mode]
-
-export type Output = Origin?
-
-export default function (in: Input): Output {
-    const [source, shape, mode] = in
-
+export default function capture(source: Source, shape: Shape, mode: Mode): Origin? {
     const skip = (
         - !shape.origin
         - or !shape.is_tuple

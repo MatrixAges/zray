@@ -14,13 +14,7 @@ import unwrapExpr from "./unwrap"
 
 import type { Expressions, Step } from "../model"
 
-export type Input = [Step, u32, u32]
-
-export type Output = bool
-
-export default function (in: Input): Output {
-    const [input, annotation, value] = in
-
+export default function omitBindingType(input: Step, annotation: u32, value: u32): bool {
     const tree = input.ast[0].expressions
     const ann = unwrapExpr(tree, input.breaks, annotation)
     const val = resolve(input, value)

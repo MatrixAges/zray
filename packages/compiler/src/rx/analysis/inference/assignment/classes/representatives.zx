@@ -1,23 +1,11 @@
 import { Kind } from "../../unification"
 
-import type { Created as Output, Input as Request } from "./model"
+import type { Created, Input as Request } from "./model"
 
-export type Input = [Request, u32[]]
-
-export default function (in: Input): Output {
-    const [request, parents] = in
+export default function buildRepresentatives(request: Request, parents: u32[]): Created {
     const { initial, registered } = request.payloads
 
-    const absent: u32? = null
-    const empty: u32?[] = []
-
-    const representatives = loop(empty, {
-        while: items => items.length < parents.length,
-        next: items => {
-            items = items.push(absent).value
-        },
-        return: items => items
-    })
+    const representatives: u32?[] = Array.filled(parents.length, null)
 
     const result = loop({ position: 0, representatives }, {
         while: state => state.position < parents.length,

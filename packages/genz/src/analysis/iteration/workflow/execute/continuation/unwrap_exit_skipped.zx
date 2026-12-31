@@ -3,13 +3,10 @@ import restoreFinish from "./restore_finish"
 import type { FinishResult, FinishResultState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, FinishResultState]
-
-export type Output = FinishResult
-
-export default function (in: Input): Output {
-    const [source, matched] = in
-
+export default function unwrapExitSkipped(
+    source: BaseInput,
+    matched: FinishResultState
+): FinishResult {
     return {
         source: restoreFinish([source, matched.source]),
         value: matched.value,

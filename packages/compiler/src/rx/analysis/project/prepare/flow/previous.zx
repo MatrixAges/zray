@@ -3,13 +3,7 @@ import { Kind } from "../../flow/traversal"
 import type { Previous } from "../invocation/model"
 import type { Plan } from "./model"
 
-export type Input = [Plan, u32]
-
-export type Output = Previous?
-
-export default function (in: Input): Output {
-    const [plan, previous_end] = in
-
+export default function previous(plan: Plan, previous_end: u32): Previous? {
     if (previous_end.is_zero) {
         return null
     }

@@ -3,13 +3,7 @@ import { SpanSource } from "../solve"
 import type { SpanSite } from "../solve"
 import type { SpanSites } from "./model"
 
-export type Input = [SpanSites, SpanSite]
-
-export type Output = SpanSite
-
-export default function (in: Input): Output {
-    const [sites, site] = in
-
+export default function resolveSite(sites: SpanSites, site: SpanSite): SpanSite {
     if (site.source == SpanSource.Node && site.row >= sites.base.nodes) {
         return sites.node_sites[site.row - sites.base.nodes]
     }

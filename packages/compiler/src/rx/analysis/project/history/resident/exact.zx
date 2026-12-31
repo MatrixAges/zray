@@ -5,13 +5,7 @@ import type { ReadColumn } from "memory"
 
 export type History = { count: u64, fingerprints: ReadColumn }
 
-export type Input = [History, u8[]]
-
-export type Output = u64
-
-export default function (in: Input): Output {
-    const [history, current] = in
-
+export default function exact(history: History, current: u8[]): u64 {
     return loop({ count: history.count, done: false }, {
         while: s => s.count.is_not_zero && !s.done,
         next: s => {

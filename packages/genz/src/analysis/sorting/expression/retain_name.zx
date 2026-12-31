@@ -1,11 +1,9 @@
 import type { Output as Build } from "./model"
 
-export type Input = [Build.Pick("expressions", "variables", "name_slot"), u8[]]
-
-export type Output = Build.Pick("expressions", "variables")
-
-export default function (in: Input): Output {
-    const [build, name] = in
+export default function retainName(
+    build: Build.Pick("expressions", "variables", "name_slot"),
+    name: u8[]
+): Build.Pick("expressions", "variables") {
     const { expressions, variables } = build
 
     return {

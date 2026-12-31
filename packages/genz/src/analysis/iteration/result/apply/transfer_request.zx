@@ -1,13 +1,11 @@
 import type { Execute } from "../../transfer/execute_model"
 import type { TransferCursor } from "./model"
 
-export type Input = [TransferCursor, u32, u32]
-
-export type Output = Execute.Omit("history")
-
-export default function (in: Input): Output {
-    const [cursor, id, value] = in
-
+export default function transferRequest(
+    cursor: TransferCursor,
+    id: u32,
+    value: u32
+): Execute.Omit("history") {
     return {
         emit: cursor.emit,
         type_id: cursor.table.types[id],

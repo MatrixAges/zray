@@ -4,13 +4,7 @@ import { offsets } from "../expressions/validation"
 
 import type { Symbols } from "core/symbol_table/model"
 
-export type Input = [Symbols, u64]
-
-export type Output = bool
-
-export default function (in: Input): Output {
-    const [symbols, max_offset] = in
-
+export default function checkSymbols(symbols: Symbols, max_offset: u64): bool {
     const index_limit: u64 = max_u32
 
     const count = symbols.names.length

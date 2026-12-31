@@ -2,13 +2,10 @@ import { Step } from "./kind/operation"
 
 import type { State } from "./kind/operation"
 
-export type Input = [u32, u8[]]
-
-export type Output = State
-
-export default function (in: Input): Output {
-    const [requested_id, function_name] = in
-
+export default function submitNamedRequest(
+    requested_id: u32,
+    function_name: u8[]
+): State {
     return {
         step: Step.RequestedOpen,
         requested_id,

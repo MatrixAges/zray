@@ -4,13 +4,7 @@ import type { Columns, Input as Publication } from "./model"
 
 export type Source = Columns & { copy_tag: u8 }
 
-export type Input = [Source, u64]
-
-export type Output = Publication?
-
-export default function (in: Input): Output {
-    const [source, first] = in
-
+export default function suffix(source: Source, first: u64): Publication? {
     const count = source.names.values.length - first
 
     if (count.is_zero) {

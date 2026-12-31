@@ -1,12 +1,8 @@
-import type { Current as Output, Request, Walk } from "./workflow"
+import type { Current, Request, Walk } from "./workflow"
 
-export type Input = [Request, Walk]
-
-export default function (in: Input): Output {
-    const [request, walk] = in
-
-    const frame = walk.frames[walk.frames.length - 1]
-    const parent = frame.parent
+export default function frame(request: Request, flow_walk: Walk): Current {
+    const top = flow_walk.frames[flow_walk.frames.length - 1]
+    const parent = top.parent
     const live = request.returns
 
     const returns = match {
@@ -19,10 +15,10 @@ export default function (in: Input): Output {
 
     return {
         ...request,
-        walk,
-        cursor: frame.cursor,
-        labels: frame.labels,
-        label_kinds: frame.label_kinds,
+        walk: flow_walk,
+        cursor: top.cursor,
+        labels: top.labels,
+        label_kinds: top.label_kinds,
         returns
     }
 }

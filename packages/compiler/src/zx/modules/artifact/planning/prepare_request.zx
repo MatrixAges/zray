@@ -5,13 +5,10 @@ import type { Expressions } from "core/expression_table/model"
 import type { Complete } from "core/function_table/complete"
 import type { Input as Body } from "../materializing/body/body"
 import type { Entry } from "../roots/model"
-import type { Request as Output } from "./plan_model"
+import type { Request as PlanRequest } from "./plan_model"
 import type { Request } from "./prepare_model"
 
-export type Input = [Request, bool[]]
-
-export default function (in: Input): Output {
-    const [request, roots] = in
+export default function prepareRequest(request: Request, roots: bool[]): PlanRequest {
     const { body, source } = request
     const { functions, record } = source
 

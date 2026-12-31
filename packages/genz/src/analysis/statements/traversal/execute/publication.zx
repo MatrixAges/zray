@@ -1,10 +1,6 @@
 import type { Effects } from "../../emit/set_effects"
-import type { Published as Output } from "./outcome_model"
+import type { Published } from "./outcome_model"
 
-export type Input = [u64?, Effects]
-
-export default function (in: Input): Output {
-    const [span, effects] = in
-
+export default function publication(span: u64?, effects: Effects): Published {
     return { ...effects, span }
 }

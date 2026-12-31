@@ -15,12 +15,13 @@ import {
 } from "@/printer/model"
 
 import type { LogOrigin } from "@/ast/log"
-import type { Request, State as Output } from "./model"
+import type { Request, State } from "./model"
 
-export type Input = [Request, LogOrigin, u32?]
-
-export default function (in: Input): Output {
-    const [request, bases, task_type] = in
+export default function safety(
+    request: Request,
+    bases: LogOrigin,
+    task_type: u32?
+): State {
     const { uses_allocator, uses_scratch, loop_scratch, uses_context, uses_io } = request
 
     const mode = importPath({

@@ -1,12 +1,12 @@
 import { coverage as record } from "^analysis/condition"
 
-import type { Lookahead as Output } from "../effect"
+import type { Lookahead } from "../effect"
 
-export type Input = [Output, bool, bool?]
-
-export default function (in: Input): Output {
-    const [cursor, fallback, label] = in
-
+export default function advanceLookahead(
+    cursor: Lookahead,
+    fallback: bool,
+    label: bool?
+): Lookahead {
     if (fallback) {
         return { ...cursor, position: cursor.position + 1, needs_label: null }
     }

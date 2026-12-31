@@ -3,13 +3,7 @@ import unwrapExpr from "./unwrap"
 
 import type { Plan } from "./model"
 
-export type Input = [Plan, u32]
-
-export type Output = u32?
-
-export default function (in: Input): Output {
-    const [input, value] = in
-
+export default function returnOperand(input: Plan, value: u32): u32? {
     const tree = input.ast[0].expressions
     const id = unwrapExpr(tree, input.breaks, value)
 

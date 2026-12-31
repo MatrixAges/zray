@@ -1,11 +1,7 @@
-import type { Body, Input as Output, Scope } from "./model"
+import type { Body, Input as Result, Scope } from "./model"
 import type { Request } from "./workflow"
 
-export type Input = [Request, Body, Scope]
-
-export default function (in: Input): Output {
-    const [source, body, scope] = in
-
+export default function planInput(source: Request, body: Body, scope: Scope): Result {
     return {
         ...source.plan,
         body,

@@ -5,13 +5,7 @@ import rechain from "./rechain"
 
 import type { TypeHashIndex } from "./model"
 
-export type Input = [TypeHashIndex, u64]
-
-export type Output = TypeHashIndex
-
-export default function (in: Input): Output {
-    const [index, hash] = in
-
+export default function insert(index: TypeHashIndex, hash: u64): TypeHashIndex {
     const grown = index.hashes.length >= index.buckets.length / 2
 
     const prepared = match {

@@ -7,13 +7,7 @@ import {
 
 import type { Table } from "core/type_table/model"
 
-export type Input = [Table, u32]
-
-export type Output = bool
-
-export default function (in: Input): Output {
-    const [types, id] = in
-
+export default function placementStorageFree(types: Table, id: u32): bool {
     const row: u64 = id
 
     return match types.kinds[row] {

@@ -3,12 +3,9 @@ import restoreFinish from "./restore_finish"
 import type { Assembly, AssemblyState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, AssemblyState]
-
-export type Output = Assembly
-
-export default function (in: Input): Output {
-    const [source, matched] = in
-
+export default function unwrapEmitFinish(
+    source: BaseInput,
+    matched: AssemblyState
+): Assembly {
     return { source: restoreFinish([source, matched.source]), spans: matched.spans }
 }

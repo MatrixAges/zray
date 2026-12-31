@@ -1,10 +1,6 @@
-import type { Iteration as Output, Request } from "./model"
+import type { Iteration, Request } from "./model"
 
-export type Input = [Request, bool]
-
-export default function (in: Input): Output {
-    const [request, registered] = in
-
+export default function bounds(request: Request, registered: bool): Iteration {
     const start = registered ? request.initial_count : 0
 
     const limit = match {

@@ -2,13 +2,7 @@ import { invalid_sequence, tuple_length } from "./const"
 
 import type { Diagnostic, SpanSource } from "../projections"
 
-export type Input = [SpanSource, u64, bool]
-
-export type Output = Diagnostic
-
-export default function (in: Input): Output {
-    const [spans, row, length] = in
-
+export default function reject(spans: SpanSource, row: u64, length: bool): Diagnostic {
     return {
         spans,
         row,

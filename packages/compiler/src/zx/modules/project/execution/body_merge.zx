@@ -1,12 +1,8 @@
 import type { Published as Member } from "../../artifact/surface"
-import type { MergeInput as Output } from "../exports"
+import type { MergeInput } from "../exports"
 import type { BodyMerge } from "./model"
 
-export type Input = [BodyMerge, u32?]
-
-export default function (in: Input): Output {
-    const [merge, function_id] = in
-
+export default function bodyMerge(merge: BodyMerge, function_id: u32?): MergeInput {
     const own: Member? = match {
         function_id.is_null => null,
         _ => {

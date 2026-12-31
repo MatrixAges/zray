@@ -9,10 +9,7 @@ export default function (in: Input): Output {
     const empty_u32: u32[] = []
     const none: WatchItem? = null
 
-    const head = loop(empty_u32, {
-        while: values => values.length < in.parents.length,
-        next: values => { values = values.push(0).value }
-    })
+    const head: u32[] = Array.filled(in.parents.length, 0)
 
     const seeded = loop({
         lane: 0,

@@ -1,11 +1,12 @@
-import type { Coverage as Output, Input as Request } from "../effect"
+import type { Coverage, Input as Request } from "../effect"
 import type { Walk } from "../workflow"
 
-export type Input = [Request, bool?, Walk]
-
-export default function (in: Input): Output {
-    const [row, truth, walk] = in
-    const { frames } = walk
+export default function coverageInput(
+    row: Request,
+    truth: bool?,
+    flow_walk: Walk
+): Coverage {
+    const { frames } = flow_walk
 
     return {
         ...row.pick(

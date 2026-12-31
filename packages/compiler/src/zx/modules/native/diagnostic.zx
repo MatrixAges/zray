@@ -2,13 +2,11 @@ import bytes from "std:bytes"
 
 import type { Output as Diagnostic } from "./validation"
 
-export type Input = [string, u8[], Diagnostic]
-
-export type Output = Diagnostic
-
-export default function (in: Input): Output {
-    const [path, source, diagnostic] = in
-
+export default function formatDiagnostic(
+    path: string,
+    source: u8[],
+    diagnostic: Diagnostic
+): Diagnostic {
     const end = diagnostic.start < source.length ? diagnostic.start : source.length
 
     const prefix = source.slice(0, end)

@@ -2,13 +2,7 @@ import { unknown_length } from "./const"
 
 import type { Diagnostic, SpanSource } from "./site"
 
-export type Input = [SpanSource, u64]
-
-export type Output = Diagnostic
-
-export default function (in: Input): Output {
-    const [spans, row] = in
-
+export default function reject(spans: SpanSource, row: u64): Diagnostic {
     return {
         spans,
         row,

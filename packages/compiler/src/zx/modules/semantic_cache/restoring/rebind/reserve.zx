@@ -3,12 +3,8 @@ export type Input = u64
 export type Output = u32?[]
 
 export default function (in: Input): Output {
-    const empty: Output = []
+    const empty_id: u32? = null
+    const out: Output = Array.filled(in, empty_id)
 
-    return loop(empty, {
-        while: values => values.length < in,
-        next: values => {
-            values = values.push(null).value
-        }
-    })
+    return out
 }

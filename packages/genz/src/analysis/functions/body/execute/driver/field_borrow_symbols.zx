@@ -2,6 +2,7 @@ import { StatementKind } from "core/control_table/model"
 import { ExpressionKind } from "core/expression_table/kinds"
 import get from "core/integer/index/get"
 
+import { unwrapScopes } from "@/analysis/ir"
 import { contains as containsOwnedRef } from "@/analysis/owned_ref"
 import { hasAtomic } from "@/analysis/types"
 import eligibleParam from "@state_analysis/borrowing/eligible_param"
@@ -59,11 +60,13 @@ export default function (in: Input): Output {
         - and !in.thread_state
     )
 
-    if (!param_root_allowed && !in.base_borrowed.includes(true)) {
+    const allow_ref_alias = in.base_borrowed.includes(true)
+
+    if (!param_root_allowed && !allow_ref_alias) {
         return in.base_borrowed
     }
 
-    if (!hasFieldConstant(control, in.body.expressions)) {
+    if (!hasFieldConstant(control, in.body.expressions, allow_ref_alias)) {
         return in.base_borrowed
     }
 
@@ -221,15 +224,13 @@ function candidateSymbol(
         return null
     }
 
-    const sym_rep = isStateRepType(src, type_id)
-
-    if (src.state_active && !sym_rep) {
+    if (src.state_active && isFlagged(src.unboxed, type_id)) {
         return null
     }
 
     const expr = control.constant_values[payload]
 
-    const root_sym = resolveChainRoot({
+    const chain = resolveChainRoot({
         expressions: src.body.expressions,
         types: src.types,
         selected: src.selected,
@@ -239,10 +240,11 @@ function candidateSymbol(
         expr
     })
 
-    if (root_sym.is_null || root_sym == sym) {
+    if (chain.is_null || chain.root == sym) {
         return null
     }
 
+    const root_sym = chain.root
     const root_idx: u64 = root_sym
 
     const root_shadow = isShadow(src.mut_entry_shadows, root_idx)
@@ -266,21 +268,57 @@ function candidateSymbol(
     )
 
     const root_state_ok = !src.state_active || root_in_state
-    const root_param_ok = root_sym.is_zero && req.param_root_allowed && root_state_ok
     const root_alias_ok = isFlagged(req.borrowed_out, root_idx) && root_state_ok
+
+    if (chain.steps.is_zero) {
+        const same_type = (
+            - root_idx < src.body.symbols.types.length
+            - and src.body.symbols.types[root_idx] == type_id
+        )
+
+        const direct_ok = (
+            - root_sym.is_not_zero
+            - and same_type
+            - and !isFlagged(req.unpacked_flags, root_idx)
+            - and root_alias_ok
+        )
+
+        return direct_ok ? row : null
+    }
+
+    const root_param_ok = root_sym.is_zero && req.param_root_allowed && root_state_ok
 
     return (root_param_ok || root_alias_ok) ? row : null
 }
 
-function hasFieldConstant(control: Control, expressions: Expressions): bool {
+function hasFieldConstant(
+    control: Control,
+    expressions: Expressions,
+    allow_ref: bool
+): bool {
     const total = control.constant_values.length
+    const expr_len = expressions.kinds.length
 
     return loop({ i: 0, found: false }, {
         while: s => !s.found && s.i < total,
         next: s => {
-            const ek = expressions.kinds[control.constant_values[s.i]]
+            const peeled: u64 = unwrapScopes({
+                table: expressions,
+                start: control.constant_values[s.i],
+                empty_only: true
+            })
 
-            s.found = ek == ExpressionKind.Field || ek == ExpressionKind.TupleField
+            if (peeled < expr_len) {
+                const ek = expressions.kinds[peeled]
+
+                const is_proj = (
+                    - ek == ExpressionKind.Field
+                    - or ek == ExpressionKind.TupleField
+                )
+
+                s.found = is_proj || (allow_ref && ek == ExpressionKind.Reference)
+            }
+
             s.i += 1
         },
         return: s => s.found
@@ -293,17 +331,4 @@ function isShadow(shadows: u8[][], index: u64): bool {
 
 function isFlagged(items: bool[], index: u64): bool {
     return index < items.length && items[index]
-}
-
-function isStateRepType(src: Input, tid: u32): bool {
-    const idx: u64 = tid
-
-    if (idx < src.unboxed.length && src.unboxed[idx]) {
-        return false
-    }
-
-    return (
-        - (idx < src.selected.length && src.selected[idx])
-        - or (idx < src.val_aliases_abi.length && src.val_aliases_abi[idx])
-    )
 }

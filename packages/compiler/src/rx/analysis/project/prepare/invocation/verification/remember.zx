@@ -2,13 +2,12 @@ import integers from "std:integer"
 
 import { first_member_bit, prefix_bit, word_bits } from "./const"
 
-import type { CompiledCheck, Verification as Output } from "../model"
+import type { CompiledCheck, Verification } from "../model"
 
-export type Input = [CompiledCheck, bool]
-
-export default function (in: Input): Output {
-    const [check, verified_prefix] = in
-
+export default function remember(
+    check: CompiledCheck,
+    verified_prefix: bool
+): Verification {
     const bit = check.function + first_member_bit
     const index = bit / word_bits
     const mask = integers.bitMask(bit % word_bits)

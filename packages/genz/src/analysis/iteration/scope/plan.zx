@@ -1,13 +1,9 @@
 import { plan } from "../../aggregate/binding"
 
-import type { Plan as Output } from "../../aggregate/binding"
+import type { Plan } from "../../aggregate/binding"
 import type { Input as Scope } from "./model"
 
-export type Input = [Scope, u64]
-
-export default function (in: Input): Output {
-    const [scope, body_count] = in
-
+export default function buildPlan(scope: Scope, body_count: u64): Plan {
     return plan({
         value: scope.result,
         expression_base: scope.expression_base,

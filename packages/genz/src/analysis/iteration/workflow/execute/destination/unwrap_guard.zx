@@ -1,13 +1,10 @@
 import type { GuardFinishMeta, GuardFinishState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput.Omit("emit"), GuardFinishState]
-
-export type Output = GuardFinishMeta
-
-export default function (in: Input): Output {
-    const [source, matched] = in
-
+export default function unwrapGuard(
+    source: BaseInput.Omit("emit"),
+    matched: GuardFinishState
+): GuardFinishMeta {
     return {
         source: {
             body: { ...source, ...matched.source.body },

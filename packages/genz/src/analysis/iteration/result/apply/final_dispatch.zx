@@ -4,12 +4,10 @@ import type { EmitState } from "@lower_state/emit"
 import type { State as History } from "../../transfer/history/model"
 import type { Dispatch } from "./model"
 
-export type Input = [EmitState, History, u32]
-
-export type Output = Dispatch
-
-export default function (in: Input): Output {
-    const [emit, history, value] = in
-
+export default function finalDispatch(
+    emit: EmitState,
+    history: History,
+    value: u32
+): Dispatch {
     return { emit, state: DispatchState.Applied({ value, history }) }
 }

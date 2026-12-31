@@ -1,13 +1,7 @@
 import { done, max_dependency_depth, visiting } from "./const"
 import { Admission } from "./model"
 
-export type Input = [u8[], u64, u64]
-
-export type Output = Admission
-
-export default function (in: Input): Output {
-    const [states, row, depth] = in
-
+export default function admit(states: u8[], row: u64, depth: u64): Admission {
     return match states[row] {
         done => Admission.Skip,
         visiting => Admission.Cycle,

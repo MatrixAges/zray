@@ -3,15 +3,7 @@ export type Input = { count: u64, owners: u32[] }
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const empty: u32[] = []
-
-    const first: u32[] = loop({ count: in.count + 1, values: empty }, {
-        while: current => current.values.length < current.count,
-        next: current => {
-            current.values = current.values.push(0).value
-        },
-        return: state => state.values
-    })
+    const first: u32[] = Array.filled(in.count + 1, 0)
 
     const counts = loop({ owners: in.owners, first, index: 0 }, {
         while: current => current.index < current.owners.length,

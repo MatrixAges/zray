@@ -3,13 +3,7 @@ import binaryPrec from "./binary_prec"
 
 import type { Expressions } from "../model"
 
-export type Input = [Expressions, u32]
-
-export type Output = u8
-
-export default function (in: Input): Output {
-    const [tree, id] = in
-
+export default function precedence(tree: Expressions, id: u32): u8 {
     return match tree.tags[id] {
         ExpressionsKind.Field => 90,
         ExpressionsKind.Index => 90,

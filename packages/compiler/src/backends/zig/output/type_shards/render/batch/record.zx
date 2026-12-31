@@ -1,12 +1,8 @@
 import { alias_batch_size } from "../../const"
 
-import type { AliasBatches as Output } from "../model"
+import type { AliasBatches } from "../model"
 
-export type Input = [Output, u8[][]?]
-
-export default function (in: Input): Output {
-    const [state, rendered] = in
-
+export default function record(state: AliasBatches, rendered: u8[][]?): AliasBatches {
     if (rendered.is_null) {
         return { ...state, valid: false }
     }

@@ -9,15 +9,9 @@ import {
 
 import type { Expressions, Breaks } from "../model"
 
-export type Input = [Expressions, Breaks, u32]
-
-export type Output = u32
-
 export type Projection = { field: u32, first?: u32 }
 
-export default function (in: Input): Output {
-    const [tree, stmts, id] = in
-
+export default function unwrap(tree: Expressions, stmts: Breaks, id: u32): u32 {
     if (tree.tags[id] != E.Field && tree.tags[id] != E.Block) {
         return id
     }

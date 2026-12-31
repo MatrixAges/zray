@@ -5,21 +5,8 @@ export type Input = { nodes: Node[], text: Text[], root: u64 }
 export type Output = { node_slots: u64[], text_slots: u64[] }
 
 export default function (in: Input): Output {
-    const empty: u64[] = []
-
-    const zero_nodes = loop(empty, {
-        while: out => out.length < in.nodes.length,
-        next: out => {
-            out = out.push(0).value
-        }
-    })
-
-    const zero_text = loop(empty, {
-        while: out => out.length < in.text.length,
-        next: out => {
-            out = out.push(0).value
-        }
-    })
+    const zero_nodes: u64[] = Array.filled(in.nodes.length, 0)
+    const zero_text: u64[] = Array.filled(in.text.length, 0)
 
     return loop({
         index: 0,

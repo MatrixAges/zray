@@ -12,12 +12,11 @@ import type { Input as Binding } from "../../binding/execute/model"
 import type { BorrowedOperand } from "../../value/call/argument/borrow/model"
 import type { Input as Statement } from "./model"
 
-export type Input = [EmitState, Statement, BorrowedOperand]
-
-export type Output = Binding
-
-export default function (in: Input): Output {
-    const [emit, source, prepared] = in
+export default function binding(
+    emit: EmitState,
+    source: Statement,
+    prepared: BorrowedOperand
+): Binding {
     const { context, statement, route } = source
 
     const bits: u64 = route

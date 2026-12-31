@@ -1,8 +1,12 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 import { kind_object, kind_tuple } from "core/type_table/const"
 
+import { unwrapScopes } from "@/analysis/ir"
+
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
+
+export type ChainRoot = { root: u32, steps: u64 }
 
 export type Input = {
     expressions: Expressions,
@@ -14,7 +18,7 @@ export type Input = {
     expr: u32
 }
 
-export type Output = u32?
+export type Output = ChainRoot?
 
 export default function (in: Input): Output {
     const expressions = in.expressions
@@ -28,7 +32,14 @@ export default function (in: Input): Output {
     }, {
         while: s => s.ok && s.walking,
         next: s => {
-            const cur_row: u64 = s.cur
+            const peeled = unwrapScopes({
+                table: expressions,
+                start: s.cur,
+                empty_only: true
+            })
+            const cur_row: u64 = peeled
+
+            s.cur = peeled
 
             if (cur_row >= expr_count || s.steps >= expr_count) {
                 s.ok = false
@@ -53,32 +64,26 @@ export default function (in: Input): Output {
         return: s => s.pick("cur", "ok", "steps")
     })
 
-    const root_expr: u64 = walked.cur
-    const bad_root = !walked.ok || walked.steps.is_zero || root_expr >= expr_count
+    const root_expr: u64 = unwrapScopes({
+        table: expressions,
+        start: walked.cur,
+        empty_only: true
+    })
+
+    const bad_root = !walked.ok || root_expr >= expr_count
 
     if (bad_root || expressions.kinds[root_expr] != ExpressionKind.Reference) {
         return null
     }
 
-    return expressions.lhs[root_expr]
+    return {
+        root: expressions.lhs[root_expr],
+        steps: walked.steps
+    }
 }
 
-function isStateRepType(
-    selected: bool[],
-    val_aliases_abi: bool[],
-    unboxed: bool[],
-    tid: u32
-): bool {
-    const idx: u64 = tid
-
-    if (idx < unboxed.length && unboxed[idx]) {
-        return false
-    }
-
-    return (
-        - (idx < selected.length && selected[idx])
-        - or (idx < val_aliases_abi.length && val_aliases_abi[idx])
-    )
+function isFlagged(items: bool[], index: u64): bool {
+    return index < items.length && items[index]
 }
 
 function validateFieldStep(src: Input, cur_row: u64, kind: ExpressionKind): u32? {
@@ -87,23 +92,36 @@ function validateFieldStep(src: Input, cur_row: u64, kind: ExpressionKind): u32?
     const target = expressions.lhs[cur_row]
     const target_row: u64 = target
 
-    if (target_row >= expressions.types.length) {
+    if (target_row >= expressions.types.length || cur_row >= expressions.types.length) {
         return null
     }
 
+    const child_idx: u64 = expressions.types[cur_row]
     const target_type = expressions.types[target_row]
     const target_idx: u64 = target_type
 
-    const target_rep = isStateRepType(
-        src.selected,
-        src.val_aliases_abi,
-        src.unboxed,
-        target_type
+    const target_abi_only = !isFlagged(src.selected, target_idx)
+
+    const child_needs_val = (
+        - isFlagged(src.selected, child_idx)
+        - and !isFlagged(src.val_aliases_abi, child_idx)
     )
 
-    const bad_state = src.state_active && !target_rep
+    const state_mismatch = (
+        - isFlagged(src.unboxed, target_idx)
+        - or isFlagged(src.unboxed, child_idx)
+        - or (target_abi_only && child_needs_val)
+    )
 
-    if (target_idx >= types.kinds.length || bad_state) {
+    const bad_state = src.state_active && state_mismatch
+
+    const invalid_target = (
+        - target_idx >= types.kinds.length
+        - or child_idx >= types.kinds.length
+        - or bad_state
+    )
+
+    if (invalid_target) {
         return null
     }
 

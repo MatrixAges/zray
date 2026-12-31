@@ -9,14 +9,7 @@ export default function (in: Input): Output {
         return { buckets: [], slot: in.position, value: count + 1 }
     }
 
-    const empty: u64[] = []
-
-    const initialized = loop(empty, {
-        while: buckets => buckets.length < capacity,
-        next: buckets => {
-            buckets = buckets.push(0).value
-        }
-    })
+    const initialized: u64[] = Array.filled(capacity, 0)
 
     const rebuilt = loop({ row: 0, buckets: initialized }, {
         while: state => state.row < count,

@@ -1,13 +1,10 @@
 import type { Registered } from "../../model"
 import type { Cursor } from "./model"
 
-export type Input = [Cursor, Registered?]
-
-export type Output = { source?: u32, remaining?: u64 }
-
-export default function (in: Input): Output {
-    const [cursor, registered] = in
-
+export default function continueScan(
+    cursor: Cursor,
+    registered: Registered?
+): { source?: u32, remaining?: u64 } {
     if (registered.is_not_null) {
         return { source: registered.id, remaining: registered.remaining }
     }

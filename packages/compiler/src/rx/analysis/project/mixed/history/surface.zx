@@ -1,13 +1,10 @@
 import rowList from "core/column_view/row_list"
 import readU32 from "core/column_view/u32"
 
-import type { Side as Output, Surface, SurfaceLayout } from "./link_state/link_model"
+import type { Side, Surface, SurfaceLayout } from "./link_state/link_model"
 
-export type Input = [Surface, SurfaceLayout]
-
-export default function (in: Input): Output {
-    const [surface, layout] = in
-    const { bytes, function: id } = surface
+export default function surface(surface_in: Surface, layout: SurfaceLayout): Side {
+    const { bytes, function: id } = surface_in
     const { exports, members, constants, initializers } = layout
 
     const export_bytes = rowList({

@@ -5,18 +5,12 @@ import intern from "./intern"
 
 import type { Index, Input as Source } from "./model"
 
-export type Input = [Source, Index]
-
-export type Output = {
+export default function expand(source: Source, index: Index): {
     keys: u32[],
     buckets: u32[],
     offsets: u64[],
     children: u32[]
-}
-
-export default function (in: Input): Output {
-    const [source, index] = in
-
+} {
     const offsets: u64[] = []
     const children: u32[] = []
 

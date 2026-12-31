@@ -7,13 +7,10 @@ import seenRoot from "./seen_root"
 
 import type { Collected } from "./model"
 
-export type Input = [Collected, u32[]]
-
-export type Output = { default_inputs: u32[], default_type: u32 }
-
-export default function (in: Input): Output {
-    const [collected, parents] = in
-
+export default function collect(
+    collected: Collected,
+    parents: u32[]
+): { default_inputs: u32[], default_type: u32 } {
     const initial = indexReferences([collected, parents])
 
     const { edges, fixed, inputs } = initial.columns

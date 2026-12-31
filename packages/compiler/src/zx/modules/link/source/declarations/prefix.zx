@@ -2,13 +2,7 @@ import readU32 from "core/column_view/u32"
 
 import type { ReadColumn } from "memory"
 
-export type Input = [ReadColumn, u64, u64]
-
-export type Output = bool
-
-export default function (in: Input): Output {
-    const [types, count, prefix] = in
-
+export default function checkPrefix(types: ReadColumn, count: u64, prefix: u64): bool {
     if (prefix.is_zero) {
         return count.is_zero
     }

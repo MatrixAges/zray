@@ -11,17 +11,12 @@ export type Rows = {
     all: bool
 }
 
-export type Input = [Rows, View, u64]
-
-export type Output = {
+export default function replay(rows: Rows, view: View, first: u64): {
     position: u64,
     index: u64,
     target: Field,
     source?: u32
-}
-
-export default function (in: Input): Output {
-    const [rows, view, first] = in
+} {
     const { object, parents, known } = view
 
     const missing: u32? = null

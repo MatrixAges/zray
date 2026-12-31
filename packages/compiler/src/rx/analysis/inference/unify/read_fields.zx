@@ -1,13 +1,10 @@
 import type { PublishInput as Publish } from "../unification/fields"
 import type { Row, View } from "./model"
 
-export type Input = [View, Row]
-
-export type Output = { publish: Publish, length: u64 }
-
-export default function (in: Input): Output {
-    const [view, row] = in
-
+export default function readFields(
+    view: View,
+    row: Row
+): { publish: Publish, length: u64 } {
     const frame = row.snapshot
     const left_storage = view.fields[frame.parent]
     const right_storage = view.fields[frame.child]

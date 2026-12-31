@@ -6,13 +6,11 @@ import type { Result } from "@zx_modules/binding"
 import type { FunctionRow } from "@zx_modules/binding/publication"
 import type { Rows } from "./model"
 
-export type Input = [Result, Rows, FunctionRow[]]
-
-export type Output = FunctionRow[]
-
-export default function (in: Input): Output {
-    const [selected, rows, previous] = in
-
+export default function publish(
+    selected: Result,
+    rows: Rows,
+    previous: FunctionRow[]
+): FunctionRow[] {
     const members = rows.members
 
     const first_named: u64 = members.fallback.is_null ? 0 : 1

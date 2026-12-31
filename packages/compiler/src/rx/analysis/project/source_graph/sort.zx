@@ -1,5 +1,3 @@
-import zeroes from "./zeroes"
-
 export type Input = {
     order: u64[],
     depths: u64[],
@@ -15,11 +13,13 @@ export default function (in: Input): Output {
     const size = in.size
 
     const rest: u64[] = match {
-        has_rest => zeroes(size),
+        has_rest => Array.filled(size, 0),
         _ => []
     }
 
-    const counts = loop({ first: zeroes(size), rest, position: 0 }, {
+    const first_counts: u64[] = Array.filled(size, 0)
+
+    const counts = loop({ first: first_counts, rest, position: 0 }, {
         while: state => state.position < in.count,
         next: state => {
             const depth = in.depths[in.order[state.position]]
@@ -59,10 +59,12 @@ export default function (in: Input): Output {
         }
     })
 
+    const output: u64[] = Array.filled(in.count, 0)
+
     return loop({
         first: positions.first,
         rest: positions.rest,
-        output: zeroes(in.count),
+        output,
         position: 0
     }, {
         while: state => state.position < in.count,

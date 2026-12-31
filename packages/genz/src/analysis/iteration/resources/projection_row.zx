@@ -1,11 +1,8 @@
 import { emitOrigin, emitPublish } from "@lower_state/emit"
 
-import type { Cursor as Output } from "./projection_model"
+import type { Cursor } from "./projection_model"
 
-export type Input = [Output, u32]
-
-export default function (in: Input): Output {
-    const [cursor, value] = in
+export default function projectionRow(cursor: Cursor, value: u32): Cursor {
     const { resources, plan, row } = cursor
 
     const origin = emitOrigin(resources.emit)

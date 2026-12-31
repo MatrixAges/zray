@@ -1,12 +1,8 @@
 import type { LogOrigin } from "@/ast/log"
-import type { Emit as Output } from "../model"
+import type { Emit } from "../model"
 import type { Execute } from "./execute_model"
 
-export type Input = [Execute, LogOrigin]
-
-export default function (in: Input): Output {
-    const [request, origin] = in
-
+export default function emissionInput(request: Execute, origin: LogOrigin): Emit {
     return {
         ...request.prepared,
         history: request.history,

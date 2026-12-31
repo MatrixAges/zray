@@ -9,13 +9,7 @@ import value from "./value/step"
 
 import type { ElementLocal, Node, State } from "./model"
 
-export type Input = [u8[], string, bool]
-
-export type Output = State
-
-export default function (in: Input): Output {
-    const [source, message, expressions] = in
-
+export default function parse(source: u8[], message: string, expressions: bool): State {
     const started = loop(initial({ source, message, expressions }), {
         while: state =>
             (

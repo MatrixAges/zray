@@ -2,10 +2,11 @@ import { Issue } from "./model"
 
 import type { Output, Solution } from "./model"
 
-export type Input = [Solution, u32[], u64]
-
-export default function (in: Input): Output {
-    const [solution, targets, assignments] = in
+export default function diagnosticNode(
+    solution: Solution,
+    targets: u32[],
+    assignments: u64
+): Output {
     const { issue, position } = solution
 
     const invalid = issue == Issue.Bounds || issue == Issue.OptionalToRequired

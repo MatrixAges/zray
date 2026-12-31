@@ -9,15 +9,7 @@ export type Output = bool[]
 export default function (in: Input): Output {
     const { edges, parents, count } = in
 
-    const initial: bool[] = []
-
-    const marked = loop({ items: initial }, {
-        while: state => state.items.length < count,
-        next: state => {
-            state.items = state.items.push(false).value
-        },
-        return: state => state.items
-    })
+    const marked: bool[] = Array.filled(count, false)
 
     return loop({ row: 0, items: marked }, {
         while: state => state.row < edges.left.length,

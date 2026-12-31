@@ -4,13 +4,9 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import { lookup } from "../../expressions/cache"
 import { Gate } from "./model"
 
-import type { Gate as Output, LoopConsumerFacts, Source } from "./model"
+import type { LoopConsumerFacts, Source } from "./model"
 
-export type Input = [Source, LoopConsumerFacts]
-
-export default function (in: Input): Output {
-    const [source, facts] = in
-
+export default function gate(source: Source, facts: LoopConsumerFacts): Gate {
     const cache = facts.cache.omit("values")
 
     if (lookup({ ...cache, key: source.value }).is_not_null) {

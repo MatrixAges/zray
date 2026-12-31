@@ -1,13 +1,7 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 
-export type Input = [u32[], u32]
-
-export type Output = u64
-
-export default function (in: Input): Output {
-    const [slots, id] = in
-
+export default function slot(slots: u32[], id: u32): u64 {
     const capacity = slots.length
 
     return loop(integers.hash32(id) % capacity, {

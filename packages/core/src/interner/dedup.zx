@@ -1,0 +1,16 @@
+export default function dedup<T>(items: T[]): T[] {
+    if (items.length <= 1) {
+        return items
+    }
+
+    const init_seen: Set<T> = Set.empty()
+
+    return loop({ idx: 0, seen: init_seen }, {
+        while: s => s.idx < items.length,
+        next: s => {
+            s.seen = s.seen.add(items[s.idx]).value
+            s.idx += 1
+        },
+        return: s => copy(s.seen.values)
+    })
+}

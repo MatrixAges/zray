@@ -2,13 +2,7 @@ import attrOffset from "@rx_syntax/attribute_position/offset"
 
 import type { ParsedAttr } from "./model"
 
-export type Input = [ParsedAttr, u64, bool]
-
-export type Output = u64
-
-export default function (in: Input): Output {
-    const [attr, offset, end_bias] = in
-
+export default function mapOffset(attr: ParsedAttr, offset: u64, end_bias: bool): u64 {
     const raw = attr.raw_value
 
     if (raw.is_null) {

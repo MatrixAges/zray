@@ -1,12 +1,10 @@
 import type { OperandCursor } from "./model"
 
-export type Input = [OperandCursor, u32?, u64]
-
-export type Output = OperandCursor
-
-export default function (in: Input): Output {
-    const [cursor, operand, span] = in
-
+export default function advanceOperand(
+    cursor: OperandCursor,
+    operand: u32?,
+    span: u64
+): OperandCursor {
     const value = operand ?? cursor.raw[cursor.row]
     const row = cursor.row + 1
 

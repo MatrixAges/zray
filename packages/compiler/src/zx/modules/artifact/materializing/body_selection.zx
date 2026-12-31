@@ -1,11 +1,10 @@
-import type { Input as Request, BodySelection as Output } from "./model"
+import type { BodySelection, Input as Request } from "./model"
 import type { Mappings } from "./publication"
 
-export type Input = [Request, Mappings]
-
-export default function (in: Input): Output {
-    const [request, mappings] = in
-
+export default function bodySelection(
+    request: Request,
+    mappings: Mappings
+): BodySelection {
     return {
         ...request.pick(
             "functions",

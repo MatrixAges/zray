@@ -3,13 +3,7 @@ import projectionResources from "../projection_resources"
 import type { Finish, FinishState } from "../emission_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, FinishState]
-
-export type Output = Finish
-
-export default function (in: Input): Output {
-    const [source, state] = in
-
+export default function restoreFinish(source: BaseInput, state: FinishState): Finish {
     const result = projectionResources({
         ...source.pick(
             "emit",

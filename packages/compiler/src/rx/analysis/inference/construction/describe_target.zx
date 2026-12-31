@@ -4,13 +4,10 @@ import representative from "../forest/borrowed_root"
 import type { Graph } from "../fields"
 import type { Input as Activation } from "./activate"
 
-export type Input = [Graph, u32]
-
-export type Output = Activation.Omit("route")
-
-export default function (in: Input): Output {
-    const [graph, target] = in
-
+export default function describeTarget(
+    graph: Graph,
+    target: u32
+): Activation.Omit("route") {
     const root = representative({ parents: graph.parents, value: target })
 
     return describe({ columns: graph.columns, root }).pick(

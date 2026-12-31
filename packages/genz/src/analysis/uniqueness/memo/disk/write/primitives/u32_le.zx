@@ -2,13 +2,7 @@ import integers from "std:integer"
 
 import type { Cursor } from "./model"
 
-export type Input = [Cursor, u64]
-
-export type Output = Cursor
-
-export default function (in: Input): Output {
-    const [cursor, raw] = in
-
+export default function u32Le(cursor: Cursor, raw: u64): Cursor {
     const value = integers.narrow(raw)
     const end = cursor.pos + 4
 

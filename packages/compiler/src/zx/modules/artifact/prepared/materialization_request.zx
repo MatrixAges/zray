@@ -1,14 +1,15 @@
 import { emptyTables } from "../type_builder"
 
-import type { ModelInput as Output } from "../materializing"
+import type { ModelInput } from "../materializing"
 import type { Prepared } from "../planning/prepare_model"
 import type { Isolated } from "../type_builder"
 import type { Input as Extraction } from "./model"
 
-export type Input = [Extraction, Prepared, Isolated?]
-
-export default function (in: Input): Output {
-    const [extraction, prepared, isolated] = in
+export default function materializationRequest(
+    extraction: Extraction,
+    prepared: Prepared,
+    isolated: Isolated?
+): ModelInput {
     const { functions, entry, file_name, table, modules } = extraction.preparation.source
 
     if (isolated.is_not_null) {

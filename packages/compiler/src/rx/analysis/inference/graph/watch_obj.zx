@@ -3,13 +3,7 @@ import findRoot from "./root"
 import type { PendingObjects } from "../solve/views/views"
 import type { State } from "./model"
 
-export type Input = [State, PendingObjects]
-
-export type Output = State
-
-export default function (in: Input): Output {
-    const [state, objects] = in
-
+export default function watchObj(state: State, objects: PendingObjects): State {
     const parents = state.buf.core.parents
 
     const step_constructions = loop({

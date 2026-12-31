@@ -5,13 +5,7 @@ import { FlowKind, FlowPublish } from "../operation"
 import type { Reply, WriteStep } from "../operation"
 import type { Current } from "../workflow"
 
-export type Input = [Current, u64, Reply?]
-
-export type Output = WriteStep?
-
-export default function (in: Input): Output {
-    const [request, row, reply] = in
-
+export default function write(request: Current, row: u64, reply: Reply?): WriteStep? {
     if (reply.is_null || reply.call_committed.is_null) {
         return null
     }

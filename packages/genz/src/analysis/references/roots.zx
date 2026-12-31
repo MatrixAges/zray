@@ -6,14 +6,7 @@ import type { Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const { members, roots } = in
 
-    const empty: bool[] = []
-
-    const initialized = loop(empty, {
-        while: needed => needed.length < in.functions.expressions.length,
-        next: needed => {
-            needed = needed.push(false).value
-        }
-    })
+    const initialized: bool[] = Array.filled(in.functions.expressions.length, false)
 
     const initial = markIds({ ids: members, needed: initialized, count: 0 })
 

@@ -9,14 +9,10 @@ import {
     selections_lane
 } from "./const"
 
-import type { Binding as Output } from "../capture/model"
+import type { Binding } from "../capture/model"
 import type { Capture } from "./model"
 
-export type Input = [Capture, u32[]]
-
-export default function (in: Input): Output {
-    const [capture, layout] = in
-
+export default function captureRequest(capture: Capture, layout: u32[]): Binding {
     const start = layout.length - lane_count
     const constant: u64 = layout[start + constants_lane]
 

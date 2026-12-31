@@ -1,12 +1,6 @@
 import type { BatchState, Outcome } from "./model"
 
-export type Input = [BatchState, Outcome]
-
-export type Output = BatchState
-
-export default function (in: Input): Output {
-    const [state, outcome] = in
-
+export default function advanceBatch(state: BatchState, outcome: Outcome): BatchState {
     if (outcome.message.is_not_null) {
         return {
             ...state,

@@ -14,7 +14,7 @@ export default function (in: Input): Output {
 
     const count = attributeCount({ tree, node })
 
-    const empty = initSlots(spec.fields.length)
+    const empty: u64[] = Array.filled(spec.fields.length, 0)
     const missing: Output = null
 
     const bound = loop({ row: 0, slots: empty, finding: missing }, {
@@ -61,17 +61,6 @@ export default function (in: Input): Output {
     }
 
     return checkGatewayValues(in, bound.slots)
-}
-
-function initSlots(count: u64): u64[] {
-    const initial: u64[] = []
-
-    return loop(initial, {
-        while: slots => slots.length < count,
-        next: slots => {
-            slots = slots.push(0).value
-        }
-    })
 }
 
 function checkRequired(args: Input, slots: u64[]): Output {

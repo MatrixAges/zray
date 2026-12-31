@@ -3,18 +3,15 @@ import { Issue } from "@/rx/dependency_graph"
 import type { Output as Walk } from "@/rx/dependency_graph"
 import type { Output } from "./model"
 
-export type Input = [Walk, u64[]]
+export default function batches(graph_walk: Walk, order: u64[]): Output {
+    const { count, depths } = graph_walk
 
-export default function (in: Input): Output {
-    const [walk, order] = in
-    const { count, depths } = walk
-
-    if (walk.issue != Issue.None) {
+    if (graph_walk.issue != Issue.None) {
         return {
             order: [],
             count: 0,
             batch_ends: [],
-            cycle: { owner: walk.owner, edge: walk.edge }
+            cycle: { owner: graph_walk.owner, edge: graph_walk.edge }
         }
     }
 

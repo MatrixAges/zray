@@ -4,17 +4,14 @@ import representative from "../../inference/forest/borrowed_root"
 import { lookup as find } from "../../inference/known"
 import mark from "./mark"
 
-import type { Collected, Cursor as Output } from "./model"
+import type { Collected, Cursor } from "./model"
 
-export type Input = [Collected, u32[]]
-
-export default function (in: Input): Output {
-    const [collected, parents] = in
+export default function indexReferences(collected: Collected, parents: u32[]): Cursor {
     const { default_columns: columns, default_known, unused } = collected
 
     const count = parents.length
 
-    const initial: Output = {
+    const initial: Cursor = {
         parents,
         columns,
         marked: [],

@@ -7,13 +7,9 @@ import { Property } from "../../types/layout/query"
 import { buffered_flag, flag_radix } from "../buffers/const"
 import { Action } from "./model"
 
-import type { Progress as Output, Request } from "./lowering/execute_model"
+import type { Progress, Request } from "./lowering/execute_model"
 
-export type Input = [Request, bool]
-
-export default function (in: Input): Output {
-    const [request, projected_output] = in
-
+export default function begin(request: Request, projected_output: bool): Progress {
     const row: u64 = request.subject
     const type_id = request.expressions.types[row]
     const index: u64 = type_id

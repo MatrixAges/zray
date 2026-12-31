@@ -8,19 +8,8 @@ export type Output = BuildState
 
 export default function (in: Input): Output {
     const count = in.ordered.length
-    const empty: bool[] = []
-
-    const state_claimed = loop({ values: empty }, {
-        while: current => current.values.length < count,
-        next: current => { current.values = current.values.push(false).value },
-        return: state => state.values
-    })
-
-    const view_claimed = loop({ values: empty }, {
-        while: current => current.values.length < count,
-        next: current => { current.values = current.values.push(false).value },
-        return: state => state.values
-    })
+    const state_claimed: bool[] = Array.filled(count, false)
+    const view_claimed: bool[] = Array.filled(count, false)
 
     return {
         build: {

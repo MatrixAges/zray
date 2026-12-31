@@ -1,10 +1,6 @@
-import type { EmitCursor as Output, EmitInput } from "./model"
+import type { EmitCursor, EmitInput } from "./model"
 
-export type Input = [EmitInput, u64]
-
-export default function (in: Input): Output {
-    const [source, index] = in
-
+export default function cursor(source: EmitInput, index: u64): EmitCursor {
     const count = source.c_exports.is_not_null ? source.c_exports.count : 0
 
     return { ...source, index, running: index < count }

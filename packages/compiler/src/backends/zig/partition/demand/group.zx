@@ -5,26 +5,7 @@ export type Input = { keys: u64[], scopes: u64 }
 export type Output = { starts: u64[], order: u64[] }
 
 export default function (in: Input): Output {
-    const empty: u64[] = []
-    const counts_seed: u64[] = [0]
-
-    const counts = match in.scopes {
-        0 => empty,
-        _ => loop(
-            loop(counts_seed, {
-                while: values => values.length <= in.scopes / 2,
-                next: values => {
-                    values = values.concat(copy(values)).value
-                }
-            }),
-            {
-                while: values => values.length < in.scopes,
-                next: values => {
-                    values = values.push(0).value
-                }
-            }
-        )
-    }
+    const counts: u64[] = Array.filled(in.scopes, 0)
 
     const sizes = loop({ counts, position: 0 }, {
         while: current => current.position < in.keys.length,
@@ -38,22 +19,7 @@ export default function (in: Input): Output {
     })
 
     const starts_len = in.scopes + 1
-    const starts_seed: u64[] = [0]
-
-    const starts_initial = loop(
-        loop(starts_seed, {
-            while: values => values.length <= starts_len / 2,
-            next: values => {
-                values = values.concat(copy(values)).value
-            }
-        }),
-        {
-            while: values => values.length < starts_len,
-            next: values => {
-                values = values.push(0).value
-            }
-        }
-    )
+    const starts_initial: u64[] = Array.filled(starts_len, 0)
 
     const starts = loop({ values: starts_initial, total: 0, scope: 0 }, {
         while: current => current.scope <= in.scopes,
@@ -69,25 +35,7 @@ export default function (in: Input): Output {
         return: current => current.values
     })
 
-    const order_seed: u64[] = [0]
-
-    const order = match in.keys.length {
-        0 => empty,
-        _ => loop(
-            loop(order_seed, {
-                while: values => values.length <= in.keys.length / 2,
-                next: values => {
-                    values = values.concat(copy(values)).value
-                }
-            }),
-            {
-                while: values => values.length < in.keys.length,
-                next: values => {
-                    values = values.push(0).value
-                }
-            }
-        )
-    }
+    const order: u64[] = Array.filled(in.keys.length, 0)
 
     return loop({ order, cursors: starts.slice(), position: 0 }, {
         while: current => current.position < in.keys.length,

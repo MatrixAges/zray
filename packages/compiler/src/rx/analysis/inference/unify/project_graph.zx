@@ -1,10 +1,7 @@
 import type { GraphState } from "../solve/views/views"
-import type { Request as Output } from "./model"
+import type { Request } from "./model"
 
-export type Input = [GraphState, u32]
-
-export default function (in: Input): Output {
-    const [graph, void_type] = in
+export default function projectGraph(graph: GraphState, void_type: u32): Request {
     const { nodes, tables, known } = graph
 
     return {

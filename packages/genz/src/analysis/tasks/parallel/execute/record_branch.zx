@@ -2,13 +2,7 @@ import { record } from "@/analysis/node_headers/block/sequence"
 
 import type { Branch } from "./model"
 
-export type Input = [Branch, u8[], u64]
-
-export type Output = Branch
-
-export default function (in: Input): Output {
-    const [branch, name, span] = in
-
+export default function recordBranch(branch: Branch, name: u8[], span: u64): Branch {
     return {
         ...branch,
         futures: copy(branch.futures).push(name).value,

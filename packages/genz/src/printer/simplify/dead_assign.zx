@@ -5,13 +5,11 @@ import exprEquals from "./expr_eq"
 
 import type { Ast } from "../model"
 
-export type Input = [Ast[], u32, u32]
-
-export type Output = { binding?: u32 }?
-
-export default function (in: Input): Output {
-    const [ast, id, preceding] = in
-
+export default function deadAssign(
+    ast: Ast[],
+    id: u32,
+    preceding: u32
+): { binding?: u32 }? {
     const tree = ast[0].expressions
     const stmts = ast[0].statements
     const row = stmts.offsets[id]
@@ -34,7 +32,7 @@ export default function (in: Input): Output {
 
     const name = tree.identifier[tree.offsets[rhs]]
     const first = id - preceding
-    const found: Output = null
+    const found: { binding?: u32 }? = null
 
     return loop({ i: id, found }, {
         while: s => s.i > first,

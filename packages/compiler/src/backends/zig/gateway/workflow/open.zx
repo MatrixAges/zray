@@ -5,13 +5,11 @@ import type { Output as Binding, ServiceColumns as Bound } from "../bindings/mod
 import type { Input as Gateway } from "./model"
 import type { Output as Rendering } from "./render_inputs"
 
-export type Input = [Gateway, Binding?, Rendering]
-
-export type Output = Entry
-
-export default function (in: Input): Output {
-    const [input, binding, rendering] = in
-
+export default function open(
+    input: Gateway,
+    binding: Binding?,
+    rendering: Rendering
+): Entry {
     const bound: Bound? = binding.is_null ? null : binding.bound
 
     return {

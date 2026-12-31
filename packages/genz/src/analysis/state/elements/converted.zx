@@ -1,11 +1,11 @@
 import type { State } from "../conversion/emit"
-import type { Work as Output } from "./model"
+import type { Work } from "./model"
 
-export type Input = [Output.Omit("state"), State, bool]
-
-export default function (in: Input): Output {
-    const [work, state, ok] = in
-
+export default function converted(
+    work: Work.Omit("state"),
+    state: State,
+    ok: bool
+): Work {
     if (ok) {
         return {
             ...work,

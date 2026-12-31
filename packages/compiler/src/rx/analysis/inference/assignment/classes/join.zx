@@ -19,16 +19,7 @@ export default function (in: Input): Output {
         return: parents => parents
     })
 
-    const zero_rank: u8 = 0
-    const empty_ranks: u8[] = []
-
-    const initial_ranks = loop(empty_ranks, {
-        while: ranks => ranks.length < in.count,
-        next: ranks => {
-            ranks = ranks.push(zero_rank).value
-        },
-        return: ranks => ranks
-    })
+    const initial_ranks: u8[] = Array.filled(in.count, 0)
 
     const { edges } = in
 

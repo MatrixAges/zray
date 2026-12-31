@@ -3,14 +3,11 @@ import loweredRow from "./lowered_row"
 import { Action, Region } from "./model"
 import move from "./move"
 
-import type { Walk as Output } from "./model"
+import type { Walk } from "./model"
 import type { Pending } from "./operation"
 import type { Request } from "./workflow"
 
-export type Input = [Request, Pending]
-
-export default function (in: Input): Output {
-    const [request, pending] = in
+export default function descend(request: Request, pending: Pending): Walk {
     const { walk, opened } = request
 
     const step = pending.batch

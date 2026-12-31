@@ -7,27 +7,15 @@ import { Definition } from "./model"
 import type { Input, Graph as Output } from "./model"
 
 export default function (in: Input): Output {
-    const empty_kinds: Definition[] = []
-    const empty_values: u32[] = []
-
-    const symbols = loop({
-        count: in.symbol_count,
-        kinds: empty_kinds,
-        values: empty_values
-    }, {
-        while: current => current.values.length < current.count,
-        next: current => {
-            current.kinds = current.kinds.push(Definition.Missing).value
-            current.values = current.values.push(0).value
-        }
-    })
+    const kinds: Definition[] = Array.filled(in.symbol_count, Definition.Missing)
+    const values: u32[] = Array.filled(in.symbol_count, 0)
 
     const result = loop({
         source: in.source.expressions,
         pending: copy(in.source.roots),
         seen: Array.filled(in.source.expressions.kinds.length, false),
-        kinds: symbols.kinds,
-        values: symbols.values
+        kinds,
+        values
     }, {
         while: current => current.pending.is_not_empty,
         next: current => {

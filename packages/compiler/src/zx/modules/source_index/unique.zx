@@ -11,14 +11,7 @@ export type Output = { duplicate?: u64, keys: u8[][], buckets: u64[] }
 export default function (in: Input): Output {
     const { capacity, count, source } = in
 
-    const empty: u64[] = []
-
-    const buckets = loop(empty, {
-        while: items => items.length < capacity,
-        next: items => {
-            items = items.push(0).value
-        }
-    })
+    const buckets: u64[] = Array.filled(capacity, 0)
 
     const keys: u8[][] = []
 

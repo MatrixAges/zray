@@ -2,13 +2,11 @@ import type { Output as Labels } from "../labels"
 import type { Input as Build } from "../model"
 import type { SourceInput as Source } from "./model"
 
-export type Input = [Source, u8[][], Labels]
-
-export type Output = Build
-
-export default function (in: Input): Output {
-    const [source, futures, labels] = in
-
+export default function buildInput(
+    source: Source,
+    futures: u8[][],
+    labels: Labels
+): Build {
     return {
         ...source.pick("fields", "field_first", "object_names"),
         ...labels.omit("emit"),

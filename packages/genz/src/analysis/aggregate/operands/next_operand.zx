@@ -1,11 +1,10 @@
 import type { Cursor, Operand } from "./lowering/evaluation"
 
-export type Input = [Cursor, Operand, u64]
-
-export type Output = Cursor
-
-export default function (in: Input): Output {
-    const [cursor, operand, prior] = in
+export default function nextOperand(
+    cursor: Cursor,
+    operand: Operand,
+    prior: u64
+): Cursor {
     const { bindings } = cursor
 
     return {

@@ -4,11 +4,7 @@ import { Mode } from "./model"
 
 import type { Output, State } from "./model"
 
-export type Input = [State, Mode]
-
-export default function (in: Input): Output {
-    const [operation, mode] = in
-
+export default function finish(operation: State, mode: Mode): Output {
     const result = block({
         state: operation.pick("context", "body"),
         value: operation.root

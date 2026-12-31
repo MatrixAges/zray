@@ -1,11 +1,7 @@
 import type { Spread } from "../model"
 import type { Step } from "../sources"
-import type { Cursor as Output, Request } from "./model"
+import type { Cursor, Request } from "./model"
 
-export type Input = [Request, Step, Spread[]]
-
-export default function (in: Input): Output {
-    const [request, step, spreads] = in
-
+export default function cursor(request: Request, step: Step, spreads: Spread[]): Cursor {
     return { ...step, request, spreads }
 }

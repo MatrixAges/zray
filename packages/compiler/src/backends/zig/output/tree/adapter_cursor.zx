@@ -1,11 +1,11 @@
 import type { TextColumn } from "memory"
-import type { Adapters as Output, Public } from "./model"
+import type { Adapters, Public } from "./model"
 
-export type Input = [u64, Public, TextColumn]
-
-export default function (in: Input): Output {
-    const [first, public, bodies] = in
-
+export default function adapterCursor(
+    first: u64,
+    public: Public,
+    bodies: TextColumn
+): Adapters {
     return {
         first,
         public,

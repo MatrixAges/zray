@@ -1,11 +1,11 @@
 import type { EmitState } from "@lower_state/emit"
-import type { Output as Prelude, Published as Output } from "./model"
+import type { Output as Prelude, Published } from "./model"
 
-export type Input = [EmitState, Prelude, u64]
-
-export default function (in: Input): Output {
-    const [emit, prelude, span] = in
-
+export default function published(
+    emit: EmitState,
+    prelude: Prelude,
+    span: u64
+): Published {
     return {
         emit,
         declarations: prelude.declarations,

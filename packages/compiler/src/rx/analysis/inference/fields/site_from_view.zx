@@ -1,13 +1,11 @@
 import type { Output as ViewOutput } from "./view"
 import type { Read } from "./workflow"
 
-export type Input = [ViewOutput, string, bool]
-
-export type Output = Read
-
-export default function (in: Input): Output {
-    const [summary, name, open] = in
-
+export default function siteFromView(
+    summary: ViewOutput,
+    name: string,
+    open: bool
+): Read {
     return {
         site: {
             receiver: {

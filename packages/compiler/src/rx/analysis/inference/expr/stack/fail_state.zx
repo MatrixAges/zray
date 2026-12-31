@@ -1,12 +1,6 @@
 import type { SpanReject } from "../../graph"
 import type { LoopState } from "../model"
 
-export type Input = [LoopState, SpanReject?]
-
-export type Output = LoopState
-
-export default function (in: Input): Output {
-    const [state, reject] = in
-
+export default function failState(state: LoopState, reject: SpanReject?): LoopState {
     return { ...state, running: false, reject }
 }

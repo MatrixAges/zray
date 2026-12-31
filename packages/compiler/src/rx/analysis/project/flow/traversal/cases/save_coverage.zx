@@ -1,20 +1,14 @@
 import type { Coverage } from "../operation"
 import type { Walk } from "../workflow"
 
-export type Input = [Walk, Coverage]
-
-export type Output = Walk
-
-export default function (in: Input): Output {
-    const [walk, update] = in
-
+export default function saveCoverage(flow_walk: Walk, update: Coverage): Walk {
     const stopped = update.stopped
 
     if (stopped.is_null) {
-        return walk
+        return flow_walk
     }
 
-    const { frames } = walk
+    const { frames } = flow_walk
 
     const last = frames.length - 1
 

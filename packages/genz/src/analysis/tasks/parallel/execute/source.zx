@@ -2,12 +2,9 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import { borrowStringRange, borrowU32Range } from "memory"
 
-import type { Evaluation, Input as Output } from "./model"
+import type { Evaluation, Input as Result } from "./model"
 
-export type Input = [Evaluation, u32]
-
-export default function (in: Input): Output {
-    const [source, type_id] = in
+export default function buildSource(source: Evaluation, type_id: u32): Result {
     const { expressions: parallel, types, id, emit } = source
 
     const first: u64 = parallel.lhs[id]

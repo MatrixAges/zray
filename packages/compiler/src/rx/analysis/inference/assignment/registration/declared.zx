@@ -1,10 +1,7 @@
 import type { Result as Registration } from "../../known"
-import type { LoopWork as Output } from "./workflow"
+import type { LoopWork } from "./workflow"
 
-export type Input = [Output, Registration]
-
-export default function (in: Input): Output {
-    const [work, registered] = in
+export default function declared(work: LoopWork, registered: Registration): LoopWork {
     const { status } = work
 
     const declared = registered.created.map(

@@ -1,10 +1,6 @@
-import type { Cursor as Output, Row } from "./model"
+import type { Cursor, Row } from "./model"
 
-export type Input = [Output, u64, Row?]
-
-export default function (in: Input): Output {
-    const [cursor, position, child] = in
-
+export default function updateCursor(cursor: Cursor, position: u64, child: Row?): Cursor {
     const top = cursor.frames.length - 1
     const row = cursor.frames[top]
 

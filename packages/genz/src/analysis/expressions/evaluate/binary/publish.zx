@@ -6,13 +6,10 @@ import { emitPublish } from "@lower_state/emit"
 import type { Output as Rows } from "@/analysis/operators/model"
 import type { EmitState } from "@lower_state/emit"
 
-export type Input = [EmitState, Rows]
-
-export type Output = { emit: EmitState, value: u32 }
-
-export default function (in: Input): Output {
-    const [emit, output] = in
-
+export default function publish(
+    emit: EmitState,
+    output: Rows
+): { emit: EmitState, value: u32 } {
     const published = emitPublish({
         state: emit,
         publication: {

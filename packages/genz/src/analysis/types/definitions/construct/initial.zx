@@ -7,14 +7,8 @@ export type Input = Plan
 export type Output = Build
 
 export default function (in: Input): Output {
-    const empty: bool[] = []
     const empty_ids: u32[] = []
-
-    const claimed = loop({ values: empty, count: in.names.length }, {
-        while: state => state.values.length < state.count,
-        next: state => { state.values = state.values.push(false).value },
-        return: state => state.values
-    })
+    const claimed: bool[] = Array.filled(in.names.length, false)
 
     return {
         source: in.source,

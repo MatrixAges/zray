@@ -7,13 +7,9 @@ import { shard_directory, shard_prefix } from "../const"
 import digest from "../digest"
 
 import type { File } from "../../assembly"
-import type { Batch as Output } from "../model"
+import type { Batch } from "../model"
 
-export type Input = [Output, string?]
-
-export default function (in: Input): Output {
-    const [state, source] = in
-
+export default function recordShard(state: Batch, source: string?): Batch {
     if (source.is_null) {
         return { ...state, valid: false }
     }

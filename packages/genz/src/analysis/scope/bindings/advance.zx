@@ -1,12 +1,6 @@
 import type { Cursor } from "./collect"
 
-export type Input = [Cursor, u64, u64]
-
-export type Output = Cursor
-
-export default function (in: Input): Output {
-    const [cursor, position, span] = in
-
+export default function advance(cursor: Cursor, position: u64, span: u64): Cursor {
     const spans = match {
         span.is_zero => cursor.spans,
         _ => copy(cursor.spans).with(position, span)

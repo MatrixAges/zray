@@ -4,12 +4,6 @@ import { Tag, tag as classify } from "@/rx/schema/execution"
 
 import type { Layout } from "@rx_syntax/tree/layout"
 
-export type Input = [Layout, u8[]]
-
-export type Output = Tag
-
-export default function (in: Input): Output {
-    const [layout, node] = in
-
+export default function role(layout: Layout, node: u8[]): Tag {
     return classify((columns.readBorrowedRowText(node, layout.node_name, false).or_empty))
 }

@@ -23,14 +23,7 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const decl_total = count(in.source)
-    const empty_bools: bool[] = []
-
-    const visited_decls = loop(empty_bools, {
-        while: items => items.length < decl_total,
-        next: items => {
-            items = items.push(false).value
-        }
-    })
+    const visited_decls: bool[] = Array.filled(decl_total, false)
 
     const pending: Reference[] = [in.start]
 

@@ -1,11 +1,7 @@
-import type { TaskMeta as Output } from "./collect"
+import type { TaskMeta } from "./collect"
 import type { Binding, Input as Scope } from "./model"
 
-export type Input = [Scope, Binding]
-
-export default function (in: Input): Output {
-    const [source, binding] = in
-
+export default function taskInput(source: Scope, binding: Binding): TaskMeta {
     const row: u64 = binding.symbol.or_zero
 
     return {

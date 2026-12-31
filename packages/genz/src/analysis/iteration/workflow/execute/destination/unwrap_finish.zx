@@ -3,13 +3,10 @@ import { restoreFinishMeta } from "../continuation"
 import type { ProjectionFinishMeta, ProjectionFinishState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput.Omit("emit"), ProjectionFinishState]
-
-export type Output = ProjectionFinishMeta
-
-export default function (in: Input): Output {
-    const [source, matched] = in
-
+export default function unwrapFinish(
+    source: BaseInput.Omit("emit"),
+    matched: ProjectionFinishState
+): ProjectionFinishMeta {
     return {
         assembly: {
             source: restoreFinishMeta([source, matched.assembly.source]),

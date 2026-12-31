@@ -1,11 +1,7 @@
-import type { Input as Output } from "@/analysis/functions/errors/query"
+import type { Input as Result } from "@/analysis/functions/errors/query"
 import type { Input as Request, SortSource } from "../model"
 
-export type Input = [Request, SortSource]
-
-export default function (in: Input): Output {
-    const [source, sort] = in
-
+export default function sortErrors(source: Request, sort: SortSource): Result {
     return {
         ...sort.error_source,
         types: source.ast.elements.types,

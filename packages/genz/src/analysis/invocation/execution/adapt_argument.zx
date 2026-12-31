@@ -10,10 +10,11 @@ import type { EmitConvertOutput, EmitState } from "@lower_state/emit"
 import type { BorrowedOperand } from "../../value/call/argument/borrow/model"
 import type { Input as Invocation, Output } from "./model"
 
-export type Input = [Invocation, BorrowedOperand?, u32?]
-
-export default function (in: Input): Output {
-    const [request, borrowed, lowered] = in
+export default function adaptArgument(
+    request: Invocation,
+    borrowed: BorrowedOperand?,
+    lowered: u32?
+): Output {
     const { emit, operand } = request
 
     const value = initialValue({

@@ -2,13 +2,11 @@ import type { Scoped } from "@/analysis/simd/execute/model"
 import type { Input as ListSelection } from "@state_analysis/list"
 import type { Input as Request } from "../model"
 
-export type Input = [Request, u32, ListSelection]
-
-export type Output = Scoped
-
-export default function (in: Input): Output {
-    const [source, result_type, list_selection] = in
-
+export default function simd(
+    source: Request,
+    result_type: u32,
+    list_selection: ListSelection
+): Scoped {
     return {
         emit: source.ast.emit,
         analysis: {

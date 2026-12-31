@@ -1,13 +1,10 @@
 import type { FinishMeta, FinishState } from "../emission_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput.Omit("emit"), FinishState]
-
-export type Output = FinishMeta
-
-export default function (in: Input): Output {
-    const [source, state] = in
-
+export default function restoreFinishMeta(
+    source: BaseInput.Omit("emit"),
+    state: FinishState
+): FinishMeta {
     return {
         id: source.id,
         result: {

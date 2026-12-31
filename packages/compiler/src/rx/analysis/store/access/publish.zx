@@ -1,12 +1,6 @@
 import type { Binding, Scope } from "./model"
 
-export type Input = [Scope, u64[]]
-
-export type Output = Binding[]
-
-export default function (in: Input): Output {
-    const [scope, positions] = in
-
+export default function publish(scope: Scope, positions: u64[]): Binding[] {
     const empty: Binding[] = []
 
     return loop({ row: 0, bindings: empty }, {

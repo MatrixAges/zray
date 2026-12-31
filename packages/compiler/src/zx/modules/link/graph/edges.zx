@@ -7,13 +7,11 @@ import type { Index } from "core/bytes/index"
 import type { Graph } from "@/rx/dependency_graph"
 import type { Dependencies } from "./model"
 
-export type Input = [Index, Dependencies, u64?]
-
-export type Output = Graph
-
-export default function (in: Input): Output {
-    const [index, dependencies, root] = in
-
+export default function edges(
+    index: Index,
+    dependencies: Dependencies,
+    root: u64?
+): Graph {
     const count = index.keys.length
     const offsets: u64[] = [0]
     const empty: u64[] = []

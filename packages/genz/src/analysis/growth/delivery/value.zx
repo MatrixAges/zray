@@ -2,15 +2,15 @@ import { emitOrigin } from "@lower_state/emit"
 
 import { Operation } from "../const"
 
-import type { Input as Output } from "../value/model"
+import type { Input as Result } from "../value/model"
 import type { Continuation as Request } from "./execute_model"
 import type { Renewal } from "./expression"
 
-export type Input = [Request, u32, Renewal]
-
-export default function (in: Input): Output {
-    const [request, value, renewal] = in
-
+export default function buildValue(
+    request: Request,
+    value: u32,
+    renewal: Renewal
+): Result {
     const expression = request.expression
 
     return {

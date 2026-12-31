@@ -5,16 +5,10 @@ export type Input = { nodes: Node[] }
 export type Output = { first: u64[], next: u64[] }
 
 export default function (in: Input): Output {
-    const empty: u64[] = []
+    const first: u64[] = Array.filled(in.nodes.length, 0)
+    const next: u64[] = Array.filled(in.nodes.length, 0)
 
-    const zeros = loop(empty, {
-        while: out => out.length < in.nodes.length,
-        next: out => {
-            out = out.push(0).value
-        }
-    })
-
-    return loop({ row: 0, first: copy(zeros), next: zeros }, {
+    return loop({ row: 0, first, next }, {
         while: state => state.row < in.nodes.length,
         next: state => {
             const reversed = loop({

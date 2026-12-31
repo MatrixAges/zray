@@ -6,10 +6,45 @@ export type Input = { pool: AtomPool, text: string }
 export type Output = { pool: AtomPool, span: Span }
 
 export default function (in: Input): Output {
-    const found = in.pool.atoms.findIndex(item => item == in.text)
+    const map_threshold: u64 = 32
+    const count = in.pool.atoms.length
+
+    if (count < map_threshold) {
+        const hit = in.pool.atoms.indexOf(in.text)
+
+        if (hit.is_not_null) {
+            const start = in.pool.orig_len + in.pool.atom_starts[hit]
+
+            return { pool: in.pool, span: { start, end: start + in.text.length } }
+        }
+
+        const off = in.pool.atom_total
+        const start = in.pool.orig_len + off
+        const next_atoms = copy(in.pool.atoms).push(in.text).value
+        const next_starts = copy(in.pool.atom_starts).push(off).value
+
+        const next_offsets = match {
+            next_atoms.length == map_threshold =>
+                seedOffsets(next_atoms, next_starts),
+            _ => in.pool.atom_offsets
+        }
+
+        return {
+            pool: {
+                ...in.pool,
+                atoms: next_atoms,
+                atom_starts: next_starts,
+                atom_offsets: next_offsets,
+                atom_total: off + in.text.length
+            },
+            span: { start, end: start + in.text.length }
+        }
+    }
+
+    const found = in.pool.atom_offsets.get(in.text)
 
     if (found.is_not_null) {
-        const start = in.pool.orig_len + in.pool.atom_starts[found]
+        const start = in.pool.orig_len + found
 
         return { pool: in.pool, span: { start, end: start + in.text.length } }
     }
@@ -21,8 +56,22 @@ export default function (in: Input): Output {
         ...in.pool,
         atoms: copy(in.pool.atoms).push(in.text).value,
         atom_starts: copy(in.pool.atom_starts).push(off).value,
+        atom_offsets: copy(in.pool.atom_offsets).set(in.text, off).value,
         atom_total: off + in.text.length
     }
 
     return { pool: next_pool, span: { start, end: start + in.text.length } }
+}
+
+function seedOffsets(atoms: string[], starts: u64[]): Map<string, u64> {
+    const init_map: Map<string, u64> = Map.withCapacity(atoms.length * 2)
+
+    return loop({ idx: 0, offsets: init_map }, {
+        while: s => s.idx < atoms.length,
+        next: s => {
+            s.offsets = s.offsets.set(atoms[s.idx], starts[s.idx]).value
+            s.idx += 1
+        },
+        return: s => s.offsets
+    })
 }

@@ -4,13 +4,14 @@ import { Kind } from "core/type_table/model"
 import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
 
 import type { LogOrigin } from "@/ast/log"
-import type { Input as Output } from "../../switch/model"
+import type { Input as Result } from "../../switch/model"
 import type { Step } from "./model"
 
-export type Input = [Step, u32, LogOrigin]
-
-export default function (in: Input): Output {
-    const [step, arm_base, bases] = in
+export default function selectionFinish(
+    step: Step,
+    arm_base: u32,
+    bases: LogOrigin
+): Result {
     const { context, state, placement } = step
 
     const payload: u64 = state.selection_payloads[placement]

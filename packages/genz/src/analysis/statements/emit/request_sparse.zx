@@ -1,12 +1,11 @@
 import type { EmitState } from "@lower_state/emit"
 import type { SparseOperands } from "../traversal/execute"
-import type { ResultOutcome as Output } from "./model"
+import type { ResultOutcome } from "./model"
 
-export type Input = [EmitState, SparseOperands]
-
-export default function (in: Input): Output {
-    const [emit, operands] = in
-
+export default function requestSparse(
+    emit: EmitState,
+    operands: SparseOperands
+): ResultOutcome {
     return {
         emit,
         sparse: { operands },

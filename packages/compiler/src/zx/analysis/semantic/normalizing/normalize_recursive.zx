@@ -50,7 +50,6 @@ export default function (in: Input): Output {
 
     const init_mapping: u32[] = []
     const empty_deferred: Deferred[] = []
-    const zero_u32: u32 = 0
 
     const pass1 = loop({
         delta: empty,
@@ -106,16 +105,10 @@ export default function (in: Input): Output {
                         is_new
                     }).value
                 } else {
-                    const padded = loop({
-                        full: copy(cur.full_mapping),
-                        len: base_count + in.delta.kinds.length
-                    }, {
-                        while: s => s.full.length < s.len,
-                        next: s => {
-                            s.full = s.full.push(zero_u32).value
-                        },
-                        return: s => s.full
-                    })
+                    const padded = padMapping(
+                        cur.full_mapping,
+                        base_count + in.delta.kinds.length
+                    )
                     const hit_id = matchObject({
                         source: in.delta,
                         source_first: base_count,
@@ -194,4 +187,15 @@ export default function (in: Input): Output {
         mapping: pass1.mapping,
         conflict: done.conflict
     }
+}
+
+function padMapping(items: u32[], target_len: u64): u32[] {
+    if (items.length >= target_len) {
+        return items
+    }
+
+    const zero_u32: u32 = 0
+    const extra: u32[] = Array.filled(target_len - items.length, zero_u32)
+
+    return copy(items).concat(extra).value
 }

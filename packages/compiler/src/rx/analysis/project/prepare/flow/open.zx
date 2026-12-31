@@ -11,21 +11,13 @@ export type Output = Cursor
 export default function (in: Input): Output {
     const { body, capacity } = in
 
-    const kinds: Kind[] = []
-    const items: u32[] = []
+    const kinds: Kind[] = Array.filled(capacity.steps, Kind.Result)
+    const items: u32[] = Array.filled(capacity.steps, 0)
     const tasks: Task[] = []
     const groups: Unit[] = []
     const selections: Selection[] = []
     const cases: Case[] = []
     const zero: u32 = 0
-
-    const headers = loop({ kinds, items }, {
-        while: state => state.items.length < capacity.steps,
-        next: state => {
-            state.kinds = state.kinds.push(Kind.Result).value
-            state.items = state.items.push(zero).value
-        }
-    })
 
     return {
         body,
@@ -40,7 +32,8 @@ export default function (in: Input): Output {
         plan: {
             first: body.index.unit_firsts[0],
             count: body.index.unit_counts[0],
-            ...headers,
+            kinds,
+            items,
             results: [],
             tasks,
             groups,

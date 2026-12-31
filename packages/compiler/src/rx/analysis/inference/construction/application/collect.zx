@@ -3,12 +3,7 @@ import { ObjectAction } from "../../object_closure"
 import type { Expectations } from "../../object_closure"
 import type { Batch, LoopState } from "./model"
 
-export type Input = [Expectations, LoopState]
-
-export type Output = Batch
-
-export default function (in: Input): Output {
-    const [expectations, step] = in
+export default function collect(expectations: Expectations, step: LoopState): Batch {
     const { outcome } = step
 
     if (outcome.is_not_null && outcome.action == ObjectAction.ExpectFields) {

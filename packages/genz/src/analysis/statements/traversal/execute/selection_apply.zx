@@ -5,12 +5,13 @@ import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import switchReference from "../../switch/reference"
 
-import type { OpenSelection, StepInput, StepResult as Output } from "./model"
+import type { OpenSelection, StepInput, StepResult } from "./model"
 
-export type Input = [StepInput, OpenSelection, u32]
-
-export default function (in: Input): Output {
-    const [step_input, selection, subject] = in
+export default function selectionApply(
+    step_input: StepInput,
+    selection: OpenSelection,
+    subject: u32
+): StepResult {
     const { emit, step } = step_input
     const { context, state, child, placement } = step
     const { payload, subject: subject_ir, name } = selection

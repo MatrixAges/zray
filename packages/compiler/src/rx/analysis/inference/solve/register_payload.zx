@@ -2,13 +2,12 @@ import { Action, RegisterMode } from "./model"
 import { SpanSource } from "./span_site"
 
 import type { RegisterRequest } from "../assignment/model"
-import type { Cursor, StepOutcome as Output } from "./model"
+import type { Cursor, StepOutcome } from "./model"
 
-export type Input = [Cursor, RegisterRequest?]
-
-export default function (in: Input): Output {
-    const [cursor, maybe_reg] = in
-
+export default function registerPayload(
+    cursor: Cursor,
+    maybe_reg: RegisterRequest?
+): StepOutcome {
     if (maybe_reg.is_null) {
         return { running: true, action: Action.Step, cursor }
     }

@@ -2,13 +2,7 @@ import { append } from "@/ast/fields"
 
 import type { Cursor } from "./model"
 
-export type Input = [Cursor, u8[], u32]
-
-export type Output = Cursor
-
-export default function (in: Input): Output {
-    const [cursor, name, value] = in
-
+export default function appendConstant(cursor: Cursor, name: u8[], value: u32): Cursor {
     const row = cursor.row + 1
 
     return {

@@ -1,20 +1,15 @@
-import type { Cursor, Frame as Output, Opened } from "./model"
+import type { Cursor, Frame, Opened } from "./model"
 
-export type Input =
-    [
-        Opened,
-        Cursor.Pick(
-            "region",
-            "item",
-            "destination",
-            "saved_bindings",
-            "saved_facts"
-        )
-    ]
-
-export default function (in: Input): Output {
-    const [opened, target] = in
-
+export default function emptyFrame(
+    opened: Opened,
+    target: Cursor.Pick(
+        "region",
+        "item",
+        "destination",
+        "saved_bindings",
+        "saved_facts"
+    )
+): Frame {
     const first: u64 = opened.first
 
     return {

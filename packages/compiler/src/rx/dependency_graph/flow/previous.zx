@@ -1,11 +1,6 @@
 import type { View } from "./model"
 
-export type Input = [View, u64]
-
-export type Output = u64
-
-export default function (in: Input): Output {
-    const [view, row] = in
+export default function previous(view: View, row: u64): u64 {
     const { nodes, siblings } = view
 
     return nodes.is_null ? siblings[row] : nodes[row].previous_sibling

@@ -9,13 +9,11 @@ import { identifierRows as identifier, reference as boundReference } from "../bi
 import type { EmitState } from "@lower_state/emit"
 import type { Operand, Prepared } from "./lowering/evaluation"
 
-export type Input = [EmitState, Prepared, u32]
-
-export type Output = { emit: EmitState, operand: Operand }
-
-export default function (in: Input): Output {
-    const [emit, prepared, value] = in
-
+export default function evaluateOperand(
+    emit: EmitState,
+    prepared: Prepared,
+    value: u32
+): { emit: EmitState, operand: Operand } {
     const key = prepared.key
     const reserved = prepared.name
 

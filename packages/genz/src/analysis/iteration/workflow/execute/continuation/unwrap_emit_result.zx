@@ -3,13 +3,10 @@ import restoreFinish from "./restore_finish"
 import type { AwaitResult, AwaitResultState } from "../flow_model"
 import type { BaseInput } from "../model"
 
-export type Input = [BaseInput, AwaitResultState]
-
-export type Output = AwaitResult
-
-export default function (in: Input): Output {
-    const [source, matched] = in
-
+export default function unwrapEmitResult(
+    source: BaseInput,
+    matched: AwaitResultState
+): AwaitResult {
     return {
         source: restoreFinish([source, matched.source]),
         value: matched.value,

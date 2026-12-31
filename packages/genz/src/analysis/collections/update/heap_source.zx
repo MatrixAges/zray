@@ -21,13 +21,10 @@ export type Expressions = TableExpressions.Pick(
     "extra"
 )
 
-export type Input = [Expressions, u32]
-
-export type Output = { allocated: bool, previous?: u32 }
-
-export default function (in: Input): Output {
-    const [table, id] = in
-
+export default function heapSource(
+    table: Expressions,
+    id: u32
+): { allocated: bool, previous?: u32 } {
     const row: u64 = id
     const kind = table.kinds[row]
     const rhs = table.rhs[row]

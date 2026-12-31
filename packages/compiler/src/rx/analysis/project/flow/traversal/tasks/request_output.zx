@@ -1,14 +1,11 @@
 import type { SavedReturn } from "../model"
 import type { RequestTaskOutput } from "../operation"
 
-export type Input = [SavedReturn?, bool]
-
-export type Output = RequestTaskOutput?
-
-export default function (in: Input): Output {
-    const [saved, parallel] = in
-
-    if (!parallel || saved.is_null) {
+export default function requestOutput(
+    saved: SavedReturn?,
+    is_parallel: bool
+): RequestTaskOutput? {
+    if (!is_parallel || saved.is_null) {
         return null
     }
 

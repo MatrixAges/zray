@@ -2,12 +2,7 @@ import build from "../expression/emit/build"
 
 import type { State } from "./model"
 
-export type Input = [State, bool]
-
-export type Output = State
-
-export default function (in: Input): Output {
-    const [state, vector] = in
+export default function mapExpression(state: State, vector: bool): State {
     const { source, values } = state
 
     const literals = vector ? source.vector_literals : source.tail_literals

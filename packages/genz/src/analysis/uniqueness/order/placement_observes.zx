@@ -29,12 +29,7 @@ export enum Use {
     Escape
 }
 
-export type Input = [Placement, u64]
-
-export type Output = Use
-
-export default function (in: Input): Output {
-    const [placement, edge] = in
+export default function placementObserves(placement: Placement, edge: u64): Use {
     const { source, order } = placement
     const { edges, definitions } = order.graph
 

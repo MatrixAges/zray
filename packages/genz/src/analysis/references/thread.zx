@@ -42,12 +42,7 @@ export default function (in: Input): Output {
         return []
     }
 
-    const empty_bools: bool[] = []
-
-    const thread_init = loop(empty_bools, {
-        while: items => items.length < fn_count,
-        next: items => { items = items.push(false).value }
-    })
+    const thread_init: bool[] = Array.filled(fn_count, false)
 
     const empty_ids: u32[] = []
 

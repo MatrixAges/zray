@@ -2,13 +2,10 @@ import { unpackSpan } from "@/ast/log"
 
 import { Guard } from "../../initial/model"
 
-import type { Input as Output } from "../../frame/model"
+import type { Input as Result } from "../../frame/model"
 import type { Assigned, Emit } from "./emission_model"
 
-export type Input = [Emit, u64, Assigned]
-
-export default function (in: Input): Output {
-    const [source, renewals, body] = in
+export default function frameInput(source: Emit, renewals: u64, body: Assigned): Result {
     const { projected, emit, update, schedule, initial_plan } = source
 
     const prefix = unpackSpan(projected ? 0 : renewals)

@@ -1,14 +1,14 @@
 import { empty } from "@/ast/fields"
 
 import type { LogOrigin } from "@/ast/log"
-import type { Request, State as Output } from "./model"
+import type { Request, State } from "./model"
 import type { Output as Resolved } from "./resolve"
 
-export type Input = [Request, Resolved, LogOrigin]
-
-export default function (in: Input): Output {
-    const [request, resolved, origin] = in
-
+export default function initialize(
+    request: Request,
+    resolved: Resolved,
+    origin: LogOrigin
+): State {
     return {
         source: {
             ...request,

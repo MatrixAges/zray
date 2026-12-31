@@ -13,16 +13,7 @@ export type Output = u64[]
 export default function (in: Input): Output {
     const capacity = capacityFor({ count: in.count, limit: max_u64 })
 
-    const zero: u64 = 0
-    const empty: Output = []
-
-    const buckets = loop({ items: empty }, {
-        while: state => state.items.length < capacity,
-        next: state => {
-            state.items = state.items.push(zero).value
-        },
-        return: state => state.items
-    })
+    const buckets: u64[] = Array.filled(capacity, 0)
 
     return loop({ row: 0, buckets }, {
         while: state => state.row < in.count,

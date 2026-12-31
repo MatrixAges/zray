@@ -1,12 +1,8 @@
 import type { EmitState } from "@lower_state/emit"
-import type { Input as Output } from "../../store/adapter/execute"
+import type { Input as Result } from "../../store/adapter/execute"
 import type { StoreAccess } from "./model"
 
-export type Input = [EmitState, StoreAccess?]
-
-export default function (in: Input): Output {
-    const [emit, store] = in
-
+export default function storeInput(emit: EmitState, store: StoreAccess?): Result {
     if (store.is_not_null) {
         return { ...store, emit }
     }

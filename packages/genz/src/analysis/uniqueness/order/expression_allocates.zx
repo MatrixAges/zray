@@ -32,13 +32,11 @@ import staticCandidate from "../../static_list/candidate"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
 
-export type Input = [Table, Expressions, u64]
-
-export type Output = bool
-
-export default function (in: Input): Output {
-    const [types, exprs, row] = in
-
+export default function expressionAllocates(
+    types: Table,
+    exprs: Expressions,
+    row: u64
+): bool {
     const kind = exprs.kinds[row]
 
     return match kind {

@@ -1,11 +1,10 @@
-import type { Request as Output } from "../type_imports/admission"
+import type { Request } from "../type_imports/admission"
 import type { Selection, Signatures } from "./workflow"
 
-export type Input = [Selection, Signatures]
-
-export default function (in: Input): Output {
-    const [selection, signatures] = in
-
+export default function signatureRequest(
+    selection: Selection,
+    signatures: Signatures
+): Request {
     return {
         targets: selection.cursor.targets,
         signatures,

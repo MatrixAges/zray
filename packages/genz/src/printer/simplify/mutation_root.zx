@@ -5,13 +5,11 @@ import unwrapExpr from "./unwrap"
 
 import type { Expressions, Breaks } from "../model"
 
-export type Input = [Expressions, Breaks, u32]
-
-export type Output = string?
-
-export default function (in: Input): Output {
-    const [tree, breaks, start] = in
-
+export default function mutationRoot(
+    tree: Expressions,
+    breaks: Breaks,
+    start: u32
+): string? {
     const id = loop({ id: start, done: false }, {
         while: s => !s.done,
         next: s => {

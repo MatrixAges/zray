@@ -4,12 +4,10 @@ import { requireColumnBounds } from "memory/columns"
 
 import type { SlotRange } from "./model"
 
-export type Input = [SlotRange, u64]
-
-export type Output = { index: u64, writable: bool }
-
-export default function (in: Input): Output {
-    const [slots, row] = in
+export default function readSlot(
+    slots: SlotRange,
+    row: u64
+): { index: u64, writable: bool } {
     const { columns, rows } = slots
 
     if (columns.is_not_null) {

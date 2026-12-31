@@ -2,12 +2,11 @@ import saveScopeWrites from "./save_scope_writes"
 
 import type { Opened, Step, StepResult } from "./model"
 
-export type Input = [Step, Opened, u64]
-
-export type Output = StepResult.Omit("emit")
-
-export default function (in: Input): Output {
-    const [step, opened, reference_base] = in
+export default function saveScope(
+    step: Step,
+    opened: Opened,
+    reference_base: u64
+): StepResult.Omit("emit") {
     const { state, scope, first, count, child } = step
 
     return {

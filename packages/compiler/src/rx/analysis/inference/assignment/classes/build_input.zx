@@ -1,12 +1,8 @@
 import type { Payloads } from "../model"
-import type { Input as Output } from "./model"
+import type { Input as Result } from "./model"
 import type { Input as Request } from "./request"
 
-export type Input = [Request, Payloads]
-
-export default function (in: Input): Output {
-    const [request, payloads] = in
-
+export default function buildInput(request: Request, payloads: Payloads): Result {
     return {
         payloads,
         nodes: request.nodes,

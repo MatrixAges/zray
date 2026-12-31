@@ -1,13 +1,10 @@
 import type { ScopeBindings } from "^analysis/inference/expr/model"
 import type { Span } from "^analysis/inference/graph"
 
-export type Input = [ScopeBindings, u64]
-
-export type Output = ScopeBindings
-
-export default function (in: Input): Output {
-    const [bindings, count] = in
-
+export default function truncateBindings(
+    bindings: ScopeBindings,
+    count: u64
+): ScopeBindings {
     const empty_names: string[] = []
     const empty_values: u32[] = []
     const empty_spans: Span[] = []

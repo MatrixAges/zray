@@ -3,13 +3,7 @@ import advance from "./advance"
 import type { Cursor } from "./collect"
 import type { Binding } from "./model"
 
-export type Input = [Cursor, Binding]
-
-export type Output = Cursor
-
-export default function (in: Input): Output {
-    const [cursor, binding] = in
-
+export default function skipBinding(cursor: Cursor, binding: Binding): Cursor {
     const sources = cursor.selection.alias_sources
     const pos = binding.position
 

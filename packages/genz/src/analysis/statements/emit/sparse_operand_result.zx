@@ -1,9 +1,8 @@
-import type { SparseOperands as Output } from "../traversal/execute"
+import type { SparseOperands } from "../traversal/execute"
 
-export type Input = [Output, u32]
-
-export default function (in: Input): Output {
-    const [operands, value] = in
-
+export default function sparseOperandResult(
+    operands: SparseOperands,
+    value: u32
+): SparseOperands {
     return { ...operands, values: copy(operands.values).push(value).value }
 }

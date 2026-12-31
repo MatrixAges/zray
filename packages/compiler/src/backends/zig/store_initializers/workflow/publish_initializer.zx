@@ -1,12 +1,9 @@
 import type { Initializer, Input as Cursor } from "./prepare_library"
 
-export type Input = [Cursor, Initializer]
-
-export type Output = Cursor
-
-export default function (in: Input): Output {
-    const [cursor, initializer] = in
-
+export default function publishInitializer(
+    cursor: Cursor,
+    initializer: Initializer
+): Cursor {
     return {
         ...cursor,
         row: cursor.row + 1,

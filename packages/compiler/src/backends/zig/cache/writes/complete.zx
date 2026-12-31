@@ -1,12 +1,6 @@
 import { Action } from "./model"
 
-export type Input = [bool, bool]
-
-export type Output = Action
-
-export default function (in: Input): Output {
-    const [active, threaded] = in
-
+export default function complete(active: bool, threaded: bool): Action {
     return match {
         threaded => Action.Join,
         active => Action.Drain,

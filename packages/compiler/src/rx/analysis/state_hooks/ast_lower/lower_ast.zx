@@ -131,13 +131,13 @@ export default function (in: Input): Output {
 
 function initAstBuf(orig_len: u64, program: Program): AstBuf {
     const empty_s: string[] = []
-    const empty_u: u64[] = []
 
     return {
         pool: {
             orig_len,
             atoms: empty_s,
-            atom_starts: empty_u,
+            atom_starts: [],
+            atom_offsets: Map.empty(),
             atom_total: 0
         },
         expressions: copy(program.expressions),

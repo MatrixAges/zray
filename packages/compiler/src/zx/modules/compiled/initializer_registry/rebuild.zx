@@ -17,14 +17,7 @@ export default function (in: Input): Output {
 
     const { capacity } = capacityFor(integers.narrow(count))
 
-    const empty: u32[] = []
-
-    const buckets = loop(empty, {
-        while: values => values.length < capacity,
-        next: values => {
-            values = values.push(0).value
-        }
-    })
+    const buckets: u32[] = Array.filled(capacity, 0)
 
     return loop({ row: 0, buckets }, {
         while: state => state.row < count,

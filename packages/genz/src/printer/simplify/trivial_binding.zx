@@ -14,13 +14,7 @@ import viewReceiver from "./view_receiver"
 import type { Expressions } from "../model"
 import type { Plan, Item } from "./model"
 
-export type Input = [Plan, Item, u32]
-
-export type Output = bool
-
-export default function (in: Input): Output {
-    const [input, item, count] = in
-
+export default function trivialBinding(input: Plan, item: Item, count: u32): bool {
     const tree = input.ast[0].expressions
     const stmts = input.ast[0].statements
     const row = stmts.offsets[item.id]

@@ -1,13 +1,9 @@
 import type { Span } from "@frontend/lexer"
 import type { Import } from "@frontend/parser/imports"
-import type { Names as Output } from "@zx_modules/binding"
+import type { Names } from "@zx_modules/binding"
 import type { Declarations } from "./model"
 
-export type Input = [Declarations, Import]
-
-export default function (in: Input): Output {
-    const [declarations, item] = in
-
+export default function buildNames(declarations: Declarations, item: Import): Names {
     const locals: Span[] = []
     const originals: Span[] = []
 

@@ -157,6 +157,7 @@ export default function (in: Input): Output {
 
     const not_stack = match {
         env.is_null => true,
+        src_borrowed => get({ index: env.stack_members, key: sym_id }).is_null,
         _ => (
             - get({ index: env.stack_members, key: sym_id }).is_null
             - and get({ index: env.stack_members, key: src }).is_null

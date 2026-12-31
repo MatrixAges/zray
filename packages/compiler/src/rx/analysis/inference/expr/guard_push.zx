@@ -4,13 +4,7 @@ import { Kind } from "../unification"
 
 import type { State } from "../graph"
 
-export type Input = [State, u32]
-
-export type Output = { state: State, id: u32 }
-
-export default function (in: Input): Output {
-    const [state, value] = in
-
+export default function guardPush(state: State, value: u32): { state: State, id: u32 } {
     const empty_u32: u32[] = []
 
     const added = appendNode([

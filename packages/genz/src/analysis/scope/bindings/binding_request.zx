@@ -1,11 +1,7 @@
 import type { Cursor } from "./collect"
 import type { Binding } from "./model"
-import type { BindingInput as Output } from "./publish_binding"
+import type { BindingInput } from "./publish_binding"
 
-export type Input = [Cursor, Binding]
-
-export default function (in: Input): Output {
-    const [cursor, binding] = in
-
+export default function bindingRequest(cursor: Cursor, binding: Binding): BindingInput {
     return { binding, type_id: cursor.type_id }
 }

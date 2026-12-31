@@ -1,12 +1,6 @@
 import type { WatchItem, WatchUpdate, WatchView } from "../watchlist"
 
-export type Input = [WatchView, WatchUpdate]
-
-export type Output = WatchView
-
-export default function (in: Input): Output {
-    const [watch, upd] = in
-
+export default function watchUpd(watch: WatchView, upd: WatchUpdate): WatchView {
     const seed = upd.seed
 
     if (seed.is_not_null) {
@@ -20,7 +14,9 @@ export default function (in: Input): Output {
 
     const padded_head = loop(watch.head, {
         while: head => head.length < upd.node_count,
-        next: head => { head = head.push(0).value }
+        next: head => {
+            head = head.push(0).value
+        }
     })
 
     const cleared_head = loop({ idx: 0, head: padded_head }, {

@@ -3,39 +3,39 @@ import { Kind } from "./model"
 import previous from "./previous"
 import probe from "./probe"
 
-import type { LabelView, Scan, Scan as Output } from "./model"
+import type { LabelView, Scan } from "./model"
 
-export type Input = [Scan, LabelView?]
-
-export default function (in: Input): Output {
-    const [scan, view] = in
-
+export default function scan(scan_state: Scan, view: LabelView?): Scan {
     const value = read(view)
-    const index = scan.labels.length
+    const index = scan_state.labels.length
 
     if (value.kind == Kind.Invalid) {
-        return { ...scan, failure: { index, duplicate: false } }
+        return { ...scan_state, failure: { index, duplicate: false } }
     }
 
     if (value.kind == Kind.Default) {
-        return { ...scan, labels: scan.labels.push(value).value, has_default: true }
+        return {
+            ...scan_state,
+            labels: scan_state.labels.push(value).value,
+            has_default: true
+        }
     }
 
-    const hashed = scan.slots.is_not_empty
+    const hashed = scan_state.slots.is_not_empty
 
     const found = match {
-        hashed => probe({ labels: scan.labels, slots: scan.slots, value }),
-        _ => { slot: 0, duplicate: previous({ labels: scan.labels, value }) }
+        hashed => probe({ labels: scan_state.labels, slots: scan_state.slots, value }),
+        _ => { slot: 0, duplicate: previous({ labels: scan_state.labels, value }) }
     }
 
     if (found.duplicate) {
-        return { ...scan, failure: { index, duplicate: true } }
+        return { ...scan_state, failure: { index, duplicate: true } }
     }
 
     const slots = match {
-        hashed => scan.slots.with(found.slot, index + 1),
-        _ => scan.slots
+        hashed => scan_state.slots.with(found.slot, index + 1),
+        _ => scan_state.slots
     }
 
-    return { ...scan, slots, labels: scan.labels.push(value).value }
+    return { ...scan_state, slots, labels: scan_state.labels.push(value).value }
 }

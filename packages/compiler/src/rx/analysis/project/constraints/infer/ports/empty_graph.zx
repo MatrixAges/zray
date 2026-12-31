@@ -7,13 +7,11 @@ import type { SpanSite } from "^analysis/inference/solve"
 import type { Kind } from "^analysis/inference/unification"
 import type { WatchItem, WatchView } from "^analysis/inference/watchlist"
 
-export type Input = [Tables, TypeHashIndex?, u32]
-
-export type Output = GraphState
-
-export default function (in: Input): Output {
-    const [tables, base_index, void_type] = in
-
+export default function emptyGraph(
+    tables: Tables,
+    base_index: TypeHashIndex?,
+    void_type: u32
+): GraphState {
     const empty_u32: u32[] = []
     const empty_kinds: Kind[] = []
     const empty_members: u32[][] = []

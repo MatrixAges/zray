@@ -1,12 +1,6 @@
 import { lane_count, tag_lane } from "../const"
 
-export type Input = [u32[], u32[], u32]
-
-export type Output = u32[]
-
-export default function (in: Input): Output {
-    const [cursors, layout, unit] = in
-
+export default function blockCells(cursors: u32[], layout: u32[], unit: u32): u32[] {
     const unit_u64: u64 = unit
     const block_id: u64 = layout[unit_u64 * lane_count + tag_lane]
 
