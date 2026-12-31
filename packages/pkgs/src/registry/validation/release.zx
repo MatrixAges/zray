@@ -1,11 +1,12 @@
 import release from "../release"
 
-import type { Release as Output, ValidationRows } from "../model"
+import type { Release, ValidationRows } from "../model"
 
-export type Input = [ValidationRows, u64, u64]
-
-export default function (in: Input): Output {
-    const [rows, row, index] = in
+export default function releaseValue(
+    rows: ValidationRows,
+    row: u64,
+    index: u64
+): Release {
     const { packages, native } = rows
 
     if (native.is_not_null) {

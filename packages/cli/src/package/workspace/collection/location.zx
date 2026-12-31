@@ -2,13 +2,9 @@ import path from "std:path"
 
 import { within } from "../paths"
 
-import type { Location as Output } from "./locate_model"
+import type { Location } from "./locate_model"
 
-export type Input = [string, string]
-
-export default function (in: Input): Output {
-    const [physical, relative] = in
-
+export default function location(physical: string, relative: string): Location {
     return {
         physical,
         within: within({ path: relative, absolute: path.isAbsolute(relative) })

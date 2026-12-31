@@ -1,12 +1,14 @@
+export { Issue } from "../path/model"
+
 import type { Builtin } from "native_resource_host"
 import type { ObservationContext } from "snapshot_host"
 import type { Issue } from "../path/model"
 
-export type Queue = {
-    paths: string[],
-    sources: bool[],
-    from_present: bool[],
-    from_paths: string[]
+export type QueueEntry = {
+    path: string,
+    source: bool,
+    from_present: bool,
+    from_path: string
 }
 
 export type Seen = {
@@ -28,15 +30,12 @@ export type QueuedItem = {
     from_path: string
 }
 
-export type EnqueueOneInput = {
-    queue: Queue,
-    path: string,
+export type EnqueueInput = {
+    paths: string[],
     source: bool,
     from_present: bool,
     from_path: string
 }
-
-export type EnqueueBatchInput = { queue: Queue, paths: string[], source: bool }
 
 export type LookupSeenInput = { seen: Seen, relative: string }
 
@@ -108,7 +107,6 @@ export type Pending = Scope & {
 
 export type Step = Scope & {
     has_bundle: bool,
-    index: u64,
     flags: Decision,
     request?: LoadRequest,
     loaded?: LoadedItem,

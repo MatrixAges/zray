@@ -5,26 +5,17 @@ import slice from "./slice"
 
 import type { Root } from "./root_model"
 
-export type Input = [string, u8[]]
-
-export type Output = Root
-
-export default function (in: Input): Output {
-    const [path, data] = in
-
+export default function windowsNetworkRoot(path: string, data: u8[]): Root {
     const device_prefix = data.length > 2 && (data[2] == '.' || data[2] == '?')
 
     if (device_prefix) {
         const is_root = match data.length {
             3 => true,
-            _ => separator([
-                data[3],
-                true
-            ])
+            _ => separator(data[3], true)
         }
 
         if (is_root) {
-            const device = slice([path, 2, 3])
+            const device = slice(path, 2, 3)
 
             return {
                 kind: Kind.Device,
@@ -42,7 +33,7 @@ export default function (in: Input): Output {
         false
     ])
 
-    const server = slice([path, 2, server_end])
+    const server = slice(path, 2, server_end)
 
     if (server_end == data.length) {
         return {
@@ -67,7 +58,7 @@ export default function (in: Input): Output {
         false
     ])
 
-    const share = slice([path, share_start, share_end])
+    const share = slice(path, share_start, share_end)
 
     const trailing = share_end < data.length
     const suffix = trailing ? "\\" : ""

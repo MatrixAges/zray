@@ -8,13 +8,11 @@ export enum Action {
     Read
 }
 
-export type Input = [Location?, Known?, string]
-
-export type Output = { action: Action, physical: string }
-
-export default function (in: Input): Output {
-    const [location, known, logical] = in
-
+export default function memberRoute(
+    location: Location?,
+    known: Known?,
+    logical: string
+): { action: Action, physical: string } {
     if (location.is_null) {
         return { action: Action.Missing, physical: logical }
     }

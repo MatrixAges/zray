@@ -7,13 +7,7 @@ import { Kind } from "./root_model"
 import select from "./select"
 import slice from "./slice"
 
-export type Input = [string[], bool]
-
-export type Output = string
-
-export default function (in: Input): Output {
-    const [paths, windows] = in
-
+export default function resolvePlatform(paths: string[], windows: bool): string {
     if (windows) {
         const single_wtf16_drive_width: u64 = 1
 
@@ -43,7 +37,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const { root, parts, count } = select([paths, windows])
+    const { root, parts, count } = select(paths, windows)
 
     const absolute = root.kind != Kind.Relative && root.kind != Kind.DriveRelative
     const empty: string[] = []
@@ -84,7 +78,7 @@ export default function (in: Input): Output {
 
     const prefix = match {
         root.needs_separator => root.prefix,
-        _ => slice([root.prefix, 0, root.prefix.length - 1])
+        _ => slice(root.prefix, 0, root.prefix.length - 1)
     }
 
     return strings.join(delimiter, components.splice(0, 0, [prefix]).value)

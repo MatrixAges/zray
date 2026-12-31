@@ -5,13 +5,9 @@ import { Status } from "./model"
 import skipWhitespace from "./skip_whitespace"
 import unescapeString from "./unescape_string"
 
-import type { TextValue as Output } from "./model"
+import type { TextValue } from "./model"
 
-export type Input = [string, u64]
-
-export default function (in: Input): Output {
-    const [source, pos] = in
-
+export default function readString(source: string, pos: u64): TextValue {
     const start = skipWhitespace([source, pos])
 
     if (start >= source.length) {

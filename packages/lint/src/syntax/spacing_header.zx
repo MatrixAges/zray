@@ -3,14 +3,10 @@ import { borrowU8Range } from "memory"
 import { ImportKind } from "../../zx/frontend/parser/imports/model"
 
 import type { ImportItem, Span } from "../source"
-import type { HeaderInput as Output } from "../spacing"
+import type { HeaderInput } from "../spacing"
 import type { Header } from "./style/model"
 
-export type Input = [u8[], Header]
-
-export default function (in: Input): Output {
-    const [source, header] = in
-
+export default function spacingHeader(source: u8[], header: Header): HeaderInput {
     const imports: ImportItem[] = []
     const declarations: Span[] = []
     const constants: Span[] = []

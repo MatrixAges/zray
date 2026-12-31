@@ -11,6 +11,8 @@ export default function (in: Input): Output {
     const [err, dir_entries] = try fs.readdirMetadata(in.build_root)
 
     const empty: string[] = []
+    const empty_set: Set<string> = Set.empty()
+    const kept = in.kept.reduce((acc, item) => acc.add(item).value, empty_set).part
 
     if (err.is_not_null) {
         return empty
@@ -22,7 +24,7 @@ export default function (in: Input): Output {
             const entry = dir_entries[s.idx]
 
             if (entry.kind == Kind.Directory && isHexDigest(entry.name)) {
-                if (!in.kept.includes(entry.name)) {
+                if (!kept.has(entry.name)) {
                     s.out = s.out.push(`${in.build_root}/${entry.name}`).value
                 }
             }

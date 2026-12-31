@@ -70,6 +70,8 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
     source(run, "directory", "std/src/url", standard.path("src/url"));
     source(run, "directory", "std/src/utf", standard.path("src/utf"));
     source(run, "file", "pkgs/build/pkg.yaml", pkgs.path("build/pkg.yaml"));
+    source(run, "directory", "kit/src/deque", b.path("../kit/src/deque"));
+    source(run, "directory", "kit/src/lru", b.path("../kit/src/lru"));
 
     for ([_][]const u8{ "compiler", "core", "lint", "genz", "pkgs", "napi" }) |name| {
         const dependency = if (std.mem.eql(u8, name, "compiler")) compiler else if (std.mem.eql(u8, name, "pkgs")) pkgs else if (std.mem.eql(u8, name, "lint"))

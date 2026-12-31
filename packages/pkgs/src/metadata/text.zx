@@ -4,13 +4,7 @@ import type { TextColumn } from "memory"
 
 export type Column = { native?: TextColumn, values?: string[] }
 
-export type Input = [Column, u64]
-
-export type Output = string
-
-export default function (in: Input): Output {
-    const [column, row] = in
-
+export default function text(column: Column, row: u64): string {
     const values = column.values
 
     if (values.is_not_null) {

@@ -1,6 +1,5 @@
 <Module>
     <Type from="model" as="Collection" />
-    <Type from="../path/model" as="Resource" />
 
     <Args in={Collection.SeedBundleStep} out={Collection.SeedBundleStep} />
 
@@ -44,7 +43,11 @@
 
     <If on={!$ctx.discover.supported}>
         <Return
-            value={{ ...$in, issue: Resource.Issue.UnsupportedResource, running: false }}
+            value={{
+                ...$in,
+                issue: Collection.Issue.UnsupportedResource,
+                running: false
+            }}
         />
     </If>
 
@@ -52,9 +55,10 @@
         <Call
             fn="enqueue_batch"
             in={{
-                queue: $state.collection.queue,
                 paths: $ctx.discover.paths,
-                source: false
+                source: false,
+                from_present: false,
+                from_path: ""
             }}
         />
     </If>

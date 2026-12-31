@@ -9,18 +9,12 @@ export type Part = { path: string, root: Root }
 
 export type Selection = { root: Root, parts: Part[], count: u64 }
 
-export type Input = [string[], bool]
-
-export type Output = Selection
-
-export default function (in: Input): Output {
-    const [paths, windows] = in
-
+export default function selectParts(paths: string[], windows: bool): Selection {
     const empty: Part[] = []
 
     const selected = loop({
         index: paths.length,
-        root: parseRoot(["", windows]),
+        root: parseRoot("", windows),
         parts: empty,
         rooted: false,
         drive_parts: 0,
@@ -31,7 +25,7 @@ export default function (in: Input): Output {
             state.index -= 1
 
             const path = paths[state.index]
-            const root = parseRoot([path, windows])
+            const root = parseRoot(path, windows)
             const kind = state.root.kind
 
             if (root.kind == Kind.Relative) {

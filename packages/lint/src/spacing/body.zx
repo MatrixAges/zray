@@ -2,13 +2,11 @@ import { resolve, separation } from "./boundary"
 
 import type { BoundaryItem, Edit, Span } from "../source"
 
-export type Input = [u8[], Span[], BoundaryItem[]]
-
-export type Output = Edit[]
-
-export default function (in: Input): Output {
-    const [source, comments, boundaries] = in
-
+export default function body(
+    source: u8[],
+    comments: Span[],
+    boundaries: BoundaryItem[]
+): Edit[] {
     const empty_edits: Edit[] = []
 
     return loop({ index: 0, edits: empty_edits }, {

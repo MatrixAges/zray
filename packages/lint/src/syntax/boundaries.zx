@@ -5,15 +5,12 @@ import type { PrivateFunction } from "../../zx/frontend/parser/syntax/model"
 import type { BoundaryItem } from "../source"
 import type { Body } from "./model"
 
-export type Input = [Body?, PrivateFunction[]]
-
-export type Output = BoundaryItem[]
-
 export type Frame = { block: u64, index: u64 }
 
-export default function (in: Input): Output {
-    const [body, privates] = in
-
+export default function scanBoundaries(
+    body: Body?,
+    privates: PrivateFunction[]
+): BoundaryItem[] {
     if (body.is_null) {
         return []
     }

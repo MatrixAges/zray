@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-720.md](waves/wave-720.md)：完成 `KIT-7` 并收口 **`[x] KIT-1..7`**（新增 `packages/test/tests/kit/property/` 25 模块纯 ZX `Tape` 37 类结构随机属性差分对拍、时间旅行 `beginBatch`/`commitBatch`+`undo`/`redo`/`jumpTo` 节点池零泄漏、图论最短路/Tarjan SCC 差分对拍，以及 `ZXC_RT_SCRUB=1 ZXC_RT_GUARD=1` + `CountingAllocator` + `FailingAllocator` 逐分配点 OOM 零泄漏套件 **`3/3 PASS`**；固化 `benchmarks/receipts/kit_4way_baseline.json` 与 `benchmarks/README.md` **`8/8 PASS`**；确认 `packages/kit` 全包格式/语义 Lint 零告警并同步根 `SKILL.md` §2.10 全景索引；`8/8` `test-kit-*` 全绿）。
+- [wave-721.md](waves/wave-721.md)：完成 **`[x] GS-1`** 外围包瘦身试点（在 `packages/cli/build/` 最小化挂载 `kit/{deque,lru}`，将 `build/lru/manifest.zx` 收编至 `kit/lru` `LruCache`、`package/workspace/collection/` 待办栈收编至 `kit/deque` `Deque<string>`、合并 `native_sources/collect/` 四数组队列与双入队模块，并将 3 处手写归并/`O(N^2)` 插入排序简化为内建 `.sort().value`；同步将 `pkgs` 20 个、`lint` 8 个、`cli` 75 个共 **103 个** `2..3` 参元组叶模块简化为具名直接参数函数；`packages/` 物理删除 **3 个**冗余文件、净减 **680 行**，7 清单 `unref == 0`，`smoke_stage1` **`12.05 s / 273 MB / 15.87 MB (+0 B) PASS`**，`cli` 全量单测与 10 组集成套件全绿）。
 
 ## Next Queue
 
-1. **`GS-1` 外围小包先行试点：`packages/{pkgs,lint,cli}` 手搓容器收编与 `0..3` 参拆包壳瘦身（`plan-721.md`，3 轨严格互斥并发）**：轨 A 简化 `pkgs`/`lint` 无外部类型引用的 `0..3` 参元组/拆包壳与去重辅助；轨 B 收编 `cli` 工作队列、路径排序去重与构建缓存 LRU 至 `packages/kit` 并物理 `git rm` 被替代微文件；轨 C 简化 `cli` 其余无外部契约引用的 `0..3` 参拆包壳，验证全绿且体积/耗时不退化。
-2. **`GS-2..4` → `DX-93, DX-96..103, DX-105, DX-107..110, DX-112, DX-124..125` → `AR-1..3, AR-8, AR-24, AR-28` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。
+1. **`GS-2` 标准库内部子模块与核心表辅助瘦身：`packages/{std,core}` 拆包壳清理、纯多态搬运合并与 `Seq<T>` Barrel 流式化（`plan-722.md`，2 轨严格互斥并发）**：轨 A（`--owns`: `packages/std/src/`）保持 `std:*` 对外公开签名与平台无关契约 100% 兼容，简化内部私有子模块元组/零参拆包壳并合并纯多态切片搬运辅助；轨 B（`--owns`: `packages/core/src/`）合并通用表/列表纯多态重复辅助并将适合的跨子目录单消费列表生产者升级为经 `index.zx` Barrel 导出的零分配 `Seq<T>`，验证单测、`CountingAllocator` 与 `BT-18` 基准零退化。
+2. **`GS-3..4` → `DX-93, DX-96..103, DX-105, DX-107..110, DX-112, DX-124..126` → `AR-1..3, AR-8, AR-24, AR-28` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

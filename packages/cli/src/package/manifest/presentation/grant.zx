@@ -3,13 +3,7 @@ import textArray from "./text_array"
 
 import type { YamlGrant } from "package_workspace_host"
 
-export type Input = [YamlGrant, string]
-
-export type Output = string
-
-export default function (in: Input): Output {
-    const [entry, indent] = in
-
+export default function renderGrant(entry: YamlGrant, indent: string): string {
     const child = `${indent}  `
     const allowed = entry.allow_ffi ? "true" : "false"
 

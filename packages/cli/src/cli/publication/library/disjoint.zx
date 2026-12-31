@@ -12,19 +12,9 @@ export type Output = bool
 export default function (in: Input): Output {
     const { destination, observed, separator } = in
 
-    return loop({ index: 0, disjoint: true }, {
-        while: state => state.disjoint && state.index < observed.length,
-        next: state => {
-            const observed_path = observed[state.index]
-            const relative = relativeFrom([destination, observed_path])
+    return observed.every(observed_path => {
+        const relative = relativeFrom([destination, observed_path])
 
-            state.disjoint = !within({
-                path: relative,
-                absolute: path.isAbsolute(relative),
-                separator
-            })
-            state.index += 1
-        },
-        return: state => state.disjoint
+        return !within({ path: relative, absolute: path.isAbsolute(relative), separator })
     })
 }

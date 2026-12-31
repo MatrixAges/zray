@@ -10,13 +10,7 @@ import strings from "./strings"
 
 import type { ManifestData } from "package_workspace_host"
 
-export type Input = [ManifestData, ManifestData]
-
-export type Output = bool
-
-export default function (in: Input): Output {
-    const [left, right] = in
-
+export default function sameManifest(left: ManifestData, right: ManifestData): bool {
     const same_lint = match {
         left.lint.is_null && right.lint.is_null => true,
         left.lint.is_not_null && right.lint.is_not_null =>
@@ -37,18 +31,18 @@ export default function (in: Input): Output {
         return false
     }
 
-    const same_workspace = optionalStrings([left.workspace, right.workspace])
-    const same_libraries = strings([left.libraries, right.libraries])
-    const same_includes = strings([left.include_paths, right.include_paths])
-    const same_paths = strings([left.library_paths, right.library_paths])
-    const same_exports = exportsEqual([left.exports, right.exports])
-    const same_deps = dependencies([left.dependencies, right.dependencies])
-    const same_dev_deps = dependencies([left.dev_dependencies, right.dev_dependencies])
-    const same_grants = grants([left.grants, right.grants])
-    const same_interfaces = interfaces([left.native_interfaces, right.native_interfaces])
-    const same_externals = externals([left.externals, right.externals])
-    const same_modules = modules([left.native_modules, right.native_modules])
-    const same_prefixes = prefixes([left.prefixes, right.prefixes])
+    const same_workspace = optionalStrings(left.workspace, right.workspace)
+    const same_libraries = strings(left.libraries, right.libraries)
+    const same_includes = strings(left.include_paths, right.include_paths)
+    const same_paths = strings(left.library_paths, right.library_paths)
+    const same_exports = exportsEqual(left.exports, right.exports)
+    const same_deps = dependencies(left.dependencies, right.dependencies)
+    const same_dev_deps = dependencies(left.dev_dependencies, right.dev_dependencies)
+    const same_grants = grants(left.grants, right.grants)
+    const same_interfaces = interfaces(left.native_interfaces, right.native_interfaces)
+    const same_externals = externals(left.externals, right.externals)
+    const same_modules = modules(left.native_modules, right.native_modules)
+    const same_prefixes = prefixes(left.prefixes, right.prefixes)
 
     return (
         - same_workspace

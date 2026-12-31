@@ -15,12 +15,9 @@ import {
 import { Status } from "./model"
 import readName from "./read_name"
 
-import type { ReadInput, ReadResult as Output } from "./model"
+import type { ReadInput, ReadResult } from "./model"
 
-export type Input = [ReadInput, string?]
-
-export default function (in: Input): Output {
-    const [archive, long_name] = in
+export default function readEntry(archive: ReadInput, long_name: string?): ReadResult {
     const { source, offset } = archive
 
     const length = readSize({ source, offset })

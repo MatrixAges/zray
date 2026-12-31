@@ -6,13 +6,7 @@ import windowsNetworkRoot from "./windows_network_root"
 
 import type { Root } from "./root_model"
 
-export type Input = [string, bool]
-
-export type Output = Root
-
-export default function (in: Input): Output {
-    const [path, windows] = in
-
+export default function parseRoot(path: string, windows: bool): Root {
     const data = path.bytes
 
     if (data.is_empty) {
@@ -24,16 +18,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if (separator([
-        data[0],
-        windows
-    ])) {
+    if (separator(data[0], windows)) {
         if (windows && data.length > 1) {
-            if (separator([
-                data[1],
-                true
-            ])) {
-                return windowsNetworkRoot([path, data])
+            if (separator(data[1], true)) {
+                return windowsNetworkRoot(path, data)
             }
         }
 
@@ -54,14 +42,11 @@ export default function (in: Input): Output {
         const after_colon = width + 1
 
         const absolute = match {
-            data.length > after_colon => separator([
-                data[after_colon],
-                true
-            ]),
+            data.length > after_colon => separator(data[after_colon], true),
             _ => false
         }
 
-        const letter = slice([path, 0, width])
+        const letter = slice(path, 0, width)
 
         const lower = data[0] >= 'a' && data[0] <= 'z'
         const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -69,7 +54,7 @@ export default function (in: Input): Output {
         const first: u64 = data[0]
 
         const upper = match {
-            lower => slice([alphabet, first - 97, first - 96]),
+            lower => slice(alphabet, first - 97, first - 96),
             _ => letter
         }
 

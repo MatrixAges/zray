@@ -36,17 +36,16 @@
         />
 
         <Call
-            fn="queue"
-            in={{ stack: [], children: $ctx.directories }}
+            fn="next_directory"
+            in={{
+                ...$in.pick("root", "registration", "patterns"),
+                children: $ctx.directories
+            }}
         />
 
-        <Loop on={$in.pending.is_not_empty}>
+        <Loop on={$in.current.is_not_null}>
             <Call
                 module="walk"
-                in={{
-                    ...$in.pick("root", "registration", "patterns"),
-                    pending: $ctx.queue
-                }}
             />
         </Loop>
 

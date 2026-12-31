@@ -1,12 +1,6 @@
 import { slice } from "../write/json"
 
-export type Input = [string?, string]
-
-export type Output = string
-
-export default function (in: Input): Output {
-    const [value, indent] = in
-
+export default function renderText(value: string?, indent: string): string {
     return match {
         value.is_not_null => slice({ value, indent }),
         _ => "null"

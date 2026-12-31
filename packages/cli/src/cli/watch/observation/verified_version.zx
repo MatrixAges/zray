@@ -2,13 +2,10 @@ import { resident } from "compiler_rules/inputs/snapshot"
 
 import type { FileVersion } from "snapshot_host"
 
-export type Input = [FileVersion?, FileVersion?]
-
-export type Output = FileVersion?
-
-export default function (in: Input): Output {
-    const [before, after] = in
-
+export default function verifiedVersion(
+    before: FileVersion?,
+    after: FileVersion?
+): FileVersion? {
     if (before.is_null || after.is_null) {
         return null
     }

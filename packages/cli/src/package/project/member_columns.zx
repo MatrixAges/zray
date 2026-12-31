@@ -3,13 +3,10 @@ import type { Column } from "../../package_rules/metadata/text"
 import type { Manifests } from "../../package_rules/workspace/manifest"
 import type { Entry } from "../../package_rules/workspace/manifest/declarations"
 
-export type Input = [string[], ManifestData[]]
-
-export type Output = { paths: Column, declarations: Manifests }
-
-export default function (in: Input): Output {
-    const [paths, manifests] = in
-
+export default function memberColumns(
+    paths: string[],
+    manifests: ManifestData[]
+): { paths: Column, declarations: Manifests } {
     const names: string[] = []
     const versions: string[] = []
     const production: Entry[][] = []

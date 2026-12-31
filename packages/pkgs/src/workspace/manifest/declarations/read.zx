@@ -2,13 +2,7 @@ import memory from "memory"
 
 import type { Column } from "./model"
 
-export type Input = [Column, u64, u64]
-
-export type Output = string
-
-export default function (in: Input): Output {
-    const [column, row, index] = in
-
+export default function read(column: Column, row: u64, index: u64): string {
     const rows = column.rows
 
     if (rows.is_not_null) {

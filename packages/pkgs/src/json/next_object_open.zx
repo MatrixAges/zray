@@ -3,13 +3,9 @@ import { ascii_close_brace } from "core/ascii/const"
 import { Status } from "./model"
 import skipWhitespace from "./skip_whitespace"
 
-import type { Step as Output } from "./model"
+import type { Step } from "./model"
 
-export type Input = [string, u64]
-
-export default function (in: Input): Output {
-    const [source, start] = in
-
+export default function nextObjectOpen(source: string, start: u64): Step {
     const pos = skipWhitespace([source, start])
 
     if (pos >= source.length) {

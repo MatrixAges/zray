@@ -10,13 +10,10 @@ import setToken from "./set_token"
 
 import type { ProjectionInput, Token } from "../model"
 
-export type Input = [u8[], ProjectionInput]
-
-export type Output = Token[]
-
-export default function (in: Input): Output {
-    const [source, projection] = in
-
+export default function projectionValue(
+    source: u8[],
+    projection: ProjectionInput
+): Token[] {
     const initial = init({
         source,
         source_text: projection.source_text,

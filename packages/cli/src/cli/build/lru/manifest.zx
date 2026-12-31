@@ -1,9 +1,12 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
 import integers from "std:integer"
+import { create, iterMru, put } from "kit/lru"
 
 import { digest_hex_len, magic, max_cap } from "./const"
 import isHexDigest from "./is_hex_digest"
+
+import type { LruCache } from "kit/lru"
 
 export type Input = { active_digest: string, max_entries: u64, existing?: u8[] }
 
@@ -15,7 +18,6 @@ export default function (in: Input): Output {
     const header_len = magic_bytes.length + 4
     const empty_bytes: u8[] = []
     const data = in.existing ?? empty_bytes
-    const seeded: string[] = [in.active_digest]
 
     const has_header = (
         - data.length >= header_len
@@ -34,25 +36,15 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const entries = match {
-        stored.is_positive => loop({ idx: 0, entries: seeded }, {
-            while: s => s.idx < stored && s.entries.length < cap,
-            next: s => {
-                const start = header_len + s.idx * digest_hex_len
-                const slice = bytes.slice(data, start, start + digest_hex_len)
-                const [err, entry] = try encoding.decodeUtf8(slice)
-
-                if (err.is_null && isHexDigest(entry)) {
-                    if (!s.entries.includes(entry)) {
-                        s.entries = s.entries.push(entry).value
-                    }
-                }
-
-                s.idx += 1
-            },
-            return: s => s.entries
-        }),
-        _ => seeded
+    const entries: string[] = match cap.is_zero {
+        true => [in.active_digest],
+        _ => collectEntries({
+            data,
+            header_len,
+            stored,
+            active_digest: in.active_digest,
+            cap
+        })
     }
 
     const count_u32 = integers.narrow(entries.length)
@@ -69,4 +61,50 @@ export default function (in: Input): Output {
     })
 
     return { entries, payload: bytes.concatAll(chunks) }
+}
+
+function collectEntries(
+    input: {
+        data: u8[],
+        header_len: u64,
+        stored: u64,
+        active_digest: string,
+        cap: u64
+    }
+): string[] {
+    const cache0: LruCache<string, bool> = create(integers.narrow(input.cap), 0)
+
+    const populated = loop({ rem: input.stored, cache: cache0 }, {
+        while: s => s.rem.is_positive,
+        next: s => {
+            const idx = s.rem - 1
+            const start = input.header_len + idx * digest_hex_len
+            const slice = bytes.slice(input.data, start, start + digest_hex_len)
+            const [err, entry] = try encoding.decodeUtf8(slice)
+
+            if (err.is_null && isHexDigest(entry)) {
+                touchDigest(mut s.cache, entry)
+            }
+
+            s.rem = idx
+        },
+        return: s => s.cache
+    })
+
+    mut final_cache = populated
+
+    touchDigest(mut final_cache, input.active_digest)
+
+    return iterMru(final_cache).map(e => e.value).collect()
+}
+
+function touchDigest(mut cache: LruCache<string, bool>, digest: string): void {
+    if (put(
+        cache,
+        digest,
+        true,
+        0
+    )) {
+        return
+    }
 }

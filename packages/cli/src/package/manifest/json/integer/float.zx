@@ -4,13 +4,9 @@ import readDigits from "./digits"
 import within from "./fraction"
 import readWhole from "./whole"
 
-import type { Value as Output } from "./model"
+import type { Value } from "./model"
 
-export type Input = [string, u64]
-
-export default function (in: Input): Output {
-    const [text, maximum] = in
-
+export default function floatValue(text: string, maximum: u64): Value {
     if (floats.parse64(text.bytes).is_null) {
         return { error_name: "InvalidCharacter" }
     }

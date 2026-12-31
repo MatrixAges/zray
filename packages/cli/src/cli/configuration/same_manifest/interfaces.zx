@@ -2,13 +2,10 @@ import strings from "./strings"
 
 import type { YamlNativeInterface } from "package_workspace_host"
 
-export type Input = [YamlNativeInterface[], YamlNativeInterface[]]
-
-export type Output = bool
-
-export default function (in: Input): Output {
-    const [left, right] = in
-
+export default function sameInterfaces(
+    left: YamlNativeInterface[],
+    right: YamlNativeInterface[]
+): bool {
     if (left.length != right.length) {
         return false
     }
@@ -16,7 +13,7 @@ export default function (in: Input): Output {
     return left.every((item, index) => {
         const other = right[index]
         const same_specifier = item.specifier == other.specifier
-        const same_namespace = strings([item.namespace, other.namespace])
+        const same_namespace = strings(item.namespace, other.namespace)
 
         return (
             - same_specifier

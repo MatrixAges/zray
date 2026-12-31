@@ -14,15 +14,12 @@ import type { Package } from "package_rules/lock/rows"
 import type { Document as Row } from "package_rules/lock/rows"
 import type { LockCursor } from "./model"
 
-export type Input = [string, u64]
-
-export type Output = { value?: Row, after: u64, error_name?: string }
-
 export type Fields = { format_version?: u32, packages?: Package[] }
 
-export default function (in: Input): Output {
-    const [source, maximum] = in
-
+export default function decode(
+    source: string,
+    maximum: u64
+): { value?: Row, after: u64, error_name?: string } {
     const cursor: LockCursor = { source, offset: 0, maximum }
 
     const open = readNext({ source: cursor.source, offset: cursor.offset })

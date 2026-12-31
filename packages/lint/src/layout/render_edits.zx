@@ -3,13 +3,7 @@ import bytes from "std:bytes"
 import type { Edit as SourceEdit } from "../source"
 import type { Edit } from "./model"
 
-export type Input = [Edit[], u8[]]
-
-export type Output = SourceEdit[]
-
-export default function (in: Input): Output {
-    const [edits, newline] = in
-
+export default function renderEdits(edits: Edit[], newline: u8[]): SourceEdit[] {
     const empty = ""
     const initial: SourceEdit[] = []
 

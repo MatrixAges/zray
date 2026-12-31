@@ -5,13 +5,7 @@ import beforeValue from "./prefix"
 import type { JsonToken } from "../../lint"
 import type { Render } from "./model"
 
-export type Input = [Render, JsonToken]
-
-export type Output = Render
-
-export default function (in: Input): Output {
-    const [render, token] = in
-
+export default function appendToken(render: Render, token: JsonToken): Render {
     const depth = render.frames.length
     const opening = token.kind == JsonKind.OpenObject || token.kind == JsonKind.OpenArray
 

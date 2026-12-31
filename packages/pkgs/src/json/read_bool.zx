@@ -3,13 +3,9 @@ import { ascii_lower_f, ascii_lower_t } from "core/ascii/const"
 import { Status } from "./model"
 import skipWhitespace from "./skip_whitespace"
 
-import type { BoolValue as Output } from "./model"
+import type { BoolValue } from "./model"
 
-export type Input = [string, u64]
-
-export default function (in: Input): Output {
-    const [source, pos] = in
-
+export default function readBool(source: string, pos: u64): BoolValue {
     const start = skipWhitespace([source, pos])
 
     if (start >= source.length) {
