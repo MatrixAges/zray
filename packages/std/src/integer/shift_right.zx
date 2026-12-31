@@ -1,13 +1,9 @@
-export type Input = [u64, u8]
-
-export type Output = u64
-
-export default function shiftRight(in: Input): Output {
-    if (in[1] >= 64) {
+export default function shiftRight(value: u64, shift: u8): u64 {
+    if (shift >= 64) {
         return 0
     }
 
-    const amount: u64 = in[1]
+    const amount: u64 = shift
 
-    return in[0] >> amount
+    return value >> amount
 }

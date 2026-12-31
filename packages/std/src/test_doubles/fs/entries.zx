@@ -4,13 +4,7 @@ import inspect from "./inspect"
 import type { DirectoryEntry, TimestampNs } from "std:fs"
 import type { FileSystem } from "./model"
 
-export type Input = [FileSystem, string]
-
-export type Output = DirectoryEntry[]
-
-export default function (in: Input): Output {
-    const [fs, path] = in
-
+export default function entries(fs: FileSystem, path: string): DirectoryEntry[] {
     const names = children(fs, path)
     const prefix = path == "/" ? "" : path
     const rows: DirectoryEntry[] = Array.withCapacity(names.length)

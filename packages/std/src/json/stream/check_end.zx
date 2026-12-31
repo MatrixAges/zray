@@ -1,12 +1,6 @@
 import { isWhitespace } from "../value"
 
-export type Input = [u8[], u64]
-
-export type Output = void
-
-export default function checkEnd(in: Input): Output {
-    const [raw, pos] = in
-
+export default function checkEnd(raw: u8[], pos: u64): void {
     if (pos < raw.length) {
         const byte = raw[pos]
         const separator = byte == ',' || byte == ']' || byte == '}'

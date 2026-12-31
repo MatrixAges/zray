@@ -1,11 +1,4 @@
-export type Input = [u8[], u64]
-
-export type Output = u64
-
-export default function trimLen(in: Input): Output {
-    const digits = in[0]
-    const count = in[1]
-
+export default function trimLen(digits: u8[], count: u64): u64 {
     return loop(count, {
         while: len => len.is_not_zero && digits[len - 1].is_zero,
         next: len => { len -= 1 }

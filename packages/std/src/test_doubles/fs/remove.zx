@@ -2,13 +2,7 @@ import parent from "./parent"
 
 import type { FileSystem } from "./model"
 
-export type Input = [FileSystem, string]
-
-export type Output = FileSystem
-
-export default function (in: Input): Output {
-    const [fs, path] = in
-
+export default function remove(fs: FileSystem, path: string): FileSystem {
     const now = fs.clock_ms + 1
     const times = fs.mtimes.delete(path).value
 

@@ -2,13 +2,7 @@ import resolve from "./resolve"
 
 import type { FileSystem } from "./model"
 
-export type Input = [FileSystem, string]
-
-export type Output = string?
-
-export default function (in: Input): Output {
-    const [fs, input] = in
-
+export default function unlinkPath(fs: FileSystem, input: string): string? {
     const path = resolve(fs, input, false)
 
     if (path == "/" || fs.dirs.has(path)) {

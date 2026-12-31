@@ -1,0 +1,16 @@
+import row from "./row"
+
+import type { Tables } from "./model"
+
+export default function iterNames(tables: Tables, id: u32): Seq<string> {
+    const entry = row({ tables, id })
+    const table = entry.delta ? tables.delta : tables.base
+
+    loop({ index: 0 }, {
+        while: s => s.index < entry.second,
+        next: s => {
+            yield table.names[entry.first + s.index]
+            s.index += 1
+        }
+    })
+}

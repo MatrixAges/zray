@@ -2,15 +2,7 @@ import floats from "std:float"
 
 import { two512_bits, two_neg512_bits } from "./constants.const"
 
-export type Input = [f64, i64]
-
-export type Output = f64
-
-// Scales x by 2^k using exact IEEE-754 power-of-two multiplications.
-export default function scalePow2(in: Input): Output {
-    const x = in[0]
-    const k = in[1]
-
+export default function scalePow2(x: f64, k: i64): f64 {
     if (k.is_zero || x.is_zero) {
         return x
     }

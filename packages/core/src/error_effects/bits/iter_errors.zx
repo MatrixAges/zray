@@ -1,0 +1,18 @@
+import { all_known_mask, ordered_error_bits, ordered_error_names } from "./known_mask"
+
+export default function iterBitErrors(bits: u64): Seq<string> {
+    const masked = bits & all_known_mask
+
+    if (masked.is_not_zero) {
+        loop({ index: 0 }, {
+            while: s => s.index < ordered_error_bits.length,
+            next: s => {
+                if ((masked & ordered_error_bits[s.index]).is_not_zero) {
+                    yield ordered_error_names[s.index]
+                }
+
+                s.index += 1
+            }
+        })
+    }
+}

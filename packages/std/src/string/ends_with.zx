@@ -1,16 +1,12 @@
-export type Input = [string, string]
-
-export type Output = bool
-
-export default function endsWith(in: Input): Output {
-    const hay = in[0].bytes
-    const suffix = in[1].bytes
+export default function endsWith(value: string, suffix_str: string): bool {
+    const hay = value.bytes
+    const suffix = suffix_str.bytes
 
     if (suffix.length > hay.length) {
         return false
     }
 
-    if (suffix.length.is_zero || in[0].sameStorage(in[1])) {
+    if (suffix.length.is_zero || value.sameStorage(suffix_str)) {
         return true
     }
 

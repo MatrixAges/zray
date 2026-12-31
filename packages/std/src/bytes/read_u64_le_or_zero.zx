@@ -1,9 +1,5 @@
 import simd from "std:simd"
 
-export type Input = [u8[], u64]
-
-export type Output = u64
-
-export default function readU64LeOrZero(in: Input): Output {
-    return simd.loadU64Le(in[0], in[1])
+export default function readU64LeOrZero(src: u8[], offset: u64): u64 {
+    return simd.loadU64Le(src, offset)
 }

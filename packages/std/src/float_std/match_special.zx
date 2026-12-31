@@ -2,14 +2,11 @@ import invalidNumber from "./invalid_number"
 
 import type { ParsedNumber } from "./model"
 
-export type Input = [u8[], u64, bool]
-
-export type Output = ParsedNumber
-
-export default function matchSpecial(in: Input): Output {
-    const raw = in[0]
-    const start = in[1]
-    const negative = in[2]
+export default function matchSpecial(
+    raw: u8[],
+    start: u64,
+    negative: bool
+): ParsedNumber {
     const rem = raw.length - start
 
     const is_inf = (

@@ -2,13 +2,7 @@ import trimLen from "./trim_len"
 
 import type { DecimalState } from "./model"
 
-export type Input = [u8[], u64]
-
-export type Output = DecimalState
-
-export default function parseDecimal(in: Input): Output {
-    const raw = in[0]
-    const start = in[1]
+export default function parseDecimal(raw: u8[], start: u64): DecimalState {
     const max_digits: u64 = 768
     const zero_u8: u8 = 0
     const zero: u64 = 0
@@ -111,7 +105,7 @@ export default function parseDecimal(in: Input): Output {
         _ => zero_i
     }
 
-    const trimmed_len = trimLen([frac_res.digits, frac_res.num_digits])
+    const trimmed_len = trimLen(frac_res.digits, frac_res.num_digits)
 
     return {
         digits: frac_res.digits,

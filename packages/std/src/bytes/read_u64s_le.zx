@@ -1,12 +1,4 @@
-export type Input = [u8[], u64, u64]
-
-export type Output = u64[]
-
-export default function readU64sLe(in: Input): Output {
-    const source = in[0]
-    const start = in[1]
-    const end = in[2]
-
+export default function readU64sLe(source: u8[], start: u64, end: u64): u64[] {
     const unaligned = ((end - start) & 7).is_not_zero
 
     const bad = (

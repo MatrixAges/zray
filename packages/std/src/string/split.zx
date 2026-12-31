@@ -1,12 +1,8 @@
 import findBytes from "./find_bytes"
 
-export type Input = [string, string]
-
-export type Output = string[]
-
-export default function split(in: Input): Output {
-    const hay = in[0].bytes
-    const sep = in[1].bytes
+export default function split(value: string, separator: string): string[] {
+    const hay = value.bytes
+    const sep = separator.bytes
 
     if (sep.length.is_zero) {
         throw error.EmptyPattern
@@ -18,7 +14,7 @@ export default function split(in: Input): Output {
     return loop({ pos: 0, out: base, more: true }, {
         while: s => s.more,
         next: s => {
-            const hit = findBytes([hay, s.pos, sep])
+            const hit = findBytes(hay, s.pos, sep)
 
             if (hit.is_null) {
                 s.out = s.out.appendAssumeCapacity(
@@ -40,7 +36,7 @@ function countMatches(hay: u8[], sep: u8[]): u64 {
     return loop({ pos: 0, count: 0, more: true }, {
         while: s => s.more,
         next: s => {
-            const hit = findBytes([hay, s.pos, sep])
+            const hit = findBytes(hay, s.pos, sep)
 
             if (hit.is_null) {
                 s.more = false

@@ -1,0 +1,75 @@
+import {
+    bit_concurrency_unavailable,
+    bit_index_out_of_bounds,
+    bit_invalid_utf8_boundary,
+    bit_locked_memory_limit_exceeded,
+    bit_out_of_memory,
+    bit_overflow,
+    bit_precondition_failed,
+    bit_system_resources,
+    bit_table_full,
+    bit_thread_quota_exceeded,
+    bit_unexpected,
+    bit_walk_depth_exceeded,
+    concurrency_unavailable,
+    index_out_of_bounds,
+    invalid_utf8_boundary,
+    locked_memory_limit_exceeded,
+    out_of_memory,
+    overflow,
+    precondition_failed,
+    system_resources,
+    table_full,
+    thread_quota_exceeded,
+    unexpected,
+    walk_depth_exceeded
+} from "../const"
+
+export const all_known_mask: u64 = (
+    - bit_concurrency_unavailable
+    - bit_or bit_index_out_of_bounds
+    - bit_or bit_invalid_utf8_boundary
+    - bit_or bit_locked_memory_limit_exceeded
+    - bit_or bit_out_of_memory
+    - bit_or bit_overflow
+    - bit_or bit_precondition_failed
+    - bit_or bit_system_resources
+    - bit_or bit_table_full
+    - bit_or bit_thread_quota_exceeded
+    - bit_or bit_unexpected
+    - bit_or bit_walk_depth_exceeded
+)
+
+export const ordered_error_bits: u64[] = [
+    bit_concurrency_unavailable,
+    bit_index_out_of_bounds,
+    bit_invalid_utf8_boundary,
+    bit_locked_memory_limit_exceeded,
+    bit_out_of_memory,
+    bit_overflow,
+    bit_precondition_failed,
+    bit_system_resources,
+    bit_table_full,
+    bit_thread_quota_exceeded,
+    bit_unexpected,
+    bit_walk_depth_exceeded
+]
+
+export const ordered_error_names: string[] = [
+    concurrency_unavailable,
+    index_out_of_bounds,
+    invalid_utf8_boundary,
+    locked_memory_limit_exceeded,
+    out_of_memory,
+    overflow,
+    precondition_failed,
+    system_resources,
+    table_full,
+    thread_quota_exceeded,
+    unexpected,
+    walk_depth_exceeded
+]
+
+export default function countBitErrors(bits: u64): u64 {
+    return (bits & all_known_mask).ones_count
+}

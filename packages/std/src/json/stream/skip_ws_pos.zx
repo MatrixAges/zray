@@ -1,12 +1,6 @@
 import { isWhitespace } from "../value"
 
-export type Input = [u8[], u64]
-
-export type Output = u64
-
-export default function skipWsPos(in: Input): Output {
-    const [raw, pos] = in
-
+export default function skipWsPos(raw: u8[], pos: u64): u64 {
     return loop(pos, {
         while: i => i < raw.length && isWhitespace(raw[i]),
         next: i => {

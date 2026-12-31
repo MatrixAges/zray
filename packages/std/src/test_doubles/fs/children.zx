@@ -3,13 +3,7 @@ import requireDir from "./require_dir"
 
 import type { FileSystem } from "./model"
 
-export type Input = [FileSystem, string]
-
-export type Output = string[]
-
-export default function (in: Input): Output {
-    const [fs, path] = in
-
+export default function children(fs: FileSystem, path: string): string[] {
     requireDir(fs, path)
 
     const offset = path == "/" ? 1 : path.length + 1

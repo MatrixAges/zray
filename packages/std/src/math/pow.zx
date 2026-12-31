@@ -39,25 +39,16 @@ import sqrt from "./sqrt"
 
 import type { DoubleDouble, PowContext } from "./model"
 
-export type Input = [f64, f64]
-
-export type Output = f64
-
-// IEEE-754 / FDLIBM e_pow.c double-precision power function.
-export default function pow(in: Input): Output {
-    const x = in[0]
-    const y = in[1]
+export default function pow(x: f64, y: f64): f64 {
     const xb = x.bits
     const yb = y.bits
     const axb = xb & abs_mask
     const ayb = yb & abs_mask
 
-    // pow(x, +/-0) == 1 even for NaN or Inf x.
     if (ayb.is_zero) {
         return 1.0
     }
 
-    // pow(1, y) == 1 even for NaN or Inf y.
     if (xb == one_bits) {
         return 1.0
     }
@@ -136,7 +127,6 @@ export default function pow(in: Input): Output {
 
     const ax = floats.fromBits(axb)
 
-    // |y| > 2^64 always overflows or underflows for any finite ax != 1.
     if (ayb > 0x43f0000000000000) {
         return extremePower(ax, y_neg, negative_result)
     }
@@ -227,7 +217,7 @@ function computePow(ctx: PowContext): f64 {
 
     const c_e = x_exp - t_e * poly
     const y_e = 1.0 + (w + (w_lo + (x_exp * c_e) / (2.0 - c_e)))
-    const scaled = scalePow2([y_e, k])
+    const scaled = scalePow2(y_e, k)
 
     return ctx.negative_result ? -scaled : scaled
 }
@@ -244,7 +234,6 @@ function normalizeBase(ax: f64): { ax_m: f64, n: i64 } {
     const mant_bits = (sb & frac_mask) | one_bits
     const frac_top = (sb >> 32) & 0x000fffff
 
-    // Reduce into [sqrt(3)/2, sqrt(3)] for tight log2 polynomial convergence.
     if (frac_top > 0x000bb67a) {
         return { ax_m: floats.fromBits(mant_bits) * 0.5, n: n0 + 1 }
     }

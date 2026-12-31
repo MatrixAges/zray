@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import {
     slot_free,
     initial_capacity,
@@ -30,23 +28,14 @@ export default function (in: Input): Output {
         return: state => state.value
     })
 
-    const states = bytes.repeat(capacity, slot_free)
-    const empty_keys: u64[] = []
-    const empty_values: u32[] = []
-    const zero_key: u64 = 0
-    const zero_value: u32 = 0
+    const states: u8[] = Array.filled(capacity, slot_free)
+    const keys: u64[] = Array.filled(capacity, 0)
+    const values: u32[] = Array.filled(capacity, 0)
 
-    return loop({ keys: empty_keys, values: empty_values }, {
-        while: state => state.keys.length < capacity,
-        next: state => {
-            state.keys = state.keys.push(zero_key).value
-            state.values = state.values.push(zero_value).value
-        },
-        return: state => ({
-            count: 0,
-            states,
-            keys: state.keys,
-            values: state.values
-        })
-    })
+    return {
+        count: 0,
+        states,
+        keys,
+        values
+    }
 }

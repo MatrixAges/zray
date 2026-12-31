@@ -3,13 +3,11 @@ import requireDir from "./require_dir"
 
 import type { FileSystem } from "./model"
 
-export type Input = [FileSystem, string, bool]
-
-export type Output = FileSystem
-
-export default function (in: Input): Output {
-    const [fs, path, recursive] = in
-
+export default function ensureDirs(
+    fs: FileSystem,
+    path: string,
+    recursive: bool
+): FileSystem {
     if (path == "/" || fs.dirs.has(path)) {
         return fs
     }

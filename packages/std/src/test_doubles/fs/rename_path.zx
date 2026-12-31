@@ -9,13 +9,7 @@ import resolve from "./resolve"
 
 import type { FileSystem } from "./model"
 
-export type Input = [FileSystem, string, string]
-
-export type Output = FileSystem
-
-export default function (in: Input): Output {
-    const [fs, from, to] = in
-
+export default function renamePath(fs: FileSystem, from: string, to: string): FileSystem {
     const source = resolve(fs, from, false)
     const dest = resolve(fs, to, false)
 

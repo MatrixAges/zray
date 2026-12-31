@@ -1,4 +1,4 @@
-import { row } from "../../type_table"
+import { iterNames, row } from "../../type_table"
 import add from "../add"
 
 import type { Tables } from "../../type_table"
@@ -9,20 +9,9 @@ export type Output = string[]
 
 export default function (in: Input): Output {
     const task = row({ tables: in.tables, id: in.type_id })
-    const errors = row({ tables: in.tables, id: task.second })
 
-    const table = errors.delta ? in.tables.delta : in.tables.base
-
-    return loop({ names: in.names, index: 0 }, {
-        while: current => current.index < errors.second,
-        next: current => {
-            current.names = add({
-                names: current.names,
-                name: table.names[errors.first + current.index]
-            })
-
-            current.index += 1
-        },
-        return: current => current.names
-    })
+    return iterNames(in.tables, task.second).reduce(
+        (names, name) => add({ names, name }),
+        in.names
+    )
 }

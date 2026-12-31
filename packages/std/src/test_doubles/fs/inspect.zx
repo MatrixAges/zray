@@ -3,13 +3,7 @@ import { Kind } from "std:fs"
 import type { Stat } from "std:fs"
 import type { FileSystem } from "./model"
 
-export type Input = [FileSystem, string]
-
-export type Output = Stat
-
-export default function (in: Input): Output {
-    const [fs, path] = in
-
+export default function inspect(fs: FileSystem, path: string): Stat {
     const data = fs.files.get(path)
     const target = fs.symlinks.get(path)
     const directory = path == "/" || fs.dirs.has(path)

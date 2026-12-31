@@ -4,13 +4,7 @@ import stringHits8 from "./string_hits8"
 
 import type { StopHit } from "./model"
 
-export type Input = [u8[], u64]
-
-export type Output = StopHit
-
-export default function streamStopAt(in: Input): Output {
-    const [raw, start] = in
-
+export default function streamStopAt(raw: u8[], start: u64): StopHit {
     const head_8 = start + 8 <= raw.length
 
     const head_hits: u64 = match head_8 {

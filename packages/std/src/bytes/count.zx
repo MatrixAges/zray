@@ -1,12 +1,6 @@
 import simd from "std:simd"
 
-export type Input = [u8[], u8]
-
-export type Output = u64
-
-export default function count(in: Input): Output {
-    const haystack = in[0]
-    const needle = in[1]
+export default function count(haystack: u8[], needle: u8): u64 {
     const target: Vec<u8, 16> = Vec.splat(needle)
     const one: Vec<u8, 16> = Vec.splat(1)
     const zero: Vec<u8, 16> = Vec.splat(0)

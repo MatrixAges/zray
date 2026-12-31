@@ -23,7 +23,6 @@ export type Input = f64
 
 export type Output = f64
 
-// FDLIBM e_exp.c double-precision natural exponential.
 export default function exp(in: Input): Output {
     const bits = in.bits
     const mag = bits & abs_mask
@@ -40,7 +39,6 @@ export default function exp(in: Input): Output {
         return 0.0
     }
 
-    // |x| < 2^-28: exp(x) == 1 + x in IEEE-754 f64.
     if (mag < 0x3e30000000000000) {
         return 1.0 + in
     }
@@ -62,5 +60,5 @@ export default function exp(in: Input): Output {
     const c = r - t * poly
     const y = 1.0 - ((lo - (r * c) / (2.0 - c)) - hi)
 
-    return scalePow2([y, k])
+    return scalePow2(y, k)
 }

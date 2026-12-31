@@ -2,13 +2,7 @@ import lookupFile from "./lookup_file"
 
 import type { FileSystem } from "./model"
 
-export type Input = [FileSystem, string, u64]
-
-export type Output = u8[]
-
-export default function (in: Input): Output {
-    const [fs, path, limit] = in
-
+export default function readLimited(fs: FileSystem, path: string, limit: u64): u8[] {
     const data = lookupFile(fs, path)
 
     if (data.is_null) {

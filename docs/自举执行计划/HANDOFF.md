@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-721.md](waves/wave-721.md)：完成 **`[x] GS-1`** 外围包瘦身试点（在 `packages/cli/build/` 最小化挂载 `kit/{deque,lru}`，将 `build/lru/manifest.zx` 收编至 `kit/lru` `LruCache`、`package/workspace/collection/` 待办栈收编至 `kit/deque` `Deque<string>`、合并 `native_sources/collect/` 四数组队列与双入队模块，并将 3 处手写归并/`O(N^2)` 插入排序简化为内建 `.sort().value`；同步将 `pkgs` 20 个、`lint` 8 个、`cli` 75 个共 **103 个** `2..3` 参元组叶模块简化为具名直接参数函数；`packages/` 物理删除 **3 个**冗余文件、净减 **680 行**，7 清单 `unref == 0`，`smoke_stage1` **`12.05 s / 273 MB / 15.87 MB (+0 B) PASS`**，`cli` 全量单测与 10 组集成套件全绿）。
+- [wave-722.md](waves/wave-722.md)：完成 **`[x] GS-2`** 标准库内部子模块与核心表瘦身（在 `packages/std/src/` 简化 `107` 个 `0..3` 参/零参内部子模块、将 7 个 IDNA 表收敛为 `export const data: string` 并简化 `initScratch()`/`emptyStream()`；在 `packages/core/src/` 简化 5 个 `0..2` 参/零参模块、提炼 `KeyIndex<K>` 统一 `u32`/`u64` 键索引、将 9 处扩容循环收敛为 `Array.filled`，并落地 `type_table.iterNames` 与 `error_effects/bits.iterBitErrors` 两处跨目录 `Seq<string>` Barrel 零分配流式规约；跨 `163` 个 `.zx` 文件净减 **664 行**，7 清单 `unref == 0`，`smoke_stage1` **`12.09 s / 274 MB / 15.85 MB (-16,416 B) PASS`**，42 项 `BT-18` 与标准库/核心表全绿，登记 `DX-128..130`）。
 
 ## Next Queue
 
-1. **`GS-2` 标准库内部子模块与核心表辅助瘦身：`packages/{std,core}` 拆包壳清理、纯多态搬运合并与 `Seq<T>` Barrel 流式化（`plan-722.md`，2 轨严格互斥并发）**：轨 A（`--owns`: `packages/std/src/`）保持 `std:*` 对外公开签名与平台无关契约 100% 兼容，简化内部私有子模块元组/零参拆包壳并合并纯多态切片搬运辅助；轨 B（`--owns`: `packages/core/src/`）合并通用表/列表纯多态重复辅助并将适合的跨子目录单消费列表生产者升级为经 `index.zx` Barrel 导出的零分配 `Seq<T>`，验证单测、`CountingAllocator` 与 `BT-18` 基准零退化。
-2. **`GS-3..4` → `DX-93, DX-96..103, DX-105, DX-107..110, DX-112, DX-124..126` → `AR-1..3, AR-8, AR-24, AR-28` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。
+1. **`DX-130` + `DX-128` + `DX-129` + `DX-93` 编译器增量单态化与前端/格式化缺陷收口（`plan-723.md`，前置解锁 `GS-3` 在 `compiler`/`genz` 零内存膨胀使用泛型函数）**：按 `AR-31` 先消除 `main.pkg.yaml` 引入泛型函数时 `monomorphize/compact.zx` 整表深拷贝与二次全量校验的 `+985 MB` RSS 尖峰（`DX-130`），同步修复 `*.state.zx` 导入 `.zxcir` 类型（`DX-128`）、多分支 `yield` `Seq.reduce` 累加器串接（`DX-129`）与 `while ((` 条件列表折叠（`DX-93`）。
+2. **`GS-3..4` → `DX-96..103, DX-105, DX-107..110, DX-112, DX-124..126` → `AR-1..3, AR-8, AR-24, AR-28` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

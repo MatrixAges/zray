@@ -25,7 +25,7 @@ export type Output = BitWriter
 export default function compressLevel1(in: Input): Output {
     const init_head = Array.filled(hash_size, none_u32)
     const init_seqs: u32[] = Array.withCapacity(seq_buf_cap)
-    const init_scratch = initScratch({})
+    const init_scratch = initScratch()
     const can_rebase = in.src.length >= rebase_limit
     const win32 = window_size.try_u32.or_zero
 

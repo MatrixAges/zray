@@ -4,13 +4,7 @@ import parent from "./parent"
 
 import type { FileSystem } from "./model"
 
-export type Input = [FileSystem, string, bool]
-
-export type Output = string
-
-export default function (in: Input): Output {
-    const [fs, path, follow] = in
-
+export default function resolvePath(fs: FileSystem, path: string, follow: bool): string {
     if (path.bytes.includes('\0')) {
         throw error.InvalidPath
     }

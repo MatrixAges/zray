@@ -1,13 +1,5 @@
 import findBytes from "./find_bytes"
 
-export type Input = [string, string]
-
-export type Output = u64?
-
-export default function indexOf(in: Input): Output {
-    return findBytes([
-        in[0].bytes,
-        0,
-        in[1].bytes
-    ])
+export default function indexOf(value: string, needle: string): u64? {
+    return findBytes(value.bytes, 0, needle.bytes)
 }

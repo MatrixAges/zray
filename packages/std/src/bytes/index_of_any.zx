@@ -2,10 +2,6 @@ import simd from "std:simd"
 
 import indexOfScalar from "./index_of_scalar"
 
-export type Input = [u8[], u64, u8[]]
-
-export type Output = u64?
-
 export type SmallNeedles = {
     n0: Vec<u8, 16>,
     n1: Vec<u8, 16>,
@@ -22,21 +18,13 @@ export type ByteSetCtx = {
     bit_pos_lut: Vec<u8, 16>
 }
 
-export default function indexOfAny(in: Input): Output {
-    const haystack = in[0]
-    const start = in[1]
-    const needles = in[2]
-
+export default function indexOfAny(haystack: u8[], start: u64, needles: u8[]): u64? {
     if (start >= haystack.length || needles.is_empty) {
         return null
     }
 
     if (needles.is_single) {
-        return indexOfScalar([
-            haystack,
-            start,
-            needles[0]
-        ])
+        return indexOfScalar(haystack, start, needles[0])
     }
 
     if (needles.length <= 4) {

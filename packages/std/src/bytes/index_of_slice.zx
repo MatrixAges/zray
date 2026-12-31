@@ -3,17 +3,9 @@ import simd from "std:simd"
 import equals from "./equals"
 import indexOfScalar from "./index_of_scalar"
 
-export type Input = [u8[], u64, u8[]]
-
-export type Output = u64?
-
 export type CandidateSpan = { base: u64, limit: u64, initial_bits: u64 }
 
-export default function indexOfSlice(in: Input): Output {
-    const haystack = in[0]
-    const start = in[1]
-    const needle = in[2]
-
+export default function indexOfSlice(haystack: u8[], start: u64, needle: u8[]): u64? {
     if (start > haystack.length) {
         return null
     }
@@ -27,11 +19,7 @@ export default function indexOfSlice(in: Input): Output {
     }
 
     if (needle.is_single) {
-        return indexOfScalar([
-            haystack,
-            start,
-            needle[0]
-        ])
+        return indexOfScalar(haystack, start, needle[0])
     }
 
     if (needle.length == 2) {
@@ -142,7 +130,7 @@ export default function indexOfSlice(in: Input): Output {
             const last_ok = haystack[s.pos + off_last] == needle[off_last]
 
             if (first_ok && last_ok) {
-                if (equals([haystack.slice(s.pos, s.pos + needle.length), needle])) {
+                if (equals(haystack.slice(s.pos, s.pos + needle.length), needle)) {
                     s.found = s.pos
                 }
             }
@@ -159,7 +147,7 @@ function checkCandidates(haystack: u8[], needle: u8[], span: CandidateSpan): u64
         next: w => {
             const cand = span.base + w.bits.trailing_zeros
 
-            if (equals([haystack.slice(cand, cand + needle.length), needle])) {
+            if (equals(haystack.slice(cand, cand + needle.length), needle)) {
                 w.at = cand
             }
 

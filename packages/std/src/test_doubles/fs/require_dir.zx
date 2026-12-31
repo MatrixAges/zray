@@ -1,12 +1,6 @@
 import type { FileSystem } from "./model"
 
-export type Input = [FileSystem, string]
-
-export type Output = void
-
-export default function (in: Input): Output {
-    const [fs, path] = in
-
+export default function requireDir(fs: FileSystem, path: string): void {
     if (path == "/" || fs.dirs.has(path)) {
         return
     }

@@ -2,11 +2,7 @@ import { useRequest } from "std:sys/context"
 
 import type { Header } from "./model"
 
-export type Input = void
-
-export type Output = Header[]
-
-export default function headers(in: Input): Output {
+export default function headers(): Header[] {
     const req = useRequest()
     const raw = req.requestHeaders()
     const init: Header[] = Array.withCapacity(raw.length)

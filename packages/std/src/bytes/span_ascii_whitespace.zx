@@ -1,15 +1,8 @@
 import simd from "std:simd"
 
-export type Input = [u8[], u64]
-
-export type Output = u64
-
 export type WhitespaceVecs = { space: Vec<u8, 16>, tab: Vec<u8, 16>, cr: Vec<u8, 16> }
 
-export default function spanAsciiWhitespace(in: Input): Output {
-    const haystack = in[0]
-    const start = in[1]
-
+export default function spanAsciiWhitespace(haystack: u8[], start: u64): u64 {
     if (start >= haystack.length) {
         return haystack.length
     }

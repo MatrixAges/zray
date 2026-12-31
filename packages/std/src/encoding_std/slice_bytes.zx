@@ -1,11 +1,5 @@
-export type Input = [string, u64, u64]
-
-export type Output = string
-
-export default function sliceBytes(in: Input): Output {
-    const bytes = in[0].bytes
-    const start = in[1]
-    const end = in[2]
+export default function sliceBytes(source: string, start: u64, end: u64): string {
+    const bytes = source.bytes
 
     if (start > end || end > bytes.length) {
         throw error.InvalidRange

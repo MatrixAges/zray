@@ -23,15 +23,7 @@ export default function (in: Input): Output {
         return: state => state.value
     })
 
-    const empty_buckets: u32[] = []
-
-    const buckets = loop({ values: empty_buckets }, {
-        while: state => state.values.length < capacity,
-        next: state => {
-            state.values = state.values.push(max_u32).value
-        },
-        return: state => state.values
-    })
+    const buckets: u32[] = Array.filled(capacity, max_u32)
 
     return { arena: [], offsets: [0], buckets }
 }

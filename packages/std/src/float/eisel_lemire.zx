@@ -3,21 +3,13 @@ import integer from "std:integer"
 
 import eiselLemireSlow from "./eisel_lemire_slow"
 
-export type Input = [u64, u64, u64]
-
-export type Output = f64?
-
-export default function eiselLemire(in: Input): Output {
-    const mantissa_in = in[0]
-    const q = in[1]
-    const sign_bit = in[2]
-
+export default function eiselLemire(mantissa_in: u64, q: u64, sign_bit: u64): f64? {
     if (mantissa_in.is_zero || q > 650) {
         return null
     }
 
     if (q < 262 || q >= 393) {
-        return eiselLemireSlow([mantissa_in, q, sign_bit])
+        return eiselLemireSlow(mantissa_in, q, sign_bit)
     }
 
     const lz: u64 = mantissa_in.leading_zeros
@@ -25,7 +17,7 @@ export default function eiselLemire(in: Input): Output {
     const p1 = integer.mulWide64(shifted_in, power_of_five_128[q * 2])
 
     if ((p1.hi & 511) == 511) {
-        return eiselLemireSlow([mantissa_in, q, sign_bit])
+        return eiselLemireSlow(mantissa_in, q, sign_bit)
     }
 
     const upperbit = p1.hi >> 63

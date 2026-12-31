@@ -4,13 +4,10 @@ import utf from "std:utf"
 import { parseEscape } from "../string"
 import skipWsPos from "./skip_ws_pos"
 
-export type Input = [u8[], u64]
-
-export type Output = { start: u64, end: u64, escaped: bool }
-
-export default function scanString(in: Input): Output {
-    const [raw, offset] = in
-
+export default function scanString(
+    raw: u8[],
+    offset: u64
+): { start: u64, end: u64, escaped: bool } {
     const quoted = offset < raw.length && raw[offset] == '"'
     const pos = quoted ? offset : skipWsPos(raw, offset)
 

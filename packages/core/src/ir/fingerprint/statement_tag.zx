@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import { StatementKind } from "core/control_table/model"
 
 import {
@@ -22,13 +21,10 @@ import {
     statement_mut_bind
 } from "./const"
 
-export type Input = [StatementKind, bool]
-
-export type Output = { word: u64, text?: u8[] }
-
-export default function (in: Input): Output {
-    const [kind, symbolic] = in
-
+export default function statementTag(
+    kind: StatementKind,
+    symbolic: bool
+): { word: u64, text?: u8[] } {
     if (symbolic) {
         const tag = match kind {
             StatementKind.Evaluate => evaluate_tag,

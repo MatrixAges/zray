@@ -1,14 +1,13 @@
 import findBytes from "./find_bytes"
 
-export type Input = [string, string, string]
-
-export type Output = string
-
-export default function replaceAll(in: Input): Output {
-    const value = in[0]
+export default function replaceAll(
+    value: string,
+    pattern: string,
+    replacement: string
+): string {
     const hay = value.bytes
-    const pat = in[1].bytes
-    const rep = in[2].bytes
+    const pat = pattern.bytes
+    const rep = replacement.bytes
 
     if (pat.length.is_zero) {
         throw error.EmptyPattern
@@ -34,7 +33,7 @@ export default function replaceAll(in: Input): Output {
     const done = loop({ pos: 0, out: base, more: true }, {
         while: s => s.more,
         next: s => {
-            const hit = findBytes([hay, s.pos, pat])
+            const hit = findBytes(hay, s.pos, pat)
 
             if (hit.is_null) {
                 s.out = s.out.appendSliceAssumeCapacity(hay.slice(s.pos, hay.length))
@@ -56,7 +55,7 @@ function countMatches(hay: u8[], pat: u8[]): u64 {
     return loop({ pos: 0, count: 0, more: true }, {
         while: s => s.more,
         next: s => {
-            const hit = findBytes([hay, s.pos, pat])
+            const hit = findBytes(hay, s.pos, pat)
 
             if (hit.is_null) {
                 s.more = false

@@ -17,15 +17,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const empty: u32?[] = []
-
-    const buckets = loop({ values: empty }, {
-        while: state => state.values.length < capacity,
-        next: state => {
-            state.values = state.values.push(null).value
-        },
-        return: state => state.values
-    })
+    const buckets: u32?[] = Array.filled(capacity, null)
 
     return loop({ index: { ...in.index, buckets }, position: 0 }, {
         while: state => state.position < in.index.keys.length,

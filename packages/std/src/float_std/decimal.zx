@@ -19,9 +19,8 @@ export type Input = {
 
 export type Output = BiasedFp
 
-// Exact port of Nigel Tao's "Simple Decimal Conversion" (Zig Decimal.zig + convert_slow.zig).
 export default function convertSlow(in: Input): Output {
-    const d0 = parseDecimal([in.raw, in.body_start])
+    const d0 = parseDecimal(in.raw, in.body_start)
 
     if (d0.num_digits.is_zero || d0.decimal_point < -324) {
         return { f: 0, e: 0 }
@@ -198,7 +197,7 @@ function leftShift(d: DecimalState, shift: u64): DecimalState {
 
     const raw_len = d.num_digits + num_new
     const capped_len = raw_len > max_digits ? max_digits : raw_len
-    const trimmed_len = trimLen([pass2.digits, capped_len])
+    const trimmed_len = trimLen(pass2.digits, capped_len)
 
     const num_new_i: i64 = num_new.try_u32.or_zero
 
@@ -292,7 +291,7 @@ function rightShift(d: DecimalState, shift: u64): DecimalState {
         return: s => s
     })
 
-    const trimmed_len = trimLen([tail_pass.digits, tail_pass.write_idx])
+    const trimmed_len = trimLen(tail_pass.digits, tail_pass.write_idx)
 
     return {
         digits: tail_pass.digits,

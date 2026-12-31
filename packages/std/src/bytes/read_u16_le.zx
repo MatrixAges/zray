@@ -1,11 +1,4 @@
-export type Input = [u8[], u64]
-
-export type Output = u16
-
-export default function readU16Le(in: Input): Output {
-    const src = in[0]
-    const offset = in[1]
-
+export default function readU16Le(src: u8[], offset: u64): u16 {
     if (offset > src.length || src.length - offset < 2) {
         throw error.IndexOutOfBounds
     }

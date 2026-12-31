@@ -4,13 +4,7 @@ import parent from "./parent"
 
 import type { FileSystem } from "./model"
 
-export type Input = [FileSystem, string, string]
-
-export type Output = FileSystem
-
-export default function (in: Input): Output {
-    const [fs, source, dest] = in
-
+export default function move(fs: FileSystem, source: string, dest: string): FileSystem {
     const prefix = `${source}/`
     const now = fs.clock_ms + 1
     const times = fs.mtimes.set(parent(source), now).value

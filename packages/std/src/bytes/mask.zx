@@ -1,12 +1,6 @@
 import simd from "std:simd"
 
-export type Input = [u8[], u8]
-
-export type Output = u8[]
-
-export default function mask(in: Input): Output {
-    const value = in[0]
-    const bits = in[1]
+export default function mask(value: u8[], bits: u8): u8[] {
     const out: u8[] = Array.withCapacity(value.length)
     const mask_vec: Vec<u8, 16> = Vec.splat(bits)
 

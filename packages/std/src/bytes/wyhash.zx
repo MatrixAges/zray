@@ -1,19 +1,12 @@
-export type Input = [u64, u8[]]
-
-export type Output = u64
-
 export type Wide128 = { lo: u64, hi: u64 }
 
 export type Prepared = { a: u64, b: u64, state: u64 }
 
 export type WideCursor = { index: u64, state: u64 }
 
-// Exact port of packages/std/src/bytes/fast.zig Wyhash.hash.
-export default function wyhash(in: Input): Output {
+export default function wyhash(seed: u64, bytes: u8[]): u64 {
     const secret_0: u64 = 0xa0761d6478bd642f
     const secret_1: u64 = 0xe7037ed1a0b428db
-    const seed = in[0]
-    const bytes = in[1]
     const len = bytes.length
     const init_state = seed ^ mix(seed ^ secret_0, secret_1)
 

@@ -1,17 +1,10 @@
 import simd from "std:simd"
 
-export type Input = [u8[], u64, u8[]]
-
-export type Output = u64?
-
 export type Block = Vec<u8, 16>
 
 export type CandidateCheck = { base: u64, mask: u64 }
 
-export default function findBytes(in: Input): Output {
-    const hay = in[0]
-    const start = in[1]
-    const needle = in[2]
+export default function findBytes(hay: u8[], start: u64, needle: u8[]): u64? {
     const nlen = needle.length
     const none: u64? = null
 

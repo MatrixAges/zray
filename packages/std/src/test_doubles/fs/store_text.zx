@@ -5,13 +5,11 @@ import resolve from "./resolve"
 
 import type { FileSystem } from "./model"
 
-export type Input = [FileSystem, string, string]
-
-export type Output = FileSystem
-
-export default function (in: Input): Output {
-    const [fs, input, text] = in
-
+export default function storeText(
+    fs: FileSystem,
+    input: string,
+    text: string
+): FileSystem {
     if (input.bytes.includes('\0')) {
         throw error.InvalidPath
     }
