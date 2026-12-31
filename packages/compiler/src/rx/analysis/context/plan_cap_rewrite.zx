@@ -59,13 +59,15 @@ export default function (in: Input): Output {
         scope_saves: empty_saves,
         ref_scope_saves: empty_ref_saves,
         cur_parallel_depth: 0,
-        clones: empty_clones,
+        memo: {
+            clones: empty_clones,
+            memo_fn: empty_u,
+            memo_sig: empty_s,
+            memo_res: empty_u
+        },
         rewrites: empty_rewrites,
         binding_events: empty_events,
-        pctx_providers: empty_pctx,
-        memo_fn: empty_u,
-        memo_sig: empty_s,
-        memo_res: empty_u
+        pctx_providers: empty_pctx
     }
 
     const scan = loop(init_state, {
@@ -77,8 +79,21 @@ export default function (in: Input): Output {
 
             if (top.is_not_null) {
                 if (top.next_idx >= top.end_idx) {
-                    st.active = copy(st.active.slice(0, top.saved_providers))
-                    st.active_refs = copy(st.active_refs.slice(0, top.saved_refs))
+                    st.active = loop({ arr: st.active }, {
+                        while: c => c.arr.length > top.saved_providers,
+                        next: c => {
+                            c.arr = c.arr.pop().value
+                        },
+                        return: c => c.arr
+                    })
+
+                    st.active_refs = loop({ arr: st.active_refs }, {
+                        while: c => c.arr.length > top.saved_refs,
+                        next: c => {
+                            c.arr = c.arr.pop().value
+                        },
+                        return: c => c.arr
+                    })
                 } else {
                     const idx = top.next_idx
                     const kind = in.kinds[idx]
@@ -103,7 +118,7 @@ export default function (in: Input): Output {
 
     const clones: CapClone[] = match {
         scan.ok => buildCapClones({
-            specs: scan.clones,
+            specs: scan.memo.clones,
             stores: in.fn_stores,
             bodies: in.fn_expressions,
             controls: in.fn_controls
@@ -173,7 +188,6 @@ function stepCapItem(mut st: CapScanState, src: Input, target: CapStepTarget): v
             pushSelectionCases(
                 mut st.frames,
                 {
-                    frames: [],
                     start: src.selection_case_starts[target.item],
                     count: src.selection_case_counts[target.item],
                     case_bodies: src.case_bodies,
@@ -201,13 +215,13 @@ function pushUnitFrame(
 }
 
 function pushSelectionCases(mut frames: CapFrame[], args: PushCapCasesArgs): void {
-    const tail = loop({ out: copy(args.frames), rem: args.count }, {
+    loop({ rem: args.count }, {
         while: c => c.rem.is_positive,
         next: c => {
             const idx = args.start + c.rem - 1
             const body = args.case_bodies[idx]
 
-            c.out = c.out.push({
+            frames = frames.push({
                 next_idx: body.first,
                 end_idx: body.first + body.count,
                 saved_providers: args.saved_providers,
@@ -215,9 +229,6 @@ function pushSelectionCases(mut frames: CapFrame[], args: PushCapCasesArgs): voi
                 parallel_depth: args.parallel_depth
             }).value
             c.rem -= 1
-        },
-        return: c => c.out
+        }
     })
-
-    frames = frames.concat(tail).value
 }

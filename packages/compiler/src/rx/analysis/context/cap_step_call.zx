@@ -31,8 +31,31 @@ export default function stepCapCall(
 
         st.scope_saves = rest_saves
         st.ref_scope_saves = rest_ref_saves
-        st.active = copy(st.active.slice(0, saved.or_zero))
-        st.active_refs = copy(st.active_refs.slice(0, saved_ref.or_zero))
+
+        const target_active = saved.or_zero
+        const target_refs = saved_ref.or_zero
+
+        const drop_active =
+            st.active.length > target_active ? st.active.length - target_active : 0
+
+        const drop_refs =
+            st.active_refs.length > target_refs ? st.active_refs.length - target_refs : 0
+
+        loop({ rem: drop_active }, {
+            while: c => c.rem.is_positive,
+            next: c => {
+                st.active = st.active.pop().value
+                c.rem -= 1
+            }
+        })
+
+        loop({ rem: drop_refs }, {
+            while: c => c.rem.is_positive,
+            next: c => {
+                st.active_refs = st.active_refs.pop().value
+                c.rem -= 1
+            }
+        })
 
         return
     }
@@ -66,16 +89,15 @@ export default function stepCapCall(
 
         const depth = integers.narrow(st.scope_saves.length)
 
-        const layer = specializeLayer({
-            src,
-            active: st.active,
-            pairs: res.pairs,
-            decl,
-            clones: st.clones,
-            memo_fn: st.memo_fn,
-            memo_sig: st.memo_sig,
-            memo_res: st.memo_res
-        })
+        const specialized_pairs = specializeLayer(
+            mut st.memo,
+            {
+                src,
+                active: st.active,
+                pairs: res.pairs,
+                decl
+            }
+        )
 
         if (scope == 1) {
             st.scope_saves = st.scope_saves.push(st.active.length).value
@@ -104,13 +126,8 @@ export default function stepCapCall(
 
         st.active = st.active.push({
             capability_norm: res.capability_norm,
-            pairs: layer.pairs
+            pairs: specialized_pairs
         }).value
-
-        st.clones = layer.clones
-        st.memo_fn = layer.memo_fn
-        st.memo_sig = layer.memo_sig
-        st.memo_res = layer.memo_res
 
         return
     }
@@ -188,39 +205,33 @@ export default function stepCapCall(
     const ref_new_paths = eff_refs.map(r => r.pctx_path).value
     const ref_site_tag = buildRefSiteTag(eff_refs)
 
-    const planned = planCapClones({
-        callee_fn_id: orig_id,
-        active: st.active,
-        base_fn_count: src.fn_externals.length,
-        fn_externals: src.fn_externals,
-        fn_callee_starts: src.fn_callee_starts,
-        fn_callee_counts: src.fn_callee_counts,
-        fn_callee_ids: src.fn_callee_ids,
-        fn_stores: src.fn_stores,
-        pctx_site_tag: no_str,
-        pctx_const: no_const,
-        pctx_rename: no_str,
-        pctx_call_idx: no_u32,
-        ref_site_tag,
-        ref_old_paths: eff_refs.is_not_empty ? ref_old_paths : null,
-        ref_new_paths: eff_refs.is_not_empty ? ref_new_paths : null,
-        clones: copy(st.clones),
-        memo_fn: copy(st.memo_fn),
-        memo_sig: copy(st.memo_sig),
-        memo_res: copy(st.memo_res)
-    })
+    const resolved_fn_id = planCapClones(
+        mut st.memo,
+        {
+            callee_fn_id: orig_id,
+            active: st.active,
+            base_fn_count: src.fn_externals.length,
+            fn_externals: src.fn_externals,
+            fn_callee_starts: src.fn_callee_starts,
+            fn_callee_counts: src.fn_callee_counts,
+            fn_callee_ids: src.fn_callee_ids,
+            fn_stores: src.fn_stores,
+            pctx_site_tag: no_str,
+            pctx_const: no_const,
+            pctx_rename: no_str,
+            pctx_call_idx: no_u32,
+            ref_site_tag,
+            ref_old_paths: eff_refs.is_not_empty ? ref_old_paths : null,
+            ref_new_paths: eff_refs.is_not_empty ? ref_new_paths : null
+        }
+    )
 
-    if (planned.resolved_fn_id != orig_id) {
+    if (resolved_fn_id != orig_id) {
         st.rewrites = st.rewrites.push({
             call_idx: item,
-            new_fn_id: planned.resolved_fn_id
+            new_fn_id: resolved_fn_id
         }).value
     }
-
-    st.clones = planned.clones
-    st.memo_fn = planned.memo_fn
-    st.memo_sig = planned.memo_sig
-    st.memo_res = planned.memo_res
 }
 
 function findDecl(decls: CapProviderDecl[], call_idx: u32): CapProviderDecl? {

@@ -109,6 +109,13 @@ export type CapFrame = {
     parallel_depth: u32
 }
 
+export type CloneMemo = {
+    clones: CloneSpec[],
+    memo_fn: u32[],
+    memo_sig: string[],
+    memo_res: u32[]
+}
+
 export type CapScanState = {
     ok: bool,
     error_call_idx: u32,
@@ -120,17 +127,13 @@ export type CapScanState = {
     scope_saves: u64[],
     ref_scope_saves: u64[],
     cur_parallel_depth: u32,
-    clones: CloneSpec[],
+    memo: CloneMemo,
     rewrites: CallRewrite[],
     binding_events: BindingEvent[],
-    pctx_providers: PctxProvider[],
-    memo_fn: u32[],
-    memo_sig: string[],
-    memo_res: u32[]
+    pctx_providers: PctxProvider[]
 }
 
 export type PushCapCasesArgs = {
-    frames: CapFrame[],
     start: u32,
     count: u32,
     case_bodies: Unit[],

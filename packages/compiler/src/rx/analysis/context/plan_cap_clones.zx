@@ -5,18 +5,13 @@ import effectivePairs from "./cap_effective_pairs"
 import postOrder from "./cap_post_order"
 
 import type { Stores } from "core/store_table/model"
-import type { ActiveProvider, CloneSpec, PctxConstArg } from "./cap_rewrite_model"
+import type { ActiveProvider, CloneMemo, PctxConstArg } from "./cap_rewrite_model"
 
-export type MapState = {
-    map_old: u32[],
-    map_new: u32[],
-    clones: CloneSpec[],
-    memo_fn: u32[],
-    memo_sig: string[],
-    memo_res: u32[]
-}
+export type IdMaps = { map_old: u32[], map_new: u32[] }
 
 export type StepArgs = {
+    fn_id: u32,
+    sig: string,
     base_fn_count: u64,
     fn_callee_starts: u32[],
     fn_callee_counts: u32[],
@@ -27,8 +22,7 @@ export type StepArgs = {
     pctx_rename?: string,
     pctx_call_idx?: u32,
     ref_old_paths?: string[],
-    ref_new_paths?: string[],
-    state: MapState
+    ref_new_paths?: string[]
 }
 
 export type Input = {
@@ -46,25 +40,13 @@ export type Input = {
     pctx_call_idx?: u32,
     ref_site_tag?: string,
     ref_old_paths?: string[],
-    ref_new_paths?: string[],
-    clones: CloneSpec[],
-    memo_fn: u32[],
-    memo_sig: string[],
-    memo_res: u32[]
+    ref_new_paths?: string[]
 }
 
-export type Output = {
-    resolved_fn_id: u32,
-    clones: CloneSpec[],
-    memo_fn: u32[],
-    memo_sig: string[],
-    memo_res: u32[]
-}
-
-export default function (in: Input): Output {
-    const eff = effectivePairs(in.active)
-    const has_pctx_tag = in.pctx_site_tag.is_not_null
-    const has_ref_tag = in.ref_site_tag.is_not_null
+export default function planCapClones(mut memo: CloneMemo, req: Input): u32 {
+    const eff = effectivePairs(req.active)
+    const has_pctx_tag = req.pctx_site_tag.is_not_null
+    const has_ref_tag = req.ref_site_tag.is_not_null
 
     const skip_all = (
         - eff.old_ids.is_empty
@@ -73,68 +55,54 @@ export default function (in: Input): Output {
     )
 
     if (skip_all) {
-        return {
-            resolved_fn_id: in.callee_fn_id,
-            clones: in.clones,
-            memo_fn: in.memo_fn,
-            memo_sig: in.memo_sig,
-            memo_res: in.memo_res
-        }
+        return req.callee_fn_id
     }
 
-    const with_pctx = joinTag(eff.sig, in.pctx_site_tag)
-    const sig = joinTag(with_pctx, in.ref_site_tag)
+    const with_pctx = joinTag(eff.sig, req.pctx_site_tag)
+    const sig = joinTag(with_pctx, req.ref_site_tag)
 
     const order = postOrder({
-        root_fn_id: in.callee_fn_id,
+        root_fn_id: req.callee_fn_id,
         stop_ids: eff.old_ids,
-        fn_externals: in.fn_externals,
-        fn_callee_starts: in.fn_callee_starts,
-        fn_callee_counts: in.fn_callee_counts,
-        fn_callee_ids: in.fn_callee_ids
+        fn_externals: req.fn_externals,
+        fn_callee_starts: req.fn_callee_starts,
+        fn_callee_counts: req.fn_callee_counts,
+        fn_callee_ids: req.fn_callee_ids
     })
 
     const finished = loop({
         pos: 0,
-        state: {
-            map_old: eff.old_ids,
-            map_new: eff.new_ids,
-            clones: in.clones,
-            memo_fn: in.memo_fn,
-            memo_sig: in.memo_sig,
-            memo_res: in.memo_res
-        }
+        maps: { map_old: eff.old_ids, map_new: eff.new_ids }
     }, {
         while: c => c.pos < order.length,
         next: c => {
-            c.state = stepFunction(order[c.pos], sig, {
-                base_fn_count: in.base_fn_count,
-                fn_callee_starts: in.fn_callee_starts,
-                fn_callee_counts: in.fn_callee_counts,
-                fn_callee_ids: in.fn_callee_ids,
-                fn_stores: in.fn_stores,
-                has_pctx_tag,
-                pctx_const: in.pctx_const,
-                pctx_rename: in.pctx_rename,
-                pctx_call_idx: in.pctx_call_idx,
-                ref_old_paths: in.ref_old_paths,
-                ref_new_paths: in.ref_new_paths,
-                state: c.state
-            })
+            stepFunction(
+                mut memo,
+                mut c.maps,
+                {
+                    fn_id: order[c.pos],
+                    sig,
+                    base_fn_count: req.base_fn_count,
+                    fn_callee_starts: req.fn_callee_starts,
+                    fn_callee_counts: req.fn_callee_counts,
+                    fn_callee_ids: req.fn_callee_ids,
+                    fn_stores: req.fn_stores,
+                    has_pctx_tag,
+                    pctx_const: req.pctx_const,
+                    pctx_rename: req.pctx_rename,
+                    pctx_call_idx: req.pctx_call_idx,
+                    ref_old_paths: req.ref_old_paths,
+                    ref_new_paths: req.ref_new_paths
+                }
+            )
             c.pos += 1
         },
-        return: c => c.state
+        return: c => c.maps
     })
 
-    const mapped = lookupMap(finished.map_old, finished.map_new, in.callee_fn_id)
+    const mapped = lookupMap(finished.map_old, finished.map_new, req.callee_fn_id)
 
-    return {
-        resolved_fn_id: mapped ?? in.callee_fn_id,
-        clones: finished.clones,
-        memo_fn: finished.memo_fn,
-        memo_sig: finished.memo_sig,
-        memo_res: finished.memo_res
-    }
+    return mapped ?? req.callee_fn_id
 }
 
 function joinTag(base: string, extra: string?): string {
@@ -165,14 +133,14 @@ function lookupMap(keys: u32[], vals: u32[], needle: u32): u32? {
     })
 }
 
-function lookupMemo(st: MapState, fn_id: u32, sig: string): u32? {
+function lookupMemo(memo: CloneMemo, fn_id: u32, sig: string): u32? {
     const none_u: u32? = null
 
     return loop({ pos: 0, found: none_u }, {
-        while: c => c.pos < st.memo_fn.length && c.found.is_null,
+        while: c => c.pos < memo.memo_fn.length && c.found.is_null,
         next: c => {
-            if (st.memo_fn[c.pos] == fn_id && st.memo_sig[c.pos] == sig) {
-                c.found = st.memo_res[c.pos]
+            if (memo.memo_fn[c.pos] == fn_id && memo.memo_sig[c.pos] == sig) {
+                c.found = memo.memo_res[c.pos]
             }
 
             c.pos += 1
@@ -181,19 +149,17 @@ function lookupMemo(st: MapState, fn_id: u32, sig: string): u32? {
     })
 }
 
-function stepFunction(fn_id: u32, sig: string, args: StepArgs): MapState {
-    const st = args.state
-    const memo_hit = lookupMemo(st, fn_id, sig)
+function stepFunction(mut memo: CloneMemo, mut maps: IdMaps, args: StepArgs): void {
+    const memo_hit = lookupMemo(memo, args.fn_id, args.sig)
 
     if (memo_hit.is_not_null) {
-        return {
-            ...st,
-            map_old: st.map_old.push(fn_id).value,
-            map_new: st.map_new.push(memo_hit).value
-        }
+        maps.map_old = maps.map_old.push(args.fn_id).value
+        maps.map_new = maps.map_new.push(memo_hit).value
+
+        return
     }
 
-    const fn_idx: u64 = fn_id
+    const fn_idx: u64 = args.fn_id
     const start = args.fn_callee_starts[fn_idx]
     const count = args.fn_callee_counts[fn_idx]
     const empty_u: u32[] = []
@@ -208,10 +174,10 @@ function stepFunction(fn_id: u32, sig: string, args: StepArgs): MapState {
         next: c => {
             const child = args.fn_callee_ids[start + c.pos]
 
-            if (child == fn_id) {
+            if (child == args.fn_id) {
                 c.has_self = true
             } else {
-                const mapped = lookupMap(st.map_old, st.map_new, child)
+                const mapped = lookupMap(maps.map_old, maps.map_new, child)
 
                 if (mapped.is_not_null) {
                     const dup = c.remap_old.some(item => item == child)
@@ -244,13 +210,13 @@ function stepFunction(fn_id: u32, sig: string, args: StepArgs): MapState {
     )
 
     if (skip_fn) {
-        return st
+        return
     }
 
-    const new_id: u32 = integers.narrow(args.base_fn_count + st.clones.length)
+    const new_id: u32 = integers.narrow(args.base_fn_count + memo.clones.length)
 
     const final_old = match {
-        remaps.has_self => remaps.remap_old.push(fn_id).value,
+        remaps.has_self => remaps.remap_old.push(args.fn_id).value,
         _ => remaps.remap_old
     }
 
@@ -264,22 +230,22 @@ function stepFunction(fn_id: u32, sig: string, args: StepArgs): MapState {
     const no_u32: u32? = null
     const no_strs: string[]? = null
 
-    return {
-        map_old: st.map_old.push(fn_id).value,
-        map_new: st.map_new.push(new_id).value,
-        clones: st.clones.push({
-            orig_fn_id: fn_id,
-            new_fn_id: new_id,
-            remap_old: final_old,
-            remap_new: final_new,
-            pctx_const: has_pctx ? args.pctx_const : no_const,
-            pctx_rename: has_pctx ? args.pctx_rename : no_str,
-            pctx_call_idx: has_pctx ? args.pctx_call_idx : no_u32,
-            ref_old_paths: has_ref ? args.ref_old_paths : no_strs,
-            ref_new_paths: has_ref ? args.ref_new_paths : no_strs
-        }).value,
-        memo_fn: st.memo_fn.push(fn_id).value,
-        memo_sig: st.memo_sig.push(sig).value,
-        memo_res: st.memo_res.push(new_id).value
-    }
+    maps.map_old = maps.map_old.push(args.fn_id).value
+    maps.map_new = maps.map_new.push(new_id).value
+
+    memo.clones = memo.clones.push({
+        orig_fn_id: args.fn_id,
+        new_fn_id: new_id,
+        remap_old: final_old,
+        remap_new: final_new,
+        pctx_const: has_pctx ? args.pctx_const : no_const,
+        pctx_rename: has_pctx ? args.pctx_rename : no_str,
+        pctx_call_idx: has_pctx ? args.pctx_call_idx : no_u32,
+        ref_old_paths: has_ref ? args.ref_old_paths : no_strs,
+        ref_new_paths: has_ref ? args.ref_new_paths : no_strs
+    }).value
+
+    memo.memo_fn = memo.memo_fn.push(args.fn_id).value
+    memo.memo_sig = memo.memo_sig.push(args.sig).value
+    memo.memo_res = memo.memo_res.push(new_id).value
 }

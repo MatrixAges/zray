@@ -32,10 +32,11 @@ export default function (in: Input): Output {
         while: current => current.index < current.source.files.length,
         next: current => {
             const index = current.index
-            const base: u8[][] = [
-                function_domain.bytes,
-                current.source.files[index].bytes
-            ]
+            const ext = current.source.functions.externals[index]
+            const raw_file = logicalFile(current.source, index, ext)
+            const clean_file = stripCacheOutputPrefix(raw_file)
+
+            const base: u8[][] = [function_domain.bytes, clean_file.bytes]
             const with_io = match {
                 current.capabilities.io[index] =>
                     base.push(io_marker.bytes).value,
@@ -46,7 +47,6 @@ export default function (in: Input): Output {
                     with_io.push(process_marker.bytes).value,
                 _ => with_io
             }
-            const ext = current.source.functions.externals[index]
             const fields = match {
                 ext.is_not_null => nativeFields({
                     source: current.source,
@@ -69,4 +69,66 @@ export default function (in: Input): Output {
             names: state.names
         })
     })
+}
+
+function logicalFile(source: Source, index: u64, ext: u32?): string {
+    if (ext.is_not_null) {
+        const ext_idx: u64 = ext
+        const mod_pos: u64 = source.functions.external.modules[ext_idx]
+
+        if (mod_pos < source.modules.specifiers.length) {
+            const mods = source.modules
+
+            return mods.identities[mod_pos] ?? mods.specifiers[mod_pos]
+        }
+    }
+
+    return source.files[index]
+}
+
+function stripCacheOutputPrefix(path: string): string {
+    const bytes = path.bytes
+
+    return loop({ pos: 0, found: 0, matched: false }, {
+        while: s => !s.matched && s.pos + 36 <= bytes.length,
+        next: s => {
+            const p = s.pos
+
+            const is_marker = (
+                - bytes[p] == '/'
+                - and bytes[p + 1] == 'o'
+                - and bytes[p + 2] == '/'
+                - and bytes[p + 35] == '/'
+            )
+
+            if (is_marker && hasLowerHex32(bytes.slice(p + 3, p + 35))) {
+                s.found = p + 36
+                s.matched = true
+            } else {
+                s.pos += 1
+            }
+        },
+        return: s => match {
+            s.matched => path.slice(s.found, path.length),
+            _ => path
+        }
+    })
+}
+
+function hasLowerHex32(seg: u8[]): bool {
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < seg.length,
+        next: s => {
+            s.ok = isLowerHex(seg[s.i])
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function isLowerHex(b: u8): bool {
+    const dec = b >= '0' && b <= '9'
+    const hex = b >= 'a' && b <= 'f'
+
+    return dec || hex
 }

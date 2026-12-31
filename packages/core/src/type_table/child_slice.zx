@@ -1,0 +1,20 @@
+import { Kind } from "./model"
+
+import type { Table } from "./model"
+
+export default function childSlice(
+    tbl: Table,
+    tag: Kind,
+    first: u32,
+    second: u32
+): u32[] {
+    const start: u64 = first
+    const end = start + second
+
+    return match tag {
+        Kind.Tuple => tbl.children.slice(start, end),
+        Kind.Object => tbl.field_types.slice(start, end),
+        Kind.TaggedUnion => tbl.field_types.slice(start, end),
+        _ => []
+    }
+}

@@ -219,26 +219,47 @@ function anyReachableUsesRef(
 }
 
 function typeContainsTarget(types: TypeTable, root_id: u32, needle_id: u32): bool {
-    const stack: u32[] = [root_id]
-    const seen: u32[] = []
+    if (root_id == needle_id) {
+        return true
+    }
 
-    return loop({ stack, seen, found: false }, {
-        while: c => !c.found && c.stack.is_not_empty,
+    const root_idx: u64 = root_id
+
+    if (root_idx >= types.kinds.length) {
+        return false
+    }
+
+    const stack_init: FixedArray<u32, 64> = FixedArray.filled(0)
+    const seen_init: FixedArray<u32, 64> = FixedArray.filled(0)
+    const empty_extra: u32[] = []
+
+    mut stack_view = stack_init
+
+    stack_view[0] = root_id
+
+    return loop({
+        stack: { buf: stack_init, len: 1, extra: empty_extra },
+        seen: { buf: seen_init, len: 0, extra: empty_extra },
+        found: false
+    }, {
+        while: c => !c.found && (c.stack.len.is_positive || c.stack.extra.is_not_empty),
         next: c => {
-            const [rest, cur] = c.stack.pop()
+            const cur = popBuf(mut c.stack)
 
-            c.stack = rest
+            if (cur == needle_id) {
+                c.found = true
+            } else {
+                const idx: u64 = cur
 
-            if (cur.is_not_null) {
-                if (cur == needle_id) {
-                    c.found = true
-                } else {
-                    const idx: u64 = cur
+                const unseen = (
+                    - idx < types.kinds.length
+                    - and !bufContains(c.seen.buf, c.seen.len, cur)
+                    - and !c.seen.extra.includes(cur)
+                )
 
-                    if (idx < types.kinds.length && !c.seen.includes(cur)) {
-                        c.seen = c.seen.push(cur).value
-                        c.stack = c.stack.concat(childrenOfType(types, cur)).value
-                    }
+                if (unseen) {
+                    pushBuf(mut c.seen, cur)
+                    pushChildren(mut c.stack, types, cur)
                 }
             }
         },
@@ -246,10 +267,15 @@ function typeContainsTarget(types: TypeTable, root_id: u32, needle_id: u32): boo
     })
 }
 
-function childrenOfType(types: TypeTable, tid: u32): u32[] {
-    const kind = types.kinds[tid]
-    const first: u64 = types.first[tid]
-    const second: u64 = types.second[tid]
+function pushChildren(
+    mut stack: { buf: FixedArray<u32, 64>, len: u64, extra: u32[] },
+    types: TypeTable,
+    tid: u32
+): void {
+    const idx: u64 = tid
+    const kind = types.kinds[idx]
+    const first: u64 = types.first[idx]
+    const second: u64 = types.second[idx]
 
     const is_unary = match kind {
         kind_optional => true,
@@ -264,23 +290,70 @@ function childrenOfType(types: TypeTable, tid: u32): u32[] {
     }
 
     if (is_unary) {
-        return [types.first[tid]]
+        pushBuf(mut stack, types.first[idx])
+
+        return
     }
 
     if (kind == kind_map) {
-        return [
-            types.first[tid],
-            types.second[tid]
-        ]
+        pushBuf(mut stack, types.first[idx])
+        pushBuf(mut stack, types.second[idx])
+
+        return
     }
 
-    if (kind == kind_tuple) {
-        return copy(types.children.slice(first, first + second))
+    const kids: u32[] = match kind {
+        kind_tuple => types.children.slice(first, first + second),
+        kind_object => types.field_types.slice(first, first + second),
+        kind_tagged_union => types.field_types.slice(first, first + second),
+        _ => []
     }
 
-    if (kind == kind_object || kind == kind_tagged_union) {
-        return copy(types.field_types.slice(first, first + second))
+    loop({ pos: 0 }, {
+        while: s => s.pos < kids.length,
+        next: s => {
+            pushBuf(mut stack, kids[s.pos])
+            s.pos += 1
+        }
+    })
+}
+
+function pushBuf(
+    mut s: { buf: FixedArray<u32, 64>, len: u64, extra: u32[] },
+    tid: u32
+): void {
+    if (s.len < 64) {
+        s.buf[s.len] = tid
+        s.len += 1
+    } else {
+        s.extra = s.extra.push(tid).value
+    }
+}
+
+function popBuf(mut s: { buf: FixedArray<u32, 64>, len: u64, extra: u32[] }): u32 {
+    if (s.extra.is_not_empty) {
+        const [rest, top] = s.extra.pop()
+
+        s.extra = rest
+
+        return top.or_zero
     }
 
-    return []
+    s.len -= 1
+
+    return s.buf[s.len]
+}
+
+function bufContains(buf: FixedArray<u32, 64>, len: u64, needle: u32): bool {
+    return loop({ pos: 0, found: false }, {
+        while: s => !s.found && s.pos < len,
+        next: s => {
+            if (buf[s.pos] == needle) {
+                s.found = true
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
 }

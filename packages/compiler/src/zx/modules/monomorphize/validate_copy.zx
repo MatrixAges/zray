@@ -1,12 +1,13 @@
 import decodeUnary from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
-import { isUnary, Kind, row } from "core/type_table"
+import { childSlice, isUnary, Kind, row } from "core/type_table"
 import { cursor_state_prefix } from "core/type_table/const"
 
 import emptyDiagnostic from "./empty_diagnostic"
 
 import type { Expressions } from "core/expression_table/model"
-import type { Table, Tables } from "core/type_table/model"
+import type { Tables } from "core/type_table"
+import type { Table } from "core/type_table/model"
 import type { Diagnostic } from "@zx_analysis/semantic/resolving"
 
 export type Input = { tables: Tables, expressions: Expressions }
@@ -104,40 +105,34 @@ function checkCopyType(tables: Tables, op_type: u32): string {
 function pushChildren(
     stack: u32[],
     tbl: Table,
-    kind: Kind,
+    tag: Kind,
     first: u32,
     second: u32
 ): u32[] {
-    if (isUnary(kind)) {
+    if (isUnary(tag)) {
         return stack.push(first).value
     }
 
-    if (kind == Kind.Map) {
+    if (tag == Kind.Map) {
         return stack.push(first).value.push(second).value
     }
 
-    const seq = match kind {
-        Kind.Tuple => true,
-        Kind.Object => true,
-        Kind.TaggedUnion => true,
-        _ => false
-    }
+    const kids = childSlice(
+        tbl,
+        tag,
+        first,
+        second
+    )
 
-    if (!seq) {
+    if (kids.is_empty) {
         return stack
     }
 
-    const start: u64 = first
-    const count: u64 = second
-
     return loop({ out: stack, pos: 0 }, {
-        while: st => st.pos < count,
+        while: st => st.pos < kids.length,
         next: st => {
-            const cid = match kind {
-                Kind.Tuple => tbl.children[start + st.pos],
-                _ => tbl.field_types[start + st.pos]
-            }
-            const skip = kind == Kind.TaggedUnion && cid.is_zero
+            const cid = kids[st.pos]
+            const skip = tag == Kind.TaggedUnion && cid.is_zero
 
             if (!skip) {
                 st.out = st.out.push(cid).value

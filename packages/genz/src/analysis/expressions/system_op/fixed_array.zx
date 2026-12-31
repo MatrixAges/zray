@@ -13,12 +13,15 @@ import {
     undefined,
     variable
 } from "@/ast/context"
+import { empty as emptyFields } from "@/ast/fields"
 import {
     constant_temp_operand,
     variable_aux,
     ExpressionsBuiltinName
 } from "@/printer/model"
 
+import { head } from "../../state/list"
+import { len_field, ptr_field } from "../../types/state"
 import numberedName from "./numbered_name"
 
 import type { DomainInput, EmitResult } from "./model"
@@ -102,22 +105,71 @@ export default function (in: Input): Output {
 
     const try_dupe = tryValue({ state: dupe_call.state, value: dupe_call.id })
 
-    const first = try_dupe.state.statements.tags.length
+    if (in.list_layout.is_null) {
+        const first = try_dupe.state.statements.tags.length
+
+        const s1 = binding({
+            synthetic: constant_temp_operand,
+            state: try_dupe.state,
+            name: tmp_name,
+            value: arg0
+        })
+
+        const blk = block({
+            synthetic: true,
+            state: s1,
+            label,
+            first,
+            value: try_dupe.id
+        })
+
+        return { state: blk.state, root: blk.id, uses_allocator: true }
+    }
+
+    const dup_name = numberedName({ prefix: "__zx_fa_dup_", serial: next_serial })
+    const dup_ref = identifier({ state: try_dupe.state, name: dup_name })
+
+    const ptr = field({ state: dup_ref.state, target: dup_ref.id, name: ptr_field.bytes })
+    const len = field({ state: ptr.state, target: dup_ref.id, name: len_field.bytes })
+
+    const wrapped = head({
+        context: len.state,
+        fields: emptyFields({}),
+        first: in.field_base,
+        layout: in.list_layout,
+        ptr: ptr.id,
+        len: len.id,
+        cap: len.id
+    })
+
+    const first = wrapped.context.statements.tags.length
 
     const s1 = binding({
         synthetic: constant_temp_operand,
-        state: try_dupe.state,
+        state: wrapped.context,
         name: tmp_name,
         value: arg0
     })
 
-    const blk = block({
-        synthetic: true,
+    const s2 = binding({
+        synthetic: constant_temp_operand,
         state: s1,
-        label,
-        first,
+        name: dup_name,
         value: try_dupe.id
     })
 
-    return { state: blk.state, root: blk.id, uses_allocator: true }
+    const blk = block({
+        synthetic: true,
+        state: s2,
+        label,
+        first,
+        value: wrapped.root
+    })
+
+    return {
+        state: blk.state,
+        root: blk.id,
+        uses_allocator: true,
+        fields: wrapped.fields
+    }
 }

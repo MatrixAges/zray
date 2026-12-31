@@ -114,12 +114,37 @@ export default function (in: Input): Output {
     const abi_source = abiTypeSource(in, op, in_place)
 
     const resolved: MaterializedAbi = match {
-        abi_source.is_not_null => materializeAbiType(emit, abi_source),
+        abi_source.is_not_null => materializeType(
+            emit,
+            abi_source,
+            Representation.AbiType
+        ),
         _ => ({ emit, type_expr: null })
     }
 
     const next_emit = resolved.emit
     const type_expr = resolved.type_expr
+    const res_idx: u64 = result_type
+
+    const selected_list = (
+        - op == SystemOpKind.FixedArrayToArray
+        - and next_emit.lower.flags.state_active
+        - and res_idx < next_emit.cache.selected.length
+        - and next_emit.cache.selected[res_idx]
+    )
+
+    const list_resolved: MaterializedAbi = match {
+        selected_list => materializeType(
+            next_emit,
+            result_type,
+            Representation.StateType
+        ),
+        _ => ({ emit: next_emit, type_expr: null })
+    }
+
+    const final_emit = list_resolved.emit
+    const list_layout = list_resolved.type_expr
+    const origin = emitOrigin(final_emit)
 
     const alignment: u64 = match op {
         SystemOpKind.AlignedSliceAlloc => types.second[result_type],
@@ -127,9 +152,11 @@ export default function (in: Input): Output {
     }
 
     const domain_in: DomainInput = {
-        state: initialize(emitOrigin(next_emit)),
+        state: initialize(origin),
         cursor,
         type_expr,
+        list_layout,
+        field_base: origin.field_base,
         alignment,
         in_place,
         shared
@@ -139,8 +166,10 @@ export default function (in: Input): Output {
 
     requireAllocation(out.state.valid)
 
+    const out_fields = out.fields
+
     const published = emitPublish({
-        state: next_emit,
+        state: final_emit,
         publication: {
             expression: {
                 source: out.state.expressions,
@@ -151,6 +180,10 @@ export default function (in: Input): Output {
                 source: out.state.statements,
                 variables: out.state.variables,
                 ownership: AstPayloadOwnership.Owned
+            },
+            field: match {
+                out_fields.is_not_null => { source: out_fields, borrow_text: false },
+                _ => null
             },
             effects: effects([out.state.serial, out.uses_allocator])
         }
@@ -273,12 +306,12 @@ function convertJsonState(
     ])
 }
 
-function materializeAbiType(emit: EmitState, type_id: u32): MaterializedAbi {
-    const materialized = emitMaterialize({
-        state: emit,
-        type_id,
-        representation: Representation.AbiType
-    })
+function materializeType(
+    emit: EmitState,
+    type_id: u32,
+    representation: Representation
+): MaterializedAbi {
+    const materialized = emitMaterialize({ state: emit, type_id, representation })
 
     return { emit: materialized.state, type_expr: materialized.id }
 }

@@ -2,6 +2,7 @@ import type { SystemOpKind } from "core/expression_table/kinds"
 import type { Expressions as CoreExpressions } from "core/expression_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { State } from "@/ast/context"
+import type { Columns as FieldColumns } from "@/ast/fields"
 import type { EmitState } from "@lower_state/emit"
 
 export type Cursor = {
@@ -30,9 +31,16 @@ export type DomainInput = {
     state: State,
     cursor: Cursor,
     type_expr?: u32,
+    list_layout?: u32,
+    field_base: u32,
     alignment: u64,
     in_place: bool,
     shared: bool
 }
 
-export type EmitResult = { state: State, root: u32, uses_allocator: bool }
+export type EmitResult = {
+    state: State,
+    root: u32,
+    uses_allocator: bool,
+    fields?: FieldColumns
+}

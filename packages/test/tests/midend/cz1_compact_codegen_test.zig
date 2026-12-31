@@ -5529,3 +5529,82 @@ test "DX-134: concat(Array.filled(delta, v)) fuses into capacity growth and tail
         \\}
     );
 }
+
+test "DX-98: FixedArray.toArray().slice(...).includes(...) compiles and executes under state_active loop" {
+    const loop_source =
+        \\export type Input = { items: u32[], probe: u32 }
+        \\
+        \\export type Output = {
+        \\    has_probe: bool,
+        \\    window: u32[],
+        \\    unique: u32[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: FixedArray<u32, 8> = FixedArray.filled(0)
+        \\    const seed: u32[] = []
+        \\
+        \\    return loop({ i: 0, len: 0, buf, unique: seed }, {
+        \\        while: s => s.i < in.items.length,
+        \\        next: s => {
+        \\            const val = in.items[s.i]
+        \\
+        \\            if (!s.buf.toArray().slice(0, s.len).includes(val)) {
+        \\                s.buf[s.len] = val
+        \\                s.len += 1
+        \\                s.unique = s.unique.push(val).value
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => ({
+        \\            has_probe: s.buf.toArray().slice(0, s.len).includes(in.probe),
+        \\            window: s.buf.toArray().slice(1, 3),
+        \\            unique: s.unique
+        \\        })
+        \\    })
+        \\}
+    ;
+
+    try emitAndRun(loop_source,
+        \\test "state_active loop FixedArray.toArray().slice().includes() matches" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const items = [_]u32{ 5, 15, 5, 25, 15, 35 };
+        \\    const hit = try gen.executeIn(arena.allocator(), .{ .items = &items, .probe = 25 });
+        \\
+        \\    try testing.expect(hit.has_probe);
+        \\    try testing.expectEqualSlices(u32, &.{ 15, 25 }, hit.window);
+        \\    try testing.expectEqualSlices(u32, &.{ 5, 15, 25, 35 }, hit.unique);
+        \\
+        \\    const miss = try gen.executeIn(arena.allocator(), .{ .items = &items, .probe = 99 });
+        \\
+        \\    try testing.expect(!miss.has_probe);
+        \\    try testing.expectEqualSlices(u32, &.{ 15, 25 }, miss.window);
+        \\}
+    );
+
+    const pure_source =
+        \\export type Input = u32
+        \\
+        \\export type Output = u32[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: FixedArray<u32, 4> = [in, in + 1, in + 2, in + 3]
+        \\
+        \\    return buf.toArray().slice(1, 3)
+        \\}
+    ;
+
+    try emitAndRun(pure_source,
+        \\test "non-state_active FixedArray.toArray().slice() matches" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const out = try gen.executeIn(arena.allocator(), 10);
+        \\
+        \\    try testing.expectEqualSlices(u32, &.{ 11, 12 }, out);
+        \\}
+    );
+}
