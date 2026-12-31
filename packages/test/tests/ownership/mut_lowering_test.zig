@@ -2374,3 +2374,95 @@ test "KIT-6L: MutBind local structs passed to mut helpers and local mut slices i
         .vis0 = true,
     }, null);
 }
+
+test "KIT-6M: match-initialized fresh slices in structs mutated via mut helpers emit zero reserveExclusive" {
+    var tmp = try compileProject(&.{
+        .{
+            .path = "topk/model.zx",
+            .source =
+            \\export type Bag = { cap: u32, items: u32[], scores: u64[] }
+            ,
+        },
+        .{
+            .path = "topk/create.zx",
+            .source =
+            \\import type { Bag } from "./model"
+            \\
+            \\export default function createBag(cap: u32): Bag {
+            \\    const items: u32[] = match cap.is_zero {
+            \\        true => [],
+            \\        _ => Array.withCapacity(cap)
+            \\    }
+            \\
+            \\    const scores: u64[] = match cap.is_zero {
+            \\        true => [],
+            \\        _ => Array.withCapacity(cap)
+            \\    }
+            \\
+            \\    return { cap, items, scores }
+            \\}
+            ,
+        },
+        .{
+            .path = "topk/offer.zx",
+            .source =
+            \\import type { Bag } from "./model"
+            \\
+            \\export default function offerBag(mut b: Bag, id: u32, sc: u64): void {
+            \\    if (b.items.length < b.cap) {
+            \\        b.items = b.items.push(id).value
+            \\        b.scores = b.scores.push(sc).value
+            \\    } else {
+            \\        b.items[0] = id
+            \\        b.scores[0] = sc
+            \\    }
+            \\}
+            ,
+        },
+        .{
+            .path = "main.zx",
+            .source =
+            \\import createBag from "./topk/create"
+            \\import offerBag from "./topk/offer"
+            \\
+            \\export type Input = { cap: u32, n: u32 }
+            \\
+            \\export type Output = { top_id: u32, top_score: u64, len: u64 }
+            \\
+            \\export default function (in: Input): Output {
+            \\    const b0 = createBag(in.cap)
+            \\
+            \\    return loop({ i: 0, b: b0 }, {
+            \\        while: s => s.i < in.n,
+            \\        next: s => {
+            \\            const id = (s.i + 1).trunc_u32
+            \\            const sc: u64 = (s.i + 1) * 10
+            \\
+            \\            offerBag(mut s.b, id, sc)
+            \\            s.i += 1
+            \\        },
+            \\        return: s => ({
+            \\            top_id: s.b.items[0],
+            \\            top_score: s.b.scores[0],
+            \\            len: s.b.items.length
+            \\        })
+            \\    })
+            \\}
+            ,
+        },
+    }, checkNoReserveExclusive);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        top_id: u32,
+        top_score: u64,
+        len: u64,
+    };
+
+    try expectRun(tmp.dir, "{\"cap\":2,\"n\":4}", Result{
+        .top_id = 4,
+        .top_score = 40,
+        .len = 2,
+    }, null);
+}

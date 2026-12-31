@@ -1,0 +1,127 @@
+import { optional as decodeOptional } from "core/expression_table/decode"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export enum ControlBindQuery {
+    UniqueConstant({ control: Control, sym: u32 }),
+    UniqueMutBind({ control: Control, sym: u32 }),
+    BindingByRhs({
+        table: Expressions,
+        control?: Control,
+        live?: bool[],
+        rhs: u32
+    })
+}
+
+export default function irControlBind(in: ControlBindQuery): { ok: bool, expr?: u32 } {
+    return match in {
+        ControlBindQuery.UniqueConstant(q) =>
+            uniqueBind(q.control.constant_symbols, q.control.constant_values, q.sym),
+        ControlBindQuery.UniqueMutBind(q) =>
+            uniqueBind(q.control.mut_bind_symbols, q.control.mut_bind_values, q.sym),
+        ControlBindQuery.BindingByRhs(q) => bindingByRhs(q)
+    }
+}
+
+function uniqueBind(syms: u32[], vals: u32[], sym: u32): { ok: bool, expr?: u32 } {
+    const empty: u32? = null
+
+    const expr = loop({ i: 0, count: 0, hit: empty }, {
+        while: s => s.count < 2 && s.i < syms.length,
+        next: s => {
+            if (syms[s.i] == sym) {
+                s.count += 1
+                s.hit = vals[s.i]
+            }
+
+            s.i += 1
+        },
+        return: s => s.count == 1 ? s.hit : null
+    })
+
+    return { ok: expr.is_not_null, expr }
+}
+
+function scanTopMutByRhs(control: Control?, rhs: u32): { count: u64, hit: u32? } {
+    if (control.is_null) {
+        return { count: 0, hit: null }
+    }
+
+    const empty: u32? = null
+
+    return loop({ i: 0, count: 0, hit: empty }, {
+        while: s => s.count < 2 && s.i < control.mut_bind_values.length,
+        next: s => {
+            if (control.mut_bind_values[s.i] == rhs) {
+                s.hit = control.mut_bind_symbols[s.i]
+                s.count += 1
+            }
+
+            s.i += 1
+        },
+        return: s => ({ count: s.count, hit: s.hit })
+    })
+}
+
+function bindingByRhs(q: {
+    table: Expressions,
+    control?: Control,
+    live?: bool[],
+    rhs: u32
+}): { ok: bool, expr?: u32 } {
+    const { table, control, live, rhs } = q
+
+    const top = scanTopMutByRhs(control, rhs)
+
+    if (top.count >= 2) {
+        return { ok: false, expr: null }
+    }
+
+    const expr = loop({ row: 0, count: top.count, hit: top.hit }, {
+        while: s => s.count < 2 && s.row < table.kinds.length,
+        next: s => {
+            const skip_dead = (
+                - live.is_not_null
+                - and (s.row >= live.length || !live[s.row])
+            )
+
+            if (!skip_dead && table.kinds[s.row] == ExpressionKind.Scope) {
+                const first: u64 = table.lhs[s.row]
+                const count: u64 = table.rhs[s.row]
+
+                if (first + 1 + 2 * count > table.extra.length) {
+                    s.count = 2
+                } else {
+                    const inner = loop({ j: 0, count: s.count, hit: s.hit }, {
+                        while: b => b.count < 2 && b.j < count,
+                        next: b => {
+                            if (table.extra[first + 1 + count + b.j] == rhs) {
+                                const sym = decodeOptional(table.extra[first + 1 + b.j])
+
+                                if (sym.is_null) {
+                                    b.count = 2
+                                } else {
+                                    b.hit = sym
+                                    b.count += 1
+                                }
+                            }
+
+                            b.j += 1
+                        },
+                        return: b => ({ count: b.count, hit: b.hit })
+                    })
+
+                    s.count = inner.count
+                    s.hit = inner.hit
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.count == 1 ? s.hit : null
+    })
+
+    return { ok: expr.is_not_null, expr }
+}

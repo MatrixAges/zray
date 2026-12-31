@@ -113,7 +113,7 @@ export default function (in: Input): Output {
         has_direct_alloc: false,
         has_call_alloc: false,
         has_mut: false,
-        has_call: false,
+        call_count: 0,
         has_switch: false,
         iter_count: 0
     }, {
@@ -145,8 +145,11 @@ export default function (in: Input): Output {
             state.has_direct_alloc = state.has_direct_alloc || direct_alloc
             state.has_call_alloc = state.has_call_alloc || callee_alloc
             state.has_mut = state.has_mut || is_mut
-            state.has_call = state.has_call || expression == ExpressionKind.Call
             state.has_switch = state.has_switch || is_switch
+
+            if (expression == ExpressionKind.Call) {
+                state.call_count += 1
+            }
 
             if (expression == ExpressionKind.Iteration) {
                 state.iter_count += 1
@@ -179,13 +182,14 @@ export default function (in: Input): Output {
     })
 
     const expr_len = in.expressions.kinds.length
+    const has_call = scan.call_count.is_not_zero
     const scalar_output = output_leaf.supported && !output_leaf.list
-    const wide_dispatch = wide && scan.has_switch
+    const packed_loop_abi = input_kind == Kind.Tuple || (wide && scan.has_switch)
 
     const loop_leaf_ok = (
         - scan.iter_count.is_not_zero
-        - and wide_dispatch
-        - and !scan.has_call
+        - and packed_loop_abi
+        - and !has_call
         - and !scan.has_direct_alloc
         - and !scan.has_mut
         - and scalar_output
@@ -197,16 +201,14 @@ export default function (in: Input): Output {
     const thin_wrapper = (
         - scan.iter_count.is_zero
         - and !scan.has_mut
+        - and scan.call_count == 1
         - and expr_len <= maximum_thin_wrapper_expressions
     )
 
-    const alloc_blocked = (
-        - scan.has_direct_alloc
-        - or (scan.has_call_alloc && !thin_wrapper)
-    )
+    const alloc_blocked = scan.has_direct_alloc || (scan.has_call_alloc && !thin_wrapper)
 
     const large_mut_leaf = expr_len > maximum_mut_leaf_expressions
-    const mut_blocked = scan.has_mut && (scan.has_call || large_mut_leaf)
+    const mut_blocked = scan.has_mut && (has_call || large_mut_leaf)
 
     const scan_rejected = (
         - !scan.bounded

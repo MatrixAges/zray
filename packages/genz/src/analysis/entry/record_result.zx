@@ -11,20 +11,7 @@ export type Input = { types: Table, type_id: u32 }
 export type Output = bool
 
 export default function (in: Input): Output {
-    const type_id_initial = { type_id: in.type_id }
-
-    const readonly_types = in.types
-
-    const type_id = loop(type_id_initial, {
-        while: current =>
-            kind(readonly_types.kinds[current.type_id]) == Kind.Optional,
-        next: current => {
-            current.type_id = readonly_types.first[current.type_id]
-        },
-        return: state => state.type_id
-    })
-
-    const row: u64 = type_id
+    const row: u64 = peelOptional(in.types, in.type_id)
     const count = in.types.second[row]
 
     if (
@@ -34,24 +21,75 @@ export default function (in: Input): Output {
         return false
     }
 
-    const loop_initial = { index: 0, valid: true }
-
     const first_u64: u64 = in.types.first[row]
     const count_u64: u64 = count
+    const zero_u32: u32 = 0
 
-    const loop_scope = { types: in.types, first: first_u64, count: count_u64 }
-
-    return loop(loop_initial, {
-        while: current => current.valid && current.index < loop_scope.count,
+    return loop({ index: 0, total: zero_u32, valid: true }, {
+        while: current => current.valid && current.index < count_u64,
         next: current => {
-            const field_index = loop_scope.first + current.index
+            const field_type = in.types.field_types[first_u64 + current.index]
+            const cost = fieldLeafCost(in.types, field_type)
 
-            current.valid = leafType({
-                types: loop_scope.types,
-                type_id: loop_scope.types.field_types[field_index]
-            }).supported
+            if (cost.is_null) {
+                current.valid = false
+            } else {
+                const next_total = current.total + cost
+
+                if (next_total > maximum_result_fields) {
+                    current.valid = false
+                } else {
+                    current.total = next_total
+                }
+            }
+
             current.index += 1
         },
         return: state => state.valid
     })
+}
+
+function peelOptional(types: Table, raw_type_id: u32): u32 {
+    return loop({ type_id: raw_type_id }, {
+        while: current => kind(types.kinds[current.type_id]) == Kind.Optional,
+        next: current => {
+            current.type_id = types.first[current.type_id]
+        },
+        return: state => state.type_id
+    })
+}
+
+function fieldLeafCost(types: Table, raw_type_id: u32): u32? {
+    if (leafType({ types, type_id: raw_type_id }).supported) {
+        return 1
+    }
+
+    const inner: u64 = peelOptional(types, raw_type_id)
+    const sub_count = types.second[inner]
+
+    const invalid_object = (
+        - kind(types.kinds[inner]) != Kind.Object
+        - or sub_count.is_zero
+        - or sub_count > maximum_result_fields
+    )
+
+    if (invalid_object) {
+        return null
+    }
+
+    const sub_first: u64 = types.first[inner]
+    const sub_count_u64: u64 = sub_count
+
+    const all_leaf = loop({ index: 0, valid: true }, {
+        while: current => current.valid && current.index < sub_count_u64,
+        next: current => {
+            const sub_type = types.field_types[sub_first + current.index]
+
+            current.valid = leafType({ types, type_id: sub_type }).supported
+            current.index += 1
+        },
+        return: state => state.valid
+    })
+
+    return all_leaf ? sub_count : null
 }

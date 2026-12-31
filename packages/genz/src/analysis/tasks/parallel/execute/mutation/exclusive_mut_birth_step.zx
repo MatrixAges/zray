@@ -1,12 +1,14 @@
 import { binaryOperator, unaryOperator } from "core/expression_table/decode"
 import {
     BinaryOperator,
-    ExpressionKind,
+    ExpressionKind as Kind,
     UnaryOperator
 } from "core/expression_table/kinds"
 
-import { irPeel, PeelQuery } from "@/analysis/ir"
+import { irPeel, matchResultArms, PeelQuery } from "@/analysis/ir"
 
+import birthHelper from "./exclusive_mut_birth_match"
+import { BirthHelperQuery as BH } from "./exclusive_mut_birth_match"
 import hoistableCow from "./hoistable_cow"
 import cowCall from "./hoistable_cow_call"
 import { CowQuery } from "./hoistable_cow_call"
@@ -14,15 +16,10 @@ import { CowQuery } from "./hoistable_cow_call"
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
+import type { Frame } from "./exclusive_mut_birth_match"
 import type { BodyMemo } from "./mut_memo"
 
-export type Frame = {
-    site: [u32?, u32],
-    expr: u32,
-    path: u32[],
-    same_sym?: u32,
-    same_path: u32[]
-}
+export type { Frame } from "./exclusive_mut_birth_match"
 
 export type Graph = [Functions, [Expressions?, Control?]]
 
@@ -40,7 +37,6 @@ export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
 
     const t: Expressions? = owner.is_not_null ? fns.expressions[owner] : entry.value
     const ctrl: Control? = owner.is_not_null ? fns.control[owner] : entry.part
-
     const bad: Frame[]? = null
 
     if (t.is_null) {
@@ -63,12 +59,13 @@ export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
 
     const k = t.kinds[u]
     const lhs = t.lhs[u]
-    const none: u32? = null
     const empty: Frame[] = []
+    const none: u32? = null
     const ep: u32[] = []
     const ns: [u32?, u32] = c.site
     const step_site: [u32?, u32] = [owner, d + 1]
     const keep_info: [u32[], u32?, u32[]] = [path, ssym, spath]
+    const reset_info: [u32[], u32?, u32[]] = [path, none, ep]
 
     const hc_ctx = {
         table: t,
@@ -79,15 +76,19 @@ export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
         ignore_capture: true
     }
 
-    if (k == ExpressionKind.TupleField && t.rhs[u].is_zero) {
+    if (k == Kind.TupleField && t.rhs[u].is_zero) {
         return [mkFrame(c.site, lhs, keep_info)]
     }
 
-    if (ssym.is_not_null && matchesSame(t, u, [ssym, path, spath])) {
-        return empty
+    if (ssym.is_not_null) {
+        const sq = BH.MatchesSame({ table: t, u, spec: [ssym, path, spath] })
+
+        if (birthHelper(sq).matched) {
+            return empty
+        }
     }
 
-    if (k == ExpressionKind.Reference) {
+    if (k == Kind.Reference) {
         if (!hoistableCow(mut memo, { ...hc_ctx, sym: lhs, field_path: path })) {
             return bad
         }
@@ -108,67 +109,52 @@ export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
             }
 
             const dk = t.kinds[dv_u]
+            const t_idx: u64 = t.lhs[dv_u] + dpos
+            const ok_lo = dk == Kind.ListOperation && dpos.is_zero
+            const in_t = dpos < t.rhs[dv_u] && t_idx < t.extra.length
+            const ok_t = dk == Kind.Tuple && in_t
+            const other_ok = dk != Kind.ListOperation && dk != Kind.Tuple
 
-            if (dk == ExpressionKind.ListOperation) {
-                if (dpos.is_zero) {
-                    return [mkFrame(ns, dv_u, keep_info)]
-                }
-
-                return bad
+            return match {
+                ok_lo => [mkFrame(ns, dv_u, keep_info)],
+                ok_t => [mkFrame(ns, t.extra[t_idx], keep_info)],
+                other_ok && path.length < 3 =>
+                    [mkFrame(ns, dv_u, [[dpos].concat(path).value, ssym, spath])],
+                _ => bad
             }
-
-            if (dk == ExpressionKind.Tuple) {
-                const idx: u64 = t.lhs[dv_u] + dpos
-                const ok_t = dpos < t.rhs[dv_u] && idx < t.extra.length
-
-                if (ok_t) {
-                    return [mkFrame(ns, t.extra[idx], keep_info)]
-                }
-
-                return bad
-            }
-
-            if (path.length >= 3) {
-                return bad
-            }
-
-            const np = [dpos].concat(path).value
-
-            return [mkFrame(ns, dv_u, [np, ssym, spath])]
         }
 
-        const pair = iterPairForSym(t, [step_site, lhs], path)
+        const iq = BH.IterPair({ table: t, who: [step_site, lhs], path })
+        const pair = birthHelper(iq).frames
 
         return pair.is_not_empty ? pair : bad
     }
 
-    if (k == ExpressionKind.Iteration) {
+    if (k == Kind.Iteration) {
         const ib: u64 = lhs
 
         if (ib + 5 >= t.extra.length) {
             return bad
         }
 
-        const ii = t.extra[ib]
         const ip = t.extra[ib + 2]
-        const bd = t.extra[ib + 5]
 
         if (!hoistableCow(mut memo, { ...hc_ctx, sym: ip, field_path: path })) {
             return bad
         }
 
         return [
-            mkFrame(step_site, ii, [path, none, ep]),
-            mkFrame(step_site, bd, [path, ip, path])
+            mkFrame(step_site, t.extra[ib], reset_info),
+            mkFrame(step_site, t.extra[ib + 5], [path, ip, path])
         ]
     }
 
-    if (k == ExpressionKind.Call) {
+    if (k == Kind.Call) {
         const cid = t.extra[lhs]
         const ok_ec = cid < fns.expressions.length && cid < fns.control.length
-        const ok_c = ok_ec && cid < fns.externals.length
+        const bad_c = !ok_ec || cid >= fns.externals.length
 
-        if (!ok_c || fns.externals[cid].is_not_null) {
+        if (bad_c || fns.externals[cid].is_not_null) {
             return bad
         }
 
@@ -183,7 +169,7 @@ export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
                 if (rv.is_null) {
                     r.ok = false
                 } else {
-                    r.out = r.out.push(mkFrame([co, d + 1], rv, [path, none, ep])).value
+                    r.out = r.out.push(mkFrame([co, d + 1], rv, reset_info)).value
                 }
 
                 r.j += 1
@@ -192,35 +178,29 @@ export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
         })
     }
 
-    if (k == ExpressionKind.Conditional) {
-        const cb: u64 = lhs
+    const arms = matchResultArms({ table: t, row: u })
 
-        return [
-            mkFrame(ns, t.extra[cb], keep_info),
-            mkFrame(ns, t.extra[cb + 1], keep_info)
-        ]
+    if (arms.is_not_null) {
+        return arms.map(arm => mkFrame(ns, arm, keep_info)).value
     }
 
-    if (k == ExpressionKind.Field) {
+    if (k == Kind.Field) {
         if (path.length >= 3) {
             return bad
         }
 
-        const np = [t.rhs[u]].concat(path).value
+        const nf = [t.rhs[u]].concat(path).value
 
-        return [mkFrame(ns, lhs, [np, ssym, spath])]
+        return [mkFrame(ns, lhs, [nf, ssym, spath])]
     }
 
     if (path.is_not_empty) {
-        if (k != ExpressionKind.Object) {
+        if (k != Kind.Object) {
             return bad
         }
 
-        const fv = irPeel(PeelQuery.ObjField({
-            table: t,
-            row: u,
-            field: path[0]
-        })).opt_u32
+        const field = path[0]
+        const fv = irPeel(PeelQuery.ObjField({ table: t, row: u, field })).opt_u32
 
         if (fv.is_not_null) {
             return [mkFrame(ns, fv, [path.tail, ssym, spath])]
@@ -237,20 +217,19 @@ export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
 
     const ok_empty: Frame[]? = empty
     const lf: u64 = lhs
-    const uop = k == ExpressionKind.Unary ? unaryOperator(t.rhs[u]) : UnaryOperator.Not
+    const r = t.rhs[u]
+    const uop = k == Kind.Unary ? unaryOperator(r) : UnaryOperator.Not
     const ok_u = uop == UnaryOperator.ArrayWithCapacity || uop == UnaryOperator.Copy
-
-    const is_lo = k == ExpressionKind.ListOperation && lf < t.extra.length
+    const is_lo = k == Kind.ListOperation && lf < t.extra.length
     const raw_op: u32 = is_lo ? t.extra[lf] : 0
     const ok_op = is_lo && irPeel(PeelQuery.PreservingListOp({ raw: raw_op })).flag
 
     return match k {
-        ExpressionKind.List => t.rhs[u].is_zero ? ok_empty : bad,
-        ExpressionKind.Binary =>
-            binaryOperator(t.rhs[u]) == BinaryOperator.ArrayFilled ? ok_empty : bad,
-        ExpressionKind.Unary => ok_u ? ok_empty : bad,
-        ExpressionKind.ListUpdate => [mkFrame(c.site, t.rhs[u], keep_info)],
-        ExpressionKind.ListOperation => match ok_op {
+        Kind.List => r.is_zero ? ok_empty : bad,
+        Kind.Binary => binaryOperator(r) == BinaryOperator.ArrayFilled ? ok_empty : bad,
+        Kind.Unary => ok_u ? ok_empty : bad,
+        Kind.ListUpdate => [mkFrame(c.site, r, keep_info)],
+        Kind.ListOperation => match ok_op {
             true => [mkFrame(c.site, t.extra[lf + 1], keep_info)],
             _ => bad
         },
@@ -266,86 +245,4 @@ function mkFrame(site: [u32?, u32], expr: u32, info: [u32[], u32?, u32[]]): Fram
         same_sym: info.second,
         same_path: copy(info.third)
     }
-}
-
-function matchesSame(t: Expressions, u: u32, spec: [u32, u32[], u32[]]): bool {
-    const [ssym, path, spath] = spec
-
-    const tk = t.kinds
-    const empty_steps: u32[] = []
-
-    const walked = loop({ cur: u, rev: empty_steps }, {
-        while: s => (
-            - s.cur < tk.length
-            - and tk[s.cur] == ExpressionKind.Field
-            - and s.rev.length < 3
-        ),
-        next: s => {
-            s.rev = s.rev.push(t.rhs[s.cur]).value
-            s.cur = t.lhs[s.cur]
-        },
-        return: s => s
-    })
-
-    const rlen = walked.rev.length
-    const ok_root = walked.cur < tk.length && tk[walked.cur] == ExpressionKind.Reference
-    const ok_sym = ok_root && t.lhs[walked.cur] == ssym
-
-    if (!ok_sym || rlen + path.length != spath.length) {
-        return false
-    }
-
-    return loop({ i: 0, ok: true }, {
-        while: s => s.ok && s.i < spath.length,
-        next: s => {
-            const want = s.i < rlen ? walked.rev[rlen - 1 - s.i] : path[s.i - rlen]
-
-            s.ok = want == spath[s.i]
-            s.i += 1
-        },
-        return: s => s.ok
-    })
-}
-
-function iterPairForSym(t: Expressions, who: [[u32?, u32], u32], path: u32[]): Frame[] {
-    const [ns, sym] = who
-
-    const none: u32? = null
-    const ep: u32[] = []
-
-    const it = loop({
-        r: 0,
-        count: 0,
-        init: none,
-        body: none
-    }, {
-        while: s => s.count < 2 && s.r < t.kinds.length,
-        next: s => {
-            const b: u64 = t.lhs[s.r]
-            const is_it = t.kinds[s.r] == ExpressionKind.Iteration
-            const ex = t.extra
-            const hit = is_it && b + 5 < ex.length && ex[b + 2] == sym
-
-            if (hit) {
-                s.count += 1
-                s.init = ex[b]
-                s.body = ex[b + 5]
-            }
-
-            s.r += 1
-        },
-        return: s => s
-    })
-
-    const { init, body } = it
-
-    if (it.count != 1 || init.is_null) {
-        return []
-    }
-
-    if (body.is_null) {
-        return []
-    }
-
-    return [mkFrame(ns, init, [path, none, ep]), mkFrame(ns, body, [path, sym, path])]
 }

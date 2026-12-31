@@ -1,23 +1,19 @@
 import { ExpressionKind as Kind } from "core/expression_table/kinds"
-import { mut_max_params, mut_multi_param_bit } from "core/function_table/const"
 
-import { irPeel, PeelQuery } from "@/analysis/ir"
-
-import exclusiveMutBirth from "./exclusive_mut_birth"
+import exclusiveMutOrigin from "./exclusive_mut_origin"
+import { OriginQuery } from "./exclusive_mut_origin"
 import hoistableCow from "./hoistable_cow"
 import cowCall from "./hoistable_cow_call"
 import { CowQuery } from "./hoistable_cow_call"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
-import type { Table as Functions } from "core/function_table/model"
 import type { ProgramEnv } from "@/analysis/lower_state"
 import type { Graph } from "./exclusive_mut_birth_step"
+import type { ParamWork, SiteReq } from "./exclusive_mut_origin"
 import type { BodyMemo } from "./mut_memo"
 
-export type ParamWork = { fn_id: u32, param: u32, path: u32[] }
-
-export type SiteReq = [Graph, ParamWork, u32?]
+export type { ParamWork, SiteReq } from "./exclusive_mut_origin"
 
 export type Input = {
     env: ProgramEnv,
@@ -50,13 +46,15 @@ export default function exclusiveMutParam(mut memo: BodyMemo, req: Input): Outpu
     const fns = ex.functions
     const c_idx = env.caller_index
     const internal = ex.internal_functions
-    const p0 = paramOf(fns, [table, ctrl0], [fn_id, sym])
+
+    const pq = OriginQuery.ParamOf({ fns, body: [table, ctrl0], who: [fn_id, sym] })
+    const p0 = exclusiveMutOrigin(mut memo, pq).param
 
     if (p0.is_null) {
         return false
     }
 
-    const hoisted = hoistableCow(mut memo, {
+    if (!hoistableCow(mut memo, {
         table,
         sym,
         field_path,
@@ -65,9 +63,7 @@ export default function exclusiveMutParam(mut memo: BodyMemo, req: Input): Outpu
         owner: fn_id,
         allow_single_write: true,
         ignore_capture: true
-    })
-
-    if (!hoisted) {
+    })) {
         return false
     }
 
@@ -168,50 +164,6 @@ function hasSeen(visited: ParamWork[], item: ParamWork): bool {
     })
 }
 
-function paramOf(fns: Functions, body: [Expressions, Control?], who: [u32?, u32]): u32? {
-    const [fn_id, sym] = who
-    const [t, ctrl] = body
-
-    const tk = t.kinds
-    const none: u32? = null
-    const zero_opt: u32? = 0
-
-    if (fn_id.is_null || ctrl.is_null) {
-        return none
-    }
-
-    if (fn_id >= fns.mut_masks.length) {
-        return none
-    }
-
-    const mask = fns.mut_masks[fn_id]
-
-    if (mask < mut_multi_param_bit) {
-        return sym.is_zero && mask.is_odd ? zero_opt : none
-    }
-
-    return loop({ i: 0, n: 0, hit: none }, {
-        while: s => s.n < 2 && s.i < ctrl.constant_symbols.length,
-        next: s => {
-            const v = ctrl.constant_values[s.i]
-            const hit_s = ctrl.constant_symbols[s.i] == sym
-            const is_tf = hit_s && v < tk.length && tk[v] == Kind.TupleField
-            const b: u32 = is_tf ? t.lhs[v] : 0
-            const k: u32 = is_tf ? t.rhs[v] : 31
-            const ok_b = is_tf && b < tk.length && tk[b] == Kind.Reference
-            const ok_k = ok_b && t.lhs[b].is_zero && k < mut_max_params
-
-            if (ok_k && (mask >> k).is_odd) {
-                s.n += 1
-                s.hit = k
-            }
-
-            s.i += 1
-        },
-        return: s => s.n == 1 ? s.hit : none
-    })
-}
-
 function checkSite(mut memo: BodyMemo, req: SiteReq): [bool, u64, ParamWork[]] {
     const [g, w, cfn] = req
     const [fns, entry] = g
@@ -237,13 +189,18 @@ function checkSite(mut memo: BodyMemo, req: SiteReq): [bool, u64, ParamWork[]] {
             const is_c = k == Kind.Call && f + 1 < ex.length && ex[f] == wid
 
             if (is_c) {
-                const [ok_c, nw] = checkCallOrigin(mut s.memo, [g, w, cfn], ex[f + 1])
+                const cq = OriginQuery.CheckCall({
+                    site: [g, w, cfn],
+                    carg: ex[f + 1]
+                })
+                const orig = exclusiveMutOrigin(mut s.memo, cq)
+                const nw = orig.next_work
                 const next_q = match {
                     nw.is_not_null => s.st.part.part.push(nw).value,
                     _ => s.st.part.part
                 }
 
-                s.st = [ok_c, [s.st.part.value + 1, next_q]]
+                s.st = [orig.ok, [s.st.part.value + 1, next_q]]
             }
 
             s.row += 1
@@ -254,97 +211,4 @@ function checkSite(mut memo: BodyMemo, req: SiteReq): [bool, u64, ParamWork[]] {
     memo = res.memo
 
     return [res.st.value, res.st.part.value, res.st.part.part]
-}
-
-function checkCallOrigin(
-    mut memo: BodyMemo,
-    site: SiteReq,
-    carg: u32
-): [bool, ParamWork?] {
-    const [g, w, cfn] = site
-    const [fns, entry] = g
-
-    const t: Expressions? = cfn.is_not_null ? fns.expressions[cfn] : entry.value
-    const ctrl: Control? = match { cfn.is_not_null => fns.control[cfn], _ => entry.part }
-    const no_w: ParamWork? = null
-
-    if (t.is_null) {
-        return [false, no_w]
-    }
-
-    const tk = t.kinds
-    const ex = t.extra
-    const n = tk.length
-    const mask = fns.mut_masks[w.fn_id]
-    const tup = carg < n && tk[carg] == Kind.Tuple
-    const tf_ok = tup && w.param < t.rhs[carg]
-    const tf_idx: u64 = tf_ok ? t.lhs[carg] + w.param : 0
-
-    const raw: u32? = match {
-        mask < mut_multi_param_bit && w.param.is_zero => carg,
-        mask < mut_multi_param_bit => null,
-        tf_ok && tf_idx < ex.length => ex[tf_idx],
-        _ => null
-    }
-
-    if (raw.is_null) {
-        return [false, no_w]
-    }
-
-    const peeled = irPeel(PeelQuery.FieldChain({ table: t, ctrl, raw_id: raw }))
-    const ok_r = peeled.node < n && tk[peeled.node] == Kind.Reference
-    const rev_f = peeled.rev_fields
-
-    if (!ok_r || rev_f.length + w.path.length > 3) {
-        return [false, no_w]
-    }
-
-    const empty_f: u32[] = []
-
-    const full_path = loop({ i: rev_f.length, out: empty_f }, {
-        while: p => p.i.is_positive,
-        next: p => {
-            p.i -= 1
-            p.out = p.out.push(rev_f[p.i]).value
-        },
-        return: p => p.out.concat(w.path).value
-    })
-
-    const asym = t.lhs[peeled.node]
-
-    const keep = hoistableCow(mut memo, {
-        table: t,
-        sym: asym,
-        field_path: full_path,
-        control: ctrl,
-        functions: fns,
-        owner: cfn,
-        allow_zero_writes: true,
-        ignore_capture: true
-    })
-
-    if (!keep) {
-        return [false, no_w]
-    }
-
-    const pp = paramOf(fns, [t, ctrl], [cfn, asym])
-
-    if (pp.is_not_null && cfn.is_not_null) {
-        return [true, { fn_id: cfn, param: pp, path: copy(full_path) }]
-    }
-
-    const lb = irPeel(PeelQuery.LookupBinding({ table: t, ctrl, sym: asym }))
-    const bound: u32? = lb.destructure_pos.is_null ? lb.found_expr : null
-
-    const ok = exclusiveMutBirth(mut memo, {
-        functions: fns,
-        entry_expressions: entry.value,
-        entry_control: entry.part,
-        owner: cfn,
-        bound,
-        iter_sym: asym,
-        field_path: full_path
-    })
-
-    return [ok, no_w]
 }

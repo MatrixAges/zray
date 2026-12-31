@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { pctx_local_slot_mask } from "core/store_table/const"
 
+import { scanExprFlags } from "@/analysis/ir"
 import { addStateSymbol } from "@/analysis/lower_state"
 
 import fieldBorrowSymbols from "./field_borrow_symbols"
@@ -68,19 +69,9 @@ export default function (in: Input): Output {
         count: lower.used.length
     })
 
-    const kinds = in.body.expressions.kinds
-    const raw_idx = kinds.includes(ExpressionKind.Index)
-    const has_iter = kinds.includes(ExpressionKind.Iteration)
-    const has_index = has_iter && raw_idx
-    const has_update = has_iter && kinds.includes(ExpressionKind.ListUpdate)
-    const has_indexed_iter = has_index || has_update
-
-    const has_mut_op = (
-        - kinds.includes(ExpressionKind.MutRef)
-        - or kinds.includes(ExpressionKind.MutWrite)
-    )
-
-    const has_local_mut = raw_idx && has_mut_op
+    const ef = scanExprFlags(in.body.expressions.kinds)
+    const has_indexed_iter = ef.has_iter && (ef.has_idx || ef.has_update)
+    const has_local_mut = ef.has_idx && ef.has_mut_op && ef.has_mut_proj
     const need_ctrl = in.body.mut_mask.is_not_zero || has_indexed_iter || has_local_mut
     const no_ctrl: Control? = null
     const prev_extra = lower.env.extra

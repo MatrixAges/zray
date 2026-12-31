@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-714.md](waves/wave-714.md)：完成 `KIT-6L`（`Arena.rewindRetainingCapacity` 内联快速路径、宽记录多分支纯标量循环核与纯薄包装内联、`MutBind` / 零下标 `MutProject` 别名链与局部 `mut` 切片独占证明；37 类基准 `reserveExclusive` `143 -> 36`（`-74.8%`，相对 `353` 累计 `-89.8%`），`matrix_ikj_mul 1.06x Z`、`segment_tree_lazy 1.17x Z / 0.90x B`、`ordered_map_btree 1.11x B / 1.14x Z`、`rss_over_1.50x=0`；`smoke_stage1` `12.06s / 274MB / 15.84MB PASS`（`emit 7980ms`），**389/389** 核心测试与 **7/7** `test-kit-*` 全绿）。
+- [wave-715.md](waves/wave-715.md)：完成 `[x] DX-122` + `KIT-6M`（统一 `ir_lookup` `MutBind` 查找消除平行 `Scope` 全扫、6 个近上限分析模块全拆至 `<= 244L`、单遍 `scanExprFlags`、`ExpressionKind.Match` 独占出生证明、单层嵌套标量 `record_result`、`Tuple`/宽分支纯循环核内联与单调用 `thin_wrapper` 守卫；37 类基准 `reserveExclusive` `36 -> 32`，`bit_vector_rank_select 1.02x B / 1.05x Z` 与 `skip_list_ordered 0.97x B / 1.05x Z` 双线入线，`matrix_ikj_mul 0.99x Z`、`kd_tree_knn 1.13x B / 1.19x Z`（`-15%`）、`linked_list_churn 1.01x B`、`segment_tree_lazy 0.90x B / 1.14x Z`、`rss_over_1.50x=0`；`smoke_stage1` `12.04s / 274MB / 15.85MB PASS`（`emit 7971ms`），**390/390** 核心测试与 **7/7** `test-kit-*` 全绿）。
 
 ## Next Queue
 
-1. **`DX-122` + `KIT-6M` 收敛与剩余热点第一性原理攻坚（`plan-715.md`，严守 `AR-31` 与 `15w_norm_low` 守卫）**：在 `analysis/ir/lookup/ir_lookup.zx` 统一补齐 `mut_bind` 查找并消除 `mut_project_target.zx` 平行全表 `Scope` 扫描，拆解 6 个贴近 `360L` 上限文件，合并 `function_init.zx`/`entry_init.zx` 多遍扫描，并同步攻克剩余 `kit_4way` 热循环代码生成缺口。
+1. **`KIT-6N` 剩余高倍率延迟项第一性原理代码生成攻坚（`plan-716.md`，严守 `AR-31` 与 `15w_norm_low` 守卫）**：剖析 `kit-bench-715` 中 `vp_tree_metric`、`persistent_stack_share`、`history_time_travel`、`suffix_array_lcp`、`interval_tree_stab`、`linked_list_churn` 生成 `.zig`，攻克跨模块内联/边界上提与循环原地状态消除。
 2. **`KIT-7` → `GS-1..4` → `DX-97..103, DX-105, DX-107..110, DX-112` → `AR-1..3, AR-8` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

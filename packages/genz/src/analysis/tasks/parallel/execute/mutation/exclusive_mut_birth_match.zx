@@ -1,0 +1,124 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Frame = {
+    site: [u32?, u32],
+    expr: u32,
+    path: u32[],
+    same_sym?: u32,
+    same_path: u32[]
+}
+
+export enum BirthHelperQuery {
+    MatchesSame({ table: Expressions, u: u32, spec: [u32, u32[], u32[]] }),
+    IterPair({ table: Expressions, who: [[u32?, u32], u32], path: u32[] })
+}
+
+export default function birthHelper(
+    in: BirthHelperQuery
+): { matched: bool, frames: Frame[] } {
+    return match in {
+        BirthHelperQuery.MatchesSame(q) =>
+            { matched: matchesSame(q.table, q.u, q.spec), frames: [] },
+        BirthHelperQuery.IterPair(q) =>
+            { matched: false, frames: iterPairForSym(q.table, q.who, q.path) }
+    }
+}
+
+function matchesSame(t: Expressions, u: u32, spec: [u32, u32[], u32[]]): bool {
+    const [ssym, path, spath] = spec
+
+    const tk = t.kinds
+    const empty_steps: u32[] = []
+
+    const walked = loop({ cur: u, rev: empty_steps }, {
+        while: s => (
+            - s.cur < tk.length
+            - and tk[s.cur] == ExpressionKind.Field
+            - and s.rev.length < 3
+        ),
+        next: s => {
+            s.rev = s.rev.push(t.rhs[s.cur]).value
+            s.cur = t.lhs[s.cur]
+        },
+        return: s => s
+    })
+
+    const rlen = walked.rev.length
+    const ok_root = walked.cur < tk.length && tk[walked.cur] == ExpressionKind.Reference
+    const ok_sym = ok_root && t.lhs[walked.cur] == ssym
+
+    if (!ok_sym || rlen + path.length != spath.length) {
+        return false
+    }
+
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < spath.length,
+        next: s => {
+            const want = s.i < rlen ? walked.rev[rlen - 1 - s.i] : path[s.i - rlen]
+
+            s.ok = want == spath[s.i]
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function iterPairForSym(t: Expressions, who: [[u32?, u32], u32], path: u32[]): Frame[] {
+    const [ns, sym] = who
+
+    const none: u32? = null
+    const ep: u32[] = []
+
+    const it = loop({
+        r: 0,
+        count: 0,
+        init: none,
+        body: none
+    }, {
+        while: s => s.count < 2 && s.r < t.kinds.length,
+        next: s => {
+            const b: u64 = t.lhs[s.r]
+            const is_it = t.kinds[s.r] == ExpressionKind.Iteration
+            const ex = t.extra
+            const hit = is_it && b + 5 < ex.length && ex[b + 2] == sym
+
+            if (hit) {
+                s.count += 1
+                s.init = ex[b]
+                s.body = ex[b + 5]
+            }
+
+            s.r += 1
+        },
+        return: s => s
+    })
+
+    const { init, body } = it
+
+    if (it.count != 1 || init.is_null) {
+        return []
+    }
+
+    if (body.is_null) {
+        return []
+    }
+
+    return [
+        {
+            site: ns,
+            expr: init,
+            path: copy(path),
+            same_sym: none,
+            same_path: copy(ep)
+        },
+        {
+            site: ns,
+            expr: body,
+            path: copy(path),
+            same_sym: sym,
+            same_path: copy(path)
+        }
+    ]
+}

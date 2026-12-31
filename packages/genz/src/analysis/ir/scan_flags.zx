@@ -1,0 +1,50 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+export type ExprScanFlags = {
+    has_idx: bool,
+    has_mut_op: bool,
+    has_mut_proj: bool,
+    has_iter: bool,
+    has_update: bool
+}
+
+export default function scanExprFlags(kinds: ExpressionKind[]): ExprScanFlags {
+    return loop({
+        i: 0,
+        has_idx: false,
+        has_mut_op: false,
+        has_mut_proj: false,
+        has_iter: false,
+        has_update: false
+    }, {
+        while: s => {
+            const all_set = (
+                - s.has_idx
+                - and s.has_mut_op
+                - and s.has_mut_proj
+                - and s.has_iter
+                - and s.has_update
+            )
+
+            return !all_set && s.i < kinds.length
+        },
+        next: s => {
+            const k = kinds[s.i]
+
+            if (k == ExpressionKind.Index) {
+                s.has_idx = true
+            } else if (k == ExpressionKind.MutRef || k == ExpressionKind.MutWrite) {
+                s.has_mut_op = true
+            } else if (k == ExpressionKind.MutProject) {
+                s.has_mut_proj = true
+            } else if (k == ExpressionKind.Iteration) {
+                s.has_iter = true
+            } else if (k == ExpressionKind.ListUpdate) {
+                s.has_update = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.omit("i")
+    })
+}

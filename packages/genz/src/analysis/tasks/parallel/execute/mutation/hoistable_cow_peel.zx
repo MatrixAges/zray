@@ -1,0 +1,147 @@
+import { ExpressionKind as Kind } from "core/expression_table/kinds"
+
+import { irPeel, PeelQuery, unwrapMutRef } from "@/analysis/ir"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type PeelReq = {
+    table: Expressions,
+    ctrl?: Control,
+    skipped: bool[],
+    raw_id: u32,
+    pre_mut_syms?: u32[]
+}
+
+export enum CowPeelQuery {
+    CollectMutSyms({ table: Expressions, skipped: bool[] }),
+    PeelValue(PeelReq)
+}
+
+export default function cowPeel(in: CowPeelQuery): { mut_syms: u32[], value: u32 } {
+    return match in {
+        CowPeelQuery.CollectMutSyms(q) =>
+            { mut_syms: collectMutatedSyms(q.table, q.skipped), value: 0 },
+        CowPeelQuery.PeelValue(q) => { mut_syms: [], value: peelValue(q) }
+    }
+}
+
+function collectMutatedSyms(table: Expressions, skipped: bool[]): u32[] {
+    const kinds = table.kinds
+    const n = kinds.length
+    const empty_syms: u32[] = []
+
+    return loop({ r: 0, syms: empty_syms }, {
+        while: s => s.r < n,
+        next: s => {
+            const k = kinds[s.r]
+            const lhs = table.lhs[s.r]
+            const raw_ref = k == Kind.MutRef && s.r < skipped.length
+            const unskipped = raw_ref && !skipped[s.r]
+            const dst: u32? = match {
+                k == Kind.MutWrite => unwrapMutRef({ table, id: lhs }),
+                k == Kind.MutProject => table.extra[lhs],
+                unskipped => lhs,
+                _ => null
+            }
+
+            if (dst.is_not_null) {
+                const root = loop({ cur: dst, done: false }, {
+                    while: p => !p.done && p.cur < n,
+                    next: p => {
+                        const sk = kinds[p.cur]
+                        const s_f = sk == Kind.Field || sk == Kind.TupleField
+                        const s_im = sk == Kind.Index || sk == Kind.MutRef
+                        const step = s_f || s_im
+
+                        p.cur = step ? table.lhs[p.cur] : p.cur
+                        p.done = !step
+                    },
+                    return: p => p.cur
+                })
+
+                if (root < n && kinds[root] == Kind.Reference) {
+                    const rs = table.lhs[root]
+
+                    if (!s.syms.includes(rs)) {
+                        s.syms = s.syms.push(rs).value
+                    }
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => s.syms
+    })
+}
+
+function peelValue(q: PeelReq): u32 {
+    const { table, ctrl, skipped } = q
+
+    const mutated_syms = q.pre_mut_syms ?? collectMutatedSyms(table, skipped)
+    const tk = table.kinds
+
+    return loop({ cur: q.raw_id, hops: 0, peeled_tuple: false }, {
+        while: s => s.hops < 8 && s.cur < tk.length,
+        next: s => {
+            const u0 = irPeel(PeelQuery.ScopeResult({ table, raw_id: s.cur })).node
+            const u = irPeel(PeelQuery.CaptureRef({ table, ctrl, raw_id: u0 })).node
+
+            if (u != s.cur) {
+                s.cur = u
+                s.hops += 1
+            } else if (tk[u] == Kind.Reference) {
+                const ref_sym = table.lhs[u]
+
+                if (mutated_syms.includes(ref_sym)) {
+                    s.hops = 8
+                } else {
+                    const found = irPeel(
+                        PeelQuery.LookupBinding({ table, ctrl, sym: ref_sym })
+                    )
+                    const fexpr = found.found_expr
+                    const dpos = found.destructure_pos
+
+                    if (fexpr.is_null) {
+                        s.hops = 8
+                    } else if (dpos.is_null) {
+                        s.cur = fexpr
+                        s.hops += 1
+                    } else {
+                        const dv_u = irPeel(
+                            PeelQuery.ScopeResult({ table, raw_id: fexpr })
+                        ).node
+                        const is_tup = dv_u < tk.length && tk[dv_u] == Kind.Tuple
+                        const is_lo = dv_u < tk.length && tk[dv_u] == Kind.ListOperation
+
+                        if (is_tup && dpos < table.rhs[dv_u]) {
+                            const idx: u64 = table.lhs[dv_u] + dpos
+                            const ok_idx = idx < table.extra.length
+
+                            s.cur = ok_idx ? table.extra[idx] : s.cur
+                            s.hops = ok_idx ? s.hops + 1 : 8
+                        } else if (dpos.is_zero && !s.peeled_tuple) {
+                            if (is_lo) {
+                                s.cur = dv_u
+                                s.hops = 0
+                                s.peeled_tuple = true
+                            } else {
+                                s.hops = 8
+                            }
+                        } else {
+                            s.hops = 8
+                        }
+                    }
+                }
+            } else {
+                const is_tf = !s.peeled_tuple && tk[u] == Kind.TupleField
+                const is_t0 = is_tf && table.rhs[u].is_zero
+
+                s.peeled_tuple = is_t0 ? true : s.peeled_tuple
+                s.cur = is_t0 ? table.lhs[u] : s.cur
+                s.hops = is_t0 ? 0 : 8
+            }
+        },
+        return: s => s.cur
+    })
+}

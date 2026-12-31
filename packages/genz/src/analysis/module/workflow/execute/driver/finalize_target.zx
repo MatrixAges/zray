@@ -1,7 +1,6 @@
-import { ExpressionKind } from "core/expression_table/kinds"
-
 import { Names } from "@/analysis/binding/scope/model"
 import { reserveContext } from "@/analysis/functions/body/execute/driver"
+import { scanExprFlags } from "@/analysis/ir"
 
 import type { Control } from "core/control_table/model"
 import type { Flags as EntryFlags } from "@/analysis/entry/model"
@@ -32,19 +31,9 @@ export default function (in: Input): Output {
         _ => true
     }
 
-    const kinds = body.expressions.kinds
-    const raw_idx = kinds.includes(ExpressionKind.Index)
-    const has_iter = kinds.includes(ExpressionKind.Iteration)
-    const has_index = has_iter && raw_idx
-    const has_update = has_iter && kinds.includes(ExpressionKind.ListUpdate)
-    const has_indexed_iter = has_index || has_update
-
-    const has_mut_op = (
-        - kinds.includes(ExpressionKind.MutRef)
-        - or kinds.includes(ExpressionKind.MutWrite)
-    )
-
-    const has_local_mut = raw_idx && has_mut_op
+    const ef = scanExprFlags(body.expressions.kinds)
+    const has_indexed_iter = ef.has_iter && (ef.has_idx || ef.has_update)
+    const has_local_mut = ef.has_idx && ef.has_mut_op && ef.has_mut_proj
     const need_ctrl = body.mut_mask.is_not_zero || has_indexed_iter || has_local_mut
     const no_ctrl: Control? = null
     const prev_extra = lower.env.extra

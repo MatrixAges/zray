@@ -1,0 +1,50 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { table: Expressions, row: u32 }
+
+export type Output = u32[]?
+
+export default function matchResultArms(in: Input): Output {
+    const { table, row } = in
+
+    if (row >= table.kinds.length) {
+        return null
+    }
+
+    const k = table.kinds[row]
+    const off: u64 = table.lhs[row]
+    const cnt: u64 = table.rhs[row]
+
+    if (k == ExpressionKind.Conditional) {
+        if (off + 1 >= table.extra.length) {
+            return null
+        }
+
+        return [
+            table.extra[off],
+            table.extra[off + 1]
+        ]
+    }
+
+    if (k == ExpressionKind.Match) {
+        if (cnt > 8 || off + 2 + 2 * cnt > table.extra.length) {
+            return null
+        }
+
+        const init: u32[] = Array.withCapacity(cnt + 1)
+        const seeded = init.appendAssumeCapacity(table.extra[off + 1])
+
+        return loop({ j: 0, out: seeded }, {
+            while: s => s.j < cnt,
+            next: s => {
+                s.out = s.out.appendAssumeCapacity(table.extra[off + 2 + cnt + s.j])
+                s.j += 1
+            },
+            return: s => s.out
+        })
+    }
+
+    return null
+}

@@ -4,6 +4,7 @@ import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 import { kind_vector } from "core/type_table/const"
 
 import isBoundsAccess from "@/analysis/bounds/is_bounds_access"
+import { scanExprFlags } from "@/analysis/ir"
 
 import buildEntryBody from "./build_entry_body"
 import emptyOperation from "./empty_operation"
@@ -42,20 +43,15 @@ export default function (in: Input): Output {
 
     const empty_kinds: ExpressionKind[] = []
     const fn_kinds = in_bounds ? fns.expressions[fn_idx].kinds : empty_kinds
-    const has_idx = fn_kinds.includes(ExpressionKind.Index)
-
-    const has_local_mut = (
-        - fn_kinds.includes(ExpressionKind.MutRef)
-        - or fn_kinds.includes(ExpressionKind.MutWrite)
-    )
-
-    const mut_index = in_bounds && has_mut && has_idx
+    const flags = scanExprFlags(fn_kinds)
+    const mut_index = in_bounds && has_mut && flags.has_idx
 
     const local_mut_index = (
         - in_bounds
         - and !has_mut
-        - and has_idx
-        - and has_local_mut
+        - and flags.has_idx
+        - and flags.has_mut_op
+        - and flags.has_mut_proj
     )
 
     const bounds_hit = (

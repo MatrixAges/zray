@@ -1,9 +1,10 @@
 import integers from "std:integer"
-import { optional as decodeOptional } from "core/expression_table/decode"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import irBranches from "./ir_branches"
 import { BranchQuery } from "./ir_branches"
+import irControlBind from "./ir_control_bind"
+import { ControlBindQuery } from "./ir_control_bind"
 import irIndex from "./ir_index"
 import { Query as IndexQuery } from "./ir_index"
 
@@ -19,9 +20,15 @@ export enum LookupQuery {
         control?: Control,
         sym: u32,
         ref_node?: u32,
-        cross_iteration?: bool
+        cross_iteration?: bool,
+        include_mut_bind?: bool
     }),
-    ScopeBindingByRhs({ table: Expressions, live?: bool[], rhs: u32 }),
+    ScopeBindingByRhs({
+        table: Expressions,
+        control?: Control,
+        live?: bool[],
+        rhs: u32
+    }),
     BranchExclusion({
         table: Expressions,
         links: TreeLinks,
@@ -36,13 +43,24 @@ export type Output = { ok: bool, expr?: u32 }
 
 export default function (in: Input): Output {
     return match in {
-        LookupQuery.FindUniqueConstant(q) => uniqueConstantOutput(q.control, q.sym),
+        LookupQuery.FindUniqueConstant(q) =>
+            irControlBind(
+                ControlBindQuery.UniqueConstant({ control: q.control, sym: q.sym })
+            ),
         LookupQuery.InsideIterBody(q) => {
             ok: insideIterBody(q.table, q.target),
             expr: null
         },
-        LookupQuery.ScopeBindingRhs(q) => scopeBindingOutput(q),
-        LookupQuery.ScopeBindingByRhs(q) => scopeBindingByRhs(q),
+        LookupQuery.ScopeBindingRhs(q) => scopeBindingRhs(q),
+        LookupQuery.ScopeBindingByRhs(q) =>
+            irControlBind(
+                ControlBindQuery.BindingByRhs({
+                    table: q.table,
+                    control: q.control,
+                    live: q.live,
+                    rhs: q.rhs
+                })
+            ),
         LookupQuery.BranchExclusion(q) => {
             ok: branchExclusion(
                 q.table,
@@ -55,43 +73,6 @@ export default function (in: Input): Output {
     }
 }
 
-function uniqueConstantOutput(control: Control, sym: u32): Output {
-    const expr = findUniqueConstant(control, sym)
-
-    return { ok: expr.is_not_null, expr }
-}
-
-function scopeBindingOutput(q: {
-    table: Expressions,
-    control?: Control,
-    sym: u32,
-    ref_node?: u32,
-    cross_iteration?: bool
-}): Output {
-    const expr = scopeBindingRhs(q)
-
-    return { ok: expr.is_not_null, expr }
-}
-
-function findUniqueConstant(control: Control, sym: u32): u32? {
-    const empty: u32? = null
-
-    const res = loop({ i: 0, count: 0, hit: empty }, {
-        while: s => s.count < 2 && s.i < control.constant_symbols.length,
-        next: s => {
-            if (control.constant_symbols[s.i] == sym) {
-                s.count += 1
-                s.hit = control.constant_values[s.i]
-            }
-
-            s.i += 1
-        },
-        return: s => ({ count: s.count, hit: s.hit })
-    })
-
-    return res.count == 1 ? res.hit : null
-}
-
 function insideIterBody(table: Expressions, target: u32): bool {
     if (target >= table.kinds.length) {
         return false
@@ -102,29 +83,13 @@ function insideIterBody(table: Expressions, target: u32): bool {
         next: s => {
             if (table.kinds[s.row] == ExpressionKind.Iteration) {
                 const base: u64 = table.lhs[s.row]
-                const cond_hit = irIndex(
-                    IndexQuery.Reaches({
-                        table,
-                        root: table.extra[base + 4],
-                        target,
-                        skip_iteration_body: false
-                    })
-                ).ok
+                const cond = table.extra[base + 4]
+                const body = table.extra[base + 5]
 
-                const body_hit = match {
-                    cond_hit => true,
-                    _ => irIndex(
-                        IndexQuery.Reaches({
-                            table,
-                            root: table.extra[base + 5],
-                            target,
-                            skip_iteration_body: false
-                        })
-                    ).ok
-                }
-
-                if (body_hit) {
+                if (reaches(table, [cond, target], false)) {
                     s.hit = true
+                } else {
+                    s.hit = reaches(table, [body, target], false)
                 }
             }
 
@@ -139,12 +104,15 @@ function scopeBindingRhs(q: {
     control?: Control,
     sym: u32,
     ref_node?: u32,
-    cross_iteration?: bool
-}): u32? {
-    const { table, control, sym, ref_node, cross_iteration } = q
-
+    cross_iteration?: bool,
+    include_mut_bind?: bool
+}): Output {
+    const table = q.table
+    const control = q.control
+    const sym = q.sym
+    const ref_node = q.ref_node
     const empty: u32? = null
-    const skip_iter = !(cross_iteration.or_false)
+    const skip_iter = !(q.cross_iteration.or_false)
 
     const scoped = loop({ row: 0, found: empty, any_match: false }, {
         while: s => s.found.is_null && s.row < table.kinds.length,
@@ -167,45 +135,29 @@ function scopeBindingRhs(q: {
 
                 if (match_idx < count) {
                     s.any_match = true
+                    const val = table.extra[first + 1 + count + match_idx]
 
                     if (ref_node.is_null) {
-                        s.found = table.extra[first + 1 + count + match_idx]
+                        s.found = val
+                    } else if (reaches(table, [
+                        table.extra[first],
+                        ref_node
+                    ], skip_iter)) {
+                        s.found = val
                     } else {
-                        const hit_res = irIndex(
-                            IndexQuery.Reaches({
-                                table,
-                                root: table.extra[first],
-                                target: ref_node,
-                                skip_iteration_body: skip_iter
-                            })
-                        ).ok
+                        const later = loop({ j: match_idx + 1, hit: false }, {
+                            while: l => !l.hit && l.j < count,
+                            next: l => {
+                                const r = table.extra[first + 1 + count + l.j]
 
-                        const hit_later = match {
-                            hit_res => true,
-                            _ => loop({ j: match_idx + 1, hit: false }, {
-                                while: l => !l.hit && l.j < count,
-                                next: l => {
-                                    const ok = irIndex(
-                                        IndexQuery.Reaches({
-                                            table,
-                                            root: table.extra[first + 1 + count + l.j],
-                                            target: ref_node,
-                                            skip_iteration_body: skip_iter
-                                        })
-                                    ).ok
+                                l.hit = reaches(table, [r, ref_node], skip_iter)
+                                l.j += 1
+                            },
+                            return: l => l.hit
+                        })
 
-                                    if (ok) {
-                                        l.hit = true
-                                    }
-
-                                    l.j += 1
-                                },
-                                return: l => l.hit
-                            })
-                        }
-
-                        if (hit_later) {
-                            s.found = table.extra[first + 1 + count + match_idx]
+                        if (later) {
+                            s.found = val
                         }
                     }
                 }
@@ -217,17 +169,25 @@ function scopeBindingRhs(q: {
     })
 
     if (scoped.found.is_not_null) {
-        return scoped.found
+        return { ok: true, expr: scoped.found }
     }
 
     if (scoped.any_match || control.is_null) {
-        return null
+        return { ok: false, expr: null }
     }
 
-    const constant = findUniqueConstant(control, sym)
+    const constant = irControlBind(ControlBindQuery.UniqueConstant({ control, sym })).expr
 
-    if (constant.is_null) {
-        return null
+    const mut_val: u32? = match {
+        constant.is_null && q.include_mut_bind.or_false =>
+            irControlBind(ControlBindQuery.UniqueMutBind({ control, sym })).expr,
+        _ => null
+    }
+
+    const cand = constant.is_not_null ? constant : mut_val
+
+    if (cand.is_null) {
+        return { ok: false, expr: null }
     }
 
     const blocked_iter = (
@@ -237,62 +197,19 @@ function scopeBindingRhs(q: {
     )
 
     if (blocked_iter) {
-        return null
+        return { ok: false, expr: null }
     }
 
-    return constant
+    return { ok: true, expr: cand }
 }
 
-function scopeBindingByRhs(q: { table: Expressions, live?: bool[], rhs: u32 }): Output {
-    const { table, live, rhs } = q
-
-    const empty: u32? = null
-
-    const expr = loop({ row: 0, count: 0, hit: empty }, {
-        while: s => s.count < 2 && s.row < table.kinds.length,
-        next: s => {
-            const skip_dead = (
-                - live.is_not_null
-                - and (s.row >= live.length || !live[s.row])
-            )
-
-            if (!skip_dead && table.kinds[s.row] == ExpressionKind.Scope) {
-                const first: u64 = table.lhs[s.row]
-                const count: u64 = table.rhs[s.row]
-
-                if (first + 1 + 2 * count > table.extra.length) {
-                    s.count = 2
-                } else {
-                    const inner = loop({ j: 0, count: s.count, hit: s.hit }, {
-                        while: b => b.count < 2 && b.j < count,
-                        next: b => {
-                            if (table.extra[first + 1 + count + b.j] == rhs) {
-                                const sym = decodeOptional(table.extra[first + 1 + b.j])
-
-                                if (sym.is_null) {
-                                    b.count = 2
-                                } else {
-                                    b.hit = sym
-                                    b.count += 1
-                                }
-                            }
-
-                            b.j += 1
-                        },
-                        return: b => ({ count: b.count, hit: b.hit })
-                    })
-
-                    s.count = inner.count
-                    s.hit = inner.hit
-                }
-            }
-
-            s.row += 1
-        },
-        return: s => s.count == 1 ? s.hit : null
-    })
-
-    return { ok: expr.is_not_null, expr }
+function reaches(table: Expressions, edge: [u32, u32], skip_iter: bool): bool {
+    return irIndex(IndexQuery.Reaches({
+        table,
+        root: edge.value,
+        target: edge.part,
+        skip_iteration_body: skip_iter
+    })).ok
 }
 
 function branchExclusion(

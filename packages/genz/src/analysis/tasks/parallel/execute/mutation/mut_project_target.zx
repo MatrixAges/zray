@@ -1,6 +1,5 @@
-import { ExpressionKind as Kind } from "core/expression_table/kinds"
-
 import { irPeel, PeelQuery } from "@/analysis/ir"
+import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
@@ -54,75 +53,17 @@ export default function mutProjectTarget(in: Input): Output {
     return { ok: true, target: { fn_id: owner, sym: psym, path: rem } }
 }
 
-function scanTopMutBinds(ctrl: Control?, row: u32): { count: u64, sym: u32? } {
-    const none: u32? = null
-
-    if (ctrl.is_null) {
-        return { count: 0, sym: none }
-    }
-
-    return loop({ i: 0, count: 0, sym: none }, {
-        while: s => s.count < 2 && s.i < ctrl.mut_bind_values.length,
-        next: s => {
-            if (ctrl.mut_bind_values[s.i] == row) {
-                s.count += 1
-                s.sym = ctrl.mut_bind_symbols[s.i]
-            }
-
-            s.i += 1
-        },
-        return: s => s.pick("count", "sym")
-    })
-}
-
 function findProjectSymbol(table: Expressions, ctrl: Control?, row: u32): u32? {
-    const none: u32? = null
-    const top = scanTopMutBinds(ctrl, row)
+    const sym = irLookup(
+        LookupQuery.ScopeBindingByRhs({ table, control: ctrl, rhs: row })
+    ).expr
 
-    if (top.count > 1) {
-        return none
+    if (sym.is_null) {
+        return null
     }
 
-    const kinds = table.kinds
-    const ex = table.extra
-
-    const scoped = loop({ i: 0, count: top.count, sym: top.sym }, {
-        while: s => s.count < 2 && s.i < kinds.length,
-        next: s => {
-            if (kinds[s.i] == Kind.Scope) {
-                const cnt: u64 = table.rhs[s.i]
-                const first: u64 = table.lhs[s.i] + 1
-
-                if (first + 2 * cnt <= ex.length) {
-                    const hit = loop({ j: 0, count: s.count, sym: s.sym }, {
-                        while: r => r.count < 2 && r.j < cnt,
-                        next: r => {
-                            if (ex[first + cnt + r.j] == row) {
-                                r.count += 1
-                                r.sym = ex[first + r.j]
-                            }
-
-                            r.j += 1
-                        },
-                        return: r => r
-                    })
-
-                    s.count = hit.count
-                    s.sym = hit.sym
-                }
-            }
-
-            s.i += 1
-        },
-        return: s => s
-    })
-
-    if (scoped.count != 1 || scoped.sym.is_null) {
-        return none
-    }
-
-    const lb = irPeel(PeelQuery.LookupBinding({ table, ctrl, sym: scoped.sym }))
+    const lb = irPeel(PeelQuery.LookupBinding({ table, ctrl, sym }))
     const unique = lb.destructure_pos.is_null && lb.found_expr == row
 
-    return unique ? scoped.sym : none
+    return unique ? sym : null
 }
