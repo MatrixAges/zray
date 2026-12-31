@@ -26,7 +26,7 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
 
     const dec_call = callId(
         s.rt.context,
-        typeFnName({ prefix: "decode", id: type_id }),
+        typeFnName({ prefix: "decode", id: type_id, names: s.source.names }),
         [syms.alloc_id, syms.bytes_id]
     )
 
@@ -60,7 +60,7 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
     const body_count = stmtPos(s.rt.context) - body_start
 
     addFn(s.rt, {
-        name: typeFnName({ prefix: "tryDecode", id: type_id }),
+        name: typeFnName({ prefix: "tryDecode", id: type_id, names: s.source.names }),
         params: [
             { name: "allocator", value: syms.alloc_type },
             { name: "j_bytes", value: syms.u8_const_slice }

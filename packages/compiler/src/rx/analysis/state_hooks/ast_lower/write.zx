@@ -14,38 +14,30 @@ import type { ExprTree } from "@frontend/parser/expressions/state"
 import type { Analyzed, ControlFacts, WriteCall } from "../model"
 import type { AstBuf, DraftWrap, ExprRef } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    source: string,
-    orig_expressions: ExprTree,
-    blocks: BlockTree,
-    analyzed: Analyzed,
-    facts: ControlFacts,
-    blk_idx: u64,
-    stmt_pos: u64,
-    stmt_calls: WriteCall[],
-    draft_targets: ExprRef[],
-    cur_exprs: ExprRef[],
-    ver: u64
-}
+export default function write(
+    mut buf: AstBuf,
+    req: {
+        source: string,
+        orig_expressions: ExprTree,
+        blocks: BlockTree,
+        analyzed: Analyzed,
+        facts: ControlFacts,
+        blk_idx: u64,
+        stmt_pos: u64,
+        stmt_calls: WriteCall[],
+        draft_targets: ExprRef[],
+        cur_exprs: ExprRef[],
+        ver: u64
+    }
+): { stmts: u64[], cur_exprs: ExprRef[], ver: u64 } {
+    const { source, orig_expressions, blocks, analyzed, stmt_calls } = req
 
-export type Output = {
-    buf: AstBuf,
-    stmts: u64[],
-    cur_exprs: ExprRef[],
-    ver: u64
-}
-
-export default function (in: Input): Output {
-    const { source, orig_expressions, blocks, analyzed, stmt_calls } = in
-
-    const shared = prepareSharedArg(in.buf, stmt_calls, in.ver)
+    const shared = prepareSharedArg(mut buf, stmt_calls, req.ver)
 
     return loop({
         pos: 0,
-        buf: shared.buf,
         stmts: shared.stmts,
-        cur_exprs: copy(in.cur_exprs),
+        cur_exprs: copy(req.cur_exprs),
         ver: shared.ver
     }, {
         while: st => st.pos < stmt_calls.length,
@@ -59,13 +51,13 @@ export default function (in: Input): Output {
                 _ => nextUncondSetter({
                     blocks,
                     write_calls: analyzed.write_calls,
-                    blk_idx: in.blk_idx,
-                    pos: in.stmt_pos,
+                    blk_idx: req.blk_idx,
+                    pos: req.stmt_pos,
                     used_idx: u
                 })
             }
 
-            const span = st.buf.blocks.statements[wc.stmt_idx].span
+            const span = copy(buf.blocks.statements[wc.stmt_idx].span)
             const no_u: u64? = null
 
             const direct_commit = match uncond_next {
@@ -74,28 +66,27 @@ export default function (in: Input): Output {
                     analyzed,
                     orig_expressions,
                     blocks,
-                    facts: in.facts,
+                    facts: req.facts,
                     u
                 })
             }
 
             const res = match {
-                wc.is_dispatch => emitDispatchWrite(st.buf, {
+                wc.is_dispatch => emitDispatchWrite(mut buf, {
                     wc,
-                    draft_target: in.draft_targets[u],
+                    draft_target: req.draft_targets[u],
                     cur_expr: st.cur_exprs[u],
                     shared_var: shared.var_name,
                     ver: st.ver,
                     commit_after: !uncond_next,
                     span
                 }),
-                _ => writeSetter({
-                    buf: st.buf,
+                _ => writeSetter(mut buf, {
                     source,
                     orig_expressions,
                     analyzed,
                     wc,
-                    draft_target: in.draft_targets[u],
+                    draft_target: req.draft_targets[u],
                     cur_expr: st.cur_exprs[u],
                     ver: st.ver,
                     commit_after: !uncond_next,
@@ -106,23 +97,17 @@ export default function (in: Input): Output {
                 })
             }
 
-            st.buf = res.buf
-            st.stmts = copy(st.stmts).concat(res.stmts).value
+            st.stmts = st.stmts.concat(res.stmts).value
             st.cur_exprs[u] = res.next_cur
             st.ver = res.next_ver
             st.pos += 1
         },
-        return: st => ({
-            buf: st.buf,
-            stmts: st.stmts,
-            cur_exprs: st.cur_exprs,
-            ver: st.ver
-        })
+        return: st => ({ stmts: st.stmts, cur_exprs: st.cur_exprs, ver: st.ver })
     })
 }
 
 function emitDispatchWrite(
-    buf: AstBuf,
+    mut buf: AstBuf,
     req: {
         wc: WriteCall,
         draft_target: ExprRef,
@@ -132,17 +117,10 @@ function emitDispatchWrite(
         commit_after: bool,
         span: Span
     }
-): {
-    buf: AstBuf,
-    stmts: u64[],
-    next_cur: ExprRef,
-    next_ver: u64
-} {
-    const empty_s: string[] = []
+): { stmts: u64[], next_cur: ExprRef, next_ver: u64 } {
     const no_wrap: DraftWrap? = null
 
-    const call = dispatchCall({
-        buf,
+    const call_id = dispatchCall(mut buf, {
         cur_ref: req.cur_expr,
         helper_alias: req.wc.helper_alias,
         arg_node: req.wc.arg_node,
@@ -152,17 +130,16 @@ function emitDispatchWrite(
 
     const base = match {
         req.draft_target.base_name.is_not_empty =>
-            emitDraftDispatchUpdate(call.buf, {
+            emitDraftDispatchUpdate(mut buf, {
                 draft_target: req.draft_target,
-                call_id: call.id,
+                call_id,
                 cur_expr: req.cur_expr,
                 ver: req.ver,
                 span: req.span
             }),
-        _ => commitWrite({
-            buf: call.buf,
+        _ => commitWrite(mut buf, {
             u: req.wc.used_idx,
-            rhs: call.id,
+            rhs: call_id,
             ver: req.ver,
             next_ver: req.ver + 1,
             commit_after: req.commit_after,
@@ -178,39 +155,36 @@ function emitDispatchWrite(
 
     const empty_u: u64[] = []
 
-    const arg_prep = match {
+    const args = match {
         req.wc.listener_takes_payload && req.shared_var.is_not_empty =>
-            buildListenerPayloadArgs(base.buf, req.shared_var, req.span),
-        _ => { buf: base.buf, args: empty_u }
+            buildListenerPayloadArgs(mut buf, req.shared_var, req.span),
+        _ => empty_u
     }
 
-    const lc = exprCall({
-        buf: arg_prep.buf,
+    const lc = exprCall(mut buf, {
         callee: req.wc.listener_alias,
-        args: arg_prep.args,
+        args,
         mode: CallMode.Call,
         span: req.span
     })
 
-    const es = stmtEmit({
-        buf: lc.buf,
+    const es = stmtEmit(mut buf, {
         kind: EmitStmt.Evaluate,
         name: "",
-        target: lc.id,
+        target: lc,
         values: empty_u,
         span: req.span
     })
 
     return {
-        buf: es.buf,
-        stmts: copy(base.stmts).push(es.id).value,
+        stmts: base.stmts.push(es).value,
         next_cur: base.next_cur,
         next_ver: base.next_ver
     }
 }
 
 function emitDraftDispatchUpdate(
-    buf: AstBuf,
+    mut buf: AstBuf,
     req: {
         draft_target: ExprRef,
         call_id: u64,
@@ -218,63 +192,45 @@ function emitDraftDispatchUpdate(
         ver: u64,
         span: Span
     }
-): {
-    buf: AstBuf,
-    stmts: u64[],
-    next_cur: ExprRef,
-    next_ver: u64
-} {
+): { stmts: u64[], next_cur: ExprRef, next_ver: u64 } {
     const empty_s: string[] = []
 
-    const tgt = exprRef({
-        buf,
+    const tgt = exprRef(mut buf, {
         base: req.draft_target.base_name,
         field: req.draft_target.field_name,
         path: empty_s,
         span: req.span
     })
 
-    const up = stmtEmit({
-        buf: tgt.buf,
+    const up = stmtEmit(mut buf, {
         kind: EmitStmt.StateUpdate,
         name: "",
-        target: tgt.id,
+        target: tgt,
         values: [req.call_id],
         span: req.span
     })
 
-    return {
-        buf: up.buf,
-        stmts: [up.id],
-        next_cur: req.cur_expr,
-        next_ver: req.ver
-    }
+    return { stmts: [up], next_cur: req.cur_expr, next_ver: req.ver }
 }
 
-function buildListenerPayloadArgs(
-    buf: AstBuf,
-    var_name: string,
-    span: Span
-): { buf: AstBuf, args: u64[] } {
+function buildListenerPayloadArgs(mut buf: AstBuf, var_name: string, span: Span): u64[] {
     const empty_s: string[] = []
 
-    const ar = exprRef({
-        buf,
+    const ar = exprRef(mut buf, {
         base: var_name,
         field: "",
         path: empty_s,
         span
     })
 
-    return { buf: ar.buf, args: [ar.id] }
+    return [ar]
 }
 
-function prepareSharedArg(buf: AstBuf, calls: WriteCall[], ver: u64): {
-    buf: AstBuf,
-    stmts: u64[],
-    var_name: string,
+function prepareSharedArg(
+    mut buf: AstBuf,
+    calls: WriteCall[],
     ver: u64
-} {
+): { stmts: u64[], var_name: string, ver: u64 } {
     const empty_u: u64[] = []
     const no_idx: u64? = null
 
@@ -309,19 +265,13 @@ function prepareSharedArg(buf: AstBuf, calls: WriteCall[], ver: u64): {
     const no_arg = stats.first.is_null
 
     if (no_shared || no_arg) {
-        return {
-            buf,
-            stmts: empty_u,
-            var_name: "",
-            ver
-        }
+        return { stmts: empty_u, var_name: "", ver }
     }
 
     const name = `__act_${ver}`
-    const span = buf.expressions.nodes[stats.first].span
+    const span = copy(buf.expressions.nodes[stats.first].span)
 
-    const cs = stmtEmit({
-        buf,
+    const cs = stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name,
         target: stats.first,
@@ -329,12 +279,7 @@ function prepareSharedArg(buf: AstBuf, calls: WriteCall[], ver: u64): {
         span
     })
 
-    return {
-        buf: cs.buf,
-        stmts: [cs.id],
-        var_name: name,
-        ver: ver + 1
-    }
+    return { stmts: [cs], var_name: name, ver: ver + 1 }
 }
 
 function hasLaterSameSlice(calls: WriteCall[], start_pos: u64, used_idx: u64): bool {

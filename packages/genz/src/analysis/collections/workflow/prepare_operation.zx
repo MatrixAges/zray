@@ -1,15 +1,21 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 import memory from "memory"
+
+import { has } from "@/analysis/lower_state/expression_map"
 
 import { selected as represented } from "../../state/list"
 import { CollectionKind } from "./model"
 import sourceFlags from "./source_flags"
 
 import type { Expressions } from "core/expression_table/model"
+import type { ExpressionMap } from "@/analysis/lower_state/expression_map"
 import type { LoopCapacity } from "../../iteration/fields/projection/model"
 import type { Capacity, Input as Operation } from "./model"
 
 export type Rows = Expressions.Pick(
+    "kinds",
     "types",
     "lhs",
     "extra",
@@ -41,13 +47,15 @@ export type Input = Operation.Omit(
     "retract",
     "capacity",
     "state_active",
-    "result_selected"
+    "result_selected",
+    "fill_concat"
 ) & {
     proven_bounds?: bool[],
     rows: Rows,
     flags: u8[],
     loop_fields?: LoopFields,
-    loop_capacities?: LoopCapacityScope
+    loop_capacities?: LoopCapacityScope,
+    cache: ExpressionMap
 }
 
 export type Output = Operation
@@ -103,13 +111,37 @@ export default function (in: Input): Output {
         })
     }
 
+    const fill_arg = fillArg(
+        kind,
+        in.id,
+        base,
+        in.rows,
+        in.cache
+    )
+
+    const fill_concat = fill_arg.is_not_null
+
+    const arguments = match {
+        fill_arg.is_not_null => memory.borrowU32Range(
+            in.rows.extra,
+            in.rows.lhs[fill_arg],
+            2
+        ),
+        _ => memory.borrowU32Range(
+            in.rows.extra,
+            (in.rows.lhs[id] + 2),
+            in.rows.rhs[id]
+        )
+    }
+
     return {
         ...in.omit(
             "rows",
             "flags",
             "loop_fields",
             "loop_capacities",
-            "proven_bounds"
+            "proven_bounds",
+            "cache"
         ),
         proven,
         represented: rep,
@@ -129,19 +161,49 @@ export default function (in: Input): Output {
             unboxed: conversion.unboxed,
             shared: conversion.shared
         },
-        arguments: memory.borrowU32Range(
-            in.rows.extra,
-            (in.rows.lhs[id] + 2),
-            in.rows.rhs[id]
-        ),
+        arguments,
         ...flags,
         capacity,
         state_active: elements.active,
         result_selected: (
             - elements.active
             - and elements.selected[result_type]
-        )
+        ),
+        fill_concat
     }
+}
+
+function fillArg(
+    kind: CollectionKind,
+    id: u32,
+    base: u64,
+    rows: Rows,
+    cache: ExpressionMap
+): u64? {
+    if (kind != CollectionKind.Concat || rows.rhs[id] != 1) {
+        return null
+    }
+
+    const arg_id = rows.extra[base + 2]
+    const arg_idx: u64 = arg_id
+
+    if (arg_idx >= rows.kinds.length) {
+        return null
+    }
+
+    const is_binary = rows.kinds[arg_idx] == ExpressionKind.Binary
+    const op = decodeBinaryOperator(rows.rhs[arg_idx])
+    const is_filled = op == BinaryOperator.ArrayFilled
+
+    if (!is_binary || !is_filled) {
+        return null
+    }
+
+    if (has({ map: cache, key: arg_id })) {
+        return null
+    }
+
+    return arg_idx
 }
 
 function findCapacity(entries: LoopCapacity[], operation: u32): LoopCapacity? {

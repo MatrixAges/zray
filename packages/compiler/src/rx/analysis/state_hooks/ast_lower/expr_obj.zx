@@ -7,40 +7,33 @@ import pushU32s from "./push_u32s"
 import type { Span } from "@frontend/lexer"
 import type { AstBuf, ObjectFieldArg } from "./model"
 
-export type Input = { buf: AstBuf, fields: ObjectFieldArg[], span: Span }
-
-export type Output = { buf: AstBuf, id: u64 }
-
-export default function (in: Input): Output {
+export default function exprObj(
+    mut buf: AstBuf,
+    fields: ObjectFieldArg[],
+    span: Span
+): u64 {
     const empty_u: u64[] = []
 
-    const built = loop({ pos: 0, buf: in.buf, field_ids: empty_u }, {
-        while: st => st.pos < in.fields.length,
+    const field_ids = loop({ pos: 0, ids: empty_u }, {
+        while: st => st.pos < fields.length,
         next: st => {
-            const fld = in.fields[st.pos]
-            const r = intern({ pool: st.buf.pool, text: fld.name })
-            const fid = st.buf.expressions.fields.length
+            const fld = fields[st.pos]
+            const name_span = intern(mut buf.pool, fld.name)
+            const fid = buf.expressions.fields.length
+            const row = { name: name_span, value: fld.value, spread: false }
 
-            const row = { name: r.span, value: fld.value, spread: false }
-
-            st.buf = {
-                ...st.buf,
-                pool: r.pool,
-                expressions.fields: copy(st.buf.expressions.fields).push(row).value
-            }
-            st.field_ids = st.field_ids.push(fid).value
+            buf.expressions.fields = buf.expressions.fields.push(row).value
+            st.ids = st.ids.push(fid).value
             st.pos += 1
-        }
+        },
+        return: st => st.ids
     })
 
-    const head = built.buf.expressions.extra_data.length
+    const head = buf.expressions.extra_data.length
 
-    const next_extra = pushU32s({
-        arr: built.buf.expressions.extra_data,
-        vals: built.field_ids
-    })
+    pushU32s(mut buf.expressions.extra_data, field_ids)
 
-    const id = built.buf.expressions.nodes.length
+    const id = buf.expressions.nodes.length
     const zero_sp: Span = { start: 0, end: 0 }
 
     const node = {
@@ -49,7 +42,7 @@ export default function (in: Input): Output {
         condition_terms: 0,
         parenthesized: false,
         kind: ExprKind.Object,
-        span: in.span,
+        span,
         outer_span: zero_sp,
         depth: 0,
         name: zero_sp,
@@ -59,16 +52,11 @@ export default function (in: Input): Output {
         second: 0,
         third: 0,
         head,
-        count: in.fields.length,
+        count: fields.length,
         type_argument: 0
     }
 
-    return {
-        buf: {
-            ...built.buf,
-            expressions.extra_data: next_extra,
-            expressions.nodes: copy(built.buf.expressions.nodes).push(node).value
-        },
-        id
-    }
+    buf.expressions.nodes = buf.expressions.nodes.push(node).value
+
+    return id
 }

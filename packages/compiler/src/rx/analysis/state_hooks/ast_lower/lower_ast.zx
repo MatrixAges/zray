@@ -1,6 +1,7 @@
 import strings from "std:string"
 
 import applyPlan from "../apply_plan"
+import projectUsed from "../project_used"
 import applyFn from "./apply_fn"
 import applyMain from "./apply_main"
 import body from "./body"
@@ -8,13 +9,19 @@ import checkEffectOrder from "./check_effect_order"
 import lowerEffects from "./lower_effects"
 import rewriteCtx from "./rewrite_ctx"
 
+import type { Span } from "@frontend/lexer"
+import type { Contract } from "@frontend/parser/header/model"
 import type { Program } from "@frontend/parser/syntax/model"
 import type {
     Analyzed,
     ControlFacts,
+    DiagnosticOut,
+    HelperOut,
     Input as HooksInput,
-    Output
+    Output,
+    UsedSlice
 } from "../model"
+import type { EffectsPlanOut } from "./lower_effects"
 import type { AstBuf } from "./model"
 
 export type Input = {
@@ -30,11 +37,13 @@ export default function (in: Input): Output {
     const order_diag = checkEffectOrder({ program, analyzed, facts })
 
     if (order_diag.is_not_null) {
-        return lowerEffects({ diagnostic: order_diag })
+        return emptyErrorOutput(order_diag)
     }
 
     const no_prog: Program? = null
+    const no_span: Span? = null
     const no_u: u64? = null
+    const empty_c: Contract[] = []
     const empty_u64: u64[] = []
     const empty_b: bool[] = []
     const empty_s: string[] = []
@@ -46,19 +55,14 @@ export default function (in: Input): Output {
         facts
     })
 
-    const base_buf = rewriteCtx({
-        buf: initAstBuf(hooks.source.length, program),
-        calls: analyzed.context_calls
-    })
+    const base_buf = initAstBuf(hooks.source.length, program)
+    const eff_buf = initAstBuf(hooks.source.length, program)
 
-    const eff_buf = rewriteCtx({
-        buf: initAstBuf(hooks.source.length, program),
-        calls: analyzed.effect_context_calls
-    })
+    rewriteCtx(mut base_buf, analyzed.context_calls)
+    rewriteCtx(mut eff_buf, analyzed.effect_context_calls)
 
     if (plan.eligible) {
-        const main_res = applyMain({
-            buf: base_buf,
+        const main_res = applyMain(mut base_buf, {
             hooks,
             orig_program: program,
             analyzed,
@@ -66,39 +70,70 @@ export default function (in: Input): Output {
             plan
         })
 
-        const apply_res = applyFn({
-            buf: initAstBuf(hooks.source.length, program),
+        const apply_buf = initAstBuf(hooks.source.length, program)
+
+        const apply_res = applyFn(mut apply_buf, {
             hooks,
             orig_program: program,
             analyzed,
             plan
         })
 
-        const apply_prog: Program? = apply_res.program
-        const probe_opt: u64? = main_res.probe_body
+        const apply_body_opt: u64? = apply_res.body_id
 
-        return lowerEffects({
+        const apply_prog: Program? = {
+            ...program,
+            imports: apply_res.hdr.imports,
+            import_names: apply_res.hdr.import_names,
+            import_sources: apply_res.hdr.import_sources,
+            types: apply_res.hdr.types,
+            declarations: apply_res.hdr.declarations,
+            private_functions: apply_res.kept_privs,
+            context_name: no_span,
+            context_pattern: no_u,
+            generator: false,
+            generator_return_type: no_u,
+            function_name: no_span,
+            contracts: empty_c,
+            expressions: apply_buf.expressions,
+            blocks: apply_buf.blocks,
+            body: apply_body_opt
+        }
+
+        const apply_atoms = strings.concatAll(apply_buf.pool.atoms)
+        const main_body_opt: u64? = main_res.body_id
+        const probe_opt: u64? = main_res.probe_body
+        const apply_has_txn = plan.captures.is_not_empty
+
+        const eff_out = lowerEffects(mut base_buf, mut eff_buf, {
             hooks,
-            main_prog: main_res.program,
-            main_pool: main_res.pool,
-            used_for_main: main_res.used_for_f,
+            orig_program: program,
+            analyzed,
+            main_hdr: main_res.hdr,
+            main_body: main_body_opt,
             local_probe_body: main_res.local_probe_body,
             keep_id: main_res.keep_id,
-            apply_program: apply_prog,
-            apply_atoms: strings.concatAll(apply_res.pool.atoms),
             apply_probe_body: probe_opt,
+            apply_has_txn
+        })
+
+        return assembleOutput({
+            program,
+            analyzed,
+            used_for_main: main_res.used_for_f,
+            apply_program: apply_prog,
+            apply_atoms,
             apply_helper_aliases: apply_res.helper_aliases,
             apply_written_slices: plan.written_slices,
             apply_conflicts: plan.conflicts,
-            apply_has_txn: plan.captures.is_not_empty,
-            eff_buf,
-            orig_program: program,
-            analyzed
+            apply_has_txn,
+            eff_out,
+            base_buf,
+            eff_buf
         })
     }
 
-    const body_res = body({
-        buf: base_buf,
+    const body_res = body(mut base_buf, {
         hooks,
         orig_program: program,
         analyzed,
@@ -106,27 +141,188 @@ export default function (in: Input): Output {
     })
 
     if (body_res.diagnostic.is_not_null) {
-        return lowerEffects({ diagnostic: body_res.diagnostic })
+        return emptyErrorOutput(body_res.diagnostic)
     }
 
-    return lowerEffects({
+    const eff_out = lowerEffects(mut base_buf, mut eff_buf, {
         hooks,
-        main_prog: body_res.program,
-        main_pool: body_res.pool,
-        used_for_main: analyzed.used,
+        orig_program: program,
+        analyzed,
+        main_hdr: body_res.hdr,
+        main_body: body_res.root_blk,
         local_probe_body: body_res.local_probe_body,
         keep_id: no_u,
+        apply_probe_body: no_u,
+        apply_has_txn: false
+    })
+
+    return assembleOutput({
+        program,
+        analyzed,
+        used_for_main: analyzed.used,
         apply_program: no_prog,
         apply_atoms: "",
-        apply_probe_body: no_u,
         apply_helper_aliases: empty_s,
         apply_written_slices: empty_u64,
         apply_conflicts: empty_b,
         apply_has_txn: false,
-        eff_buf,
-        orig_program: program,
-        analyzed
+        eff_out,
+        base_buf,
+        eff_buf
     })
+}
+
+function assembleOutput(req: {
+    program: Program,
+    analyzed: Analyzed,
+    used_for_main: UsedSlice[],
+    apply_program?: Program,
+    apply_atoms: string,
+    apply_helper_aliases: string[],
+    apply_written_slices: u64[],
+    apply_conflicts: bool[],
+    apply_has_txn: bool,
+    eff_out: EffectsPlanOut,
+    base_buf: AstBuf,
+    eff_buf: AstBuf
+}): Output {
+    const { program, analyzed, eff_out } = req
+
+    const no_diag: DiagnosticOut? = null
+    const no_prog: Program? = null
+    const no_span: Span? = null
+    const no_u: u64? = null
+    const empty_c: Contract[] = []
+    const empty_u64: u64[] = []
+    const empty_s: string[] = []
+
+    const lowered_prog: Program? = {
+        ...program,
+        imports: eff_out.main_hdr.imports,
+        import_names: eff_out.main_hdr.import_names,
+        import_sources: eff_out.main_hdr.import_sources,
+        types: eff_out.main_hdr.types,
+        declarations: eff_out.main_hdr.declarations,
+        private_functions: eff_out.main_privs,
+        expressions: req.base_buf.expressions,
+        blocks: req.base_buf.blocks,
+        body: eff_out.main_body
+    }
+
+    const eff_prog: Program? = match {
+        eff_out.has_effects => {
+            ...program,
+            imports: eff_out.eff_hdr.imports,
+            import_names: eff_out.eff_hdr.import_names,
+            import_sources: eff_out.eff_hdr.import_sources,
+            types: eff_out.eff_hdr.types,
+            declarations: eff_out.eff_hdr.declarations,
+            private_functions: eff_out.eff_privs,
+            context_name: no_span,
+            context_pattern: no_u,
+            generator: false,
+            generator_return_type: no_u,
+            function_name: no_span,
+            contracts: empty_c,
+            expressions: req.eff_buf.expressions,
+            blocks: req.eff_buf.blocks,
+            body: eff_out.eff_body
+        },
+        _ => no_prog
+    }
+
+    const empty_helpers: HelperOut[] = []
+
+    const effect_used_slices = match {
+        eff_out.has_effects => projectUsed(analyzed.effect_used),
+        _ => []
+    }
+
+    const effect_used_refs = match {
+        eff_out.has_effects => analyzed.effect_used_refs,
+        _ => empty_u64
+    }
+
+    const effect_used_listeners = match {
+        eff_out.has_effects => analyzed.effect_used_listeners,
+        _ => empty_u64
+    }
+
+    const effect_helpers = match {
+        eff_out.has_effects => analyzed.effect_helpers,
+        _ => empty_helpers
+    }
+
+    return {
+        lowered_program: lowered_prog,
+        lowered_atoms: eff_out.lowered_atoms,
+        used_slices: projectUsed(req.used_for_main),
+        used_context_identities: empty_s,
+        used_refs: empty_u64,
+        used_listeners: analyzed.used_listeners,
+        local_refs: [],
+        local_states: [],
+        local_probe_program: eff_out.local_probe_program,
+        local_probe_atoms: eff_out.local_probe_atoms,
+        helpers: [],
+        apply_program: req.apply_program,
+        apply_atoms: req.apply_atoms,
+        apply_probe_program: eff_out.apply_probe_program,
+        apply_probe_atoms: eff_out.apply_probe_atoms,
+        apply_helper_aliases: req.apply_helper_aliases,
+        apply_written_slices: req.apply_written_slices,
+        apply_conflicts: req.apply_conflicts,
+        apply_has_txn: req.apply_has_txn,
+        effects_program: eff_prog,
+        effects_atoms: eff_out.eff_atoms,
+        effects_probe_program: eff_out.effects_probe_program,
+        effects_probe_atoms: eff_out.effects_probe_atoms,
+        effects_has_env: eff_out.effects_has_env,
+        effect_used_slices,
+        effect_used_refs,
+        effect_used_listeners,
+        effect_helpers,
+        diagnostic: no_diag
+    }
+}
+
+function emptyErrorOutput(diag: DiagnosticOut?): Output {
+    const no_prog: Program? = null
+    const empty_u64: u64[] = []
+    const empty_b: bool[] = []
+    const empty_s: string[] = []
+
+    return {
+        lowered_program: no_prog,
+        lowered_atoms: "",
+        used_slices: [],
+        used_context_identities: empty_s,
+        used_refs: empty_u64,
+        used_listeners: empty_u64,
+        local_refs: [],
+        local_states: [],
+        local_probe_program: no_prog,
+        local_probe_atoms: "",
+        helpers: [],
+        apply_program: no_prog,
+        apply_atoms: "",
+        apply_probe_program: no_prog,
+        apply_probe_atoms: "",
+        apply_helper_aliases: empty_s,
+        apply_written_slices: empty_u64,
+        apply_conflicts: empty_b,
+        apply_has_txn: false,
+        effects_program: no_prog,
+        effects_atoms: "",
+        effects_probe_program: no_prog,
+        effects_probe_atoms: "",
+        effects_has_env: false,
+        effect_used_slices: [],
+        effect_used_refs: empty_u64,
+        effect_used_listeners: empty_u64,
+        effect_helpers: [],
+        diagnostic: diag
+    }
 }
 
 function initAstBuf(orig_len: u64, program: Program): AstBuf {

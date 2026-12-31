@@ -14,96 +14,84 @@ import type { ExprTree } from "@frontend/parser/expressions/state"
 import type { Analyzed, WriteCall } from "../model"
 import type { AstBuf, DraftWrap, ExprRef } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    source: string,
-    orig_expressions: ExprTree,
-    analyzed: Analyzed,
-    wc: WriteCall,
-    draft_target: ExprRef,
-    cur_expr: ExprRef,
-    ver: u64,
-    commit_after: bool,
-    direct_commit?: bool,
-    override_arg?: u64,
-    override_is_lambda: bool,
-    span: Span
-}
-
-export type Output = {
-    buf: AstBuf,
-    stmts: u64[],
-    next_cur: ExprRef,
-    next_ver: u64
-}
-
-export default function (in: Input): Output {
-    const hook = in.analyzed.hooks[in.wc.hook_idx]
+export default function writeSetter(
+    mut buf: AstBuf,
+    req: {
+        source: string,
+        orig_expressions: ExprTree,
+        analyzed: Analyzed,
+        wc: WriteCall,
+        draft_target: ExprRef,
+        cur_expr: ExprRef,
+        ver: u64,
+        commit_after: bool,
+        direct_commit?: bool,
+        override_arg?: u64,
+        override_is_lambda: bool,
+        span: Span
+    }
+): { stmts: u64[], next_cur: ExprRef, next_ver: u64 } {
+    const hook = req.analyzed.hooks[req.wc.hook_idx]
     const no_refs: u64[]? = null
 
     const arg_idx: u64 = match {
-        in.override_arg.is_not_null => in.override_arg,
-        _ => in.wc.arg_node.or_zero
+        req.override_arg.is_not_null => req.override_arg,
+        _ => req.wc.arg_node.or_zero
     }
 
     if (hook.local_state_idx.is_not_null) {
-        const ls = in.analyzed.local_state_hooks[hook.local_state_idx]
+        const ls = req.analyzed.local_state_hooks[hook.local_state_idx]
 
         if (ls.is_keyed || ls.is_reducer) {
-            return writeLocalSetter({
-                buf: in.buf,
-                source: in.source,
-                orig_expressions: in.orig_expressions,
-                analyzed: in.analyzed,
-                wc: in.wc,
+            return writeLocalSetter(mut buf, {
+                source: req.source,
+                orig_expressions: req.orig_expressions,
+                analyzed: req.analyzed,
+                wc: req.wc,
                 hook,
                 ls,
-                draft_target: in.draft_target,
-                cur_expr: in.cur_expr,
-                ver: in.ver,
-                commit_after: in.commit_after,
+                draft_target: req.draft_target,
+                cur_expr: req.cur_expr,
+                ver: req.ver,
+                commit_after: req.commit_after,
                 arg_idx,
-                span: in.span
+                span: req.span
             })
         }
     }
 
-    const cur_base = in.cur_expr.base_name
-    const non_snap = cur_base.is_not_empty && cur_base != `__snap_${in.wc.used_idx}`
-    const has_prior = in.draft_target.base_name.is_not_empty || non_snap
+    const cur_base = req.cur_expr.base_name
+    const non_snap = cur_base.is_not_empty && cur_base != `__snap_${req.wc.used_idx}`
+    const has_prior = req.draft_target.base_name.is_not_empty || non_snap
 
     const refs = match {
-        in.override_arg.is_not_null => no_refs,
+        req.override_arg.is_not_null => no_refs,
         _ => findUpdaterRefs({
-            source: in.source,
-            expressions: in.orig_expressions,
-            analyzed: in.analyzed,
-            write_call: in.wc,
+            source: req.source,
+            expressions: req.orig_expressions,
+            analyzed: req.analyzed,
+            write_call: req.wc,
             has_prior_write: has_prior
         })
     }
 
-    const prep_arg = match {
-        refs.is_not_null => updaterLambda({
-            buf: in.buf,
+    const prep_arg_id = match {
+        refs.is_not_null => updaterLambda(mut buf, {
             refs,
-            param: `__zx_u_${in.ver}`,
+            param: `__zx_u_${req.ver}`,
             body: arg_idx,
-            span: in.orig_expressions.nodes[arg_idx].span
+            span: req.orig_expressions.nodes[arg_idx].span
         }),
-        _ => { buf: in.buf, id: arg_idx }
+        _ => arg_idx
     }
 
-    const prep_arg_buf = prep_arg.buf
-    const prep_arg_id = prep_arg.id
-
     const orig_is_lambda = (
-        - in.override_arg.is_null
-        - and in.orig_expressions.nodes[arg_idx].kind == ExprKind.Lambda
+        - req.override_arg.is_null
+        - and req.orig_expressions.nodes[arg_idx].kind == ExprKind.Lambda
     )
 
     const is_lambda = match {
-        in.override_arg.is_not_null => in.override_is_lambda,
+        req.override_arg.is_not_null => req.override_is_lambda,
         _ => orig_is_lambda || refs.is_not_null
     }
 
@@ -111,125 +99,110 @@ export default function (in: Input): Output {
     const no_id: u64? = null
     const no_wrap: DraftWrap? = null
 
-    if (in.draft_target.base_name.is_not_empty) {
-        const tgt = exprRef({
-            buf: prep_arg_buf,
-            base: in.draft_target.base_name,
-            field: in.draft_target.field_name,
+    if (req.draft_target.base_name.is_not_empty) {
+        const tgt = exprRef(mut buf, {
+            base: req.draft_target.base_name,
+            field: req.draft_target.field_name,
             path: hook.field_path,
-            span: in.span
+            span: req.span
         })
 
         const prep_rhs = match {
-            is_lambda => draftBlock({
-                buf: tgt.buf,
+            is_lambda => draftBlock(mut buf, {
                 init_id: no_id,
-                base_ref: in.draft_target,
+                base_ref: req.draft_target,
                 path: hook.field_path,
                 param: "",
                 body_id: prep_arg_id,
-                span: in.span
+                span: req.span
             }),
-            _ => { buf: tgt.buf, id: prep_arg_id }
+            _ => prep_arg_id
         }
 
-        const up = stmtEmit({
-            buf: prep_rhs.buf,
+        const up = stmtEmit(mut buf, {
             kind: EmitStmt.StateUpdate,
             name: "",
-            target: tgt.id,
-            values: [prep_rhs.id],
-            span: in.span
+            target: tgt,
+            values: [prep_rhs],
+            span: req.span
         })
 
-        return {
-            buf: up.buf,
-            stmts: [up.id],
-            next_cur: in.cur_expr,
-            next_ver: in.ver
-        }
+        return { stmts: [up], next_cur: req.cur_expr, next_ver: req.ver }
     }
 
     if (hook.field_path.is_empty) {
         const prep_rhs = match {
-            is_lambda => draftBlock({
-                buf: prep_arg_buf,
+            is_lambda => draftBlock(mut buf, {
                 init_id: no_id,
-                base_ref: in.cur_expr,
+                base_ref: req.cur_expr,
                 path: empty_s,
                 param: "",
                 body_id: prep_arg_id,
-                span: in.span
+                span: req.span
             }),
-            _ => { buf: prep_arg_buf, id: prep_arg_id }
+            _ => prep_arg_id
         }
 
-        return commitWrite({
-            buf: prep_rhs.buf,
-            u: in.wc.used_idx,
-            rhs: prep_rhs.id,
-            ver: in.ver,
-            next_ver: in.ver + 1,
-            commit_after: in.commit_after,
-            direct_commit: in.direct_commit,
+        return commitWrite(mut buf, {
+            u: req.wc.used_idx,
+            rhs: prep_rhs,
+            ver: req.ver,
+            next_ver: req.ver + 1,
+            commit_after: req.commit_after,
+            direct_commit: req.direct_commit,
             is_wrap: false,
             wrap_opt: no_wrap,
-            span: in.span
+            span: req.span
         })
     }
 
-    const lv = in.ver + 1
+    const lv = req.ver + 1
     const ld_ref: ExprRef = { base_name: `__ld_${lv}`, field_name: "" }
 
-    const inner_lhs = exprRef({
-        buf: prep_arg_buf,
+    const inner_lhs = exprRef(mut buf, {
         base: ld_ref.base_name,
         field: "",
         path: hook.field_path,
-        span: in.span
+        span: req.span
     })
 
     const prep_inner = match {
-        is_lambda => draftBlock({
-            buf: inner_lhs.buf,
+        is_lambda => draftBlock(mut buf, {
             init_id: no_id,
             base_ref: ld_ref,
             path: hook.field_path,
             param: "",
             body_id: prep_arg_id,
-            span: in.span
+            span: req.span
         }),
-        _ => { buf: inner_lhs.buf, id: prep_arg_id }
+        _ => prep_arg_id
     }
 
-    const up = stmtEmit({
-        buf: prep_inner.buf,
+    const up = stmtEmit(mut buf, {
         kind: EmitStmt.StateUpdate,
         name: "",
-        target: inner_lhs.id,
-        values: [prep_inner.id],
-        span: in.span
+        target: inner_lhs,
+        values: [prep_inner],
+        span: req.span
     })
 
-    const call = draftBlock({
-        buf: up.buf,
+    const call = draftBlock(mut buf, {
         init_id: no_id,
-        base_ref: in.cur_expr,
+        base_ref: req.cur_expr,
         path: empty_s,
         param: ld_ref.base_name,
-        body_id: up.id,
-        span: in.span
+        body_id: up,
+        span: req.span
     })
 
-    return commitWrite({
-        buf: call.buf,
-        u: in.wc.used_idx,
-        rhs: call.id,
-        ver: in.ver,
-        next_ver: in.ver + 2,
-        commit_after: in.commit_after,
+    return commitWrite(mut buf, {
+        u: req.wc.used_idx,
+        rhs: call,
+        ver: req.ver,
+        next_ver: req.ver + 2,
+        commit_after: req.commit_after,
         is_wrap: false,
         wrap_opt: no_wrap,
-        span: in.span
+        span: req.span
     })
 }

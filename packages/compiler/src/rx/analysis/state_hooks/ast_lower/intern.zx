@@ -1,66 +1,52 @@
 import type { Span } from "@frontend/lexer"
 import type { AtomPool } from "./model"
 
-export type Input = { pool: AtomPool, text: string }
-
-export type Output = { pool: AtomPool, span: Span }
-
-export default function (in: Input): Output {
+export default function intern(mut pool: AtomPool, text: string): Span {
     const map_threshold: u64 = 32
-    const count = in.pool.atoms.length
+    const count = pool.atoms.length
 
     if (count < map_threshold) {
-        const hit = in.pool.atoms.indexOf(in.text)
+        const hit = pool.atoms.indexOf(text)
 
         if (hit.is_not_null) {
-            const start = in.pool.orig_len + in.pool.atom_starts[hit]
+            const start = pool.orig_len + pool.atom_starts[hit]
 
-            return { pool: in.pool, span: { start, end: start + in.text.length } }
+            return { start, end: start + text.length }
         }
 
-        const off = in.pool.atom_total
-        const start = in.pool.orig_len + off
-        const next_atoms = copy(in.pool.atoms).push(in.text).value
-        const next_starts = copy(in.pool.atom_starts).push(off).value
+        const off = pool.atom_total
+        const start = pool.orig_len + off
 
-        const next_offsets = match {
-            next_atoms.length == map_threshold =>
-                seedOffsets(next_atoms, next_starts),
-            _ => in.pool.atom_offsets
+        pool.atoms = pool.atoms.push(text).value
+        pool.atom_starts = pool.atom_starts.push(off).value
+        pool.atom_total = off + text.length
+
+        if (pool.atoms.length == map_threshold) {
+            const offsets = seedOffsets(pool.atoms, pool.atom_starts)
+
+            pool.atom_offsets = offsets
         }
 
-        return {
-            pool: {
-                ...in.pool,
-                atoms: next_atoms,
-                atom_starts: next_starts,
-                atom_offsets: next_offsets,
-                atom_total: off + in.text.length
-            },
-            span: { start, end: start + in.text.length }
-        }
+        return { start, end: start + text.length }
     }
 
-    const found = in.pool.atom_offsets.get(in.text)
+    const found = pool.atom_offsets.get(text)
 
     if (found.is_not_null) {
-        const start = in.pool.orig_len + found
+        const start = pool.orig_len + found
 
-        return { pool: in.pool, span: { start, end: start + in.text.length } }
+        return { start, end: start + text.length }
     }
 
-    const off = in.pool.atom_total
-    const start = in.pool.orig_len + off
+    const off = pool.atom_total
+    const start = pool.orig_len + off
 
-    const next_pool: AtomPool = {
-        ...in.pool,
-        atoms: copy(in.pool.atoms).push(in.text).value,
-        atom_starts: copy(in.pool.atom_starts).push(off).value,
-        atom_offsets: copy(in.pool.atom_offsets).set(in.text, off).value,
-        atom_total: off + in.text.length
-    }
+    pool.atoms = pool.atoms.push(text).value
+    pool.atom_starts = pool.atom_starts.push(off).value
+    pool.atom_offsets = pool.atom_offsets.set(text, off).value
+    pool.atom_total = off + text.length
 
-    return { pool: next_pool, span: { start, end: start + in.text.length } }
+    return { start, end: start + text.length }
 }
 
 function seedOffsets(atoms: string[], starts: u64[]): Map<string, u64> {

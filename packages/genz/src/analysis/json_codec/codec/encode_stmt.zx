@@ -52,22 +52,34 @@ export default function (mut s: State, syms: Symbols, spec: EncodeEmitSpec): voi
         ),
         spec.pretty => tryValue(
             s.rt.context,
-            callId(s.rt.context, typeFnName({ prefix: "encPretty", id: spec.type_id }), [
-                syms.alloc_id,
-                spec.buf_ptr,
-                spec.val_expr,
-                spec.depth_expr,
-                indent_val
-            ])
+            callId(
+                s.rt.context,
+                typeFnName({
+                    prefix: "encPretty",
+                    id: spec.type_id,
+                    names: s.source.names
+                }),
+                [
+                    syms.alloc_id,
+                    spec.buf_ptr,
+                    spec.val_expr,
+                    spec.depth_expr,
+                    indent_val
+                ]
+            )
         ),
         _ => tryValue(
             s.rt.context,
-            callId(s.rt.context, typeFnName({ prefix: "enc", id: spec.type_id }), [
-                syms.alloc_id,
-                spec.buf_ptr,
-                spec.val_expr,
-                spec.depth_expr
-            ])
+            callId(
+                s.rt.context,
+                typeFnName({ prefix: "enc", id: spec.type_id, names: s.source.names }),
+                [
+                    syms.alloc_id,
+                    spec.buf_ptr,
+                    spec.val_expr,
+                    spec.depth_expr
+                ]
+            )
         )
     }
 

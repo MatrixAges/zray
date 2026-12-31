@@ -9,199 +9,167 @@ import type { RefHook } from "../ref_model"
 import type { EffectEnvSpec } from "./effect_env_spec"
 import type { AstBuf } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    env: EffectEnvSpec,
-    effect_used: UsedSlice[],
-    ref_hooks: RefHook[],
-    used_refs: u64[],
-    effect_used_refs: u64[],
-    span: Span
+export default function unpackEffectHeader(
+    mut buf: AstBuf,
+    req: {
+        env: EffectEnvSpec,
+        effect_used: UsedSlice[],
+        ref_hooks: RefHook[],
+        used_refs: u64[],
+        effect_used_refs: u64[],
+        span: Span
+    }
+): u64[] {
+    const cap_stmts = emitCaptureUnpacks(mut buf, { env: req.env, span: req.span })
+    const snap_stmts = emitStateSnaps(mut buf, { used: req.effect_used, span: req.span })
+
+    const ref_stmts = emitRefUnpacks(mut buf, {
+        ref_hooks: req.ref_hooks,
+        used_refs: req.used_refs,
+        effect_used_refs: req.effect_used_refs,
+        span: req.span
+    })
+
+    return cap_stmts.concat(snap_stmts).value.concat(ref_stmts).value
 }
 
-export type Output = { buf: AstBuf, stmts: u64[] }
-
-export default function (in: Input): Output {
-    const empty_u: u64[] = []
-
-    const unpack_caps = emitCaptureUnpacks({
-        buf: in.buf,
-        env: in.env,
-        stmts: empty_u,
-        span: in.span
-    })
-
-    const snaps = emitStateSnaps({
-        buf: unpack_caps.buf,
-        stmts: unpack_caps.stmts,
-        used: in.effect_used,
-        span: in.span
-    })
-
-    return emitRefUnpacks({
-        buf: snaps.buf,
-        stmts: snaps.stmts,
-        ref_hooks: in.ref_hooks,
-        used_refs: in.used_refs,
-        effect_used_refs: in.effect_used_refs,
-        span: in.span
-    })
-}
-
-function emitCaptureUnpacks(req: {
-    buf: AstBuf,
-    env: EffectEnvSpec,
-    stmts: u64[],
-    span: Span
-}): Output {
-    const { buf, env, stmts, span } = req
+function emitCaptureUnpacks(
+    mut buf: AstBuf,
+    req: { env: EffectEnvSpec, span: Span }
+): u64[] {
+    const { env, span } = req
 
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    const cap_res = loop({ pos: 0, buf, stmts: copy(stmts) }, {
+    const cap_stmts = loop({ pos: 0, stmts: empty_u }, {
         while: st => st.pos < env.captures.length,
         next: st => {
-            const fv = exprRef({
-                buf: st.buf,
+            const fv = exprRef(mut buf, {
                 base: "in",
                 field: `c${st.pos}`,
                 path: empty_s,
                 span
             })
 
-            const cs = stmtEmit({
-                buf: fv.buf,
+            const cs = stmtEmit(mut buf, {
                 kind: EmitStmt.Const,
                 name: env.captures[st.pos],
-                target: fv.id,
+                target: fv,
                 values: empty_u,
                 span
             })
 
-            st.buf = cs.buf
-            st.stmts = st.stmts.push(cs.id).value
+            st.stmts = st.stmts.push(cs).value
             st.pos += 1
-        }
+        },
+        return: st => st.stmts
     })
 
     const with_in = match {
-        env.captures_in => emitInUnpack(cap_res.buf, cap_res.stmts, span),
-        _ => { buf: cap_res.buf, stmts: cap_res.stmts }
+        env.captures_in => cap_stmts.push(emitInUnpack(mut buf, span)).value,
+        _ => cap_stmts
     }
 
-    return loop({ pos: 0, buf: with_in.buf, stmts: with_in.stmts }, {
+    return loop({ pos: 0, stmts: with_in }, {
         while: st => st.pos < env.ctx_slots.length,
         next: st => {
-            const fv = exprRef({
-                buf: st.buf,
+            const fv = exprRef(mut buf, {
                 base: "in",
                 field: `__ctx_${st.pos}`,
                 path: empty_s,
                 span
             })
 
-            const cs = stmtEmit({
-                buf: fv.buf,
+            const cs = stmtEmit(mut buf, {
                 kind: EmitStmt.Const,
                 name: `__zx_ctx_val_${env.ctx_slots[st.pos]}`,
-                target: fv.id,
+                target: fv,
                 values: empty_u,
                 span
             })
 
-            st.buf = cs.buf
-            st.stmts = st.stmts.push(cs.id).value
+            st.stmts = st.stmts.push(cs).value
             st.pos += 1
         },
-        return: st => ({ buf: st.buf, stmts: st.stmts })
+        return: st => st.stmts
     })
 }
 
-function emitInUnpack(buf: AstBuf, stmts: u64[], span: Span): Output {
+function emitInUnpack(mut buf: AstBuf, span: Span): u64 {
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    const fv = exprRef({
-        buf,
+    const fv = exprRef(mut buf, {
         base: "in",
         field: "c_in",
         path: empty_s,
         span
     })
 
-    const cs = stmtEmit({
-        buf: fv.buf,
+    return stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name: "__zx_orig_in",
-        target: fv.id,
+        target: fv,
         values: empty_u,
         span
     })
-
-    return { buf: cs.buf, stmts: copy(stmts).push(cs.id).value }
 }
 
-function emitStateSnaps(req: {
-    buf: AstBuf,
-    stmts: u64[],
-    used: UsedSlice[],
-    span: Span
-}): Output {
-    const { buf, stmts, used, span } = req
+function emitStateSnaps(mut buf: AstBuf, req: { used: UsedSlice[], span: Span }): u64[] {
+    const { used, span } = req
 
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    return loop({ pos: 0, buf, stmts: copy(stmts) }, {
+    return loop({ pos: 0, stmts: empty_u }, {
         while: st => st.pos < used.length,
         next: st => {
             if (used[st.pos].has_read) {
-                const fv = exprRef({
-                    buf: st.buf,
+                const fv = exprRef(mut buf, {
                     base: `$__state_${st.pos}`,
                     field: "value",
                     path: empty_s,
                     span
                 })
 
-                const cs = stmtEmit({
-                    buf: fv.buf,
+                const cs = stmtEmit(mut buf, {
                     kind: EmitStmt.Const,
                     name: `__snap_${st.pos}`,
-                    target: fv.id,
+                    target: fv,
                     values: empty_u,
                     span
                 })
 
-                st.buf = cs.buf
-                st.stmts = st.stmts.push(cs.id).value
+                st.stmts = st.stmts.push(cs).value
             }
 
             st.pos += 1
         },
-        return: st => ({ buf: st.buf, stmts: st.stmts })
+        return: st => st.stmts
     })
 }
 
-function emitRefUnpacks(req: {
-    buf: AstBuf,
-    stmts: u64[],
-    ref_hooks: RefHook[],
-    used_refs: u64[],
-    effect_used_refs: u64[],
-    span: Span
-}): Output {
-    const { buf, stmts, ref_hooks, used_refs, effect_used_refs, span } = req
+function emitRefUnpacks(
+    mut buf: AstBuf,
+    req: {
+        ref_hooks: RefHook[],
+        used_refs: u64[],
+        effect_used_refs: u64[],
+        span: Span
+    }
+): u64[] {
+    const { ref_hooks, used_refs, effect_used_refs, span } = req
+
+    const empty_u: u64[] = []
 
     if (effect_used_refs.is_empty) {
-        return { buf, stmts }
+        return empty_u
     }
 
     const empty_s: string[] = []
-    const empty_u: u64[] = []
 
-    return loop({ pos: 0, buf, stmts: copy(stmts) }, {
+    return loop({ pos: 0, stmts: empty_u }, {
         while: st => st.pos < ref_hooks.length,
         next: st => {
             const rh = ref_hooks[st.pos]
@@ -212,36 +180,29 @@ function emitRefUnpacks(req: {
                 const eff_slot = effect_used_refs.indexOf(imp_idx)
 
                 if (eff_slot.is_not_null) {
-                    const fv = exprRef({
-                        buf: st.buf,
+                    const fv = exprRef(mut buf, {
                         base: `$__ref_${eff_slot}`,
                         field: "value",
                         path: empty_s,
                         span
                     })
 
-                    const obj = exprObj({
-                        buf: fv.buf,
-                        fields: [{ name: "current", value: fv.id }],
-                        span
-                    })
+                    const obj = exprObj(mut buf, [{ name: "current", value: fv }], span)
 
-                    const cs = stmtEmit({
-                        buf: obj.buf,
+                    const cs = stmtEmit(mut buf, {
                         kind: EmitStmt.Const,
                         name: nm,
-                        target: obj.id,
+                        target: obj,
                         values: empty_u,
                         span
                     })
 
-                    st.buf = cs.buf
-                    st.stmts = st.stmts.push(cs.id).value
+                    st.stmts = st.stmts.push(cs).value
                 }
             }
 
             st.pos += 1
         },
-        return: st => ({ buf: st.buf, stmts: st.stmts })
+        return: st => st.stmts
     })
 }

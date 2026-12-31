@@ -1,5 +1,6 @@
-import { copyValue as copy } from "@/ast/body"
-import { slice } from "@/ast/context"
+import { copyValue as copy, evaluate } from "@/ast/body"
+import { builtin, slice } from "@/ast/context"
+import { ExpressionsBuiltinName as Builtin } from "@/printer/model"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -10,6 +11,24 @@ export default function (in: Input): Output {
         start: in.source.length,
         end: null
     })
+
+    const fill_value = in.source.fill_value
+
+    if (fill_value.is_not_null) {
+        const call = builtin({
+            state: tail.state,
+            name: Builtin.Memset,
+            arguments: [tail.id, fill_value]
+        })
+
+        const state = evaluate({
+            state: { context: call.state, body: in.body },
+            value: call.id,
+            discard: false
+        })
+
+        return { ...in, ...state }
+    }
 
     const state = copy({
         state: { context: tail.state, body: in.body },

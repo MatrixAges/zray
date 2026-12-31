@@ -7,155 +7,125 @@ import stmtEmit from "./stmt_emit"
 import type { Span } from "@frontend/lexer"
 import type { AstBuf, DraftWrap, ExprRef } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    u: u64,
-    rhs: u64,
-    ver: u64,
-    next_ver: u64,
-    commit_after: bool,
-    direct_commit?: bool,
-    is_wrap: bool,
-    wrap_opt?: DraftWrap,
-    span: Span
-}
-
-export type Output = {
-    buf: AstBuf,
-    stmts: u64[],
-    next_cur: ExprRef,
-    next_ver: u64
-}
-
-export default function (in: Input): Output {
+export default function commitWrite(
+    mut buf: AstBuf,
+    req: {
+        u: u64,
+        rhs: u64,
+        ver: u64,
+        next_ver: u64,
+        commit_after: bool,
+        direct_commit?: bool,
+        is_wrap: bool,
+        wrap_opt?: DraftWrap,
+        span: Span
+    }
+): { stmts: u64[], next_cur: ExprRef, next_ver: u64 } {
     const empty_cur: ExprRef = { base_name: "", field_name: "" }
 
-    if (in.is_wrap) {
-        if (in.wrap_opt.is_null) {
-            return {
-                buf: in.buf,
-                stmts: [in.rhs],
-                next_cur: empty_cur,
-                next_ver: in.ver
-            }
+    if (req.is_wrap) {
+        if (req.wrap_opt.is_null) {
+            return { stmts: [req.rhs], next_cur: empty_cur, next_ver: req.ver }
         }
 
-        const wrap = in.wrap_opt
+        const wrap = req.wrap_opt
         const empty_s: string[] = []
         const empty_u: u64[] = []
         const init_opt: u64? = wrap.init_expr
 
-        const call = draftBlock({
-            buf: in.buf,
+        const call_id = draftBlock(mut buf, {
             init_id: init_opt,
             base_ref: empty_cur,
             path: empty_s,
             param: wrap.dp,
-            body_id: in.rhs,
-            span: in.span
+            body_id: req.rhs,
+            span: req.span
         })
 
-        const cs = stmtEmit({
-            buf: call.buf,
+        const cs_id = stmtEmit(mut buf, {
             kind: EmitStmt.Const,
             name: wrap.cur_name,
-            target: call.id,
+            target: call_id,
             values: empty_u,
-            span: in.span
+            span: req.span
         })
 
         const is_single = wrap.written_indices.is_single
 
-        return loop({ pos: 0, buf: cs.buf, stmts: [cs.id] }, {
+        return loop({ pos: 0, stmts: [cs_id] }, {
             while: st => st.pos < wrap.written_indices.length,
             next: st => {
-                const r = match {
-                    wrap.need_commits[st.pos] => stepWrapCommit(st.buf, st.stmts, {
+                if (wrap.need_commits[st.pos]) {
+                    const commit_id = stepWrapCommit(mut buf, {
                         wrap,
                         pos: st.pos,
                         is_single,
-                        span: in.span
-                    }),
-                    _ => { buf: st.buf, stmts: st.stmts }
+                        span: req.span
+                    })
+
+                    st.stmts = st.stmts.push(commit_id).value
                 }
 
-                st.buf = r.buf
-                st.stmts = r.stmts
                 st.pos += 1
             },
-            return: st => ({
-                buf: st.buf,
-                stmts: st.stmts,
-                next_cur: empty_cur,
-                next_ver: in.ver
-            })
+            return: st => ({ stmts: st.stmts, next_cur: empty_cur, next_ver: req.ver })
         })
     }
 
-    const cur_name = `__cur_${in.ver}`
+    const cur_name = `__cur_${req.ver}`
     const empty_u: u64[] = []
 
-    if (in.commit_after && in.direct_commit.or_false) {
-        const ss = stmtEmit({
-            buf: in.buf,
+    if (req.commit_after && req.direct_commit.or_false) {
+        const ss_id = stmtEmit(mut buf, {
             kind: EmitStmt.StoreSet,
-            name: `$__state_${in.u}`,
-            target: in.rhs,
+            name: `$__state_${req.u}`,
+            target: req.rhs,
             values: empty_u,
-            span: in.span
+            span: req.span
         })
 
-        return {
-            buf: ss.buf,
-            stmts: [ss.id],
-            next_cur: empty_cur,
-            next_ver: in.ver
-        }
+        return { stmts: [ss_id], next_cur: empty_cur, next_ver: req.ver }
     }
 
-    const cs = stmtEmit({
-        buf: in.buf,
+    const cs_id = stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name: cur_name,
-        target: in.rhs,
+        target: req.rhs,
         values: empty_u,
-        span: in.span
+        span: req.span
     })
 
-    if (!in.commit_after) {
+    if (!req.commit_after) {
         return {
-            buf: cs.buf,
-            stmts: [cs.id],
+            stmts: [cs_id],
             next_cur: { base_name: cur_name, field_name: "" },
-            next_ver: in.next_ver
+            next_ver: req.next_ver
         }
     }
 
-    const ss = emitSliceCommit(cs.buf, {
+    const ss_id = emitSliceCommit(mut buf, {
         base: cur_name,
         field: "",
-        u: in.u,
-        span: in.span
+        u: req.u,
+        span: req.span
     })
 
     return {
-        buf: ss.buf,
-        stmts: [cs.id, ss.id],
+        stmts: [cs_id, ss_id],
         next_cur: { base_name: cur_name, field_name: "" },
-        next_ver: in.next_ver
+        next_ver: req.next_ver
     }
 }
 
 function stepWrapCommit(
-    buf: AstBuf,
-    stmts: u64[],
+    mut buf: AstBuf,
     spec: {
         wrap: DraftWrap,
         pos: u64,
         is_single: bool,
         span: Span
     }
-): { buf: AstBuf, stmts: u64[] } {
+): u64 {
     const u = spec.wrap.written_indices[spec.pos]
 
     const field = match {
@@ -163,49 +133,44 @@ function stepWrapCommit(
         _ => `__s_${u}`
     }
 
-    const ss = emitSliceCommit(buf, {
+    return emitSliceCommit(mut buf, {
         base: spec.wrap.cur_name,
         field,
         u,
         span: spec.span
     })
-
-    return { buf: ss.buf, stmts: copy(stmts).push(ss.id).value }
 }
 
 function emitSliceCommit(
-    buf: AstBuf,
+    mut buf: AstBuf,
     spec: {
         base: string,
         field: string,
         u: u64,
         span: Span
     }
-): { buf: AstBuf, id: u64 } {
+): u64 {
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    const rv = exprRef({
-        buf,
+    const rv = exprRef(mut buf, {
         base: spec.base,
         field: spec.field,
         path: empty_s,
         span: spec.span
     })
 
-    const cp = exprCall({
-        buf: rv.buf,
+    const cp = exprCall(mut buf, {
         callee: "copy",
-        args: [rv.id],
+        args: [rv],
         mode: CallMode.Call,
         span: spec.span
     })
 
-    return stmtEmit({
-        buf: cp.buf,
+    return stmtEmit(mut buf, {
         kind: EmitStmt.StoreSet,
         name: `$__state_${spec.u}`,
-        target: cp.id,
+        target: cp,
         values: empty_u,
         span: spec.span
     })

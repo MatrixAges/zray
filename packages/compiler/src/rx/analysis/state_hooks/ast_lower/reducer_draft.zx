@@ -9,72 +9,64 @@ import type { ExprTree } from "@frontend/parser/expressions/state"
 import type { LocalStateHook } from "../local_state_model"
 import type { AstBuf } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    source: string,
-    orig_expressions: ExprTree,
-    ls: LocalStateHook,
-    cur_val_id: u64,
-    ra_name: string,
-    rs_name: string,
-    span: Span
-}
-
-export type Output = { buf: AstBuf, id: u64 }
-
-export default function (in: Input): Output {
+export default function buildReducerDraft(
+    mut buf: AstBuf,
+    req: {
+        source: string,
+        orig_expressions: ExprTree,
+        ls: LocalStateHook,
+        cur_val_id: u64,
+        ra_name: string,
+        rs_name: string,
+        span: Span
+    }
+): u64 {
     const empty_s: string[] = []
 
-    const ra_ref = exprRef({
-        buf: in.buf,
-        base: in.ra_name,
+    const ra_ref = exprRef(mut buf, {
+        base: req.ra_name,
         field: "",
         path: empty_s,
-        span: in.span
+        span: req.span
     })
 
-    if (in.ls.reducer_is_ident) {
-        const sp = in.orig_expressions.nodes[in.ls.reducer_expr.or_zero].span
-        const p_name = encoding.sliceBytes(in.source, sp.start, sp.end)
+    if (req.ls.reducer_is_ident) {
+        const sp = req.orig_expressions.nodes[req.ls.reducer_expr.or_zero].span
+        const p_name = encoding.sliceBytes(req.source, sp.start, sp.end)
 
-        const rs_ref = exprRef({
-            buf: ra_ref.buf,
-            base: in.rs_name,
+        const rs_ref = exprRef(mut buf, {
+            base: req.rs_name,
             field: "",
             path: empty_s,
-            span: in.span
+            span: req.span
         })
 
-        const pc = exprCall({
-            buf: rs_ref.buf,
+        const pc = exprCall(mut buf, {
             callee: p_name,
-            args: [rs_ref.id, ra_ref.id],
+            args: [rs_ref, ra_ref],
             mode: CallMode.Call,
-            span: in.span
+            span: req.span
         })
 
-        const lam = exprCall({
-            buf: pc.buf,
-            callee: in.rs_name,
-            args: [pc.id],
+        const lam = exprCall(mut buf, {
+            callee: req.rs_name,
+            args: [pc],
             mode: CallMode.Lambda,
-            span: in.span
+            span: req.span
         })
 
-        return exprCall({
-            buf: lam.buf,
+        return exprCall(mut buf, {
             callee: "__zx_draft",
-            args: [in.cur_val_id, lam.id],
+            args: [req.cur_val_id, lam],
             mode: CallMode.Call,
-            span: in.span
+            span: req.span
         })
     }
 
-    return exprCall({
-        buf: ra_ref.buf,
+    return exprCall(mut buf, {
         callee: "__zx_draft",
-        args: [in.cur_val_id, ra_ref.id, in.ls.reducer_expr.or_zero],
+        args: [req.cur_val_id, ra_ref, req.ls.reducer_expr.or_zero],
         mode: CallMode.Call,
-        span: in.span
+        span: req.span
     })
 }

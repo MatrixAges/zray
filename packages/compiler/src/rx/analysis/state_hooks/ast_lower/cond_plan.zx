@@ -11,19 +11,18 @@ import type { Program } from "@frontend/parser/syntax/model"
 import type { Analyzed, ControlFacts, DiagnosticOut, WriteCall } from "../model"
 import type { AstBuf, DraftWrap, ExprRef, LowerFrame, ObjectFieldArg } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    orig_program: Program,
-    blocks: BlockTree,
-    analyzed: Analyzed,
-    facts: ControlFacts,
-    task: LowerFrame,
-    stmt_idx: u64,
-    ver: u64
-}
-
-export type Output = {
-    buf: AstBuf,
+export default function condPlan(
+    mut buf: AstBuf,
+    req: {
+        orig_program: Program,
+        blocks: BlockTree,
+        analyzed: Analyzed,
+        facts: ControlFacts,
+        task: LowerFrame,
+        stmt_idx: u64,
+        ver: u64
+    }
+): {
     ver: u64,
     next_curs: ExprRef[],
     child_drafts: ExprRef[],
@@ -31,15 +30,13 @@ export type Output = {
     child_later: bool[],
     draft_wrap?: DraftWrap,
     diagnostic?: DiagnosticOut
-}
-
-export default function (in: Input): Output {
-    const { blocks, analyzed, facts, task, stmt_idx, ver } = in
+} {
+    const { blocks, analyzed, facts, task, stmt_idx, ver } = req
 
     const slice_n = analyzed.used.length
 
     const info = analyzeCondSlices({
-        program: in.orig_program,
+        program: req.orig_program,
         facts,
         write_calls: analyzed.write_calls,
         stmt_idx,
@@ -61,7 +58,6 @@ export default function (in: Input): Output {
 
     if (take_direct) {
         return {
-            buf: in.buf,
             ver,
             next_curs: copy(task.cur_exprs),
             child_drafts: copy(task.draft_targets),
@@ -74,7 +70,6 @@ export default function (in: Input): Output {
 
     if (facts.stmt_has_return[stmt_idx]) {
         return {
-            buf: in.buf,
             ver,
             next_curs: copy(task.cur_exprs),
             child_drafts: copy(task.draft_targets),
@@ -93,7 +88,7 @@ export default function (in: Input): Output {
     const dp = `__d_${ver}`
     const cur_name = `__cur_${ver}`
     const empty_drafts = initEmptyRefs(slice_n)
-    const empty_curs = copy(empty_drafts)
+    const empty_curs = initEmptyRefs(slice_n)
     const empty_later = initBools(slice_n)
     const span = blocks.statements[stmt_idx].span
     const empty_s: string[] = []
@@ -101,8 +96,7 @@ export default function (in: Input): Output {
     if (info.written_indices.is_single) {
         const u0 = info.written_indices[0]
 
-        const init_ref = exprRef({
-            buf: in.buf,
+        const init_id = exprRef(mut buf, {
             base: task.cur_exprs[u0].base_name,
             field: task.cur_exprs[u0].field_name,
             path: empty_s,
@@ -118,19 +112,18 @@ export default function (in: Input): Output {
         })
 
         return {
-            buf: init_ref.buf,
             ver: ver + 1,
             next_curs: copy(task.cur_exprs).with(
                 u0,
                 { base_name: cur_name, field_name: "" }
             ),
-            child_drafts: copy(empty_drafts).with(u0, { base_name: dp, field_name: "" }),
+            child_drafts: empty_drafts.with(u0, { base_name: dp, field_name: "" }),
             child_curs: empty_curs,
             child_later: empty_later,
             draft_wrap: {
                 cur_name,
                 dp,
-                init_expr: init_ref.id,
+                init_expr: init_id,
                 written_indices: info.written_indices,
                 need_commits: [!uncond_next]
             },
@@ -138,8 +131,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const built = buildMultiInit({
-        buf: in.buf,
+    const built = buildMultiInit(mut buf, {
         blocks,
         write_calls: analyzed.write_calls,
         blk_idx: task.blk_idx,
@@ -153,7 +145,6 @@ export default function (in: Input): Output {
     })
 
     return {
-        buf: built.buf,
         ver: ver + 1,
         next_curs: built.next_curs,
         child_drafts: built.child_drafts,
@@ -209,20 +200,21 @@ function initBools(len: u64): bool[] {
     })
 }
 
-function buildMultiInit(req: {
-    buf: AstBuf,
-    blocks: BlockTree,
-    write_calls: WriteCall[],
-    blk_idx: u64,
-    pos: u64,
-    cur_exprs: ExprRef[],
-    written: u64[],
-    empty_drafts: ExprRef[],
-    dp: string,
-    cur_name: string,
-    span: Span
-}): {
-    buf: AstBuf,
+function buildMultiInit(
+    mut buf: AstBuf,
+    req: {
+        blocks: BlockTree,
+        write_calls: WriteCall[],
+        blk_idx: u64,
+        pos: u64,
+        cur_exprs: ExprRef[],
+        written: u64[],
+        empty_drafts: ExprRef[],
+        dp: string,
+        cur_name: string,
+        span: Span
+    }
+): {
     init_expr: u64,
     child_drafts: ExprRef[],
     next_curs: ExprRef[],
@@ -234,9 +226,8 @@ function buildMultiInit(req: {
 
     const agg = loop({
         idx: 0,
-        buf: req.buf,
         fields: empty_f,
-        child_drafts: copy(req.empty_drafts),
+        child_drafts: req.empty_drafts,
         next_curs: copy(req.cur_exprs),
         need_commits: empty_b
     }, {
@@ -244,24 +235,21 @@ function buildMultiInit(req: {
         next: st => {
             const u = req.written[st.idx]
 
-            const rv = exprRef({
-                buf: st.buf,
+            const rv = exprRef(mut buf, {
                 base: req.cur_exprs[u].base_name,
                 field: req.cur_exprs[u].field_name,
                 path: empty_s,
                 span: req.span
             })
 
-            const cp = exprCall({
-                buf: rv.buf,
+            const cp = exprCall(mut buf, {
                 callee: "copy",
-                args: [rv.id],
+                args: [rv],
                 mode: CallMode.Call,
                 span: req.span
             })
 
-            st.buf = cp.buf
-            st.fields = st.fields.push({ name: `__s_${u}`, value: cp.id }).value
+            st.fields = st.fields.push({ name: `__s_${u}`, value: cp }).value
             st.child_drafts[u] = { base_name: req.dp, field_name: `__s_${u}` }
             st.next_curs[u] = { base_name: req.cur_name, field_name: `__s_${u}` }
 
@@ -278,11 +266,10 @@ function buildMultiInit(req: {
         }
     })
 
-    const obj = exprObj({ buf: agg.buf, fields: agg.fields, span: req.span })
+    const obj_id = exprObj(mut buf, agg.fields, req.span)
 
     return {
-        buf: obj.buf,
-        init_expr: obj.id,
+        init_expr: obj_id,
         child_drafts: agg.child_drafts,
         next_curs: agg.next_curs,
         need_commits: agg.need_commits

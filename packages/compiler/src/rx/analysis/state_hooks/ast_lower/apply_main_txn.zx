@@ -14,140 +14,122 @@ import type { Case } from "@frontend/parser/body"
 import type { ApplyPlan, CaptureEntry } from "../apply_model"
 import type { AstBuf, ObjectFieldArg } from "./model"
 
-export type Input = { buf: AstBuf, plan: ApplyPlan, span: Span }
-
-export type Output = { buf: AstBuf, txn_id?: u64, keep_id: u64 }
-
-export default function (in: Input): Output {
+export default function applyMainTxn(
+    mut buf: AstBuf,
+    plan: ApplyPlan,
+    span: Span
+): { txn_id?: u64, keep_id: u64 } {
     const no_id: u64? = null
 
-    if (in.plan.captures.is_empty) {
-        const keep = buildKeepStmt(in.buf, in.plan, in.span)
+    if (plan.captures.is_empty) {
+        const keep_id = buildKeepStmt(mut buf, plan, span)
 
-        return { buf: keep.buf, txn_id: no_id, keep_id: keep.id }
+        return { txn_id: no_id, keep_id }
     }
 
-    const txn = buildTxnConst(in.buf, in.plan.captures, in.span)
-    const keep = buildKeepStmt(txn.buf, in.plan, in.span)
-    const txn_opt: u64? = txn.id
+    const txn_id = buildTxnConst(mut buf, plan.captures, span)
+    const keep_id = buildKeepStmt(mut buf, plan, span)
+    const txn_opt: u64? = txn_id
 
-    return { buf: keep.buf, txn_id: txn_opt, keep_id: keep.id }
+    return { txn_id: txn_opt, keep_id }
 }
 
-function buildTxnConst(
-    buf: AstBuf,
-    captures: CaptureEntry[],
-    span: Span
-): { buf: AstBuf, id: u64 } {
+function buildTxnConst(mut buf: AstBuf, captures: CaptureEntry[], span: Span): u64 {
     const empty_f: ObjectFieldArg[] = []
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    const built = loop({ pos: 0, buf, fields: empty_f }, {
+    const fields = loop({ pos: 0, fields: empty_f }, {
         while: st => st.pos < captures.length,
         next: st => {
             const cap = captures[st.pos]
 
-            const ci = exprRef({
-                buf: st.buf,
+            const ci = exprRef(mut buf, {
                 base: `__zx_cap_${cap.cap_id}`,
                 field: "",
                 path: empty_s,
                 span
             })
 
-            st.buf = ci.buf
-            st.fields = st.fields.push({ name: cap.field_name, value: ci.id }).value
+            st.fields = st.fields.push({ name: cap.field_name, value: ci }).value
             st.pos += 1
-        }
+        },
+        return: st => st.fields
     })
 
-    const obj = exprObj({ buf: built.buf, fields: built.fields, span })
+    const obj_id = exprObj(mut buf, fields, span)
 
-    return stmtEmit({
-        buf: obj.buf,
+    return stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name: "__zx_txn",
-        target: obj.id,
+        target: obj_id,
         values: empty_u,
         span
     })
 }
 
-function buildKeepStmt(
-    buf: AstBuf,
-    plan: ApplyPlan,
-    span: Span
-): { buf: AstBuf, id: u64 } {
+function buildKeepStmt(mut buf: AstBuf, plan: ApplyPlan, span: Span): u64 {
     const empty_f: ObjectFieldArg[] = []
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    const base = loop({ pos: 0, buf, fields: empty_f }, {
+    const base_fields = loop({ pos: 0, fields: empty_f }, {
         while: st => st.pos < plan.written_slices.length,
         next: st => {
             const w = plan.written_slices[st.pos]
 
-            const si = exprRef({
-                buf: st.buf,
+            const si = exprRef(mut buf, {
                 base: `__snap_${w}`,
                 field: "",
                 path: empty_s,
                 span
             })
 
-            const cp = exprCall({
-                buf: si.buf,
+            const cp = exprCall(mut buf, {
                 callee: "copy",
-                args: [si.id],
+                args: [si],
                 mode: CallMode.Call,
                 span
             })
 
-            st.buf = cp.buf
-            st.fields = st.fields.push({
-                name: `__s_${padTwo(st.pos)}`,
-                value: cp.id
-            }).value
+            st.fields = st.fields.push({ name: `__s_${padTwo(st.pos)}`, value: cp }).value
             st.pos += 1
-        }
+        },
+        return: st => st.fields
     })
 
-    const with_txn = match {
-        plan.captures.is_not_empty => appendTxnField(base.buf, base.fields, span),
-        _ => { buf: base.buf, fields: base.fields }
+    const all_fields = match {
+        plan.captures.is_not_empty => appendTxnField(mut buf, base_fields, span),
+        _ => base_fields
     }
 
-    const obj = exprObj({ buf: with_txn.buf, fields: with_txn.fields, span })
+    const obj_id = exprObj(mut buf, all_fields, span)
 
-    const call = exprCall({
-        buf: obj.buf,
+    const call_id = exprCall(mut buf, {
         callee: "__zx_apply_fn",
-        args: [obj.id],
+        args: [obj_id],
         mode: CallMode.Call,
         span
     })
 
-    const cs = stmtEmit({
-        buf: call.buf,
+    const cs_id = stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name: "__zx_keep",
-        target: call.id,
+        target: call_id,
         values: empty_u,
         span
     })
 
-    const blk = stmtEmit({
-        buf: cs.buf,
+    const blk_id = stmtEmit(mut buf, {
         kind: EmitStmt.Block,
         name: "",
         target: 0,
-        values: [cs.id],
+        values: [cs_id],
         span
     })
 
     const zero_sp: Span = { start: 0, end: 0 }
-    const cond_id = blk.buf.expressions.nodes.length
+    const cond_id = buf.expressions.nodes.length
 
     const false_node = {
         condition_list: false,
@@ -169,17 +151,15 @@ function buildKeepStmt(
         type_argument: 0
     }
 
+    buf.expressions.nodes = buf.expressions.nodes.push(false_node).value
+
     const empty_c: Case[] = []
     const no_id: u64? = null
 
-    return stmtCond({
-        buf: {
-            ...blk.buf,
-            expressions.nodes: copy(blk.buf.expressions.nodes).push(false_node).value
-        },
+    return stmtCond(mut buf, {
         is_branch: true,
         expr_id: cond_id,
-        then_blk: blk.id,
+        then_blk: blk_id,
         else_blk: no_id,
         cases: empty_c,
         span
@@ -187,30 +167,25 @@ function buildKeepStmt(
 }
 
 function appendTxnField(
-    buf: AstBuf,
+    mut buf: AstBuf,
     fields: ObjectFieldArg[],
     span: Span
-): { buf: AstBuf, fields: ObjectFieldArg[] } {
+): ObjectFieldArg[] {
     const empty_s: string[] = []
 
-    const ti = exprRef({
-        buf,
+    const ti = exprRef(mut buf, {
         base: "__zx_txn",
         field: "",
         path: empty_s,
         span
     })
 
-    const cp = exprCall({
-        buf: ti.buf,
+    const cp = exprCall(mut buf, {
         callee: "copy",
-        args: [ti.id],
+        args: [ti],
         mode: CallMode.Call,
         span
     })
 
-    return {
-        buf: cp.buf,
-        fields: copy(fields).push({ name: "__txn", value: cp.id }).value
-    }
+    return fields.push({ name: "__txn", value: cp }).value
 }

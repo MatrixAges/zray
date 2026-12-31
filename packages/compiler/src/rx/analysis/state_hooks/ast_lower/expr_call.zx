@@ -12,34 +12,32 @@ import type { Span } from "@frontend/lexer"
 import type { ExprNode } from "@parser_expr/state"
 import type { AstBuf } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    callee: string,
-    args: u64[],
-    mode: CallMode,
-    span: Span
-}
-
-export type Output = { buf: AstBuf, id: u64 }
-
-export default function (in: Input): Output {
-    return match (in.mode) {
-        CallMode.Call => emitCall(in.buf, {
-            callee: in.callee,
-            args: in.args,
+export default function exprCall(
+    mut buf: AstBuf,
+    req: {
+        callee: string,
+        args: u64[],
+        mode: CallMode,
+        span: Span
+    }
+): u64 {
+    return match (req.mode) {
+        CallMode.Call => emitCall(mut buf, {
+            callee: req.callee,
+            args: req.args,
             as_tuple: false,
-            span: in.span
+            span: req.span
         }),
-        CallMode.TupleCall => emitCall(in.buf, {
-            callee: in.callee,
-            args: in.args,
+        CallMode.TupleCall => emitCall(mut buf, {
+            callee: req.callee,
+            args: req.args,
             as_tuple: true,
-            span: in.span
+            span: req.span
         }),
-        _ => emitLambda(in.buf, {
-            param: in.callee,
-            body: in.args[0],
-            span: in.span
+        _ => emitLambda(mut buf, {
+            param: req.callee,
+            body: req.args[0],
+            span: req.span
         })
     }
 }
@@ -69,81 +67,68 @@ function baseExpr(kind: ExprKind, span: Span): ExprNode {
 }
 
 function emitCall(
-    buf: AstBuf,
+    mut buf: AstBuf,
     spec: {
         callee: string,
         args: u64[],
         as_tuple: bool,
         span: Span
     }
-): Output {
-    const prep = match {
-        spec.as_tuple => addTupleArg(buf, spec.args, spec.span),
-        _ => { buf, args: spec.args }
+): u64 {
+    const call_args = match {
+        spec.as_tuple => addTupleArg(mut buf, spec.args, spec.span),
+        _ => spec.args
     }
 
     const empty_s: string[] = []
 
-    const cal = exprRef({
-        buf: prep.buf,
+    const cal_id = exprRef(mut buf, {
         base: spec.callee,
         field: "",
         path: empty_s,
         span: spec.span
     })
 
-    const head = cal.buf.expressions.extra_data.length
+    const head = buf.expressions.extra_data.length
 
-    const next_extra = pushU32s({ arr: cal.buf.expressions.extra_data, vals: prep.args })
+    pushU32s(mut buf.expressions.extra_data, call_args)
 
-    const id = cal.buf.expressions.nodes.length
+    const id = buf.expressions.nodes.length
 
     const node = {
         ...baseExpr(ExprKind.Call, spec.span),
-        first: cal.id,
+        first: cal_id,
         head,
-        count: prep.args.length
+        count: call_args.length
     }
 
-    return {
-        buf: {
-            ...cal.buf,
-            expressions.extra_data: next_extra,
-            expressions.nodes: copy(cal.buf.expressions.nodes).push(node).value
-        },
-        id
-    }
+    buf.expressions.nodes = buf.expressions.nodes.push(node).value
+
+    return id
 }
 
-function addTupleArg(
-    buf: AstBuf,
-    elems: u64[],
-    span: Span
-): { buf: AstBuf, args: u64[] } {
+function addTupleArg(mut buf: AstBuf, elems: u64[], span: Span): u64[] {
     const head = buf.expressions.extra_data.length
 
-    const next_extra = pushU32s({ arr: buf.expressions.extra_data, vals: elems })
+    pushU32s(mut buf.expressions.extra_data, elems)
 
     const list_id = buf.expressions.nodes.length
-
     const node = { ...baseExpr(ExprKind.List, span), head, count: elems.length }
 
-    return {
-        buf: {
-            ...buf,
-            expressions.extra_data: next_extra,
-            expressions.nodes: copy(buf.expressions.nodes).push(node).value
-        },
-        args: [list_id]
-    }
+    buf.expressions.nodes = buf.expressions.nodes.push(node).value
+
+    return [list_id]
 }
 
-function emitLambda(buf: AstBuf, spec: { param: string, body: u64, span: Span }): Output {
-    const r = intern({ pool: buf.pool, text: spec.param })
+function emitLambda(
+    mut buf: AstBuf,
+    spec: { param: string, body: u64, span: Span }
+): u64 {
+    const param_span = intern(mut buf.pool, spec.param)
     const p_idx = buf.expressions.parameters.length
     const head = buf.expressions.extra_data.length
 
-    const next_extra = pushU32s({ arr: buf.expressions.extra_data, vals: [p_idx] })
+    pushU32s(mut buf.expressions.extra_data, [p_idx])
 
     const id = buf.expressions.nodes.length
 
@@ -154,16 +139,11 @@ function emitLambda(buf: AstBuf, spec: { param: string, body: u64, span: Span })
         count: 1
     }
 
-    return {
-        buf: {
-            ...buf,
-            pool: r.pool,
-            expressions.parameters: copy(buf.expressions.parameters).push({
-                name: r.span
-            }).value,
-            expressions.extra_data: next_extra,
-            expressions.nodes: copy(buf.expressions.nodes).push(node).value
-        },
-        id
-    }
+    buf.expressions.parameters = buf.expressions.parameters.push({
+        name: param_span
+    }).value
+
+    buf.expressions.nodes = buf.expressions.nodes.push(node).value
+
+    return id
 }

@@ -108,7 +108,11 @@ export default function (
     }
 
     addFn(s.rt, {
-        name: typeFnName({ prefix: spec.pretty ? "encPretty" : "enc", id: spec.type_id }),
+        name: typeFnName({
+            prefix: spec.pretty ? "encPretty" : "enc",
+            id: spec.type_id,
+            names: s.source.names
+        }),
         params,
         return_type: syms.encode_err_id,
         body_start,

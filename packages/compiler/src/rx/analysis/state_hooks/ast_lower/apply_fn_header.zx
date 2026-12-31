@@ -11,42 +11,37 @@ import type { ApplyPlan } from "../apply_model"
 import type { Analyzed, Input as HooksInput } from "../model"
 import type { AstBuf, ExprRef, HeaderTables, TypeFieldArg } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    hooks: HooksInput,
-    orig_program: Program,
-    analyzed: Analyzed,
-    plan: ApplyPlan,
-    span: Span
-}
-
-export type Output = {
-    buf: AstBuf,
+export default function applyFnHeader(
+    mut buf: AstBuf,
+    req: {
+        hooks: HooksInput,
+        orig_program: Program,
+        analyzed: Analyzed,
+        plan: ApplyPlan,
+        span: Span
+    }
+): {
     hdr: HeaderTables,
     stmts: u64[],
     curs: ExprRef[],
     kept_privs: PrivateFunction[],
     helper_aliases: string[]
-}
-
-export default function (in: Input): Output {
-    const { hooks, orig_program, analyzed, plan, span } = in
+} {
+    const { hooks, orig_program, analyzed, plan, span } = req
 
     const helper_aliases = collectUsedHelpers(analyzed)
 
-    const imp_res = filterImports({
-        pool: in.buf.pool,
-        hooks,
-        program: orig_program,
-        extra_funcs: helper_aliases
-    })
+    const imp_res = filterImports(
+        mut buf.pool,
+        { hooks, program: orig_program, extra_funcs: helper_aliases }
+    )
 
-    const hdr_in: HeaderTables = {
+    const hdr_out: HeaderTables = {
         imports: imp_res.imports,
         import_names: imp_res.import_names,
         import_sources: imp_res.import_sources,
-        types: orig_program.types,
-        declarations: orig_program.declarations
+        types: copy(orig_program.types),
+        declarations: copy(orig_program.declarations)
     }
 
     const empty_s: string[] = []
@@ -81,9 +76,7 @@ export default function (in: Input): Output {
         _ => base_cols.fields
     }
 
-    const res = headerDecls({
-        pool: imp_res.pool,
-        hdr: hdr_in,
+    headerDecls(mut buf.pool, mut hdr_out, {
         orig_source: hooks.source,
         type_aliases: all_aliases,
         in_fields,
@@ -92,16 +85,13 @@ export default function (in: Input): Output {
         span
     })
 
-    const next_buf: AstBuf = { ...in.buf, pool: res.pool }
-
     const empty_u: u64[] = []
     const curs = initApplyCurs(analyzed.used.length, plan.written_slices)
     const kept_privs = filterPrivates(orig_program.private_functions, plan.keep_privates)
 
     if (!has_caps) {
         return {
-            buf: next_buf,
-            hdr: res.hdr,
+            hdr: hdr_out,
             stmts: empty_u,
             curs,
             kept_privs,
@@ -109,27 +99,24 @@ export default function (in: Input): Output {
         }
     }
 
-    const fld = exprRef({
-        buf: next_buf,
+    const fld = exprRef(mut buf, {
         base: "in",
         field: "__txn",
         path: empty_s,
         span
     })
 
-    const cs = stmtEmit({
-        buf: fld.buf,
+    const cs = stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name: "__zx_txn",
-        target: fld.id,
+        target: fld,
         values: empty_u,
         span
     })
 
     return {
-        buf: cs.buf,
-        hdr: res.hdr,
-        stmts: [cs.id],
+        hdr: hdr_out,
+        stmts: [cs],
         curs,
         kept_privs,
         helper_aliases

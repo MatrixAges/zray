@@ -8,29 +8,26 @@ import pushU32s from "./push_u32s"
 import type { Span } from "@frontend/lexer"
 import type { AstBuf } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    slice_base: string,
-    slice_field: string,
-    key_name: string,
-    span: Span
-}
-
-export type Output = { buf: AstBuf, id: u64 }
-
-export default function (in: Input): Output {
+export default function mapGet(
+    mut buf: AstBuf,
+    req: {
+        slice_base: string,
+        slice_field: string,
+        key_name: string,
+        span: Span
+    }
+): u64 {
     const empty_s: string[] = []
 
-    const ent = exprRef({
-        buf: in.buf,
-        base: in.slice_base,
-        field: in.slice_field,
+    const ent_id = exprRef(mut buf, {
+        base: req.slice_base,
+        field: req.slice_field,
         path: ["entries"],
-        span: in.span
+        span: req.span
     })
 
-    const m = intern({ pool: ent.buf.pool, text: "get" })
-    const fn_id = ent.buf.expressions.nodes.length
+    const m_span = intern(mut buf.pool, "get")
+    const fn_id = buf.expressions.nodes.length
 
     const fn_node = {
         condition_list: false,
@@ -38,13 +35,13 @@ export default function (in: Input): Output {
         condition_terms: 0,
         parenthesized: false,
         kind: ExprKind.Field,
-        span: in.span,
+        span: req.span,
         outer_span: { start: 0, end: 0 },
         depth: 0,
-        name: m.span,
+        name: m_span,
         flag: false,
         operator: Operator.None,
-        first: ent.id,
+        first: ent_id,
         second: 0,
         third: 0,
         head: 0,
@@ -52,28 +49,20 @@ export default function (in: Input): Output {
         type_argument: 0
     }
 
-    const buf1: AstBuf = {
-        ...ent.buf,
-        pool: m.pool,
-        expressions.nodes: copy(ent.buf.expressions.nodes).push(fn_node).value
-    }
+    buf.expressions.nodes = buf.expressions.nodes.push(fn_node).value
 
-    const k_ref = exprRef({
-        buf: buf1,
-        base: in.key_name,
+    const k_id = exprRef(mut buf, {
+        base: req.key_name,
         field: "",
         path: empty_s,
-        span: in.span
+        span: req.span
     })
 
-    const head = k_ref.buf.expressions.extra_data.length
+    const head = buf.expressions.extra_data.length
 
-    const next_extra = pushU32s({
-        arr: k_ref.buf.expressions.extra_data,
-        vals: [k_ref.id]
-    })
+    pushU32s(mut buf.expressions.extra_data, [k_id])
 
-    const call_id = k_ref.buf.expressions.nodes.length
+    const call_id = buf.expressions.nodes.length
 
     const call_node = {
         condition_list: false,
@@ -81,7 +70,7 @@ export default function (in: Input): Output {
         condition_terms: 0,
         parenthesized: false,
         kind: ExprKind.Call,
-        span: in.span,
+        span: req.span,
         outer_span: { start: 0, end: 0 },
         depth: 0,
         name: { start: 0, end: 0 },
@@ -95,12 +84,7 @@ export default function (in: Input): Output {
         type_argument: 0
     }
 
-    return {
-        buf: {
-            ...k_ref.buf,
-            expressions.extra_data: next_extra,
-            expressions.nodes: copy(k_ref.buf.expressions.nodes).push(call_node).value
-        },
-        id: call_id
-    }
+    buf.expressions.nodes = buf.expressions.nodes.push(call_node).value
+
+    return call_id
 }

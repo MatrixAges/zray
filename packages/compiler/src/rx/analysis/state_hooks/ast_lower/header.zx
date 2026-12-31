@@ -9,23 +9,16 @@ import type { Program } from "@frontend/parser/syntax/model"
 import type { Analyzed, Input as HooksInput } from "../model"
 import type { AstBuf, HeaderTables } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    hooks: HooksInput,
-    orig_program: Program,
-    analyzed: Analyzed,
-    tail_func: string
-}
-
-export type Output = {
-    buf: AstBuf,
-    hdr: HeaderTables,
-    stmts: u64[],
-    ctx_count: u64
-}
-
-export default function (in: Input): Output {
-    const { hooks, orig_program, analyzed } = in
+export default function header(
+    mut buf: AstBuf,
+    req: {
+        hooks: HooksInput,
+        orig_program: Program,
+        analyzed: Analyzed,
+        tail_func: string
+    }
+): { hdr: HeaderTables, stmts: u64[], ctx_count: u64 } {
+    const { hooks, orig_program, analyzed } = req
 
     const helper_names = makeHelperNames(analyzed.helpers.length)
     const lru_names = makeLruHelperNames(analyzed)
@@ -33,105 +26,79 @@ export default function (in: Input): Output {
     const all_helpers = helper_names.concat(lru_names).value.concat(lst_names).value
 
     const extra_funcs = match {
-        in.tail_func.is_not_empty => all_helpers.push(in.tail_func).value,
+        req.tail_func.is_not_empty => all_helpers.push(req.tail_func).value,
         _ => all_helpers
     }
 
-    const imp_res = filterImports({
-        pool: in.buf.pool,
-        hooks,
-        program: orig_program,
-        extra_funcs
-    })
+    const imp_res = filterImports(
+        mut buf.pool,
+        { hooks, program: orig_program, extra_funcs }
+    )
 
-    const hdr1: HeaderTables = {
+    const hdr_out: HeaderTables = {
         imports: imp_res.imports,
         import_names: imp_res.import_names,
         import_sources: imp_res.import_sources,
-        types: orig_program.types,
-        declarations: orig_program.declarations
+        types: copy(orig_program.types),
+        declarations: copy(orig_program.declarations)
     }
-
-    const buf1: AstBuf = { ...in.buf, pool: imp_res.pool }
 
     const empty_u: u64[] = []
 
     if (orig_program.body.is_null) {
-        return {
-            buf: buf1,
-            hdr: hdr1,
-            stmts: empty_u,
-            ctx_count: 0
-        }
+        return { hdr: hdr_out, stmts: empty_u, ctx_count: 0 }
     }
 
     const body_span = orig_program.blocks.blocks[orig_program.body].span
     const has_ctx = analyzed.used_contexts.is_not_empty
 
-    const ctx_prep = match {
-        has_ctx => headerCtx({
-            buf: buf1,
-            hdr: hdr1,
+    const ctx_stmts = match {
+        has_ctx => headerCtx(mut buf, mut hdr_out, {
             source: hooks.source,
             orig_input_void: hooks.orig_input_void,
             ctx_count: analyzed.used_contexts.length,
             span: body_span
         }),
-        _ => { buf: buf1, hdr: hdr1, stmts: empty_u }
+        _ => empty_u
     }
 
-    const with_snaps = loop({ pos: 0, buf: ctx_prep.buf, stmts: ctx_prep.stmts }, {
+    const ctx_count = ctx_stmts.length
+
+    const stmts = loop({ pos: 0, stmts: ctx_stmts }, {
         while: st => st.pos < analyzed.used.length,
         next: st => {
-            const r = match {
-                analyzed.used[st.pos].has_read => emitSnap(
-                    st.buf,
-                    st.stmts,
-                    { pos: st.pos, span: body_span }
-                ),
-                _ => { buf: st.buf, stmts: st.stmts }
+            if (analyzed.used[st.pos].has_read) {
+                const snap_id = emitSnap(mut buf, { pos: st.pos, span: body_span })
+
+                st.stmts = st.stmts.push(snap_id).value
             }
 
-            st.buf = r.buf
-            st.stmts = r.stmts
             st.pos += 1
-        }
+        },
+        return: st => st.stmts
     })
 
-    return {
-        buf: with_snaps.buf,
-        hdr: ctx_prep.hdr,
-        stmts: with_snaps.stmts,
-        ctx_count: ctx_prep.stmts.length
-    }
+    return { hdr: hdr_out, stmts, ctx_count }
 }
 
-function emitSnap(
-    buf: AstBuf,
-    stmts: u64[],
-    spec: { pos: u64, span: Span }
-): { buf: AstBuf, stmts: u64[] } {
+function emitSnap(mut buf: AstBuf, spec: { pos: u64, span: Span }): u64 {
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    const fv = exprRef({
-        buf,
+    const fv = exprRef(mut buf, {
         base: `$__state_${spec.pos}`,
         field: "value",
         path: empty_s,
         span: spec.span
     })
 
-    const cs = stmtEmit({
-        buf: fv.buf,
+    return stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name: `__snap_${spec.pos}`,
-        target: fv.id,
+        target: fv,
         values: empty_u,
         span: spec.span
     })
-
-    return { buf: cs.buf, stmts: copy(stmts).push(cs.id).value }
 }
 
 function makeLruHelperNames(analyzed: Analyzed): string[] {

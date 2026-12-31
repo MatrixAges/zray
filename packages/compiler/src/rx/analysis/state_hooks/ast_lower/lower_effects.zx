@@ -1,278 +1,172 @@
 import strings from "std:string"
 
-import projectUsed from "../project_used"
 import effectFn from "./effect_fn"
 import effectMain from "./effect_main"
 import patchProbe from "./patch_probe"
 import { ProbeKind } from "./patch_probe"
 
-import type { Program } from "@frontend/parser/syntax/model"
-import type {
-    Analyzed,
-    DiagnosticOut,
-    Input as HooksInput,
-    Output
-} from "../model"
-import type { AstBuf, AtomPool } from "./model"
+import type { PrivateFunction, Program } from "@frontend/parser/syntax/model"
+import type { Analyzed, Input as HooksInput } from "../model"
+import type { AstBuf, HeaderTables } from "./model"
 
-export type Input = {
-    diagnostic?: DiagnosticOut,
-    hooks?: HooksInput,
-    main_prog?: Program,
-    main_pool?: AtomPool,
-    used_for_main?: {
-        slice_index: u64,
-        has_read: bool,
-        has_write: bool,
-        first_write_offset?: u64
-    }[],
-    local_probe_body?: u64,
-    keep_id?: u64,
-    apply_program?: Program,
-    apply_atoms?: string,
-    apply_probe_body?: u64,
-    apply_helper_aliases?: string[],
-    apply_written_slices?: u64[],
-    apply_conflicts?: bool[],
-    apply_has_txn?: bool,
-    eff_buf?: AstBuf,
-    orig_program?: Program,
-    analyzed?: Analyzed
+export type EffectsPlanOut = {
+    main_hdr: HeaderTables,
+    main_privs: PrivateFunction[],
+    main_body?: u64,
+    lowered_atoms: string,
+    local_probe_program?: Program,
+    local_probe_atoms: string,
+    apply_probe_program?: Program,
+    apply_probe_atoms: string,
+    has_effects: bool,
+    eff_hdr: HeaderTables,
+    eff_privs: PrivateFunction[],
+    eff_body?: u64,
+    eff_atoms: string,
+    effects_probe_program?: Program,
+    effects_probe_atoms: string,
+    effects_has_env: bool
 }
 
-export default function (in: Input): Output {
-    if (in.diagnostic.is_not_null) {
-        return emptyErrorOutput(in.diagnostic)
+export default function lowerEffects(
+    mut main_buf: AstBuf,
+    mut eff_buf: AstBuf,
+    req: {
+        hooks: HooksInput,
+        orig_program: Program,
+        analyzed: Analyzed,
+        main_hdr: HeaderTables,
+        main_body?: u64,
+        local_probe_body?: u64,
+        keep_id?: u64,
+        apply_probe_body?: u64,
+        apply_has_txn: bool
     }
+): EffectsPlanOut {
+    const { hooks, orig_program, analyzed, main_hdr } = req
 
-    const missing_main = (
-        - in.hooks.is_null
-        - or in.main_prog.is_null
-        - or in.main_pool.is_null
-    )
-
-    const missing_eff = (
-        - in.eff_buf.is_null
-        - or in.orig_program.is_null
-        - or in.analyzed.is_null
-    )
-
-    if (missing_main || missing_eff) {
-        const no_diag: DiagnosticOut? = null
-
-        return emptyErrorOutput(no_diag)
-    }
-
-    return finishLowerOutput({
-        hooks: in.hooks,
-        main_prog: in.main_prog,
-        main_pool: in.main_pool,
-        used_for_main: in.used_for_main.or_empty,
-        local_probe_body: in.local_probe_body,
-        keep_id: in.keep_id,
-        apply_program: in.apply_program,
-        apply_atoms: in.apply_atoms.or_empty,
-        apply_probe_body: in.apply_probe_body,
-        apply_helper_aliases: in.apply_helper_aliases.or_empty,
-        apply_written_slices: in.apply_written_slices.or_empty,
-        apply_conflicts: in.apply_conflicts.or_empty,
-        apply_has_txn: in.apply_has_txn.or_false,
-        eff_buf: in.eff_buf,
-        orig_program: in.orig_program,
-        analyzed: in.analyzed
-    })
-}
-
-function emptyErrorOutput(diag: DiagnosticOut?): Output {
     const no_prog: Program? = null
-    const empty_u64: u64[] = []
-    const empty_b: bool[] = []
-    const empty_s: string[] = []
-
-    return {
-        lowered_program: no_prog,
-        lowered_atoms: "",
-        used_slices: [],
-        used_context_identities: empty_s,
-        used_refs: empty_u64,
-        used_listeners: empty_u64,
-        local_refs: [],
-        local_states: [],
-        local_probe_program: no_prog,
-        local_probe_atoms: "",
-        helpers: [],
-        apply_program: no_prog,
-        apply_atoms: "",
-        apply_probe_program: no_prog,
-        apply_probe_atoms: "",
-        apply_helper_aliases: empty_s,
-        apply_written_slices: empty_u64,
-        apply_conflicts: empty_b,
-        apply_has_txn: false,
-        effects_program: no_prog,
-        effects_atoms: "",
-        effects_probe_program: no_prog,
-        effects_probe_atoms: "",
-        effects_has_env: false,
-        effect_used_slices: [],
-        effect_used_refs: empty_u64,
-        effect_used_listeners: empty_u64,
-        effect_helpers: [],
-        diagnostic: diag
-    }
-}
-
-function finishLowerOutput(req: {
-    hooks: HooksInput,
-    main_prog: Program,
-    main_pool: AtomPool,
-    used_for_main: {
-        slice_index: u64,
-        has_read: bool,
-        has_write: bool,
-        first_write_offset?: u64
-    }[],
-    local_probe_body?: u64,
-    keep_id?: u64,
-    apply_program?: Program,
-    apply_atoms: string,
-    apply_probe_body?: u64,
-    apply_helper_aliases: string[],
-    apply_written_slices: u64[],
-    apply_conflicts: bool[],
-    apply_has_txn: bool,
-    eff_buf: AstBuf,
-    orig_program: Program,
-    analyzed: Analyzed
-}): Output {
-    const { analyzed, hooks } = req
-
-    const no_diag: DiagnosticOut? = null
-    const no_prog: Program? = null
-    const empty_u64: u64[] = []
-    const empty_s: string[] = []
+    const no_u: u64? = null
 
     if (analyzed.effect_hooks.is_empty) {
-        const lowered_atoms = strings.concatAll(req.main_pool.atoms)
+        const lowered_atoms = strings.concatAll(main_buf.pool.atoms)
+        const txn_body: u64? = req.apply_has_txn ? req.apply_probe_body : null
+        const need_probe = req.local_probe_body.is_not_null || txn_body.is_not_null
+
+        const base_prog: Program = match {
+            need_probe => {
+                ...orig_program,
+                imports: main_hdr.imports,
+                import_names: main_hdr.import_names,
+                import_sources: main_hdr.import_sources,
+                types: main_hdr.types,
+                declarations: main_hdr.declarations,
+                expressions: copy(main_buf.expressions),
+                blocks: copy(main_buf.blocks),
+                body: req.main_body
+            },
+            _ => orig_program
+        }
 
         const base = {
             source: hooks.source,
             lowered_atoms,
-            program: req.main_prog,
+            program: base_prog,
             effects_has_env: false,
             orig_output_void: hooks.orig_output_void
         }
 
         const local_probe = optionalProbe(base, ProbeKind.Local, req.local_probe_body)
-        const txn_body: u64? = req.apply_has_txn ? req.apply_probe_body : null
         const apply_probe = optionalProbe(base, ProbeKind.ApplyTxn, txn_body)
 
-        const lp: Program? = copy(req.main_prog)
-
         return {
-            lowered_program: lp,
+            main_hdr,
+            main_privs: orig_program.private_functions,
+            main_body: req.main_body,
             lowered_atoms,
-            used_slices: projectUsed(req.used_for_main),
-            used_context_identities: empty_s,
-            used_refs: empty_u64,
-            used_listeners: analyzed.used_listeners,
-            local_refs: [],
-            local_states: [],
             local_probe_program: local_probe.program,
             local_probe_atoms: local_probe.atoms,
-            helpers: [],
-            apply_program: req.apply_program,
-            apply_atoms: req.apply_atoms,
             apply_probe_program: apply_probe.program,
             apply_probe_atoms: apply_probe.atoms,
-            apply_helper_aliases: req.apply_helper_aliases,
-            apply_written_slices: req.apply_written_slices,
-            apply_conflicts: req.apply_conflicts,
-            apply_has_txn: req.apply_has_txn,
-            effects_program: no_prog,
-            effects_atoms: "",
+            has_effects: false,
+            eff_hdr: main_hdr,
+            eff_privs: orig_program.private_functions,
+            eff_body: no_u,
+            eff_atoms: "",
             effects_probe_program: no_prog,
             effects_probe_atoms: "",
-            effects_has_env: false,
-            effect_used_slices: [],
-            effect_used_refs: empty_u64,
-            effect_used_listeners: empty_u64,
-            effect_helpers: [],
-            diagnostic: no_diag
+            effects_has_env: false
         }
     }
 
-    const eff = effectFn({
-        buf: req.eff_buf,
-        hooks,
-        orig_program: req.orig_program,
-        analyzed
-    })
+    const eff = effectFn(mut eff_buf, { hooks, orig_program, analyzed })
 
-    const main_buf: AstBuf = {
-        pool: req.main_pool,
-        expressions: req.main_prog.expressions,
-        blocks: req.main_prog.blocks
-    }
-
-    const em = effectMain({
-        buf: main_buf,
+    const em = effectMain(mut main_buf, {
         hooks,
-        program: req.main_prog,
+        orig_program,
+        main_hdr,
+        main_body: req.main_body,
         analyzed,
         skip_stmt_id: req.keep_id,
         eff_keep_privs: eff.keep_privs
     })
 
-    const lowered_atoms = strings.concatAll(em.pool.atoms)
+    const lowered_atoms = strings.concatAll(main_buf.pool.atoms)
+    const txn_body: u64? = req.apply_has_txn ? req.apply_probe_body : null
+    const env_body: u64? = em.has_env ? em.effects_probe_body : null
+
+    const need_probe = (
+        - req.local_probe_body.is_not_null
+        - or txn_body.is_not_null
+        - or env_body.is_not_null
+    )
+
+    const base_prog: Program = match {
+        need_probe => {
+            ...orig_program,
+            imports: em.hdr.imports,
+            import_names: em.hdr.import_names,
+            import_sources: em.hdr.import_sources,
+            types: em.hdr.types,
+            declarations: em.hdr.declarations,
+            private_functions: em.private_functions,
+            expressions: copy(main_buf.expressions),
+            blocks: copy(main_buf.blocks),
+            body: em.body_id
+        },
+        _ => orig_program
+    }
 
     const base = {
         source: hooks.source,
         lowered_atoms,
-        program: em.program,
+        program: base_prog,
         effects_has_env: em.has_env,
         orig_output_void: hooks.orig_output_void
     }
 
     const local_probe = optionalProbe(base, ProbeKind.Local, req.local_probe_body)
-    const txn_body: u64? = req.apply_has_txn ? req.apply_probe_body : null
     const apply_probe = optionalProbe(base, ProbeKind.ApplyTxn, txn_body)
-    const env_body: u64? = em.has_env ? em.effects_probe_body : null
     const effects_probe = optionalProbe(base, ProbeKind.EffectsEnv, env_body)
-
-    const lp: Program? = copy(em.program)
-    const ep: Program? = eff.program
+    const eff_body_opt: u64? = eff.body_id
 
     return {
-        lowered_program: lp,
+        main_hdr: em.hdr,
+        main_privs: em.private_functions,
+        main_body: em.body_id,
         lowered_atoms,
-        used_slices: projectUsed(req.used_for_main),
-        used_context_identities: empty_s,
-        used_refs: empty_u64,
-        used_listeners: analyzed.used_listeners,
-        local_refs: [],
-        local_states: [],
         local_probe_program: local_probe.program,
         local_probe_atoms: local_probe.atoms,
-        helpers: [],
-        apply_program: req.apply_program,
-        apply_atoms: req.apply_atoms,
         apply_probe_program: apply_probe.program,
         apply_probe_atoms: apply_probe.atoms,
-        apply_helper_aliases: req.apply_helper_aliases,
-        apply_written_slices: req.apply_written_slices,
-        apply_conflicts: req.apply_conflicts,
-        apply_has_txn: req.apply_has_txn,
-        effects_program: ep,
-        effects_atoms: strings.concatAll(eff.pool.atoms),
+        has_effects: true,
+        eff_hdr: eff.hdr,
+        eff_privs: eff.kept_privs,
+        eff_body: eff_body_opt,
+        eff_atoms: strings.concatAll(eff_buf.pool.atoms),
         effects_probe_program: effects_probe.program,
         effects_probe_atoms: effects_probe.atoms,
-        effects_has_env: em.has_env,
-        effect_used_slices: projectUsed(analyzed.effect_used),
-        effect_used_refs: analyzed.effect_used_refs,
-        effect_used_listeners: analyzed.effect_used_listeners,
-        effect_helpers: analyzed.effect_helpers,
-        diagnostic: no_diag
+        effects_has_env: em.has_env
     }
 }
 

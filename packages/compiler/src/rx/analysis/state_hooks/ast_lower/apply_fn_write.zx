@@ -10,106 +10,98 @@ import type { WritePlan } from "../apply_model"
 import type { Analyzed } from "../model"
 import type { AstBuf, ExprRef } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    orig_expressions: ExprTree,
-    analyzed: Analyzed,
-    wp: WritePlan,
-    ver: u64,
-    curs: ExprRef[],
-    emitted_shared: string[],
-    span: Span
-}
-
-export type Output = {
-    buf: AstBuf,
+export default function applyFnWrite(
+    mut buf: AstBuf,
+    req: {
+        orig_expressions: ExprTree,
+        analyzed: Analyzed,
+        wp: WritePlan,
+        ver: u64,
+        curs: ExprRef[],
+        emitted_shared: string[],
+        span: Span
+    }
+): {
     ver: u64,
     curs: ExprRef[],
     emitted_shared: string[],
     stmts: u64[]
-}
-
-export default function (in: Input): Output {
-    const { analyzed, wp, span } = in
+} {
+    const { analyzed, wp, span } = req
 
     const wc = wp.write_call
     const u = wc.used_idx
-    const cur_name = `__cur_${in.ver}`
+    const cur_name = `__cur_${req.ver}`
     const empty_u: u64[] = []
 
     if (wc.is_dispatch) {
-        const next_curs = copy(in.curs).with(u, { base_name: cur_name, field_name: "" })
+        const next_curs = copy(req.curs).with(u, { base_name: cur_name, field_name: "" })
 
         const emit_shared = (
             - wp.shared_payload_var.is_not_empty
-            - and !in.emitted_shared.includes(wp.shared_payload_var)
+            - and !req.emitted_shared.includes(wp.shared_payload_var)
         )
 
-        const shared_res = match {
+        const shared_stmts = match {
             emit_shared => emitSharedConst(
-                in.buf,
+                mut buf,
                 { name: wp.shared_payload_var, val: wc.arg_node.or_zero, span }
             ),
-            _ => { buf: in.buf, stmts: empty_u }
+            _ => empty_u
         }
 
         const next_shared = match {
             emit_shared =>
-                copy(in.emitted_shared).push(wp.shared_payload_var).value,
-            _ => in.emitted_shared
+                copy(req.emitted_shared).push(wp.shared_payload_var).value,
+            _ => req.emitted_shared
         }
 
-        const call = dispatchCall({
-            buf: shared_res.buf,
-            cur_ref: in.curs[u],
+        const call_id = dispatchCall(mut buf, {
+            cur_ref: req.curs[u],
             helper_alias: wc.helper_alias,
             arg_node: wc.arg_node,
             shared_var: wp.shared_payload_var,
             span
         })
 
-        const cs = stmtEmit({
-            buf: call.buf,
+        const cs = stmtEmit(mut buf, {
             kind: EmitStmt.Const,
             name: cur_name,
-            target: call.id,
+            target: call_id,
             values: empty_u,
             span
         })
 
         return {
-            buf: cs.buf,
-            ver: in.ver + 1,
+            ver: req.ver + 1,
             curs: next_curs,
             emitted_shared: next_shared,
-            stmts: shared_res.stmts.push(cs.id).value
+            stmts: shared_stmts.push(cs).value
         }
     }
 
     const arg_idx = wc.arg_node.or_zero
 
-    const prep_arg = match {
-        wp.rewrite_param.is_not_empty => exprCall({
-            buf: in.buf,
+    const prep_arg_id = match {
+        wp.rewrite_param.is_not_empty => exprCall(mut buf, {
             callee: wp.rewrite_param,
             args: [arg_idx],
             mode: CallMode.Lambda,
             span
         }),
-        _ => { buf: in.buf, id: arg_idx }
+        _ => arg_idx
     }
 
-    const arg_opt: u64? = prep_arg.id
+    const arg_opt: u64? = prep_arg_id
 
-    const res = writeSetter({
-        buf: prep_arg.buf,
+    const res = writeSetter(mut buf, {
         source: "",
-        orig_expressions: in.orig_expressions,
+        orig_expressions: req.orig_expressions,
         analyzed,
         wc,
         draft_target: { base_name: "", field_name: "" },
-        cur_expr: in.curs[u],
-        ver: in.ver,
+        cur_expr: req.curs[u],
+        ver: req.ver,
         commit_after: false,
         override_arg: arg_opt,
         override_is_lambda: wp.is_lambda,
@@ -117,22 +109,20 @@ export default function (in: Input): Output {
     })
 
     return {
-        buf: res.buf,
         ver: res.next_ver,
-        curs: copy(in.curs).with(u, res.next_cur),
-        emitted_shared: in.emitted_shared,
+        curs: copy(req.curs).with(u, res.next_cur),
+        emitted_shared: req.emitted_shared,
         stmts: res.stmts
     }
 }
 
 function emitSharedConst(
-    buf: AstBuf,
+    mut buf: AstBuf,
     spec: { name: string, val: u64, span: Span }
-): { buf: AstBuf, stmts: u64[] } {
+): u64[] {
     const empty_u: u64[] = []
 
-    const cs = stmtEmit({
-        buf,
+    const cs = stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name: spec.name,
         target: spec.val,
@@ -140,5 +130,5 @@ function emitSharedConst(
         span: spec.span
     })
 
-    return { buf: cs.buf, stmts: [cs.id] }
+    return [cs]
 }

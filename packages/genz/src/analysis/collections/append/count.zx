@@ -1,10 +1,14 @@
 import { bind } from "@/ast/body"
-import { field, integer, primitive, standard } from "@/ast/context"
-import { ExpressionsPrimitive as Primitive } from "@/printer/model"
+import { builtin, field, integer, primitive, standard } from "@/ast/context"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as Primitive
+} from "@/printer/model"
 
 import { length_member } from "../../intrinsics/index"
 import { math_member, add_member } from "../const"
 
+import type { Node, State as Context } from "@/ast/context"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -18,6 +22,7 @@ export default function (in: Input): Output {
 
     const added = match {
         in.source.push => integer({ state: in.context, value: 1 }),
+        in.source.fill_value.is_not_null => fillSize(in.context, in.source.argument),
         _ => field({
             state: in.context,
             target: in.source.argument,
@@ -61,4 +66,12 @@ export default function (in: Input): Output {
         added: added.id,
         count: count.id
     }
+}
+
+function fillSize(state: Context, value: u32): Node {
+    const size = primitive({ state, value: Primitive.Usize })
+
+    const cast = builtin({ state: size.state, name: Builtin.IntCast, arguments: [value] })
+
+    return builtin({ state: cast.state, name: Builtin.As, arguments: [size.id, cast.id] })
 }

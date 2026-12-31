@@ -7,69 +7,64 @@ import type { Span } from "@frontend/lexer"
 import type { Case } from "@frontend/parser/body"
 import type { AstBuf } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    is_branch: bool,
-    expr_id: u64,
-    then_blk: u64,
-    else_blk?: u64,
-    cases: Case[],
-    span: Span
-}
-
-export type Output = { buf: AstBuf, id: u64 }
-
-export default function (in: Input): Output {
-    if (in.is_branch) {
+export default function stmtCond(
+    mut buf: AstBuf,
+    req: {
+        is_branch: bool,
+        expr_id: u64,
+        then_blk: u64,
+        else_blk?: u64,
+        cases: Case[],
+        span: Span
+    }
+): u64 {
+    if (req.is_branch) {
         const third: u64 = match {
-            in.else_blk.is_not_null => in.else_blk + 1,
+            req.else_blk.is_not_null => req.else_blk + 1,
             _ => 0
         }
 
-        return pushCondStmt(in.buf, {
+        return pushCondStmt(mut buf, {
             kind: StatementKind.Branch,
-            span: in.span,
-            first: in.expr_id,
-            second: in.then_blk,
+            span: req.span,
+            first: req.expr_id,
+            second: req.then_blk,
             third,
             head: 0,
             count: 0
         })
     }
 
-    const start_c = in.buf.blocks.cases.length
+    const start_c = buf.blocks.cases.length
     const empty_u: u64[] = []
 
-    const pushed = loop({ pos: 0, arr: copy(in.buf.blocks.cases), ids: empty_u }, {
-        while: st => st.pos < in.cases.length,
+    const case_ids = loop({ pos: 0, ids: empty_u }, {
+        while: st => st.pos < req.cases.length,
         next: st => {
             st.ids = st.ids.push(start_c + st.pos).value
-            st.arr = st.arr.push(in.cases[st.pos]).value
+            buf.blocks.cases = buf.blocks.cases.push(req.cases[st.pos]).value
             st.pos += 1
-        }
+        },
+        return: st => st.ids
     })
 
-    const head = in.buf.blocks.extra_data.length
+    const head = buf.blocks.extra_data.length
 
-    const next_extra = pushU32s({ arr: in.buf.blocks.extra_data, vals: pushed.ids })
+    pushU32s(mut buf.blocks.extra_data, case_ids)
 
-    return pushCondStmt({
-        ...in.buf,
-        blocks.cases: pushed.arr,
-        blocks.extra_data: next_extra
-    }, {
+    return pushCondStmt(mut buf, {
         kind: StatementKind.Switch,
-        span: in.span,
-        first: in.expr_id,
+        span: req.span,
+        first: req.expr_id,
         second: 0,
         third: 0,
         head,
-        count: in.cases.length
+        count: req.cases.length
     })
 }
 
 function pushCondStmt(
-    buf: AstBuf,
+    mut buf: AstBuf,
     spec: {
         kind: StatementKind,
         span: Span,
@@ -79,7 +74,7 @@ function pushCondStmt(
         head: u64,
         count: u64
     }
-): Output {
+): u64 {
     const id = buf.blocks.statements.length
     const zero_sp: Span = { start: 0, end: 0 }
 
@@ -96,8 +91,7 @@ function pushCondStmt(
         operator: Operator.None
     }
 
-    return {
-        buf: { ...buf, blocks.statements: copy(buf.blocks.statements).push(stmt).value },
-        id
-    }
+    buf.blocks.statements = buf.blocks.statements.push(stmt).value
+
+    return id
 }

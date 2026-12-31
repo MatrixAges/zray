@@ -9,39 +9,33 @@ import type { Span } from "@frontend/lexer"
 import type { ExprNode } from "@parser_expr/state"
 import type { AstBuf } from "./model"
 
-export type Input = {
-    buf: AstBuf,
+export default function hitOrInit(
+    mut buf: AstBuf,
     hit_name: string,
     init_expr: u64,
     span: Span
-}
-
-export type Output = { buf: AstBuf, id: u64 }
-
-export default function (in: Input): Output {
+): u64 {
     const empty_s: string[] = []
 
-    const h_not_null = exprRef({
-        buf: in.buf,
-        base: in.hit_name,
+    const h_not_null = exprRef(mut buf, {
+        base: hit_name,
         field: "is_not_null",
         path: empty_s,
-        span: in.span
+        span
     })
 
-    const hv = exprRef({
-        buf: h_not_null.buf,
-        base: in.hit_name,
+    const hv = exprRef(mut buf, {
+        base: hit_name,
         field: "v",
         path: empty_s,
-        span: in.span
+        span
     })
 
-    return pushNode(hv.buf, {
-        ...baseExpr(ExprKind.Conditional, in.span),
-        first: h_not_null.id,
-        second: hv.id,
-        third: in.init_expr
+    return pushNode(mut buf, {
+        ...baseExpr(ExprKind.Conditional, span),
+        first: h_not_null,
+        second: hv,
+        third: init_expr
     })
 }
 
@@ -67,11 +61,10 @@ function baseExpr(kind: ExprKind, span: Span): ExprNode {
     }
 }
 
-function pushNode(buf: AstBuf, node: ExprNode): Output {
+function pushNode(mut buf: AstBuf, node: ExprNode): u64 {
     const id = buf.expressions.nodes.length
 
-    return {
-        buf: { ...buf, expressions.nodes: copy(buf.expressions.nodes).push(node).value },
-        id
-    }
+    buf.expressions.nodes = buf.expressions.nodes.push(node).value
+
+    return id
 }

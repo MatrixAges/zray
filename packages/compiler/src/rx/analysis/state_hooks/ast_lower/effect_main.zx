@@ -10,66 +10,79 @@ import stmtEmit from "./stmt_emit"
 
 import type { Span } from "@frontend/lexer"
 import type { BlockTree } from "@frontend/parser/body"
-import type { Program } from "@frontend/parser/syntax/model"
+import type { PrivateFunction, Program } from "@frontend/parser/syntax/model"
 import type { Analyzed, Input as HooksInput } from "../model"
 import type { EffectEnvSpec } from "./effect_env_spec"
-import type { AstBuf, AtomPool, ObjectFieldArg } from "./model"
+import type { AstBuf, HeaderTables, ObjectFieldArg } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    hooks: HooksInput,
-    program: Program,
-    analyzed: Analyzed,
-    skip_stmt_id?: u64,
-    eff_keep_privs: bool[]
-}
-
-export type Output = {
-    pool: AtomPool,
-    program: Program,
+export default function effectMain(
+    mut buf: AstBuf,
+    req: {
+        hooks: HooksInput,
+        orig_program: Program,
+        main_hdr: HeaderTables,
+        main_body?: u64,
+        analyzed: Analyzed,
+        skip_stmt_id?: u64,
+        eff_keep_privs: bool[]
+    }
+): {
+    hdr: HeaderTables,
+    private_functions: PrivateFunction[],
+    body_id?: u64,
     effects_probe_body?: u64,
     has_env: bool
-}
-
-export default function (in: Input): Output {
-    const { hooks, program, analyzed } = in
+} {
+    const { hooks, orig_program, main_hdr, analyzed } = req
 
     const env = effectEnvSpec(analyzed)
     const no_u: u64? = null
 
+    const scan_prog: Program = {
+        ...orig_program,
+        imports: main_hdr.imports,
+        import_names: main_hdr.import_names,
+        import_sources: main_hdr.import_sources,
+        types: main_hdr.types,
+        declarations: main_hdr.declarations,
+        expressions: buf.expressions,
+        blocks: buf.blocks,
+        body: req.main_body
+    }
+
     const filtered_privs = filterMainPrivates({
         source: hooks.source,
-        program,
-        eff_keep: in.eff_keep_privs
+        program: scan_prog,
+        eff_keep: req.eff_keep_privs
     })
 
-    if (!env.has_env || program.body.is_null) {
+    if (!env.has_env || req.main_body.is_null) {
         return {
-            pool: in.buf.pool,
-            program: { ...program, private_functions: filtered_privs },
+            hdr: main_hdr,
+            private_functions: filtered_privs,
+            body_id: req.main_body,
             effects_probe_body: no_u,
             has_env: false
         }
     }
 
-    const root_blk = program.blocks.blocks[program.body]
-    const split_pos = findFirstReturnPos(program.blocks, program.body)
+    const root_blk = copy(buf.blocks.blocks[req.main_body])
+    const split_pos = findFirstReturnPos(buf.blocks, req.main_body)
 
-    const env_stmt = buildEnvConst(
-        in.buf,
+    const env_stmt_id = buildEnvConst(
+        mut buf,
         env,
         { has_contexts: analyzed.used_contexts.is_not_empty, span: root_blk.span }
     )
 
     const probe_stmts = collectProbePrefix({
-        blocks: env_stmt.buf.blocks,
-        blk_idx: program.body,
+        blocks: buf.blocks,
+        blk_idx: req.main_body,
         split_pos,
-        skip_id: in.skip_stmt_id
-    }).push(env_stmt.id).value
+        skip_id: req.skip_stmt_id
+    }).push(env_stmt_id).value
 
-    const probe_blk = stmtEmit({
-        buf: env_stmt.buf,
+    const probe_blk_id = stmtEmit(mut buf, {
         kind: EmitStmt.Block,
         name: "",
         target: 0,
@@ -77,40 +90,28 @@ export default function (in: Input): Output {
         span: root_blk.span
     })
 
-    const rewritten = rewriteRoot({
-        buf: probe_blk.buf,
-        blk_idx: program.body,
+    const rewritten_root = rewriteRoot(mut buf, {
+        blk_idx: req.main_body,
         orig_output_void: hooks.orig_output_void,
-        env_stmt_id: env_stmt.id,
+        env_stmt_id,
         insert_pos: split_pos,
         span: root_blk.span
     })
 
-    const hdr = rewriteOutputHeader({
-        pool_in: rewritten.buf.pool,
-        program: { ...program, private_functions: filtered_privs },
+    const hdr = rewriteOutputHeader(mut buf.pool, {
+        program: { ...scan_prog, private_functions: filtered_privs },
         source: hooks.source,
         orig_output_void: hooks.orig_output_void,
         span: root_blk.span
     })
 
-    const body_opt: u64? = rewritten.root_blk
-    const probe_opt: u64? = probe_blk.id
+    const body_opt: u64? = rewritten_root
+    const probe_opt: u64? = probe_blk_id
 
     return {
-        pool: hdr.pool,
-        program: {
-            ...program,
-            imports: hdr.imports,
-            import_names: hdr.import_names,
-            import_sources: hdr.import_sources,
-            types: hdr.types,
-            declarations: hdr.declarations,
-            private_functions: filtered_privs,
-            expressions: rewritten.buf.expressions,
-            blocks: rewritten.buf.blocks,
-            body: body_opt
-        },
+        hdr,
+        private_functions: filtered_privs,
+        body_id: body_opt,
         effects_probe_body: probe_opt,
         has_env: true
     }
@@ -135,70 +136,67 @@ function findFirstReturnPos(blocks: BlockTree, blk_idx: u64): u64 {
 }
 
 function buildEnvConst(
-    buf: AstBuf,
+    mut buf: AstBuf,
     env: EffectEnvSpec,
     spec: { has_contexts: bool, span: Span }
-): { buf: AstBuf, id: u64 } {
+): u64 {
     const empty_f: ObjectFieldArg[] = []
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    const cap_res = loop({ pos: 0, buf, fields: empty_f }, {
+    const cap_fields = loop({ pos: 0, fields: empty_f }, {
         while: st => st.pos < env.captures.length,
         next: st => {
-            const rf = exprRef({
-                buf: st.buf,
+            const rf = exprRef(mut buf, {
                 base: env.captures[st.pos],
                 field: "",
                 path: empty_s,
                 span: spec.span
             })
 
-            st.buf = rf.buf
-            st.fields = st.fields.push({ name: `c${st.pos}`, value: rf.id }).value
+            st.fields = st.fields.push({ name: `c${st.pos}`, value: rf }).value
             st.pos += 1
-        }
+        },
+        return: st => st.fields
     })
 
     const with_in = match {
-        env.captures_in => appendInCaptureField(cap_res.buf, cap_res.fields, spec),
-        _ => { buf: cap_res.buf, fields: cap_res.fields }
+        env.captures_in => appendInCaptureField(mut buf, cap_fields, spec),
+        _ => cap_fields
     }
 
-    const with_ctx = loop({ pos: 0, buf: with_in.buf, fields: with_in.fields }, {
+    const with_ctx = loop({ pos: 0, fields: with_in }, {
         while: st => st.pos < env.ctx_slots.length,
         next: st => {
-            const rf = exprRef({
-                buf: st.buf,
+            const rf = exprRef(mut buf, {
                 base: `__zx_ctx_val_${env.ctx_slots[st.pos]}`,
                 field: "",
                 path: empty_s,
                 span: spec.span
             })
 
-            st.buf = rf.buf
-            st.fields = st.fields.push({ name: `__ctx_${st.pos}`, value: rf.id }).value
+            st.fields = st.fields.push({ name: `__ctx_${st.pos}`, value: rf }).value
             st.pos += 1
-        }
+        },
+        return: st => st.fields
     })
 
-    const obj = exprObj({ buf: with_ctx.buf, fields: with_ctx.fields, span: spec.span })
+    const obj = exprObj(mut buf, with_ctx, spec.span)
 
-    return stmtEmit({
-        buf: obj.buf,
+    return stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name: "__zx_eff_env",
-        target: obj.id,
+        target: obj,
         values: empty_u,
         span: spec.span
     })
 }
 
 function appendInCaptureField(
-    buf: AstBuf,
+    mut buf: AstBuf,
     fields: ObjectFieldArg[],
     spec: { has_contexts: bool, span: Span }
-): { buf: AstBuf, fields: ObjectFieldArg[] } {
+): ObjectFieldArg[] {
     const empty_s: string[] = []
 
     const in_name = match {
@@ -206,18 +204,14 @@ function appendInCaptureField(
         _ => "in"
     }
 
-    const rf = exprRef({
-        buf,
+    const rf = exprRef(mut buf, {
         base: in_name,
         field: "",
         path: empty_s,
         span: spec.span
     })
 
-    return {
-        buf: rf.buf,
-        fields: copy(fields).push({ name: "c_in", value: rf.id }).value
-    }
+    return fields.push({ name: "c_in", value: rf }).value
 }
 
 function collectProbePrefix(req: {
@@ -229,7 +223,6 @@ function collectProbePrefix(req: {
     const { blocks, blk_idx, split_pos, skip_id } = req
 
     const root_blk = blocks.blocks[blk_idx]
-
     const empty_u: u64[] = []
 
     return loop({ pos: 0, out: empty_u }, {

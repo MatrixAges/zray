@@ -5,67 +5,61 @@ import { CallMode } from "./model"
 import type { Span } from "@frontend/lexer"
 import type { AstBuf, ExprRef } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    cur_ref: ExprRef,
-    helper_alias: string,
-    arg_node?: u64,
-    shared_var: string,
-    span: Span
-}
-
-export type Output = { buf: AstBuf, id: u64 }
-
-export default function (in: Input): Output {
+export default function dispatchCall(
+    mut buf: AstBuf,
+    req: {
+        cur_ref: ExprRef,
+        helper_alias: string,
+        arg_node?: u64,
+        shared_var: string,
+        span: Span
+    }
+): u64 {
     const empty_s: string[] = []
 
-    const cur_ref = exprRef({
-        buf: in.buf,
-        base: in.cur_ref.base_name,
-        field: in.cur_ref.field_name,
+    const cur_id = exprRef(mut buf, {
+        base: req.cur_ref.base_name,
+        field: req.cur_ref.field_name,
         path: empty_s,
-        span: in.span
+        span: req.span
     })
 
-    const prep_args = match {
-        in.arg_node.is_null => { buf: cur_ref.buf, items: [cur_ref.id] },
-        in.shared_var.is_not_empty => wrapSharedArg(
-            cur_ref.buf,
-            { cur_id: cur_ref.id, var_name: in.shared_var, span: in.span }
+    const items = match {
+        req.arg_node.is_null => [cur_id],
+        req.shared_var.is_not_empty => wrapSharedArg(
+            mut buf,
+            { cur_id, var_name: req.shared_var, span: req.span }
         ),
-        _ => { buf: cur_ref.buf, items: [cur_ref.id, in.arg_node] }
+        _ => [cur_id, req.arg_node]
     }
 
-    return exprCall({
-        buf: prep_args.buf,
-        callee: in.helper_alias,
-        args: prep_args.items,
+    return exprCall(mut buf, {
+        callee: req.helper_alias,
+        args: items,
         mode: CallMode.TupleCall,
-        span: in.span
+        span: req.span
     })
 }
 
 function wrapSharedArg(
-    buf: AstBuf,
+    mut buf: AstBuf,
     spec: { cur_id: u64, var_name: string, span: Span }
-): { buf: AstBuf, items: u64[] } {
+): u64[] {
     const empty_s: string[] = []
 
-    const id = exprRef({
-        buf,
+    const id = exprRef(mut buf, {
         base: spec.var_name,
         field: "",
         path: empty_s,
         span: spec.span
     })
 
-    const cp = exprCall({
-        buf: id.buf,
+    const cp = exprCall(mut buf, {
         callee: "copy",
-        args: [id.id],
+        args: [id],
         mode: CallMode.Call,
         span: spec.span
     })
 
-    return { buf: cp.buf, items: [spec.cur_id, cp.id] }
+    return [spec.cur_id, cp]
 }

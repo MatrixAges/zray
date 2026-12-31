@@ -11,24 +11,22 @@ import stmtEmit from "./stmt_emit"
 import type { Span } from "@frontend/lexer"
 import type { AstBuf, RewriteFrame } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    blk_idx: u64,
-    orig_output_void: bool,
-    env_stmt_id: u64,
-    insert_pos: u64,
-    span: Span
-}
-
-export type Output = { buf: AstBuf, root_blk: u64 }
-
-export default function (in: Input): Output {
+export default function rewriteRoot(
+    mut buf: AstBuf,
+    req: {
+        blk_idx: u64,
+        orig_output_void: bool,
+        env_stmt_id: u64,
+        insert_pos: u64,
+        span: Span
+    }
+): u64 {
     const empty_u: u64[] = []
     const no_u: u64? = null
 
     const init_frame: RewriteFrame = {
         kind: 0,
-        blk_idx: in.blk_idx,
+        blk_idx: req.blk_idx,
         pos: 0,
         stmts_out: empty_u,
         orig_stmt_idx: 0,
@@ -37,55 +35,59 @@ export default function (in: Input): Output {
         case_bodies: empty_u
     }
 
-    const done = loop({ buf: in.buf, stack: [init_frame], root_blk: in.blk_idx }, {
+    return loop({ stack: [init_frame], root_blk: req.blk_idx }, {
         while: st => st.stack.is_not_empty,
         next: st => {
-            const [rest, top_opt] = copy(st.stack).pop()
+            const [rest, top_opt] = st.stack.pop()
 
             if (top_opt.is_null) {
                 st.stack = rest
             } else {
                 const top = top_opt
-                const orig_blk = st.buf.blocks.blocks[top.blk_idx]
+                const orig_blk = copy(buf.blocks.blocks[top.blk_idx])
                 const is_root = rest.is_empty
 
                 const cur_top: RewriteFrame = match {
-                    is_root && top.pos == in.insert_pos => {
+                    is_root && top.pos == req.insert_pos => {
                         ...top,
-                        stmts_out: copy(top.stmts_out).push(in.env_stmt_id).value
+                        stmts_out: copy(top.stmts_out).push(req.env_stmt_id).value
                     },
                     _ => top
                 }
 
-                const step = stepFinishOrItem({
-                    buf: st.buf,
+                const step = stepFinishOrItem(mut buf, {
                     rest,
                     top: cur_top,
-                    ctx: { orig_blk, is_root, in_req: in }
+                    orig_blk,
+                    is_root,
+                    in_req: req
                 })
 
-                st.buf = step.buf
                 st.stack = step.stack
                 st.root_blk = step.root_blk ?? st.root_blk
             }
-        }
+        },
+        return: st => st.root_blk
     })
-
-    return { buf: done.buf, root_blk: done.root_blk }
 }
 
-function stepFinishOrItem(req: {
-    buf: AstBuf,
-    rest: RewriteFrame[],
-    top: RewriteFrame,
-    ctx: {
+function stepFinishOrItem(
+    mut buf: AstBuf,
+    req: {
+        rest: RewriteFrame[],
+        top: RewriteFrame,
         orig_blk: { span: Span, head: u64, count: u64 },
         is_root: bool,
-        in_req: Input
+        in_req: {
+            blk_idx: u64,
+            orig_output_void: bool,
+            env_stmt_id: u64,
+            insert_pos: u64,
+            span: Span
+        }
     }
-}): { buf: AstBuf, stack: RewriteFrame[], root_blk?: u64 } {
-    const { buf, rest, top, ctx } = req
-    const { in_req, orig_blk, is_root } = ctx
+): { stack: RewriteFrame[], root_blk?: u64 } {
+    const { rest, top, orig_blk, is_root, in_req } = req
 
     const no_u: u64? = null
 
@@ -98,56 +100,50 @@ function stepFinishOrItem(req: {
         }
 
         const final_stmts = match !all_ret {
-            true => effectMainEmit({
-                action: EmitAction.VoidEnvReturn,
-                buf,
-                orig_span: in_req.span,
-                orig_first: 0,
-                orig_head: 0,
-                orig_count: 0,
-                then_blk: 0,
-                else_blk: no_u,
-                bodies: zero_u,
-                si: 0,
-                orig_output_void: true,
-                stmts: top.stmts_out
-            }),
-            _ => { buf, id: 0, stmts: top.stmts_out }
+            true => copy(top.stmts_out).push(
+                effectMainEmit(mut buf, {
+                    action: EmitAction.VoidEnvReturn,
+                    orig_span: in_req.span,
+                    orig_first: 0,
+                    orig_head: 0,
+                    orig_count: 0,
+                    then_blk: 0,
+                    else_blk: no_u,
+                    bodies: zero_u,
+                    si: 0,
+                    orig_output_void: true
+                })
+            ).value,
+            _ => top.stmts_out
         }
 
-        const finished = stmtEmit({
-            buf: final_stmts.buf,
+        const finished_id = stmtEmit(mut buf, {
             kind: EmitStmt.Block,
             name: "",
             target: 0,
-            values: final_stmts.stmts,
+            values: final_stmts,
             span: orig_blk.span
         })
 
         if (rest.is_empty) {
-            const r_opt: u64? = finished.id
+            const r_opt: u64? = finished_id
 
-            return { buf: finished.buf, stack: rest, root_blk: r_opt }
+            return { stack: rest, root_blk: r_opt }
         }
 
-        const d = deliverChildBlock({
-            buf: finished.buf,
-            rest_in: rest,
-            child_blk: finished.id
-        })
+        const next_stack = deliverChildBlock(mut buf, rest, finished_id)
 
-        return { buf: d.buf, stack: d.stack, root_blk: no_u }
+        return { stack: next_stack, root_blk: no_u }
     }
 
     const si: u64 = buf.blocks.extra_data[orig_blk.head + top.pos]
-    const stmt = buf.blocks.statements[si]
+    const stmt = copy(buf.blocks.statements[si])
 
     if (stmt.kind == StatementKind.Result) {
         const empty_s_u: u64[] = []
 
-        const rep = effectMainEmit({
+        const rep_id = effectMainEmit(mut buf, {
             action: EmitAction.RewriteResult,
-            buf,
             orig_span: stmt.span,
             orig_first: 0,
             orig_head: 0,
@@ -156,16 +152,14 @@ function stepFinishOrItem(req: {
             else_blk: no_u,
             bodies: empty_s_u,
             si,
-            orig_output_void: in_req.orig_output_void,
-            stmts: empty_s_u
+            orig_output_void: in_req.orig_output_void
         })
 
         return {
-            buf: rep.buf,
             stack: rest.push({
                 ...top,
                 pos: top.pos + 1,
-                stmts_out: copy(top.stmts_out).push(rep.id).value
+                stmts_out: copy(top.stmts_out).push(rep_id).value
             }).value,
             root_blk: no_u
         }
@@ -177,16 +171,15 @@ function stepFinishOrItem(req: {
     )
 
     if (is_cond && stmtContainsResult({ blocks: buf.blocks, si })) {
-        return openCond({
+        return openCond(
             buf,
             rest,
             top,
             si
-        })
+        )
     }
 
     return {
-        buf,
         stack: rest.push({
             ...top,
             pos: top.pos + 1,
@@ -196,14 +189,12 @@ function stepFinishOrItem(req: {
     }
 }
 
-function openCond(req: {
+function openCond(
     buf: AstBuf,
     rest: RewriteFrame[],
     top: RewriteFrame,
     si: u64
-}): { buf: AstBuf, stack: RewriteFrame[], root_blk?: u64 } {
-    const { buf, rest, top, si } = req
-
+): { stack: RewriteFrame[], root_blk?: u64 } {
     const stmt = buf.blocks.statements[si]
     const empty_u: u64[] = []
     const no_u: u64? = null
@@ -239,7 +230,6 @@ function openCond(req: {
     }
 
     return {
-        buf,
         stack: rest.concat([next_top, cond_frame, child_frame]).value,
         root_blk: no_u
     }

@@ -5458,3 +5458,74 @@ test "KIT-6Q: borrowed multi-slice struct propagates through inlined helper scop
         \\}
     );
 }
+
+test "DX-134: concat(Array.filled(delta, v)) fuses into capacity growth and tail @memset without temp alloc" {
+    const source =
+        \\export type Input = { base: u32[], delta: u64 }
+        \\
+        \\export type Output = { grown: u32[], detached: u32[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const seed: u32[] = [1, 2]
+        \\
+        \\    const grown = loop({ i: 0, arr: seed }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.arr = s.arr.concat(Array.filled(in.delta, 0)).value
+        \\            s.arr[s.arr.length - 1] = s.i.trunc_u32 + 10
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.arr
+        \\    })
+        \\
+        \\    const detached = copy(in.base).concat(Array.filled(3, 9)).value
+        \\
+        \\    return { grown, detached }
+        \\}
+    ;
+
+    const bundle = try emitZxBundle(source);
+
+    defer bundle.deinit(testing.allocator);
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{bundle.source});
+
+    const user = try userCode(bundle.source);
+    const while_start = std.mem.indexOf(u8, user, "while (") orelse return error.MissingWhileLoop;
+    const open = std.mem.indexOfScalarPos(u8, user, while_start, '{') orelse return error.MissingWhileBody;
+    var depth: usize = 1;
+    var cursor: usize = open + 1;
+
+    while (cursor < user.len and depth > 0) : (cursor += 1) {
+        if (user[cursor] == '{') {
+            depth += 1;
+        } else if (user[cursor] == '}') {
+            depth -= 1;
+        }
+    }
+
+    try testing.expectEqual(@as(usize, 0), depth);
+
+    const while_body = user[open..cursor];
+
+    try testing.expect(std.mem.indexOf(u8, while_body, "reserveExclusive(") != null);
+    try testing.expect(std.mem.indexOf(u8, while_body, "@memset(") != null);
+    try testing.expect(std.mem.indexOf(u8, while_body, ".alloc(") == null);
+
+    try emitAndRun(source,
+        \\test "fused fill_concat matches expected grown and detached outputs" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const base = [_]u32{ 7, 8 };
+        \\    const out = try gen.executeIn(arena.allocator(), .{ .base = &base, .delta = 3 });
+        \\
+        \\    try testing.expectEqualSlices(u32, &.{ 1, 2, 0, 0, 10, 0, 0, 11 }, out.grown);
+        \\    try testing.expectEqualSlices(u32, &.{ 7, 8, 9, 9, 9 }, out.detached);
+        \\
+        \\    const empty_out = try gen.executeIn(arena.allocator(), .{ .base = &base, .delta = 0 });
+        \\
+        \\    try testing.expectEqualSlices(u32, &.{ 1, 11 }, empty_out.grown);
+        \\    try testing.expectEqualSlices(u32, &.{ 7, 8, 9, 9, 9 }, empty_out.detached);
+        \\}
+    );
+}

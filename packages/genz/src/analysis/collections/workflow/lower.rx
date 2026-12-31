@@ -5,11 +5,14 @@
     <Type from="@lower_state/emit" as="Emit" />
 
     <Args
-        in={Source.Input & { emit: Emit.EmitState }}
+        in={Source.Input.Omit("cache") & { emit: Emit.EmitState }}
         out={Run.Outcome}
     />
 
-    <Call fn="prepare_operation" in={$in.omit("emit")} />
+    <Call
+        fn="prepare_operation"
+        in={{ ...$in.omit("emit"), cache: $in.emit.lower.cache }}
+    />
 
     <Return
         value={{

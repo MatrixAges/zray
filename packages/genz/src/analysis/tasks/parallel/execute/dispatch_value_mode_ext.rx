@@ -121,6 +121,7 @@
                                     }
                                 },
                                 rows: $in.eval.expressions.pick(
+                                    "kinds",
                                     "types",
                                     "lhs",
                                     "extra",
@@ -139,14 +140,14 @@
                         />
 
                         <Call
-                            fn="@/analysis/collections/workflow/dispatch"
+                            fn="dispatch_workflow"
                             in={{
                                 outcome: $ctx.lower,
                                 comparisons: $in.eval.comparisons
                             }}
                         />
 
-                        <Return value={$ctx.dispatch} />
+                        <Return value={$ctx.dispatch_workflow} />
                     </Else>
                 </If>
             </Case>

@@ -13,16 +13,14 @@ import type { Case, Statement } from "@frontend/parser/body"
 import type { LocalStateHook } from "../local_state_model"
 import type { AstBuf } from "./model"
 
-export type Input = { buf: AstBuf, ls: LocalStateHook, orig_stmt: Statement }
-
-export type Output = { buf: AstBuf, handled: bool, stmts: u64[] }
-
-export default function (in: Input): Output {
-    if (!in.ls.is_keyed) {
-        return memoUnkeyed(in)
+export default function memoStmt(
+    mut buf: AstBuf,
+    ls: LocalStateHook,
+    orig_stmt: Statement
+): { handled: bool, stmts: u64[] } {
+    if (!ls.is_keyed) {
+        return memoUnkeyed(mut buf, ls, orig_stmt)
     }
-
-    const { buf, ls, orig_stmt } = in
 
     const empty_u: u64[] = []
     const empty_s: string[] = []
@@ -34,8 +32,7 @@ export default function (in: Input): Output {
     const hit_name = `__lhit_${ls.slot}`
     const vname = ls.value_name ?? `__lval_${ls.slot}`
 
-    const key_stmt = stmtEmit({
-        buf,
+    const key_stmt = stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name: key_name,
         target: ls.key_expr.or_zero,
@@ -43,127 +40,114 @@ export default function (in: Input): Output {
         span
     })
 
-    const get_expr = mapGet({
-        buf: key_stmt.buf,
+    const get_expr = mapGet(mut buf, {
         slice_base: snap_name,
         slice_field: "",
         key_name,
         span
     })
 
-    const hit_stmt = stmtEmit({
-        buf: get_expr.buf,
+    const hit_stmt = stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name: hit_name,
-        target: get_expr.id,
+        target: get_expr,
         values: empty_u,
         span
     })
 
-    const val_expr = hitOrInit({
-        buf: hit_stmt.buf,
+    const val_expr = hitOrInit(
+        mut buf,
         hit_name,
-        init_expr: ls.init_expr,
+        ls.init_expr,
         span
-    })
+    )
 
-    const val_stmt = emitTypedConst({
-        buf: val_expr.buf,
+    const val_stmt = emitTypedConst(mut buf, {
         name: vname,
         annotation: ls.type_arg,
-        value: val_expr.id,
+        value: val_expr,
         span
     })
 
     const state_handle = `$__state_${ls.used_idx}`
 
-    const touch = mruTouch({
-        buf: val_stmt.buf,
+    const touch = mruTouch(mut buf, {
         snap_name,
         hit_name,
         key_name,
+        span,
         state_handle,
-        helper_name: `__zx_lru_touch_${ls.slot}`,
-        span
+        helper_name: `__zx_lru_touch_${ls.slot}`
     })
 
-    const s_ref = exprRef({
-        buf: touch.buf,
+    const s_ref = exprRef(mut buf, {
         base: snap_name,
         field: "",
         path: empty_s,
         span
     })
 
-    const k_ref = exprRef({
-        buf: s_ref.buf,
+    const k_ref = exprRef(mut buf, {
         base: key_name,
         field: "",
         path: empty_s,
         span
     })
 
-    const v_ref = exprRef({
-        buf: k_ref.buf,
+    const v_ref = exprRef(mut buf, {
         base: vname,
         field: "",
         path: empty_s,
         span
     })
 
-    const up_call = exprCall({
-        buf: v_ref.buf,
+    const up_call = exprCall(mut buf, {
         callee: `__zx_lru_upsert_${ls.slot}`,
-        args: [s_ref.id, k_ref.id, v_ref.id],
+        args: [s_ref, k_ref, v_ref],
         mode: CallMode.TupleCall,
         span
     })
 
-    const set_miss = stmtEmit({
-        buf: up_call.buf,
+    const set_miss = stmtEmit(mut buf, {
         kind: EmitStmt.StoreSet,
         name: state_handle,
-        target: up_call.id,
+        target: up_call,
         values: empty_u,
         span
     })
 
-    const miss_blk = stmtEmit({
-        buf: set_miss.buf,
+    const miss_blk = stmtEmit(mut buf, {
         kind: EmitStmt.Block,
         name: "",
         target: 0,
-        values: [set_miss.id],
+        values: [set_miss],
         span
     })
 
-    const is_miss = exprRef({
-        buf: miss_blk.buf,
+    const is_miss = exprRef(mut buf, {
         base: hit_name,
         field: "is_null",
         path: empty_s,
         span
     })
 
-    const miss_cond = stmtCond({
-        buf: is_miss.buf,
+    const miss_cond = stmtCond(mut buf, {
         is_branch: true,
-        expr_id: is_miss.id,
-        then_blk: miss_blk.id,
+        expr_id: is_miss,
+        then_blk: miss_blk,
         else_blk: no_u,
         cases: empty_c,
         span
     })
 
     return {
-        buf: miss_cond.buf,
         handled: true,
         stmts: [
-            key_stmt.id,
-            hit_stmt.id,
-            val_stmt.id,
-            touch.id,
-            miss_cond.id
+            key_stmt,
+            hit_stmt,
+            val_stmt,
+            touch,
+            miss_cond
         ]
     }
 }

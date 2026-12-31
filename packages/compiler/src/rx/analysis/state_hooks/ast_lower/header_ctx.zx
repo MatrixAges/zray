@@ -9,38 +9,33 @@ import pushU32s from "./push_u32s"
 import type { Span } from "@frontend/lexer"
 import type { AstBuf, DestructureFieldArg, HeaderTables, TypeFieldArg } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    hdr: HeaderTables,
-    source: string,
-    orig_input_void: bool,
-    ctx_count: u64,
-    span: Span
-}
-
-export type Output = { buf: AstBuf, hdr: HeaderTables, stmts: u64[] }
-
-export default function (in: Input): Output {
+export default function headerCtx(
+    mut buf: AstBuf,
+    mut hdr: HeaderTables,
+    req: {
+        source: string,
+        orig_input_void: bool,
+        ctx_count: u64,
+        span: Span
+    }
+): u64[] {
     const empty_s: string[] = []
     const empty_tf: TypeFieldArg[] = []
     const empty_df: DestructureFieldArg[] = []
 
     const base_aliases = match {
-        in.orig_input_void => empty_s,
-        _ => copy(empty_s).push("__ZxOrigInput").value
+        req.orig_input_void => empty_s,
+        _ => ["__ZxOrigInput"]
     }
 
     const base_tf = match {
-        in.orig_input_void => empty_tf,
-        _ => copy(empty_tf).push({ name: "__zx_in", type_name: "__ZxOrigInput" }).value
+        req.orig_input_void => empty_tf,
+        _ => [{ name: "__zx_in", type_name: "__ZxOrigInput" }]
     }
 
     const base_df = match {
-        in.orig_input_void => empty_df,
-        _ => copy(empty_df).push({
-            field_key: "__zx_in",
-            local_name: "__zx_orig_in"
-        }).value
+        req.orig_input_void => empty_df,
+        _ => [{ field_key: "__zx_in", local_name: "__zx_orig_in" }]
     }
 
     const agg = loop({
@@ -49,7 +44,7 @@ export default function (in: Input): Output {
         tfields: base_tf,
         dfields: base_df
     }, {
-        while: st => st.pos < in.ctx_count,
+        while: st => st.pos < req.ctx_count,
         next: st => {
             const key = `__zx_ctx_${st.pos}`
             const tn = `__ZxCtx${st.pos}`
@@ -64,70 +59,62 @@ export default function (in: Input): Output {
         }
     })
 
-    const decls = headerDecls({
-        pool: in.buf.pool,
-        hdr: in.hdr,
-        orig_source: in.source,
+    headerDecls(mut buf.pool, mut hdr, {
+        orig_source: req.source,
         type_aliases: agg.aliases,
         in_fields: agg.tfields,
         out_fields: empty_tf,
         drop_output: false,
-        span: in.span
+        span: req.span
     })
 
-    const rhs = exprRef({
-        buf: { ...in.buf, pool: decls.pool },
+    const rhs = exprRef(mut buf, {
         base: "in",
         field: "",
         path: empty_s,
-        span: in.span
+        span: req.span
     })
 
-    const ds = addObjectDestructure(rhs.buf, agg.dfields, { rhs: rhs.id, span: in.span })
+    const ds_id = addObjectDestructure(mut buf, agg.dfields, { rhs, span: req.span })
 
-    return { buf: ds.buf, hdr: decls.hdr, stmts: [ds.id] }
+    return [ds_id]
 }
 
 function addObjectDestructure(
-    buf: AstBuf,
+    mut buf: AstBuf,
     fields: DestructureFieldArg[],
     spec: { rhs: u64, span: Span }
-): { buf: AstBuf, id: u64 } {
+): u64 {
     const empty_u: u64[] = []
 
-    const built = loop({
-        pos: 0,
-        pool: buf.pool,
-        names: copy(buf.blocks.names),
-        ids: empty_u
-    }, {
+    const ids = loop({ pos: 0, ids: empty_u }, {
         while: st => st.pos < fields.length,
         next: st => {
             const fld = fields[st.pos]
-            const rk = intern({ pool: st.pool, text: fld.field_key })
-            const rl = intern({ pool: rk.pool, text: fld.local_name })
-            const nid = st.names.length
+            const rk_span = intern(mut buf.pool, fld.field_key)
+            const rl_span = intern(mut buf.pool, fld.local_name)
+            const nid = buf.blocks.names.length
 
             const child = {
-                span: rl.span,
+                span: rl_span,
                 kind: PatternKind.Name,
-                key: rk.span,
+                key: rk_span,
                 head: 0,
                 count: 0
             }
 
-            st.pool = rl.pool
-            st.names = st.names.push(child).value
+            buf.blocks.names = buf.blocks.names.push(child).value
             st.ids = st.ids.push(nid).value
             st.pos += 1
-        }
+        },
+        return: st => st.ids
     })
 
     const head = buf.blocks.extra_data.length
 
-    const next_extra = pushU32s({ arr: buf.blocks.extra_data, vals: built.ids })
+    pushU32s(mut buf.blocks.extra_data, ids)
 
-    const root_id = built.names.length
+    const root_id = buf.blocks.names.length
 
     const root = {
         span: spec.span,
@@ -136,6 +123,8 @@ function addObjectDestructure(
         head,
         count: fields.length
     }
+
+    buf.blocks.names = buf.blocks.names.push(root).value
 
     const stmt_id = buf.blocks.statements.length
     const zero_sp: Span = { start: 0, end: 0 }
@@ -153,14 +142,7 @@ function addObjectDestructure(
         operator: Operator.None
     }
 
-    return {
-        buf: {
-            ...buf,
-            pool: built.pool,
-            blocks.extra_data: next_extra,
-            blocks.names: built.names.push(root).value,
-            blocks.statements: copy(buf.blocks.statements).push(stmt).value
-        },
-        id: stmt_id
-    }
+    buf.blocks.statements = buf.blocks.statements.push(stmt).value
+
+    return stmt_id
 }

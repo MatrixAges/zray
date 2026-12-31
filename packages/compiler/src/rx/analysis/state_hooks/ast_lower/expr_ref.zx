@@ -6,62 +6,57 @@ import intern from "./intern"
 import type { Span } from "@frontend/lexer"
 import type { AstBuf } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    base: string,
-    field: string,
-    path: string[],
-    span: Span
-}
-
-export type Output = { buf: AstBuf, id: u64 }
-
-export default function (in: Input): Output {
-    const start = pushNode(in.buf, {
+export default function exprRef(
+    mut buf: AstBuf,
+    req: {
+        base: string,
+        field: string,
+        path: string[],
+        span: Span
+    }
+): u64 {
+    const start = pushNode(mut buf, {
         kind: ExprKind.Identifier,
-        name: in.base,
+        name: req.base,
         first: 0,
-        span: in.span
+        span: req.span
     })
 
     const after_field = match {
-        in.field.is_not_empty => pushNode(start.buf, {
+        req.field.is_not_empty => pushNode(mut buf, {
             kind: ExprKind.Field,
-            name: in.field,
-            first: start.id,
-            span: in.span
+            name: req.field,
+            first: start,
+            span: req.span
         }),
         _ => start
     }
 
-    return loop({ pos: 0, buf: after_field.buf, cur: after_field.id }, {
-        while: st => st.pos < in.path.length,
+    return loop({ pos: 0, cur: after_field }, {
+        while: st => st.pos < req.path.length,
         next: st => {
-            const step = pushNode(st.buf, {
+            st.cur = pushNode(mut buf, {
                 kind: ExprKind.Field,
-                name: in.path[st.pos],
+                name: req.path[st.pos],
                 first: st.cur,
-                span: in.span
+                span: req.span
             })
-
-            st.buf = step.buf
-            st.cur = step.id
             st.pos += 1
         },
-        return: st => ({ buf: st.buf, id: st.cur })
+        return: st => st.cur
     })
 }
 
 function pushNode(
-    buf: AstBuf,
+    mut buf: AstBuf,
     spec: {
         kind: ExprKind,
         name: string,
         first: u64,
         span: Span
     }
-): Output {
-    const res = intern({ pool: buf.pool, text: spec.name })
+): u64 {
+    const name_span = intern(mut buf.pool, spec.name)
     const id = buf.expressions.nodes.length
 
     const node = {
@@ -73,7 +68,7 @@ function pushNode(
         span: spec.span,
         outer_span: { start: 0, end: 0 },
         depth: 0,
-        name: res.span,
+        name: name_span,
         flag: false,
         operator: Operator.None,
         first: spec.first,
@@ -84,12 +79,7 @@ function pushNode(
         type_argument: 0
     }
 
-    return {
-        buf: {
-            ...buf,
-            pool: res.pool,
-            expressions.nodes: copy(buf.expressions.nodes).push(node).value
-        },
-        id
-    }
+    buf.expressions.nodes = buf.expressions.nodes.push(node).value
+
+    return id
 }

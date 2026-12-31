@@ -22,6 +22,10 @@ export default function (in: Input): Output {
         return Output.WriteElement
     }
 
+    if (in.operation.fill_concat.or_false) {
+        return in.index.is_zero ? Output.Record : Output.WriteElement
+    }
+
     const collects = match kind {
         CollectionKind.Concat => true,
         CollectionKind.AppendSliceAssumeCapacity => true,

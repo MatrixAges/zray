@@ -11,7 +11,7 @@
     </If>
 
     <Call
-        fn="../../state/elements/materialize_type"
+        fn="../../state/elements.materializeType"
         in={{
             state: $in.emit,
             source: $in.bound.ast.elements,
@@ -21,7 +21,7 @@
 
     <Call
         fn="emit_length"
-        in={{ emit: $ctx.materialize_type.state, items: $in.bound.items }}
+        in={{ emit: $ctx.materializeType.state, items: $in.bound.items }}
     />
 
     <Call fn="emit_unit" in={$ctx.emit_length.emit} />
@@ -43,7 +43,7 @@
                     "conversion",
                     "ast"
                 ),
-                element_type: $ctx.materialize_type.id,
+                element_type: $ctx.materializeType.id,
                 length: $ctx.emit_length.value
             }}
         />
@@ -76,7 +76,8 @@
                 "lazy",
                 "retract",
                 "shared",
-                "scratch"
+                "scratch",
+                "fill_concat"
             ),
             emit: $ctx.emit_unit.emit,
             ast: $in.bound.ast,
@@ -85,7 +86,7 @@
                 ...$in.arguments.omit("spans"),
                 items: $in.bound.items,
                 value: $in.bound.value,
-                element: $ctx.materialize_type.id,
+                element: $ctx.materializeType.id,
                 length: $ctx.emit_length.value,
                 unit: $ctx.emit_unit.value
             }

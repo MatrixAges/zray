@@ -6,61 +6,57 @@ import type { Case, Statement } from "@frontend/parser/body"
 import type { Program } from "@frontend/parser/syntax/model"
 import type { AstBuf, LowerFrame } from "./model"
 
-export type Input = {
-    buf: AstBuf,
+export default function condDeliver(
+    mut buf: AstBuf,
     stack: LowerFrame[],
     orig_program: Program,
     child_blk: u64
-}
-
-export type Output = { buf: AstBuf, stack: LowerFrame[] }
-
-export default function (in: Input): Output {
-    const [rest2, parent_opt] = copy(in.stack).pop()
+): LowerFrame[] {
+    const [rest2, parent_opt] = copy(stack).pop()
 
     if (parent_opt.is_null) {
-        return { buf: in.buf, stack: rest2 }
+        return rest2
     }
 
     const parent = parent_opt
-    const stmt = in.orig_program.blocks.statements[parent.orig_stmt_idx]
+    const stmt = orig_program.blocks.statements[parent.orig_stmt_idx]
     const is_branch = parent.kind == FrameKind.Branch
     const push_else = is_branch && parent.then_blk.is_null && stmt.third.is_not_zero
 
     const next_cases = match {
         is_branch => parent.case_bodies,
-        _ => copy(parent.case_bodies).push(in.child_blk).value
+        _ => copy(parent.case_bodies).push(child_blk).value
     }
 
     const push_case = !is_branch && next_cases.length < stmt.count
 
     if (push_else || push_case) {
-        const then_opt: u64? = in.child_blk
+        const then_opt: u64? = child_blk
 
         const next_parent: LowerFrame = match {
             push_else => { ...parent, then_blk: then_opt },
             _ => { ...parent, case_bodies: next_cases }
         }
 
-        const { cases, extra_data } = in.orig_program.blocks
+        const { cases, extra_data } = orig_program.blocks
 
         const next_blk: u64 = match {
             push_else => stmt.third - 1,
             _ => cases[extra_data[stmt.head + next_cases.length]].body
         }
 
-        const child_blk = makeChildBlock(next_blk, parent)
+        const next_child_blk = makeChildBlock(next_blk, parent)
 
-        return { buf: in.buf, stack: rest2.concat([next_parent, child_blk]).value }
+        return rest2.concat([next_parent, next_child_blk]).value
     }
 
     const empty_c: Case[] = []
     const no_id: u64? = null
-    const child_opt: u64? = in.child_blk
+    const child_opt: u64? = child_blk
 
     const then_blk: u64 = match {
         is_branch && parent.then_blk.is_not_null => parent.then_blk,
-        is_branch => in.child_blk,
+        is_branch => child_blk,
         _ => 0
     }
 
@@ -71,11 +67,10 @@ export default function (in: Input): Output {
 
     const built_cases = match {
         is_branch => empty_c,
-        _ => buildCases(in.orig_program, stmt, next_cases)
+        _ => buildCases(orig_program, stmt, next_cases)
     }
 
-    const cond = stmtCond({
-        buf: in.buf,
+    const cond_id = stmtCond(mut buf, {
         is_branch,
         expr_id: stmt.first,
         then_blk,
@@ -84,10 +79,9 @@ export default function (in: Input): Output {
         span: stmt.span
     })
 
-    const wrapped = commitWrite({
-        buf: cond.buf,
+    const wrapped = commitWrite(mut buf, {
         u: 0,
-        rhs: cond.id,
+        rhs: cond_id,
         ver: 0,
         next_ver: 0,
         commit_after: false,
@@ -99,15 +93,12 @@ export default function (in: Input): Output {
     const [rest3, grand_opt] = rest2.pop()
 
     if (grand_opt.is_null) {
-        return { buf: wrapped.buf, stack: rest3 }
+        return rest3
     }
 
     const next_stmts = copy(grand_opt.stmts_out).concat(wrapped.stmts).value
 
-    return {
-        buf: wrapped.buf,
-        stack: rest3.push({ ...grand_opt, stmts_out: next_stmts }).value
-    }
+    return rest3.push({ ...grand_opt, stmts_out: next_stmts }).value
 }
 
 function buildCases(orig_program: Program, stmt: Statement, case_bodies: u64[]): Case[] {

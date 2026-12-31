@@ -11,40 +11,36 @@ import { EmitStmt, FrameKind } from "./model"
 import stmtEmit from "./stmt_emit"
 
 import type { Span } from "@frontend/lexer"
-import type { Contract } from "@frontend/parser/header/model"
-import type { Program } from "@frontend/parser/syntax/model"
+import type { PrivateFunction, Program } from "@frontend/parser/syntax/model"
 import type {
     Analyzed,
     EmitCall,
     Input as HooksInput,
     WriteCall
 } from "../model"
-import type { AstBuf, AtomPool, LowerFrame } from "./model"
+import type { AstBuf, HeaderTables, LowerFrame } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    hooks: HooksInput,
-    orig_program: Program,
-    analyzed: Analyzed
-}
-
-export type Output = { pool: AtomPool, program: Program, keep_privs: bool[] }
-
-export default function (in: Input): Output {
-    const { hooks, orig_program, analyzed } = in
+export default function effectFn(
+    mut buf: AstBuf,
+    req: { hooks: HooksInput, orig_program: Program, analyzed: Analyzed }
+): {
+    hdr: HeaderTables,
+    kept_privs: PrivateFunction[],
+    body_id: u64,
+    keep_privs: bool[]
+} {
+    const { hooks, orig_program, analyzed } = req
 
     const body_span = orig_program.blocks.blocks[orig_program.body.or_zero].span
     const env = effectEnvSpec(analyzed)
 
-    const built_body = buildCombinedBody({
-        buf: in.buf,
-        orig_program,
-        analyzed,
-        span: body_span
-    })
+    const built_body = buildCombinedBody(
+        mut buf,
+        { orig_program, analyzed, span: body_span }
+    )
 
     const eff_facts = controlFlow({
-        blocks: built_body.buf.blocks,
+        blocks: buf.blocks,
         body: built_body.blk_id,
         write_calls: built_body.writes,
         emit_calls: built_body.emits
@@ -54,7 +50,7 @@ export default function (in: Input): Output {
         hooks,
         orig_program,
         stmts: built_body.seed_stmts,
-        buf: built_body.buf,
+        buf,
         analyzed,
         writes: built_body.writes,
         emits: built_body.emits
@@ -63,8 +59,7 @@ export default function (in: Input): Output {
     const keep_privs = prep.keep_privs
     const helper_aliases = prep.helper_aliases
 
-    const hdr = effectFnHeader({
-        buf: built_body.buf,
+    const hdr_res = effectFnHeader(mut buf, {
         hooks,
         orig_program,
         effect_used: analyzed.effect_used,
@@ -81,8 +76,8 @@ export default function (in: Input): Output {
 
     const eff_orig: Program = {
         ...orig_program,
-        expressions: hdr.buf.expressions,
-        blocks: hdr.buf.blocks,
+        expressions: buf.expressions,
+        blocks: buf.blocks,
         body: built_body.blk_id
     }
 
@@ -94,7 +89,7 @@ export default function (in: Input): Output {
         blk_idx: built_body.blk_id,
         pos: 0,
         top_level: false,
-        stmts_out: hdr.stmts,
+        stmts_out: hdr_res.stmts,
         draft_targets: prep.draft_targets,
         cur_exprs: prep.cur_exprs,
         later_slices: prep.later_slices,
@@ -104,16 +99,10 @@ export default function (in: Input): Output {
         case_bodies: empty_u
     }]
 
-    const done = loop({
-        buf: hdr.buf,
-        ver: 0,
-        stack: start_stack,
-        root_blk: built_body.blk_id
-    }, {
+    const done = loop({ ver: 0, stack: start_stack, root_blk: built_body.blk_id }, {
         while: st => st.stack.is_not_empty,
         next: st => {
-            const step = bodyStep({
-                buf: st.buf,
+            const step = bodyStep(mut buf, {
                 ver: st.ver,
                 stack: st.stack,
                 root_blk: st.root_blk,
@@ -123,54 +112,30 @@ export default function (in: Input): Output {
                 facts: eff_facts
             })
 
-            st.buf = step.buf
             st.ver = step.ver
             st.stack = step.stack
             st.root_blk = step.root_blk
         }
     })
 
-    const empty_c: Contract[] = []
-    const no_span: Span? = null
-    const body_opt: u64? = done.root_blk
-
     return {
-        pool: done.buf.pool,
-        program: {
-            ...orig_program,
-            imports: hdr.hdr.imports,
-            import_names: hdr.hdr.import_names,
-            import_sources: hdr.hdr.import_sources,
-            types: hdr.hdr.types,
-            declarations: hdr.hdr.declarations,
-            private_functions: hdr.kept_privs,
-            context_name: no_span,
-            context_pattern: no_u,
-            generator: false,
-            generator_return_type: no_u,
-            function_name: no_span,
-            contracts: empty_c,
-            expressions: done.buf.expressions,
-            blocks: done.buf.blocks,
-            body: body_opt
-        },
+        hdr: hdr_res.hdr,
+        kept_privs: hdr_res.kept_privs,
+        body_id: done.root_blk,
         keep_privs
     }
 }
 
-function buildCombinedBody(req: {
-    buf: AstBuf,
-    orig_program: Program,
-    analyzed: Analyzed,
-    span: Span
-}): {
-    buf: AstBuf,
+function buildCombinedBody(
+    mut buf: AstBuf,
+    req: { orig_program: Program, analyzed: Analyzed, span: Span }
+): {
     blk_id: u64,
     seed_stmts: u64[],
     writes: WriteCall[],
     emits: EmitCall[]
 } {
-    const { buf, orig_program, analyzed, span } = req
+    const { orig_program, analyzed, span } = req
 
     const empty_u: u64[] = []
     const writes = copy(analyzed.effect_write_calls)
@@ -178,7 +143,6 @@ function buildCombinedBody(req: {
 
     const built = loop({
         pos: 0,
-        buf,
         stmts: empty_u,
         writes,
         emits
@@ -186,7 +150,7 @@ function buildCombinedBody(req: {
         while: st => st.pos < analyzed.effect_hooks.length,
         next: st => {
             const eff = analyzed.effect_hooks[st.pos]
-            const node = st.buf.expressions.nodes[eff.body_expr]
+            const node = buf.expressions.nodes[eff.body_expr]
 
             if (node.kind == ExprKind.StateBlock) {
                 const blk = orig_program.blocks.blocks[node.first]
@@ -202,7 +166,7 @@ function buildCombinedBody(req: {
                     return: c => c.arr
                 })
             } else {
-                const new_si = st.buf.blocks.statements.length
+                const new_si = buf.blocks.statements.length
                 const eval_stmt = {
                     kind: StatementKind.Evaluate,
                     span: node.span,
@@ -216,11 +180,7 @@ function buildCombinedBody(req: {
                     operator: Operator.None
                 }
 
-                st.buf = {
-                    ...st.buf,
-                    blocks.statements:
-                        copy(st.buf.blocks.statements).push(eval_stmt).value
-                }
+                buf.blocks.statements = buf.blocks.statements.push(eval_stmt).value
                 st.stmts = st.stmts.push(new_si).value
                 st.writes = remapStmtIndex(st.writes, eff.stmt_idx, new_si)
                 st.emits = remapEmitStmtIndex(st.emits, eff.stmt_idx, new_si)
@@ -230,8 +190,7 @@ function buildCombinedBody(req: {
         }
     })
 
-    const blk = stmtEmit({
-        buf: built.buf,
+    const blk_id = stmtEmit(mut buf, {
         kind: EmitStmt.Block,
         name: "",
         target: 0,
@@ -240,8 +199,7 @@ function buildCombinedBody(req: {
     })
 
     return {
-        buf: blk.buf,
-        blk_id: blk.id,
+        blk_id,
         seed_stmts: built.stmts,
         writes: built.writes,
         emits: built.emits
@@ -249,7 +207,7 @@ function buildCombinedBody(req: {
 }
 
 function remapEmitStmtIndex(emits: EmitCall[], old_idx: u64, new_idx: u64): EmitCall[] {
-    return loop({ pos: 0, out: copy(emits) }, {
+    return loop({ pos: 0, out: emits }, {
         while: st => st.pos < st.out.length,
         next: st => {
             if (st.out[st.pos].stmt_idx == old_idx) {
@@ -266,7 +224,7 @@ function remapEmitStmtIndex(emits: EmitCall[], old_idx: u64, new_idx: u64): Emit
 }
 
 function remapStmtIndex(writes: WriteCall[], old_idx: u64, new_idx: u64): WriteCall[] {
-    return loop({ pos: 0, out: copy(writes) }, {
+    return loop({ pos: 0, out: writes }, {
         while: st => st.pos < st.out.length,
         next: st => {
             if (st.out[st.pos].stmt_idx == old_idx) {

@@ -3,11 +3,27 @@ import encoding from "std:encoding"
 
 import { integer as integerText } from "@/printer/text"
 
-export type Input = { prefix: string, id: u32 }
+export type Input = { prefix: string, id: u32, names?: string[] }
 
 export type Output = string
 
 export default function (in: Input): Output {
+    const names = in.names
+
+    if (names.is_not_null) {
+        const idx: u64 = in.id
+
+        if (idx < names.length && names[idx].is_not_empty) {
+            const joined = bytes.concatAll([
+                in.prefix.bytes,
+                "_".bytes,
+                names[idx].bytes
+            ])
+
+            return encoding.trustValidatedUtf8Slice(joined)
+        }
+    }
+
     const prefix_bytes = in.prefix.bytes
     const sep_bytes = "_".bytes
     const num = integerText({ output: [], value: in.id })

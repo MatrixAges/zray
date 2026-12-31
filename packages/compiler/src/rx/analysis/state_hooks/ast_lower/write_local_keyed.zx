@@ -17,102 +17,93 @@ import type { LocalStateHook } from "../local_state_model"
 import type { Analyzed, WriteCall } from "../model"
 import type { AstBuf, DraftWrap, ExprRef } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    source: string,
-    orig_expressions: ExprTree,
-    analyzed: Analyzed,
-    wc: WriteCall,
-    ls: LocalStateHook,
-    draft_target: ExprRef,
-    cur_expr: ExprRef,
-    ver: u64,
-    commit_after: bool,
-    arg_idx: u64,
-    span: Span
-}
-
-export type Output = {
-    buf: AstBuf,
-    stmts: u64[],
-    next_cur: ExprRef,
-    next_ver: u64
-}
-
-export default function (in: Input): Output {
+export default function writeLocalKeyed(
+    mut buf: AstBuf,
+    req: {
+        source: string,
+        orig_expressions: ExprTree,
+        analyzed: Analyzed,
+        wc: WriteCall,
+        ls: LocalStateHook,
+        draft_target: ExprRef,
+        cur_expr: ExprRef,
+        ver: u64,
+        commit_after: bool,
+        arg_idx: u64,
+        span: Span
+    }
+): { stmts: u64[], next_cur: ExprRef, next_ver: u64 } {
     const empty_s: string[] = []
     const no_wrap: DraftWrap? = null
-    const has_draft = in.draft_target.base_name.is_not_empty
-    const slice_src = has_draft ? in.draft_target : in.cur_expr
-    const key_name = `__lkey_${in.ls.slot}`
+    const has_draft = req.draft_target.base_name.is_not_empty
+    const slice_src = has_draft ? req.draft_target : req.cur_expr
+    const key_name = `__lkey_${req.ls.slot}`
 
-    const val_step = prepareKeyedValue(in, slice_src, key_name)
+    const val_step = prepareKeyedValue(
+        mut buf,
+        req,
+        slice_src,
+        key_name
+    )
+
     const pre_stmts = val_step.stmts
 
-    const s_arg = exprRef({
-        buf: val_step.buf,
+    const s_arg = exprRef(mut buf, {
         base: slice_src.base_name,
         field: slice_src.field_name,
         path: empty_s,
-        span: in.span
+        span: req.span
     })
 
-    const k_arg = exprRef({
-        buf: s_arg.buf,
+    const k_arg = exprRef(mut buf, {
         base: key_name,
         field: "",
         path: empty_s,
-        span: in.span
+        span: req.span
     })
 
-    const up_call = exprCall({
-        buf: k_arg.buf,
-        callee: `__zx_lru_upsert_${in.ls.slot}`,
-        args: [s_arg.id, k_arg.id, val_step.next_val],
+    const up_call = exprCall(mut buf, {
+        callee: `__zx_lru_upsert_${req.ls.slot}`,
+        args: [s_arg, k_arg, val_step.next_val],
         mode: CallMode.TupleCall,
-        span: in.span
+        span: req.span
     })
 
     if (has_draft) {
-        const tgt = exprRef({
-            buf: up_call.buf,
-            base: in.draft_target.base_name,
-            field: in.draft_target.field_name,
+        const tgt = exprRef(mut buf, {
+            base: req.draft_target.base_name,
+            field: req.draft_target.field_name,
             path: empty_s,
-            span: in.span
+            span: req.span
         })
 
-        const st_up = stmtEmit({
-            buf: tgt.buf,
+        const st_up = stmtEmit(mut buf, {
             kind: EmitStmt.StateUpdate,
             name: "",
-            target: tgt.id,
-            values: [up_call.id],
-            span: in.span
+            target: tgt,
+            values: [up_call],
+            span: req.span
         })
 
         return {
-            buf: st_up.buf,
-            stmts: pre_stmts.push(st_up.id).value,
-            next_cur: in.cur_expr,
-            next_ver: in.ver + 1
+            stmts: pre_stmts.push(st_up).value,
+            next_cur: req.cur_expr,
+            next_ver: req.ver + 1
         }
     }
 
-    const cm = commitWrite({
-        buf: up_call.buf,
-        u: in.wc.used_idx,
-        rhs: up_call.id,
-        ver: in.ver,
-        next_ver: in.ver + 1,
-        commit_after: in.commit_after,
+    const cm = commitWrite(mut buf, {
+        u: req.wc.used_idx,
+        rhs: up_call,
+        ver: req.ver,
+        next_ver: req.ver + 1,
+        commit_after: req.commit_after,
         is_wrap: false,
         wrap_opt: no_wrap,
-        span: in.span
+        span: req.span
     })
 
     return {
-        buf: cm.buf,
         stmts: pre_stmts.concat(cm.stmts).value,
         next_cur: cm.next_cur,
         next_ver: cm.next_ver
@@ -120,18 +111,30 @@ export default function (in: Input): Output {
 }
 
 function prepareKeyedValue(
-    req: Input,
+    mut buf: AstBuf,
+    req: {
+        source: string,
+        orig_expressions: ExprTree,
+        analyzed: Analyzed,
+        wc: WriteCall,
+        ls: LocalStateHook,
+        draft_target: ExprRef,
+        cur_expr: ExprRef,
+        ver: u64,
+        commit_after: bool,
+        arg_idx: u64,
+        span: Span
+    },
     slice_src: ExprRef,
     key_name: string
-): { buf: AstBuf, stmts: u64[], next_val: u64 } {
+): { stmts: u64[], next_val: u64 } {
     const empty_u: u64[] = []
     const empty_s: string[] = []
 
     if (req.ls.is_reducer) {
         const ra_name = `__zx_ra_${req.ver}`
 
-        const ra_stmt = stmtEmit({
-            buf: req.buf,
+        const ra_stmt = stmtEmit(mut buf, {
             kind: EmitStmt.Const,
             name: ra_name,
             target: req.arg_idx,
@@ -139,7 +142,7 @@ function prepareKeyedValue(
             span: req.span
         })
 
-        const cur_lv = readKeyedCurrent(ra_stmt.buf, {
+        const cur_lv = readKeyedCurrent(mut buf, {
             slice_src,
             key_name,
             init_expr: req.ls.init_expr,
@@ -148,30 +151,24 @@ function prepareKeyedValue(
             span: req.span
         })
 
-        const lv_ref = exprRef({
-            buf: cur_lv.buf,
+        const lv_ref = exprRef(mut buf, {
             base: cur_lv.lv_name,
             field: "",
             path: empty_s,
             span: req.span
         })
 
-        const dr = buildReducerDraft({
-            buf: lv_ref.buf,
+        const dr = buildReducerDraft(mut buf, {
             source: req.source,
             orig_expressions: req.orig_expressions,
             ls: req.ls,
-            cur_val_id: lv_ref.id,
+            cur_val_id: lv_ref,
             ra_name,
             rs_name: `__zx_rs_${req.ver}`,
             span: req.span
         })
 
-        return {
-            buf: dr.buf,
-            stmts: [ra_stmt.id].concat(cur_lv.stmts).value,
-            next_val: dr.id
-        }
+        return { stmts: [ra_stmt].concat(cur_lv.stmts).value, next_val: dr }
     }
 
     const refs = findUpdaterRefs({
@@ -188,10 +185,10 @@ function prepareKeyedValue(
     const is_lam = is_lam_kind || refs.is_not_null
 
     if (!is_lam) {
-        return { buf: req.buf, stmts: empty_u, next_val: req.arg_idx }
+        return { stmts: empty_u, next_val: req.arg_idx }
     }
 
-    const cur_lv = readKeyedCurrent(req.buf, {
+    const cur_lv = readKeyedCurrent(mut buf, {
         slice_src,
         key_name,
         init_expr: req.ls.init_expr,
@@ -200,38 +197,35 @@ function prepareKeyedValue(
         span: req.span
     })
 
-    const prep_lam = match {
-        refs.is_not_null => updaterLambda({
-            buf: cur_lv.buf,
+    const lam_id = match {
+        refs.is_not_null => updaterLambda(mut buf, {
             refs,
             param: `__zx_u_${req.ver}`,
             body: req.arg_idx,
             span: req.orig_expressions.nodes[req.arg_idx].span
         }),
-        _ => { buf: cur_lv.buf, id: req.arg_idx }
+        _ => req.arg_idx
     }
 
-    const lv_ref = exprRef({
-        buf: prep_lam.buf,
+    const lv_ref = exprRef(mut buf, {
         base: cur_lv.lv_name,
         field: "",
         path: empty_s,
         span: req.span
     })
 
-    const dr = exprCall({
-        buf: lv_ref.buf,
+    const dr = exprCall(mut buf, {
         callee: "__zx_draft",
-        args: [lv_ref.id, prep_lam.id],
+        args: [lv_ref, lam_id],
         mode: CallMode.Call,
         span: req.span
     })
 
-    return { buf: dr.buf, stmts: cur_lv.stmts, next_val: dr.id }
+    return { stmts: cur_lv.stmts, next_val: dr }
 }
 
 function readKeyedCurrent(
-    buf: AstBuf,
+    mut buf: AstBuf,
     req: {
         slice_src: ExprRef,
         key_name: string,
@@ -240,64 +234,50 @@ function readKeyedCurrent(
         ver: u64,
         span: Span
     }
-): { buf: AstBuf, stmts: u64[], lv_name: string } {
+): { stmts: u64[], lv_name: string } {
     const empty_u: u64[] = []
     const lh_name = `__lh_${req.ver}`
     const lv_name = `__lv_${req.ver}`
 
-    const get_expr = mapGet({
-        buf,
+    const get_expr = mapGet(mut buf, {
         slice_base: req.slice_src.base_name,
         slice_field: req.slice_src.field_name,
         key_name: req.key_name,
         span: req.span
     })
 
-    const lh_stmt = stmtEmit({
-        buf: get_expr.buf,
+    const lh_stmt = stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name: lh_name,
-        target: get_expr.id,
+        target: get_expr,
         values: empty_u,
         span: req.span
     })
 
-    const hit_init = hitOrInit({
-        buf: lh_stmt.buf,
-        hit_name: lh_name,
-        init_expr: req.init_expr,
-        span: req.span
-    })
+    const hit_init = hitOrInit(
+        mut buf,
+        lh_name,
+        req.init_expr,
+        req.span
+    )
 
-    const lv_stmt = stmtEmit({
-        buf: hit_init.buf,
+    const lv_stmt = stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name: lv_name,
-        target: hit_init.id,
+        target: hit_init,
         values: empty_u,
         span: req.span
     })
 
-    const lv_buf = match {
-        req.type_arg.is_not_zero => withStmtAnnotation(
-            lv_stmt.buf,
-            lv_stmt.id,
-            req.type_arg
-        ),
-        _ => lv_stmt.buf
+    if (req.type_arg.is_not_zero) {
+        withStmtAnnotation(mut buf, lv_stmt, req.type_arg)
     }
 
-    return { buf: lv_buf, stmts: [lh_stmt.id, lv_stmt.id], lv_name }
+    return { stmts: [lh_stmt, lv_stmt], lv_name }
 }
 
-function withStmtAnnotation(buf: AstBuf, id: u64, ann: u64): AstBuf {
-    const prev = buf.blocks.statements[id]
+function withStmtAnnotation(mut buf: AstBuf, id: u64, ann: u64): void {
+    const prev = copy(buf.blocks.statements[id])
 
-    return {
-        ...buf,
-        blocks.statements: copy(buf.blocks.statements).with(
-            id,
-            { ...prev, annotation: ann }
-        )
-    }
+    buf.blocks.statements[id] = { ...prev, annotation: ann }
 }

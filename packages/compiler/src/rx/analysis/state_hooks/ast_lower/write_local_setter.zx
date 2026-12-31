@@ -12,59 +12,66 @@ import type { LocalStateHook } from "../local_state_model"
 import type { Analyzed, Hook, WriteCall } from "../model"
 import type { AstBuf, DraftWrap, ExprRef } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    source: string,
-    orig_expressions: ExprTree,
-    analyzed: Analyzed,
-    wc: WriteCall,
-    hook: Hook,
-    ls: LocalStateHook,
-    draft_target: ExprRef,
-    cur_expr: ExprRef,
-    ver: u64,
-    commit_after: bool,
-    arg_idx: u64,
-    span: Span
-}
-
-export type Output = {
-    buf: AstBuf,
-    stmts: u64[],
-    next_cur: ExprRef,
-    next_ver: u64
-}
-
-export default function (in: Input): Output {
-    if (!in.ls.is_keyed) {
-        return emitUnkeyedReducer(in)
+export default function writeLocalSetter(
+    mut buf: AstBuf,
+    req: {
+        source: string,
+        orig_expressions: ExprTree,
+        analyzed: Analyzed,
+        wc: WriteCall,
+        hook: Hook,
+        ls: LocalStateHook,
+        draft_target: ExprRef,
+        cur_expr: ExprRef,
+        ver: u64,
+        commit_after: bool,
+        arg_idx: u64,
+        span: Span
+    }
+): { stmts: u64[], next_cur: ExprRef, next_ver: u64 } {
+    if (!req.ls.is_keyed) {
+        return emitUnkeyedReducer(mut buf, req)
     }
 
-    return writeLocalKeyed({
-        buf: in.buf,
-        source: in.source,
-        orig_expressions: in.orig_expressions,
-        analyzed: in.analyzed,
-        wc: in.wc,
-        ls: in.ls,
-        draft_target: in.draft_target,
-        cur_expr: in.cur_expr,
-        ver: in.ver,
-        commit_after: in.commit_after,
-        arg_idx: in.arg_idx,
-        span: in.span
+    return writeLocalKeyed(mut buf, {
+        source: req.source,
+        orig_expressions: req.orig_expressions,
+        analyzed: req.analyzed,
+        wc: req.wc,
+        ls: req.ls,
+        draft_target: req.draft_target,
+        cur_expr: req.cur_expr,
+        ver: req.ver,
+        commit_after: req.commit_after,
+        arg_idx: req.arg_idx,
+        span: req.span
     })
 }
 
-function emitUnkeyedReducer(req: Input): Output {
+function emitUnkeyedReducer(
+    mut buf: AstBuf,
+    req: {
+        source: string,
+        orig_expressions: ExprTree,
+        analyzed: Analyzed,
+        wc: WriteCall,
+        hook: Hook,
+        ls: LocalStateHook,
+        draft_target: ExprRef,
+        cur_expr: ExprRef,
+        ver: u64,
+        commit_after: bool,
+        arg_idx: u64,
+        span: Span
+    }
+): { stmts: u64[], next_cur: ExprRef, next_ver: u64 } {
     const empty_u: u64[] = []
     const empty_s: string[] = []
     const no_u64: u64? = null
     const no_wrap: DraftWrap? = null
     const ra_name = `__zx_ra_${req.ver}`
 
-    const ra_stmt = stmtEmit({
-        buf: req.buf,
+    const ra_stmt = stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name: ra_name,
         target: req.arg_idx,
@@ -73,103 +80,88 @@ function emitUnkeyedReducer(req: Input): Output {
     })
 
     if (req.draft_target.base_name.is_not_empty) {
-        const cur_val = exprRef({
-            buf: ra_stmt.buf,
+        const cur_val = exprRef(mut buf, {
             base: req.draft_target.base_name,
             field: req.draft_target.field_name,
             path: ["value"],
             span: req.span
         })
 
-        const dr = buildReducerDraft({
-            buf: cur_val.buf,
+        const dr = buildReducerDraft(mut buf, {
             source: req.source,
             orig_expressions: req.orig_expressions,
             ls: req.ls,
-            cur_val_id: cur_val.id,
+            cur_val_id: cur_val,
             ra_name,
             rs_name: `__zx_rs_${req.ver}`,
             span: req.span
         })
 
-        const tgt = exprRef({
-            buf: dr.buf,
+        const tgt = exprRef(mut buf, {
             base: req.draft_target.base_name,
             field: req.draft_target.field_name,
             path: ["value"],
             span: req.span
         })
 
-        const up = stmtEmit({
-            buf: tgt.buf,
+        const up = stmtEmit(mut buf, {
             kind: EmitStmt.StateUpdate,
             name: "",
-            target: tgt.id,
-            values: [dr.id],
+            target: tgt,
+            values: [dr],
             span: req.span
         })
 
-        return {
-            buf: up.buf,
-            stmts: [ra_stmt.id, up.id],
-            next_cur: req.cur_expr,
-            next_ver: req.ver + 1
-        }
+        return { stmts: [ra_stmt, up], next_cur: req.cur_expr, next_ver: req.ver + 1 }
     }
 
     const lv = req.ver + 1
     const ld_name = `__ld_${lv}`
 
-    const cur_val = exprRef({
-        buf: ra_stmt.buf,
+    const cur_val = exprRef(mut buf, {
         base: ld_name,
         field: "",
         path: ["value"],
         span: req.span
     })
 
-    const dr = buildReducerDraft({
-        buf: cur_val.buf,
+    const dr = buildReducerDraft(mut buf, {
         source: req.source,
         orig_expressions: req.orig_expressions,
         ls: req.ls,
-        cur_val_id: cur_val.id,
+        cur_val_id: cur_val,
         ra_name,
         rs_name: `__zx_rs_${req.ver}`,
         span: req.span
     })
 
-    const inner_lhs = exprRef({
-        buf: dr.buf,
+    const inner_lhs = exprRef(mut buf, {
         base: ld_name,
         field: "",
         path: ["value"],
         span: req.span
     })
 
-    const up = stmtEmit({
-        buf: inner_lhs.buf,
+    const up = stmtEmit(mut buf, {
         kind: EmitStmt.StateUpdate,
         name: "",
-        target: inner_lhs.id,
-        values: [dr.id],
+        target: inner_lhs,
+        values: [dr],
         span: req.span
     })
 
-    const draft_call = draftBlock({
-        buf: up.buf,
+    const draft_call = draftBlock(mut buf, {
         init_id: no_u64,
         base_ref: req.cur_expr,
         path: empty_s,
         param: ld_name,
-        body_id: up.id,
+        body_id: up,
         span: req.span
     })
 
-    const cm = commitWrite({
-        buf: draft_call.buf,
+    const cm = commitWrite(mut buf, {
         u: req.wc.used_idx,
-        rhs: draft_call.id,
+        rhs: draft_call,
         ver: req.ver,
         next_ver: req.ver + 2,
         commit_after: req.commit_after,
@@ -179,8 +171,7 @@ function emitUnkeyedReducer(req: Input): Output {
     })
 
     return {
-        buf: cm.buf,
-        stmts: [ra_stmt.id].concat(cm.stmts).value,
+        stmts: [ra_stmt].concat(cm.stmts).value,
         next_cur: cm.next_cur,
         next_ver: cm.next_ver
     }

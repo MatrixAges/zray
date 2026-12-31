@@ -38,7 +38,8 @@ export type Input = {
     id: u32,
     types: TypeTable,
     expressions: CoreExpressions,
-    shared: bool
+    shared: bool,
+    names?: string[]
 }
 
 export type Output = EmitResult
@@ -72,7 +73,7 @@ export default function (in: Input): Output {
     const callee = jsonPath(
         alloc_ref.state,
         shared,
-        typeFnName({ prefix: fn_prefix, id: target_id })
+        typeFnName({ prefix: fn_prefix, id: target_id, names: in.names })
     )
 
     const called = call({
@@ -119,7 +120,7 @@ function lowerEncodePretty(req: Input): EmitResult {
     const callee = jsonPath(
         ind_res.state,
         shared,
-        typeFnName({ prefix: "encodePretty", id: val_ty })
+        typeFnName({ prefix: "encodePretty", id: val_ty, names: req.names })
     )
 
     const called = call({

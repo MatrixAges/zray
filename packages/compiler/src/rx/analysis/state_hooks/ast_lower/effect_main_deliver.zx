@@ -3,20 +3,19 @@ import { EmitAction } from "./effect_main_emit"
 
 import type { AstBuf, RewriteFrame } from "./model"
 
-export type Input = { buf: AstBuf, rest_in: RewriteFrame[], child_blk: u64 }
-
-export type Output = { buf: AstBuf, stack: RewriteFrame[] }
-
-export default function (in: Input): Output {
-    const { buf, rest_in, child_blk } = in
+export default function deliverChildBlock(
+    mut buf: AstBuf,
+    rest_in: RewriteFrame[],
+    child_blk: u64
+): RewriteFrame[] {
     const [tail, cond] = copy(rest_in).pop()
     const [outer_rest, parent_opt] = copy(tail).pop()
 
     if (cond.is_null || parent_opt.is_null) {
-        return { buf, stack: rest_in }
+        return rest_in
     }
 
-    const orig = buf.blocks.statements[cond.orig_stmt_idx]
+    const orig = copy(buf.blocks.statements[cond.orig_stmt_idx])
     const parent = parent_opt
     const empty_u: u64[] = []
     const no_u: u64? = null
@@ -39,15 +38,11 @@ export default function (in: Input): Output {
                     case_bodies: empty_u
                 }
 
-                return {
-                    buf,
-                    stack: outer_rest.concat([parent, updated_cond, else_child]).value
-                }
+                return outer_rest.concat([parent, updated_cond, else_child]).value
             }
 
-            const new_br = effectMainEmit({
+            const new_br_id = effectMainEmit(mut buf, {
                 action: EmitAction.Branch,
-                buf,
                 orig_span: orig.span,
                 orig_first: orig.first,
                 orig_head: 0,
@@ -56,24 +51,19 @@ export default function (in: Input): Output {
                 else_blk: no_u,
                 bodies: empty_u,
                 si: 0,
-                orig_output_void: false,
-                stmts: empty_u
+                orig_output_void: false
             })
 
-            return {
-                buf: new_br.buf,
-                stack: outer_rest.push({
-                    ...parent,
-                    stmts_out: copy(parent.stmts_out).push(new_br.id).value
-                }).value
-            }
+            return outer_rest.push({
+                ...parent,
+                stmts_out: copy(parent.stmts_out).push(new_br_id).value
+            }).value
         }
 
         const else_opt: u64? = child_blk
 
-        const new_br = effectMainEmit({
+        const new_br_id = effectMainEmit(mut buf, {
             action: EmitAction.Branch,
-            buf,
             orig_span: orig.span,
             orig_first: orig.first,
             orig_head: 0,
@@ -82,17 +72,13 @@ export default function (in: Input): Output {
             else_blk: else_opt,
             bodies: empty_u,
             si: 0,
-            orig_output_void: false,
-            stmts: empty_u
+            orig_output_void: false
         })
 
-        return {
-            buf: new_br.buf,
-            stack: outer_rest.push({
-                ...parent,
-                stmts_out: copy(parent.stmts_out).push(new_br.id).value
-            }).value
-        }
+        return outer_rest.push({
+            ...parent,
+            stmts_out: copy(parent.stmts_out).push(new_br_id).value
+        }).value
     }
 
     const bodies = copy(cond.case_bodies).push(child_blk).value
@@ -114,12 +100,11 @@ export default function (in: Input): Output {
             case_bodies: empty_u
         }
 
-        return { buf, stack: outer_rest.concat([parent, updated_sw, next_child]).value }
+        return outer_rest.concat([parent, updated_sw, next_child]).value
     }
 
-    const new_sw = effectMainEmit({
+    const new_sw_id = effectMainEmit(mut buf, {
         action: EmitAction.Switch,
-        buf,
         orig_span: orig.span,
         orig_first: orig.first,
         orig_head: orig.head,
@@ -128,15 +113,11 @@ export default function (in: Input): Output {
         else_blk: no_u,
         bodies,
         si: 0,
-        orig_output_void: false,
-        stmts: empty_u
+        orig_output_void: false
     })
 
-    return {
-        buf: new_sw.buf,
-        stack: outer_rest.push({
-            ...parent,
-            stmts_out: copy(parent.stmts_out).push(new_sw.id).value
-        }).value
-    }
+    return outer_rest.push({
+        ...parent,
+        stmts_out: copy(parent.stmts_out).push(new_sw_id).value
+    }).value
 }

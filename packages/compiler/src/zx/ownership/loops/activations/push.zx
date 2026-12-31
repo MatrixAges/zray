@@ -21,13 +21,17 @@ export default function (in: Input): Output {
     const total = in.layout.parents.length
     const symbols = in.program.symbols.types.length
     const true_count = symbols < total ? symbols : total
-    const false_count = total - true_count
-    const trues: bool[] = Array.filled(true_count, true)
-    const falses: bool[] = Array.filled(false_count, false)
-    const initialized_flags = false_count.is_zero ? trues : trues.concat(falses).value
+
+    const seeded = loop({ flags: Array.filled(total, false), index: 0 }, {
+        while: current => current.index < true_count,
+        next: current => {
+            current.flags[current.index] = true
+            current.index += 1
+        }
+    })
 
     const locals = loop({
-        flags: initialized_flags,
+        flags: seeded.flags,
         symbols: in.domains.symbols,
         first: in.domains.first[in.expression],
         count: in.domains.count[in.expression],

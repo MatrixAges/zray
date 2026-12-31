@@ -9,168 +9,149 @@ import type { Declaration } from "@frontend/parser/declarations"
 import type { TypeTree } from "@frontend/parser/types"
 import type { AtomPool, HeaderTables, TypeFieldArg } from "./model"
 
-export type Input = {
-    pool: AtomPool,
-    hdr: HeaderTables,
-    orig_source: string,
-    type_aliases: string[],
-    in_fields: TypeFieldArg[],
-    out_fields: TypeFieldArg[],
-    drop_output: bool,
-    span: Span
-}
-
-export type Output = { pool: AtomPool, hdr: HeaderTables }
-
-export default function (in: Input): Output {
-    const first_imp = in.hdr.import_names.length
+export default function headerDecls(
+    mut pool: AtomPool,
+    mut hdr: HeaderTables,
+    req: {
+        orig_source: string,
+        type_aliases: string[],
+        in_fields: TypeFieldArg[],
+        out_fields: TypeFieldArg[],
+        drop_output: bool,
+        span: Span
+    }
+): void {
+    const first_imp = hdr.import_names.length
     const zero_sp: Span = { start: 0, end: 0 }
 
-    const imp_res = loop({
-        pos: 0,
-        pool: in.pool,
-        names: copy(in.hdr.import_names),
-        sources: copy(in.hdr.import_sources)
-    }, {
-        while: st => st.pos < in.type_aliases.length,
+    loop({ pos: 0 }, {
+        while: st => st.pos < req.type_aliases.length,
         next: st => {
-            const r = intern({
-                pool: st.pool,
-                text: in.type_aliases[st.pos]
-            })
+            const sp = intern(mut pool, req.type_aliases[st.pos])
 
-            st.pool = r.pool
-            st.names = st.names.push(r.span).value
-            st.sources = st.sources.push(r.span).value
+            hdr.import_names = hdr.import_names.push(sp).value
+            hdr.import_sources = hdr.import_sources.push(sp).value
             st.pos += 1
         }
     })
 
-    const next_imports = match {
-        in.type_aliases.is_not_empty => copy(in.hdr.imports).push({
+    if (req.type_aliases.is_not_empty) {
+        hdr.imports = hdr.imports.push({
             kind: ImportKind.TypeOnly,
             exported: false,
             wildcard: false,
             span: zero_sp,
             path: zero_sp,
             first: first_imp,
-            count: in.type_aliases.length
-        }).value,
-        _ => in.hdr.imports
+            count: req.type_aliases.length
+        }).value
     }
 
-    const in_t = addObjectType(imp_res.pool, in.hdr.types, in.in_fields)
+    const in_tid = addObjectType(mut pool, mut hdr.types, req.in_fields)
 
-    const out_t = match {
-        in.out_fields.is_not_empty =>
-            addObjectType(in_t.pool, in_t.types, in.out_fields),
-        _ => in_t
+    const out_tid = match {
+        req.out_fields.is_not_empty =>
+            addObjectType(mut pool, mut hdr.types, req.out_fields),
+        _ => in_tid
     }
 
     const empty_d: Declaration[] = []
 
     const filtered = loop({ pos: 0, out: empty_d }, {
-        while: st => st.pos < in.hdr.declarations.length,
+        while: st => st.pos < hdr.declarations.length,
         next: st => {
-            const d = in.hdr.declarations[st.pos]
-            const nm = sliceSpan(in.orig_source, d.name)
-            const drop = nm == "Input" || (in.drop_output && nm == "Output")
+            const d = hdr.declarations[st.pos]
+            const nm = sliceSpan(req.orig_source, d.name)
+            const drop = nm == "Input" || (req.drop_output && nm == "Output")
 
-            const next_out = match {
-                drop => st.out,
-                _ => st.out.push(d).value
+            if (!drop) {
+                st.out = st.out.push(d).value
             }
 
-            st.out = next_out
             st.pos += 1
         },
         return: st => st.out
     })
 
-    const ri = intern({ pool: out_t.pool, text: "Input" })
+    const ri_span = intern(mut pool, "Input")
 
-    const with_in = filtered.push({
-        name: ri.span,
-        span: in.span,
+    hdr.declarations = filtered.push({
+        name: ri_span,
+        span: req.span,
         enumeration: false,
         c_extern: false,
         capability: false,
         hook: false,
         type_param_first: 0,
         type_param_count: 0,
-        value: in_t.id,
+        value: in_tid,
         first: 0,
         count: 0
     }).value
 
-    const final_decls = buildOutputDecl(
-        ri.pool,
-        with_in,
-        { has_output: in.out_fields.is_not_empty, out_type: out_t.id, span: in.span }
-    )
+    if (req.out_fields.is_not_empty) {
+        const ro_span = intern(mut pool, "Output")
 
-    return {
-        pool: final_decls.pool,
-        hdr: {
-            imports: next_imports,
-            import_names: imp_res.names,
-            import_sources: imp_res.sources,
-            types: out_t.types,
-            declarations: final_decls.decls
-        }
+        hdr.declarations = hdr.declarations.push({
+            name: ro_span,
+            span: req.span,
+            enumeration: false,
+            c_extern: false,
+            capability: false,
+            hook: false,
+            type_param_first: 0,
+            type_param_count: 0,
+            value: out_tid,
+            first: 0,
+            count: 0
+        }).value
     }
 }
 
 function addObjectType(
-    pool: AtomPool,
-    types: TypeTree,
+    mut pool: AtomPool,
+    mut types: TypeTree,
     fields: TypeFieldArg[]
-): { pool: AtomPool, types: TypeTree, id: u64 } {
+): u64 {
     const empty_u: u64[] = []
     const zero_sp: Span = { start: 0, end: 0 }
 
-    const built = loop({
-        pos: 0,
-        pool,
-        nodes: copy(types.nodes),
-        fields: copy(types.fields),
-        field_ids: empty_u
-    }, {
+    const field_ids = loop({ pos: 0, ids: empty_u }, {
         while: st => st.pos < fields.length,
         next: st => {
             const fld = fields[st.pos]
-            const rt = intern({ pool: st.pool, text: fld.type_name })
-            const t_id = st.nodes.length
+            const rt_span = intern(mut pool, fld.type_name)
+            const t_id = types.nodes.length
 
             const t_node = {
                 kind: TypeKind.Named,
-                name: rt.span,
+                name: rt_span,
                 child: 0,
                 head: 0,
                 count: 0
             }
 
-            const rn = intern({ pool: rt.pool, text: fld.name })
-            const fid = st.fields.length
+            const rn_span = intern(mut pool, fld.name)
+            const fid = types.fields.length
 
-            st.pool = rn.pool
-            st.nodes = st.nodes.push(t_node).value
-            st.fields = st.fields.push({
-                name: rn.span,
+            types.nodes = types.nodes.push(t_node).value
+            types.fields = types.fields.push({
+                name: rn_span,
                 value: t_id,
                 align_keyword: zero_sp,
                 align_value: zero_sp
             }).value
-            st.field_ids = st.field_ids.push(fid).value
+            st.ids = st.ids.push(fid).value
             st.pos += 1
-        }
+        },
+        return: st => st.ids
     })
 
     const head = types.extra_data.length
 
-    const next_extra = pushU32s({ arr: types.extra_data, vals: built.field_ids })
+    pushU32s(mut types.extra_data, field_ids)
 
-    const id = built.nodes.length
+    const id = types.nodes.length
 
     const obj_node = {
         kind: TypeKind.Object,
@@ -180,49 +161,9 @@ function addObjectType(
         count: fields.length
     }
 
-    return {
-        pool: built.pool,
-        types: {
-            ...types,
-            extra_data: next_extra,
-            nodes: built.nodes.push(obj_node).value,
-            fields: built.fields
-        },
-        id
-    }
-}
+    types.nodes = types.nodes.push(obj_node).value
 
-function buildOutputDecl(
-    pool: AtomPool,
-    decls: Declaration[],
-    spec: {
-        has_output: bool,
-        out_type: u64,
-        span: Span
-    }
-): { pool: AtomPool, decls: Declaration[] } {
-    if (!spec.has_output) {
-        return { pool, decls }
-    }
-
-    const ro = intern({ pool, text: "Output" })
-
-    return {
-        pool: ro.pool,
-        decls: copy(decls).push({
-            name: ro.span,
-            span: spec.span,
-            enumeration: false,
-            c_extern: false,
-            capability: false,
-            hook: false,
-            type_param_first: 0,
-            type_param_count: 0,
-            value: spec.out_type,
-            first: 0,
-            count: 0
-        }).value
-    }
+    return id
 }
 
 function sliceSpan(src: string, sp: Span): string {

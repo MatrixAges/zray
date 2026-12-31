@@ -15,37 +15,47 @@ export enum EmitAction {
     VoidEnvReturn
 }
 
-export type Input = {
-    action: EmitAction,
-    buf: AstBuf,
-    orig_span: Span,
-    orig_first: u64,
-    orig_head: u64,
-    orig_count: u64,
-    then_blk: u64,
-    else_blk?: u64,
-    bodies: u64[],
-    si: u64,
-    orig_output_void: bool,
-    stmts: u64[]
-}
-
-export type Output = { buf: AstBuf, id: u64, stmts: u64[] }
-
-export default function (in: Input): Output {
-    return match in.action {
-        EmitAction.Branch => emitNewBranch(in),
-        EmitAction.Switch => emitNewSwitch(in),
-        EmitAction.RewriteResult => rewriteResultStmt(in),
-        _ => emitVoidEnvReturn(in),
+export default function effectMainEmit(
+    mut buf: AstBuf,
+    req: {
+        action: EmitAction,
+        orig_span: Span,
+        orig_first: u64,
+        orig_head: u64,
+        orig_count: u64,
+        then_blk: u64,
+        else_blk?: u64,
+        bodies: u64[],
+        si: u64,
+        orig_output_void: bool
+    }
+): u64 {
+    return match req.action {
+        EmitAction.Branch => emitNewBranch(mut buf, req),
+        EmitAction.Switch => emitNewSwitch(mut buf, req),
+        EmitAction.RewriteResult => rewriteResultStmt(mut buf, req),
+        _ => emitVoidEnvReturn(mut buf, req)
     }
 }
 
-function emitNewBranch(req: Input): Output {
+function emitNewBranch(
+    mut buf: AstBuf,
+    req: {
+        action: EmitAction,
+        orig_span: Span,
+        orig_first: u64,
+        orig_head: u64,
+        orig_count: u64,
+        then_blk: u64,
+        else_blk?: u64,
+        bodies: u64[],
+        si: u64,
+        orig_output_void: bool
+    }
+): u64 {
     const empty_c: Case[] = []
 
-    const res = stmtCond({
-        buf: req.buf,
+    return stmtCond(mut buf, {
         is_branch: true,
         expr_id: req.orig_first,
         then_blk: req.then_blk,
@@ -53,18 +63,30 @@ function emitNewBranch(req: Input): Output {
         cases: empty_c,
         span: req.orig_span
     })
-
-    return { buf: res.buf, id: res.id, stmts: req.stmts }
 }
 
-function emitNewSwitch(req: Input): Output {
+function emitNewSwitch(
+    mut buf: AstBuf,
+    req: {
+        action: EmitAction,
+        orig_span: Span,
+        orig_first: u64,
+        orig_head: u64,
+        orig_count: u64,
+        then_blk: u64,
+        else_blk?: u64,
+        bodies: u64[],
+        si: u64,
+        orig_output_void: bool
+    }
+): u64 {
     const empty_c: Case[] = []
 
     const cases = loop({ pos: 0, out: empty_c }, {
         while: st => st.pos < req.orig_count,
         next: st => {
             const orig_c =
-                req.buf.blocks.cases[req.buf.blocks.extra_data[req.orig_head + st.pos]]
+                buf.blocks.cases[buf.blocks.extra_data[req.orig_head + st.pos]]
 
             st.out = st.out.push({
                 ...orig_c,
@@ -77,8 +99,7 @@ function emitNewSwitch(req: Input): Output {
 
     const no_blk: u64? = null
 
-    const res = stmtCond({
-        buf: req.buf,
+    return stmtCond(mut buf, {
         is_branch: false,
         expr_id: req.orig_first,
         then_blk: 0,
@@ -86,17 +107,28 @@ function emitNewSwitch(req: Input): Output {
         cases,
         span: req.orig_span
     })
-
-    return { buf: res.buf, id: res.id, stmts: req.stmts }
 }
 
-function rewriteResultStmt(req: Input): Output {
-    const stmt = req.buf.blocks.statements[req.si]
+function rewriteResultStmt(
+    mut buf: AstBuf,
+    req: {
+        action: EmitAction,
+        orig_span: Span,
+        orig_first: u64,
+        orig_head: u64,
+        orig_count: u64,
+        then_blk: u64,
+        else_blk?: u64,
+        bodies: u64[],
+        si: u64,
+        orig_output_void: bool
+    }
+): u64 {
+    const stmt = copy(buf.blocks.statements[req.si])
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    const env_ref = exprRef({
-        buf: req.buf,
+    const env_ref = exprRef(mut buf, {
         base: "__zx_eff_env",
         field: "",
         path: empty_s,
@@ -104,61 +136,62 @@ function rewriteResultStmt(req: Input): Output {
     })
 
     if (req.orig_output_void) {
-        const res = stmtEmit({
-            buf: env_ref.buf,
+        return stmtEmit(mut buf, {
             kind: EmitStmt.Result,
             name: "",
-            target: env_ref.id,
+            target: env_ref,
             values: empty_u,
             span: stmt.span
         })
-
-        return { buf: res.buf, id: res.id, stmts: req.stmts }
     }
 
     const out_expr = stmt.first.is_positive ? stmt.first - 1 : 0
 
-    const obj = exprObj({
-        buf: env_ref.buf,
-        fields: [
-            { name: "__out", value: out_expr },
-            { name: "__env", value: env_ref.id }
-        ],
-        span: stmt.span
-    })
+    const obj = exprObj(
+        mut buf,
+        [{ name: "__out", value: out_expr }, { name: "__env", value: env_ref }],
+        stmt.span
+    )
 
-    const res = stmtEmit({
-        buf: obj.buf,
+    return stmtEmit(mut buf, {
         kind: EmitStmt.Result,
         name: "",
-        target: obj.id,
+        target: obj,
         values: empty_u,
         span: stmt.span
     })
-
-    return { buf: res.buf, id: res.id, stmts: req.stmts }
 }
 
-function emitVoidEnvReturn(req: Input): Output {
+function emitVoidEnvReturn(
+    mut buf: AstBuf,
+    req: {
+        action: EmitAction,
+        orig_span: Span,
+        orig_first: u64,
+        orig_head: u64,
+        orig_count: u64,
+        then_blk: u64,
+        else_blk?: u64,
+        bodies: u64[],
+        si: u64,
+        orig_output_void: bool
+    }
+): u64 {
     const empty_s: string[] = []
     const empty_u: u64[] = []
 
-    const env_ref = exprRef({
-        buf: req.buf,
+    const env_ref = exprRef(mut buf, {
         base: "__zx_eff_env",
         field: "",
         path: empty_s,
         span: req.orig_span
     })
 
-    const rs = stmtEmit({
-        buf: env_ref.buf,
+    return stmtEmit(mut buf, {
         kind: EmitStmt.Result,
         name: "",
-        target: env_ref.id,
+        target: env_ref,
         values: empty_u,
         span: req.orig_span
     })
-
-    return { buf: rs.buf, id: rs.id, stmts: copy(req.stmts).push(rs.id).value }
 }

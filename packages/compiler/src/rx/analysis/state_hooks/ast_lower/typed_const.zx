@@ -6,26 +6,24 @@ import intern from "./intern"
 import type { Span } from "@frontend/lexer"
 import type { AstBuf } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    name: string,
-    annotation: u64,
-    value: u64,
-    span: Span
-}
-
-export type Output = { buf: AstBuf, id: u64 }
-
-export default function (in: Input): Output {
-    const r = intern({ pool: in.buf.pool, text: in.name })
-    const id = in.buf.blocks.statements.length
+export default function typedConst(
+    mut buf: AstBuf,
+    req: {
+        name: string,
+        annotation: u64,
+        value: u64,
+        span: Span
+    }
+): u64 {
+    const name_span = intern(mut buf.pool, req.name)
+    const id = buf.blocks.statements.length
 
     const stmt = {
         kind: StatementKind.Constant,
-        span: in.span,
-        name: r.span,
-        annotation: in.annotation,
-        first: in.value,
+        span: req.span,
+        name: name_span,
+        annotation: req.annotation,
+        first: req.value,
         second: 0,
         third: 0,
         head: 0,
@@ -33,12 +31,7 @@ export default function (in: Input): Output {
         operator: Operator.None
     }
 
-    return {
-        buf: {
-            ...in.buf,
-            pool: r.pool,
-            blocks.statements: copy(in.buf.blocks.statements).push(stmt).value
-        },
-        id
-    }
+    buf.blocks.statements = buf.blocks.statements.push(stmt).value
+
+    return id
 }

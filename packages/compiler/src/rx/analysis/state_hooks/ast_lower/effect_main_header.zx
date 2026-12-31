@@ -6,30 +6,20 @@ import pushU32s from "./push_u32s"
 
 import type { Span } from "@frontend/lexer"
 import type { Declaration } from "@frontend/parser/declarations"
-import type { Import } from "@frontend/parser/imports"
 import type { Program } from "@frontend/parser/syntax/model"
 import type { TypeTree } from "@frontend/parser/types"
-import type { AtomPool, TypeFieldArg } from "./model"
+import type { AtomPool, HeaderTables, TypeFieldArg } from "./model"
 
-export type Input = {
-    pool_in: AtomPool,
-    program: Program,
-    source: string,
-    orig_output_void: bool,
-    span: Span
-}
-
-export type Output = {
-    pool: AtomPool,
-    imports: Import[],
-    import_names: Span[],
-    import_sources: Span[],
-    types: TypeTree,
-    declarations: Declaration[]
-}
-
-export default function (in: Input): Output {
-    const { pool_in, program, source, orig_output_void, span } = in
+export default function rewriteOutputHeader(
+    mut pool: AtomPool,
+    req: {
+        program: Program,
+        source: string,
+        orig_output_void: bool,
+        span: Span
+    }
+): HeaderTables {
+    const { program, source, orig_output_void, span } = req
 
     const zero_sp: Span = { start: 0, end: 0 }
 
@@ -42,20 +32,15 @@ export default function (in: Input): Output {
 
     const imp_res = loop({
         pos: 0,
-        pool: pool_in,
         names: copy(program.import_names),
         sources: copy(program.import_sources)
     }, {
         while: c => c.pos < aliases.length,
         next: c => {
-            const r = intern({
-                pool: c.pool,
-                text: aliases[c.pos]
-            })
+            const r = intern(mut pool, aliases[c.pos])
 
-            c.pool = r.pool
-            c.names = c.names.push(r.span).value
-            c.sources = c.sources.push(r.span).value
+            c.names = c.names.push(r).value
+            c.sources = c.sources.push(r).value
             c.pos += 1
         }
     })
@@ -71,15 +56,15 @@ export default function (in: Input): Output {
     }).value
 
     const out_type_res = match {
-        orig_output_void => buildNamedType(imp_res.pool, program.types, "__ZxEffEnv"),
-        _ => buildWrappedObjType(imp_res.pool, program.types)
+        orig_output_void => buildNamedType(mut pool, program.types, "__ZxEffEnv"),
+        _ => buildWrappedObjType(mut pool, program.types)
     }
 
     const filtered_decls = dropOutputDecl(source, program.declarations)
-    const ro = intern({ pool: out_type_res.pool, text: "Output" })
+    const ro = intern(mut pool, "Output")
 
     const final_decls = filtered_decls.push({
-        name: ro.span,
+        name: ro,
         span,
         enumeration: false,
         c_extern: false,
@@ -93,7 +78,6 @@ export default function (in: Input): Output {
     }).value
 
     return {
-        pool: ro.pool,
         imports: next_imports,
         import_names: imp_res.names,
         import_sources: imp_res.sources,
@@ -103,20 +87,19 @@ export default function (in: Input): Output {
 }
 
 function buildNamedType(
-    pool_in: AtomPool,
+    mut pool: AtomPool,
     types: TypeTree,
     name: string
-): { pool: AtomPool, types: TypeTree, id: u64 } {
-    const r = intern({ pool: pool_in, text: name })
+): { types: TypeTree, id: u64 } {
+    const r = intern(mut pool, name)
     const id = types.nodes.length
 
     return {
-        pool: r.pool,
         types: {
             ...types,
             nodes: copy(types.nodes).push({
                 kind: TypeKind.Named,
-                name: r.span,
+                name: r,
                 child: 0,
                 head: 0,
                 count: 0
@@ -127,9 +110,9 @@ function buildNamedType(
 }
 
 function buildWrappedObjType(
-    pool_in: AtomPool,
+    mut pool: AtomPool,
     types: TypeTree
-): { pool: AtomPool, types: TypeTree, id: u64 } {
+): { types: TypeTree, id: u64 } {
     const flds: TypeFieldArg[] = [
         { name: "__out", type_name: "__ZxEffOut" },
         { name: "__env", type_name: "__ZxEffEnv" }
@@ -140,7 +123,6 @@ function buildWrappedObjType(
 
     const built = loop({
         pos: 0,
-        pool: pool_in,
         nodes: copy(types.nodes),
         fields: copy(types.fields),
         field_ids: empty_u
@@ -148,21 +130,20 @@ function buildWrappedObjType(
         while: c => c.pos < flds.length,
         next: c => {
             const fld = flds[c.pos]
-            const rt = intern({ pool: c.pool, text: fld.type_name })
+            const rt = intern(mut pool, fld.type_name)
             const t_id = c.nodes.length
-            const rn = intern({ pool: rt.pool, text: fld.name })
+            const rn = intern(mut pool, fld.name)
             const fid = c.fields.length
 
-            c.pool = rn.pool
             c.nodes = c.nodes.push({
                 kind: TypeKind.Named,
-                name: rt.span,
+                name: rt,
                 child: 0,
                 head: 0,
                 count: 0
             }).value
             c.fields = c.fields.push({
-                name: rn.span,
+                name: rn,
                 value: t_id,
                 align_keyword: zero_sp,
                 align_value: zero_sp
@@ -173,11 +154,13 @@ function buildWrappedObjType(
     })
 
     const head = types.extra_data.length
-    const next_extra = pushU32s({ arr: types.extra_data, vals: built.field_ids })
+    const next_extra = copy(types.extra_data)
+
+    pushU32s(mut next_extra, built.field_ids)
+
     const id = built.nodes.length
 
     return {
-        pool: built.pool,
         types: {
             ...types,
             extra_data: next_extra,

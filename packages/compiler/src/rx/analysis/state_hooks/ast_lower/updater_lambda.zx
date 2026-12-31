@@ -5,36 +5,32 @@ import { CallMode } from "./model"
 import type { Span } from "@frontend/lexer"
 import type { AstBuf } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    refs: u64[],
-    param: string,
-    body: u64,
-    span: Span
-}
+export default function updaterLambda(
+    mut buf: AstBuf,
+    req: {
+        refs: u64[],
+        param: string,
+        body: u64,
+        span: Span
+    }
+): u64 {
+    const param_span = intern(mut buf.pool, req.param)
 
-export type Output = { buf: AstBuf, id: u64 }
-
-export default function (in: Input): Output {
-    const rp = intern({ pool: in.buf.pool, text: in.param })
-
-    const renamed = loop({ pos: 0, nodes: copy(in.buf.expressions.nodes) }, {
-        while: st => st.pos < in.refs.length,
+    loop({ pos: 0 }, {
+        while: st => st.pos < req.refs.length,
         next: st => {
-            const idx = in.refs[st.pos]
-            const cur_node = st.nodes[idx]
+            const idx = req.refs[st.pos]
+            const cur_node = copy(buf.expressions.nodes[idx])
 
-            st.nodes[idx] = { ...cur_node, name: rp.span }
+            buf.expressions.nodes[idx] = { ...cur_node, name: param_span }
             st.pos += 1
-        },
-        return: st => st.nodes
+        }
     })
 
-    return exprCall({
-        buf: { ...in.buf, pool: rp.pool, expressions.nodes: renamed },
-        callee: in.param,
-        args: [in.body],
+    return exprCall(mut buf, {
+        callee: req.param,
+        args: [req.body],
         mode: CallMode.Lambda,
-        span: in.span
+        span: req.span
     })
 }

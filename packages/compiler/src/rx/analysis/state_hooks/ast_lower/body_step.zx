@@ -13,52 +13,46 @@ import type {
     Analyzed,
     ControlFacts,
     DiagnosticOut,
-    EmitCall,
     Input as HooksInput,
     WriteCall
 } from "../model"
 import type { AstBuf, ExprRef, LowerFrame } from "./model"
 
-export type Input = {
-    buf: AstBuf,
-    ver: u64,
-    stack: LowerFrame[],
-    root_blk: u64,
-    orig_program: Program,
-    hooks: HooksInput,
-    analyzed: Analyzed,
-    facts: ControlFacts
-}
-
-export type Output = {
-    buf: AstBuf,
+export default function bodyStep(
+    mut buf: AstBuf,
+    req: {
+        ver: u64,
+        stack: LowerFrame[],
+        root_blk: u64,
+        orig_program: Program,
+        hooks: HooksInput,
+        analyzed: Analyzed,
+        facts: ControlFacts
+    }
+): {
     ver: u64,
     stack: LowerFrame[],
     root_blk: u64,
     diagnostic?: DiagnosticOut
-}
-
-export default function (in: Input): Output {
+} {
     const no_diag: DiagnosticOut? = null
 
-    const [rest, top_opt] = copy(in.stack).pop()
+    const [rest, top_opt] = copy(req.stack).pop()
 
     if (top_opt.is_null) {
         return {
-            buf: in.buf,
-            ver: in.ver,
+            ver: req.ver,
             stack: rest,
-            root_blk: in.root_blk,
+            root_blk: req.root_blk,
             diagnostic: no_diag
         }
     }
 
     const top = top_opt
-    const orig_blk = in.orig_program.blocks.blocks[top.blk_idx]
+    const orig_blk = req.orig_program.blocks.blocks[top.blk_idx]
 
     if (top.pos >= orig_blk.count) {
-        const finished = stmtEmit({
-            buf: in.buf,
+        const finished_id = stmtEmit(mut buf, {
             kind: EmitStmt.Block,
             name: "",
             target: 0,
@@ -68,47 +62,50 @@ export default function (in: Input): Output {
 
         if (rest.is_empty) {
             return {
-                buf: finished.buf,
-                ver: in.ver,
+                ver: req.ver,
                 stack: rest,
-                root_blk: finished.id,
+                root_blk: finished_id,
                 diagnostic: no_diag
             }
         }
 
-        const res = condDeliver({
-            buf: finished.buf,
-            stack: rest,
-            orig_program: in.orig_program,
-            child_blk: finished.id
-        })
+        const next_stack = condDeliver(
+            mut buf,
+            rest,
+            req.orig_program,
+            finished_id
+        )
 
         return {
-            buf: res.buf,
-            ver: in.ver,
-            stack: res.stack,
-            root_blk: in.root_blk,
+            ver: req.ver,
+            stack: next_stack,
+            root_blk: req.root_blk,
             diagnostic: no_diag
         }
     }
 
-    const stmt_idx: u64 = in.orig_program.blocks.extra_data[orig_blk.head + top.pos]
-    const upd = stepSingleFrame(in, top, stmt_idx)
+    const stmt_idx: u64 = req.orig_program.blocks.extra_data[orig_blk.head + top.pos]
+
+    const upd = stepSingleFrame(
+        mut buf,
+        req,
+        top,
+        stmt_idx
+    )
 
     if (upd.is_null) {
-        return openCondStmt(in.buf, rest, {
-            ver: in.ver,
-            root_blk: in.root_blk,
+        return openCondStmt(mut buf, rest, {
+            ver: req.ver,
+            root_blk: req.root_blk,
             top,
             stmt_idx,
-            orig_program: in.orig_program,
-            analyzed: in.analyzed,
-            facts: in.facts
+            orig_program: req.orig_program,
+            analyzed: req.analyzed,
+            facts: req.facts
         })
     }
 
     return {
-        buf: upd.buf,
         ver: upd.ver,
         stack: rest.push({
             ...top,
@@ -116,23 +113,30 @@ export default function (in: Input): Output {
             stmts_out: upd.stmts_out,
             cur_exprs: upd.cur_exprs
         }).value,
-        root_blk: in.root_blk,
+        root_blk: req.root_blk,
         diagnostic: no_diag
     }
 }
 
-function stepSingleFrame(req: Input, top: LowerFrame, stmt_idx: u64): {
-    buf: AstBuf,
-    ver: u64,
-    stmts_out: u64[],
-    cur_exprs: ExprRef[]
-}? {
+function stepSingleFrame(
+    mut buf: AstBuf,
+    req: {
+        ver: u64,
+        stack: LowerFrame[],
+        root_blk: u64,
+        orig_program: Program,
+        hooks: HooksInput,
+        analyzed: Analyzed,
+        facts: ControlFacts
+    },
+    top: LowerFrame,
+    stmt_idx: u64
+): { ver: u64, stmts_out: u64[], cur_exprs: ExprRef[] }? {
     if (top.top_level) {
-        const bound = hookStmt({ buf: req.buf, analyzed: req.analyzed, stmt_idx })
+        const bound = hookStmt(mut buf, req.analyzed, stmt_idx)
 
         if (bound.handled) {
             return {
-                buf: bound.buf,
                 ver: req.ver,
                 stmts_out: copy(top.stmts_out).concat(bound.stmts).value,
                 cur_exprs: top.cur_exprs
@@ -143,8 +147,7 @@ function stepSingleFrame(req: Input, top: LowerFrame, stmt_idx: u64): {
     const stmt_calls = collectStmtCalls(req.analyzed.write_calls, stmt_idx)
 
     if (stmt_calls.is_not_empty) {
-        const w = write({
-            buf: req.buf,
+        const w = write(mut buf, {
             source: req.hooks.source,
             orig_expressions: req.orig_program.expressions,
             blocks: req.orig_program.blocks,
@@ -159,7 +162,6 @@ function stepSingleFrame(req: Input, top: LowerFrame, stmt_idx: u64): {
         })
 
         return {
-            buf: w.buf,
             ver: w.ver,
             stmts_out: copy(top.stmts_out).concat(w.stmts).value,
             cur_exprs: w.cur_exprs
@@ -170,15 +172,10 @@ function stepSingleFrame(req: Input, top: LowerFrame, stmt_idx: u64): {
 
     if (emit_call.is_not_null) {
         if (emit_call.listener_alias.is_empty) {
-            return {
-                buf: req.buf,
-                ver: req.ver,
-                stmts_out: top.stmts_out,
-                cur_exprs: top.cur_exprs
-            }
+            return { ver: req.ver, stmts_out: top.stmts_out, cur_exprs: top.cur_exprs }
         }
 
-        const span = req.buf.blocks.statements[stmt_idx].span
+        const span = copy(buf.blocks.statements[stmt_idx].span)
         const empty_u: u64[] = []
 
         const args: u64[] = match {
@@ -187,27 +184,24 @@ function stepSingleFrame(req: Input, top: LowerFrame, stmt_idx: u64): {
             _ => empty_u
         }
 
-        const ce = exprCall({
-            buf: req.buf,
+        const ce = exprCall(mut buf, {
             callee: emit_call.listener_alias,
             args,
             mode: CallMode.Call,
             span
         })
 
-        const es = stmtEmit({
-            buf: ce.buf,
+        const es = stmtEmit(mut buf, {
             kind: EmitStmt.Evaluate,
             name: "",
-            target: ce.id,
+            target: ce,
             values: empty_u,
             span
         })
 
         return {
-            buf: es.buf,
             ver: req.ver,
-            stmts_out: copy(top.stmts_out).push(es.id).value,
+            stmts_out: copy(top.stmts_out).push(es).value,
             cur_exprs: top.cur_exprs
         }
     }
@@ -217,7 +211,6 @@ function stepSingleFrame(req: Input, top: LowerFrame, stmt_idx: u64): {
     }
 
     return {
-        buf: req.buf,
         ver: req.ver,
         stmts_out: copy(top.stmts_out).push(stmt_idx).value,
         cur_exprs: top.cur_exprs
@@ -225,7 +218,7 @@ function stepSingleFrame(req: Input, top: LowerFrame, stmt_idx: u64): {
 }
 
 function openCondStmt(
-    buf: AstBuf,
+    mut buf: AstBuf,
     rest: LowerFrame[],
     req: {
         ver: u64,
@@ -236,11 +229,15 @@ function openCondStmt(
         analyzed: Analyzed,
         facts: ControlFacts
     }
-): Output {
+): {
+    ver: u64,
+    stack: LowerFrame[],
+    root_blk: u64,
+    diagnostic?: DiagnosticOut
+} {
     const { top } = req
 
-    const plan = condPlan({
-        buf,
+    const plan = condPlan(mut buf, {
         orig_program: req.orig_program,
         blocks: req.orig_program.blocks,
         analyzed: req.analyzed,
@@ -252,7 +249,6 @@ function openCondStmt(
 
     if (plan.diagnostic.is_not_null) {
         return {
-            buf: plan.buf,
             ver: plan.ver,
             stack: rest,
             root_blk: req.root_blk,
@@ -312,7 +308,6 @@ function openCondStmt(
     }
 
     return {
-        buf: plan.buf,
         ver: plan.ver,
         stack: rest.concat([next_top, cond_frame, child_block]).value,
         root_blk: req.root_blk,

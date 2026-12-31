@@ -15,69 +15,56 @@ import type { ExprNode } from "@parser_expr/state"
 import type { ContextCallSite } from "../context_model"
 import type { AstBuf, ObjectFieldArg } from "./model"
 
-export type Input = { buf: AstBuf, calls: ContextCallSite[] }
-
-export type Output = AstBuf
-
-export default function (in: Input): Output {
-    const { buf, calls } = in
-
+export default function rewriteCtx(mut buf: AstBuf, calls: ContextCallSite[]): void {
     if (calls.is_empty) {
-        return buf
+        return
     }
 
     const empty_u: u64[] = []
 
-    const built = loop({
-        pos: 0,
-        buf,
-        lref_exprs: empty_u,
-        lref_slots: empty_u
-    }, {
+    const lrefs = loop({ pos: 0, lref_exprs: empty_u, lref_slots: empty_u }, {
         while: st => st.pos < calls.length,
         next: st => {
             const site = calls[st.pos]
-            const step = stepCtxSite(st.buf, site)
+            const step_node = stepCtxSite(mut buf, site)
 
             if (site.lref_slot.is_not_null) {
                 st.lref_exprs = st.lref_exprs.push(site.expr_idx).value
                 st.lref_slots = st.lref_slots.push(site.lref_slot).value
             }
 
-            st.buf = step.buf
-            st.buf.expressions.nodes[site.expr_idx] = step.node
+            buf.expressions.nodes[site.expr_idx] = step_node
             st.pos += 1
         }
     })
 
-    if (built.lref_exprs.is_empty) {
-        return built.buf
+    if (lrefs.lref_exprs.is_empty) {
+        return
     }
 
-    const rewritten = loop({
-        pos: 0,
-        buf: built.buf,
-        stmts: copy(built.buf.blocks.statements)
-    }, {
-        while: st => st.pos < st.stmts.length,
+    const stmt_count = buf.blocks.statements.length
+
+    loop({ pos: 0 }, {
+        while: st => st.pos < stmt_count,
         next: st => {
-            const stmt = st.stmts[st.pos]
+            const stmt = copy(buf.blocks.statements[st.pos])
 
             if (stmt.kind == StatementKind.StateUpdate) {
                 const lref_slot = findLrefSlot(
-                    built.lref_exprs,
-                    built.lref_slots,
+                    lrefs.lref_exprs,
+                    lrefs.lref_slots,
                     stmt.first
                 )
 
                 if (lref_slot.is_not_null) {
                     if (stmt.operator == Operator.None) {
-                        st.stmts[st.pos] = { ...stmt, kind: StatementKind.StoreSet }
+                        buf.blocks.statements[st.pos] = {
+                            ...stmt,
+                            kind: StatementKind.StoreSet
+                        }
                     } else {
-                        const desugared = desugarCompoundLref(st.buf, lref_slot, stmt)
-
-                        st.buf = desugared.buf
-                        st.stmts[st.pos] = desugared.stmt
+                        buf.blocks.statements[st.pos] =
+                            desugarCompoundLref(mut buf, lref_slot, stmt)
                     }
                 }
             }
@@ -85,8 +72,6 @@ export default function (in: Input): Output {
             st.pos += 1
         }
     })
-
-    return { ...rewritten.buf, blocks.statements: rewritten.stmts }
 }
 
 function findLrefSlot(exprs: u64[], slots: u64[], target: u64): u64? {
@@ -106,22 +91,21 @@ function findLrefSlot(exprs: u64[], slots: u64[], target: u64): u64? {
 }
 
 function desugarCompoundLref(
-    buf: AstBuf,
+    mut buf: AstBuf,
     lref_slot: u64,
     stmt: Statement
-): { buf: AstBuf, stmt: Statement } {
+): Statement {
     const empty_s: string[] = []
     const zero_sp: Span = { start: 0, end: 0 }
 
-    const read_ref = exprRef({
-        buf,
+    const read_ref = exprRef(mut buf, {
         base: `$__lref_${lref_slot}`,
         field: "value",
         path: empty_s,
         span: stmt.span
     })
 
-    const bin_id = read_ref.buf.expressions.nodes.length
+    const bin_id = buf.expressions.nodes.length
 
     const bin_node: ExprNode = {
         condition_list: false,
@@ -135,7 +119,7 @@ function desugarCompoundLref(
         name: zero_sp,
         flag: false,
         operator: stmt.operator,
-        first: read_ref.id,
+        first: read_ref,
         second: stmt.second,
         third: 0,
         head: 0,
@@ -143,108 +127,93 @@ function desugarCompoundLref(
         type_argument: 0
     }
 
-    const next_nodes = copy(read_ref.buf.expressions.nodes).push(bin_node).value
+    buf.expressions.nodes = buf.expressions.nodes.push(bin_node).value
 
     return {
-        buf: { ...read_ref.buf, expressions.nodes: next_nodes },
-        stmt: {
-            ...stmt,
-            kind: StatementKind.StoreSet,
-            second: bin_id,
-            operator: Operator.None
-        }
+        ...stmt,
+        kind: StatementKind.StoreSet,
+        second: bin_id,
+        operator: Operator.None
     }
 }
 
-function stepCtxSite(
-    buf: AstBuf,
-    site: ContextCallSite
-): { buf: AstBuf, node: ExprNode } {
+function stepCtxSite(mut buf: AstBuf, site: ContextCallSite): ExprNode {
     const empty_s: string[] = []
-    const node = buf.expressions.nodes[site.expr_idx]
+    const node = copy(buf.expressions.nodes[site.expr_idx])
+
+    const orig_arg0 = match {
+        !site.orig_input_void && node.count == 1 =>
+            buf.expressions.extra_data[node.head],
+        _ => 0
+    }
 
     if (site.lref_slot.is_not_null) {
-        const ref_ident = exprRef({
-            buf,
+        const ref_ident = exprRef(mut buf, {
             base: `$__lref_${site.lref_slot}`,
             field: "",
             path: empty_s,
             span: node.span
         })
 
-        const rf = intern({ pool: ref_ident.buf.pool, text: "value" })
+        const rf = intern(mut buf.pool, "value")
 
         return {
-            buf: { ...ref_ident.buf, pool: rf.pool },
-            node: {
-                ...node,
-                kind: ExprKind.Field,
-                first: ref_ident.id,
-                name: rf.span
-            }
+            ...node,
+            kind: ExprKind.Field,
+            first: ref_ident,
+            name: rf
         }
     }
 
     if (site.is_in_ref) {
-        const ri = intern({ pool: buf.pool, text: "__zx_orig_in" })
+        const ri = intern(mut buf.pool, "__zx_orig_in")
 
-        return { buf: { ...buf, pool: ri.pool }, node: { ...node, name: ri.span } }
+        return { ...node, name: ri }
     }
 
     const empty_f: ObjectFieldArg[] = []
 
-    const with_orig = match {
-        !site.orig_input_void && node.count == 1 => copy(empty_f).push({
+    const with_orig: ObjectFieldArg[] = match {
+        !site.orig_input_void && node.count == 1 => [{
             name: "__zx_in",
-            value: buf.expressions.extra_data[node.head]
-        }).value,
+            value: orig_arg0
+        }],
         _ => empty_f
     }
 
-    const obj = buildCtxCallArg(
-        buf,
+    const obj_id = buildCtxCallArg(
+        mut buf,
         { base_fields: with_orig, slots: site.used_ctx_slots, span: node.span }
     )
 
-    const new_head = obj.buf.expressions.extra_data.length
+    const new_head = buf.expressions.extra_data.length
 
-    const next_extra = pushU32s({ arr: obj.buf.expressions.extra_data, vals: [obj.id] })
+    pushU32s(mut buf.expressions.extra_data, [obj_id])
 
-    return {
-        buf: { ...obj.buf, expressions.extra_data: next_extra },
-        node: { ...node, head: new_head, count: 1 }
-    }
+    return { ...node, head: new_head, count: 1 }
 }
 
 function buildCtxCallArg(
-    buf: AstBuf,
-    spec: {
-        base_fields: ObjectFieldArg[],
-        slots: u64[],
-        span: Span
-    }
-): { buf: AstBuf, id: u64 } {
+    mut buf: AstBuf,
+    spec: { base_fields: ObjectFieldArg[], slots: u64[], span: Span }
+): u64 {
     const empty_s: string[] = []
 
-    const built = loop({ pos: 0, buf, fields: spec.base_fields }, {
+    const fields = loop({ pos: 0, fields: spec.base_fields }, {
         while: st => st.pos < spec.slots.length,
         next: st => {
-            const val = exprRef({
-                buf: st.buf,
+            const val = exprRef(mut buf, {
                 base: `__zx_ctx_val_${spec.slots[st.pos]}`,
                 field: "",
                 path: empty_s,
                 span: spec.span
             })
 
-            st.buf = val.buf
-            st.fields = st.fields.push({
-                name: `__zx_ctx_${st.pos}`,
-                value: val.id
-            }).value
+            st.fields = st.fields.push({ name: `__zx_ctx_${st.pos}`, value: val }).value
             st.pos += 1
-        }
+        },
+        return: st => st.fields
     })
 
-    return exprObj({ buf: built.buf, fields: built.fields, span: spec.span })
+    return exprObj(mut buf, fields, spec.span)
 }

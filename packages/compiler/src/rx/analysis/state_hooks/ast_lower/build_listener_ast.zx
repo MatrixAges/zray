@@ -69,45 +69,55 @@ export default function (in: Input): Output {
 
     const with_extra_aliases = loop({
         pos: 0,
-        acc: {
-            pool: init_pool,
-            imports: copy(in.imports),
-            names: copy(in.import_names),
-            sources: copy(in.import_sources)
-        }
+        pool: init_pool,
+        imports: copy(in.imports),
+        names: copy(in.import_names),
+        sources: copy(in.import_sources)
     }, {
         while: st => st.pos < aliases_to_add.length,
         next: st => {
-            st.acc = addTypeAlias(st.acc.pool, {
-                imports: st.acc.imports,
-                names: st.acc.names,
-                sources: st.acc.sources,
-                alias: aliases_to_add[st.pos],
-                span: zero_sp
-            })
+            const r = intern(mut st.pool, aliases_to_add[st.pos])
+            const first = st.names.length
+
+            st.imports = st.imports.push({
+                kind: ImportKind.TypeOnly,
+                exported: false,
+                wildcard: false,
+                span: zero_sp,
+                path: zero_sp,
+                first,
+                count: 1
+            }).value
+            st.names = st.names.push(r).value
+            st.sources = st.sources.push(r).value
             st.pos += 1
-        },
-        return: st => st.acc
+        }
     })
 
+    const buf: AstBuf = {
+        pool: with_extra_aliases.pool,
+        expressions: rebased.expressions,
+        blocks: rebased.blocks
+    }
+
     const in_type_name = in.has_payload ? "__ZxLstIn" : "void"
-    const r_in_t = intern({ pool: with_extra_aliases.pool, text: in_type_name })
-    const r_out_t = intern({ pool: r_in_t.pool, text: "void" })
-    const ri = intern({ pool: r_out_t.pool, text: "Input" })
-    const ro = intern({ pool: ri.pool, text: "Output" })
+    const r_in_t = intern(mut buf.pool, in_type_name)
+    const r_out_t = intern(mut buf.pool, "void")
+    const ri = intern(mut buf.pool, "Input")
+    const ro = intern(mut buf.pool, "Output")
 
     const in_tid = rebased.types.nodes.length
     const out_tid = in_tid + 1
 
     const next_type_nodes = copy(rebased.types.nodes).push({
         kind: TypeKind.Named,
-        name: r_in_t.span,
+        name: r_in_t,
         child: 0,
         head: 0,
         count: 0
     }).value.push({
         kind: TypeKind.Named,
-        name: r_out_t.span,
+        name: r_out_t,
         child: 0,
         head: 0,
         count: 0
@@ -115,7 +125,7 @@ export default function (in: Input): Output {
 
     const decls: Declaration[] = [
         {
-            name: ri.span,
+            name: ri,
             span: zero_sp,
             enumeration: false,
             c_extern: false,
@@ -128,7 +138,7 @@ export default function (in: Input): Output {
             type_param_count: 0
         },
         {
-            name: ro.span,
+            name: ro,
             span: zero_sp,
             enumeration: false,
             c_extern: false,
@@ -142,11 +152,7 @@ export default function (in: Input): Output {
         }
     ]
 
-    const built = buildRootBlock({
-        pool: ro.pool,
-        expressions: rebased.expressions,
-        blocks: rebased.blocks
-    }, {
+    const root_blk = buildRootBlock(mut buf, {
         root: in.root,
         is_block: in.is_block,
         param_name: in.param_name,
@@ -165,14 +171,14 @@ export default function (in: Input): Output {
     const empty_ctrs: Contract[] = []
     const empty_privs: PrivateFunction[] = []
     const empty_pparams: PrivateParameter[] = []
-    const body_opt: u64? = built.root_blk
+    const body_opt: u64? = root_blk
 
     return {
-        atoms: strings.concatAll(built.buf.pool.atoms),
+        atoms: strings.concatAll(buf.pool.atoms),
         program: {
             types: { ...rebased.types, nodes: next_type_nodes },
-            expressions: built.buf.expressions,
-            blocks: built.buf.blocks,
+            expressions: buf.expressions,
+            blocks: buf.blocks,
             tokens: empty_toks,
             comments: empty_sp,
             imports: with_extra_aliases.imports,
@@ -205,7 +211,7 @@ export default function (in: Input): Output {
 }
 
 function buildRootBlock(
-    buf: AstBuf,
+    mut buf: AstBuf,
     spec: {
         root: u64,
         is_block: bool,
@@ -213,61 +219,58 @@ function buildRootBlock(
         has_payload: bool,
         span: Span
     }
-): { buf: AstBuf, root_blk: u64 } {
-    const seed = match {
+): u64 {
+    const seed_stmts = match {
         spec.is_block => extractBlockStmts(buf, spec.root),
-        _ => wrapExprStmt(buf, spec.root, spec.span)
+        _ => wrapExprStmt(mut buf, spec.root, spec.span)
     }
 
-    const with_param = match {
+    const stmts = match {
         spec.has_payload && spec.param_name.is_not_null => bindParam(
-            seed,
+            mut buf,
+            seed_stmts,
             { param_name: spec.param_name, span: spec.span }
         ),
-        _ => seed
+        _ => seed_stmts
     }
 
-    const blk = stmtEmit({
-        buf: with_param.buf,
+    return stmtEmit(mut buf, {
         kind: EmitStmt.Block,
         name: "",
         target: 0,
-        values: with_param.stmts,
+        values: stmts,
         span: spec.span
     })
-
-    return { buf: blk.buf, root_blk: blk.id }
 }
 
 function bindParam(
-    seed: { buf: AstBuf, stmts: u64[] },
+    mut buf: AstBuf,
+    stmts: u64[],
     req: { param_name: string, span: Span }
-): { buf: AstBuf, stmts: u64[] } {
-    const ref_in = exprRef({
-        buf: seed.buf,
+): u64[] {
+    const ref_in = exprRef(mut buf, {
         base: "in",
         field: "",
         path: [],
         span: req.span
     })
 
-    const cs = stmtEmit({
-        buf: ref_in.buf,
+    const cs = stmtEmit(mut buf, {
         kind: EmitStmt.Const,
         name: req.param_name,
-        target: ref_in.id,
+        target: ref_in,
         values: [],
         span: req.span
     })
 
-    return { buf: cs.buf, stmts: [cs.id].concat(seed.stmts).value }
+    return [cs].concat(stmts).value
 }
 
-function extractBlockStmts(buf: AstBuf, blk_idx: u64): { buf: AstBuf, stmts: u64[] } {
+function extractBlockStmts(buf: AstBuf, blk_idx: u64): u64[] {
     const blk = buf.blocks.blocks[blk_idx]
     const empty_u: u64[] = []
 
-    const stmts = loop({ pos: 0, out: empty_u }, {
+    return loop({ pos: 0, out: empty_u }, {
         while: st => st.pos < blk.count,
         next: st => {
             const si: u64 = buf.blocks.extra_data[blk.head + st.pos]
@@ -277,15 +280,9 @@ function extractBlockStmts(buf: AstBuf, blk_idx: u64): { buf: AstBuf, stmts: u64
         },
         return: st => st.out
     })
-
-    return { buf, stmts }
 }
 
-function wrapExprStmt(
-    buf: AstBuf,
-    expr_idx: u64,
-    span: Span
-): { buf: AstBuf, stmts: u64[] } {
+function wrapExprStmt(mut buf: AstBuf, expr_idx: u64, span: Span): u64[] {
     const new_si = buf.blocks.statements.length
 
     const eval_stmt: Statement = {
@@ -301,45 +298,7 @@ function wrapExprStmt(
         operator: Operator.None
     }
 
-    return {
-        buf: {
-            ...buf,
-            blocks.statements: copy(buf.blocks.statements).push(eval_stmt).value
-        },
-        stmts: [new_si]
-    }
-}
+    buf.blocks.statements = buf.blocks.statements.push(eval_stmt).value
 
-function addTypeAlias(
-    pool: AtomPool,
-    req: {
-        imports: Import[],
-        names: Span[],
-        sources: Span[],
-        alias: string,
-        span: Span
-    }
-): {
-    pool: AtomPool,
-    imports: Import[],
-    names: Span[],
-    sources: Span[]
-} {
-    const r = intern({ pool, text: req.alias })
-    const first = req.names.length
-
-    return {
-        pool: r.pool,
-        imports: copy(req.imports).push({
-            kind: ImportKind.TypeOnly,
-            exported: false,
-            wildcard: false,
-            span: req.span,
-            path: req.span,
-            first,
-            count: 1
-        }).value,
-        names: copy(req.names).push(r.span).value,
-        sources: copy(req.sources).push(r.span).value
-    }
+    return [new_si]
 }

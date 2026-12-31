@@ -44,7 +44,7 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
     const obj_list_id = types.field_types[first + 5]
     const member_id = types.first[obj_list_id]
     const member_ty = s.source.abi_types[member_id]
-    const fn_name = typeFnName({ prefix: "dec", id: type_id })
+    const fn_name = typeFnName({ prefix: "dec", id: type_id, names: s.source.names })
     const at_deref = dereference(s.rt.context, syms.at_id)
     const p_id = syms.p_id
     const p_addr = address(s.rt.context, p_id)
