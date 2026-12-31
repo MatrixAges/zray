@@ -75,12 +75,19 @@ pub fn run(project: *Project, root: usize) zx.HostError!Analysis.Result {
     const scratch = project.scratch();
 
     if (!project.options.preserve_generic_templates) {
-        const has_type_params = std.mem.indexOfScalar(u8, prog.types.kinds, @backingInt(std.meta.Tag(zx.ir.Type).type_param)) != null;
+        const prev_types: Validate.TypePrefix = .{
+            .rows = prog.types.kinds.len,
+            .children = prog.types.children.len,
+            .fields = prog.types.field_types.len,
+            .names = prog.types.names.len,
+        };
 
-        if (try @import("../../monomorphize.zig").runPureZx(project.allocator, scratch, prog, &result.entry_function, project.store_initializers.items)) |diag|
+        const mono = try @import("../../monomorphize.zig").runPureZx(project.allocator, scratch, prog, &result.entry_function, project.store_initializers.items);
+
+        if (mono.diagnostic) |diag|
             return .{ .arena = project.arena.*, .value = .{ .diagnostic = diag } };
 
-        if (has_type_params) {
+        if (mono.changed) {
             if (!prog.type_only) {
                 var own_reporter: zx.Reporter = .{};
 
@@ -90,7 +97,11 @@ pub fn run(project: *Project, root: usize) zx.HostError!Analysis.Result {
                 };
             }
 
-            project.verified = .{};
+            project.verified = .{
+                .functions = mono.unchanged_prefix,
+                .types = prev_types,
+                .native = true,
+            };
 
             if (try Validate.validateProjectPrefix(scratch, prog.*, project.verified)) |issue|
                 return .{ .arena = project.arena.*, .value = .{ .diagnostic = issue } };

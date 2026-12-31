@@ -914,3 +914,91 @@ test "generator Step 3b: negative diagnostics" {
         "exceeds limit (4096)",
     );
 }
+
+test "DX-129: 12-branch sequential yield generator with reduce push produces zero ownership conflicts" {
+    const allocator = std.testing.allocator;
+
+    const source =
+        \\export type Input = u64
+        \\
+        \\export type Output = string[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init: string[] = []
+        \\
+        \\    return iterBits(in).reduce((acc, name) => acc.push(name).value, init)
+        \\}
+        \\
+        \\function iterBits(bits: u64): Seq<string> {
+        \\    if ((bits & 1).is_not_zero) {
+        \\        yield "e0"
+        \\    }
+        \\
+        \\    if ((bits & 2).is_not_zero) {
+        \\        yield "e1"
+        \\    }
+        \\
+        \\    if ((bits & 4).is_not_zero) {
+        \\        yield "e2"
+        \\    }
+        \\
+        \\    if ((bits & 8).is_not_zero) {
+        \\        yield "e3"
+        \\    }
+        \\
+        \\    if ((bits & 16).is_not_zero) {
+        \\        yield "e4"
+        \\    }
+        \\
+        \\    if ((bits & 32).is_not_zero) {
+        \\        yield "e5"
+        \\    }
+        \\
+        \\    if ((bits & 64).is_not_zero) {
+        \\        yield "e6"
+        \\    }
+        \\
+        \\    if ((bits & 128).is_not_zero) {
+        \\        yield "e7"
+        \\    }
+        \\
+        \\    if ((bits & 256).is_not_zero) {
+        \\        yield "e8"
+        \\    }
+        \\
+        \\    if ((bits & 512).is_not_zero) {
+        \\        yield "e9"
+        \\    }
+        \\
+        \\    if ((bits & 1024).is_not_zero) {
+        \\        yield "e10"
+        \\    }
+        \\
+        \\    if ((bits & 2048).is_not_zero) {
+        \\        yield "e11"
+        \\    }
+        \\}
+    ;
+
+    const code = try compileSingle(allocator, source);
+
+    defer allocator.free(code);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "dx129 12-branch reduce" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), 0b1010_0000_0101);
+        \\    const expected = [_][]const u8{ "e0", "e2", "e9", "e11" };
+        \\    try std.testing.expectEqual(expected.len, out.len);
+        \\    for (expected, out) |exp, got| {
+        \\        try std.testing.expectEqualStrings(exp, got);
+        \\    }
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner);
+}

@@ -70,11 +70,11 @@ pub fn appendRows(self: *Self, allocator: std.mem.Allocator, rows: anytype) std.
     for (rows) |row| try self.publishColumns(allocator, row, null);
 }
 
-fn copyString(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]const u8 {
+pub fn copyString(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]const u8 {
     return if (text.len == 0) "" else try allocator.dupe(u8, text);
 }
 
-fn copyStrings(allocator: std.mem.Allocator, values: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
+pub fn copyStrings(allocator: std.mem.Allocator, values: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
     if (values.len == 0) return &.{};
 
     const result = try allocator.alloc([]const u8, values.len);
@@ -84,11 +84,11 @@ fn copyStrings(allocator: std.mem.Allocator, values: []const []const u8) std.mem
     return result;
 }
 
-fn copySlice(comptime T: type, allocator: std.mem.Allocator, values: []const T) std.mem.Allocator.Error![]const T {
+pub fn copySlice(comptime T: type, allocator: std.mem.Allocator, values: []const T) std.mem.Allocator.Error![]const T {
     return if (values.len == 0) &.{} else try allocator.dupe(T, values);
 }
 
-fn copySymbols(allocator: std.mem.Allocator, src: ir.SymbolTable) std.mem.Allocator.Error!ir.SymbolTable {
+pub fn copySymbols(allocator: std.mem.Allocator, src: ir.SymbolTable) std.mem.Allocator.Error!ir.SymbolTable {
     if (src.count() == 0) return .{};
 
     return .{
@@ -100,7 +100,7 @@ fn copySymbols(allocator: std.mem.Allocator, src: ir.SymbolTable) std.mem.Alloca
     };
 }
 
-fn copyExpressions(allocator: std.mem.Allocator, src: ir.ExpressionTable) std.mem.Allocator.Error!ir.ExpressionTable {
+pub fn copyExpressions(allocator: std.mem.Allocator, src: ir.ExpressionTable) std.mem.Allocator.Error!ir.ExpressionTable {
     if (src.count() == 0 and src.extra.len == 0 and src.strings.len == 0) return .{};
 
     return .{
@@ -114,7 +114,7 @@ fn copyExpressions(allocator: std.mem.Allocator, src: ir.ExpressionTable) std.me
     };
 }
 
-fn copyControl(allocator: std.mem.Allocator, src: ir.ControlTable) std.mem.Allocator.Error!ir.ControlTable {
+pub fn copyControl(allocator: std.mem.Allocator, src: ir.ControlTable) std.mem.Allocator.Error!ir.ControlTable {
     var result: ir.ControlTable = .{};
 
     inline for (@typeInfo(ir.ControlTable).@"struct".field_names) |name| {
@@ -126,7 +126,7 @@ fn copyControl(allocator: std.mem.Allocator, src: ir.ControlTable) std.mem.Alloc
     return result;
 }
 
-fn copyContracts(allocator: std.mem.Allocator, src: ir.ContractTable) std.mem.Allocator.Error!ir.ContractTable {
+pub fn copyContracts(allocator: std.mem.Allocator, src: ir.ContractTable) std.mem.Allocator.Error!ir.ContractTable {
     if (src.count() == 0) return .{};
 
     const copied_symbols = try allocator.alloc(ir.SymbolTable, src.symbols.len);
@@ -147,7 +147,7 @@ fn copyContracts(allocator: std.mem.Allocator, src: ir.ContractTable) std.mem.Al
     };
 }
 
-fn copyStores(allocator: std.mem.Allocator, src: ir.StoreTable) std.mem.Allocator.Error!ir.StoreTable {
+pub fn copyStores(allocator: std.mem.Allocator, src: ir.StoreTable) std.mem.Allocator.Error!ir.StoreTable {
     if (src.count() == 0) return .{};
 
     return .{

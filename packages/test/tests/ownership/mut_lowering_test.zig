@@ -2956,3 +2956,60 @@ test "KIT-6Q: zero-alloc MutProject loop kernel, 4-call mut helper, and tuple lo
         .items_len = 1,
     }, null);
 }
+
+test "DX-127 runtime: standalone and loop-body mut calls discarding bool and tuple returns execute side effects in place" {
+    var tmp = try compileSingle(
+        \\export type Slot = { values: u64[], hits: u64 }
+        \\
+        \\export type Input = { items: u64[] }
+        \\
+        \\export type Output = Slot
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init_slot: Slot = { values: [], hits: 0 }
+        \\
+        \\    const final_slot = loop({ i: 0, slot: init_slot }, {
+        \\        while: s => s.i < in.items.length,
+        \\        next: s => {
+        \\            recordHit(mut s.slot, in.items[s.i])
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.slot
+        \\    })
+        \\
+        \\    forwardHit(mut final_slot, 99)
+        \\
+        \\    return final_slot
+        \\}
+        \\
+        \\function recordHit(mut slot: Slot, v: u64): bool {
+        \\    slot.values = slot.values.push(v).value
+        \\    slot.hits += 1
+        \\
+        \\    return slot.hits.is_even
+        \\}
+        \\
+        \\function forwardHit(mut slot: Slot, extra: u64): [u64, bool] {
+        \\    recordHit(slot, extra)
+        \\
+        \\    return [slot.hits, true]
+        \\}
+    , null);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        values: []const u64,
+        hits: u64,
+    };
+
+    try expectRun(tmp.dir, "{\"items\":[10,20,30]}", Result{
+        .values = &.{ 10, 20, 30, 99 },
+        .hits = 4,
+    }, null);
+
+    try expectRun(tmp.dir, "{\"items\":[]}", Result{
+        .values = &.{99},
+        .hits = 1,
+    }, null);
+}

@@ -6,10 +6,7 @@ import type { Directories as Output, Patterns } from "./model"
 export type Input = Patterns & { pending?: Deque<string>, children: string[] }
 
 export default function (in: Input): Output {
-    const base: Deque<string> = in.pending ?? empty()
-    const local = copy(base)
-
-    const queued = loop({ count: in.children.length, q: local }, {
+    const queued = loop({ count: in.children.length, q: in.pending ?? empty() }, {
         while: state => state.count.is_not_zero,
         next: state => {
             state.count -= 1

@@ -1,9 +1,13 @@
 import {
+    arrow,
+    assign,
     close_call,
     close_list,
     close_object,
     condition_bullet,
     keyword_if,
+    keyword_return,
+    keyword_while,
     open_call,
     open_list,
     open_object
@@ -118,13 +122,23 @@ export default function (in: Input): Output {
     const close_idx = scanned.index
     const no_lead_comment = first == opening + 1
 
-    const has_if_outer_open = (
+    const outer_lead = opening >= 2 ? scanned.tokens[opening - 2].text : ""
+
+    const elide_lead = (
+        - outer_lead == keyword_if
+        - or outer_lead == keyword_while
+        - or outer_lead == arrow
+        - or outer_lead == assign
+        - or outer_lead == keyword_return
+    )
+
+    const has_outer_open = (
         - opening >= 2
         - and !scanned.tokens[opening - 1].comment
         - and scanned.tokens[opening - 1].text == open_call
         - and !scanned.tokens[opening - 1].multiline
         - and !scanned.tokens[opening - 2].comment
-        - and scanned.tokens[opening - 2].text == keyword_if
+        - and elide_lead
     )
 
     const has_outer_close = (
@@ -138,7 +152,7 @@ export default function (in: Input): Output {
 
     const should_elide = (
         - no_lead_comment
-        - and has_if_outer_open
+        - and has_outer_open
         - and has_outer_close
     )
 

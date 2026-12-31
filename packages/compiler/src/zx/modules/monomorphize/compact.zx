@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import emptyDiagnostic from "./empty_diagnostic"
+import selectChecks from "./select_checks"
 import topo from "./topo"
 
 import type { Contracts } from "core/contract_table/model"
@@ -12,12 +13,13 @@ import type { Complete, StoreMode } from "core/function_table/complete"
 import type { Stores } from "core/store_table/model"
 import type { Ownership, Symbols } from "core/symbol_table/model"
 import type { Types } from "@zx_analysis/analyzer/types/state/model"
-import type { MonoOutput } from "./model"
+import type { CompactOutput } from "./model"
 
 export type Input = {
     types: Types,
     functions: Complete,
     is_generic: bool[],
+    cloned_ids: u32[],
     entry_fn?: u32,
     extra_roots: u32[],
     root_expressions?: Expressions,
@@ -25,7 +27,7 @@ export type Input = {
     changed: bool
 }
 
-export type Output = MonoOutput
+export type Output = CompactOutput
 
 export default function (in: Input): Output {
     const { is_generic } = in
@@ -64,25 +66,32 @@ export default function (in: Input): Output {
         changed: true,
         types_delta: in.types.delta,
         functions: compacted,
+        order,
         root_expressions: mapped_root,
         entry_fn: mapped_entry,
         extra_roots: remapIds(in.extra_roots, mapping),
         rx_call_fns: remapIds(in.rx_call_fns, mapping),
+        check_ids: selectChecks(compacted, in.cloned_ids, mapping),
         diagnostic: emptyDiagnostic({})
     }
 }
 
 function buildComplete(src: Complete, order: u32[], mapping: u32?[]): Complete {
-    const empty_str: string[] = []
+    const n = order.length
+    const init_files: string[] = Array.withCapacity(n)
+    const init_input_types: u32[] = Array.withCapacity(n)
+    const init_output_types: u32[] = Array.withCapacity(n)
+    const init_ownership: Ownership[] = Array.withCapacity(n)
+    const init_mut_masks: u32[] = Array.withCapacity(n)
+    const init_store_modes: StoreMode[] = Array.withCapacity(n)
+    const init_contracts: Contracts[] = Array.withCapacity(n)
+    const init_symbols: Symbols[] = Array.withCapacity(n)
+    const init_expressions: Expressions[] = Array.withCapacity(n)
+    const init_control: Control[] = Array.withCapacity(n)
+    const init_roots: u32?[] = Array.withCapacity(n)
+    const init_stores: Stores[] = Array.withCapacity(n)
+    const init_externals: u32?[] = Array.withCapacity(n)
     const empty_u32: u32[] = []
-    const empty_opt_u32: u32?[] = []
-    const empty_own: Ownership[] = []
-    const empty_sm: StoreMode[] = []
-    const empty_contracts: Contracts[] = []
-    const empty_syms: Symbols[] = []
-    const empty_exprs: Expressions[] = []
-    const empty_ctrl: Control[] = []
-    const empty_stores: Stores[] = []
     const empty_inputs: Names?[] = []
     const empty_members: string[][] = []
     const empty_opt_str: string?[] = []
@@ -106,22 +115,22 @@ function buildComplete(src: Complete, order: u32[], mapping: u32?[]): Complete {
 
     return loop({
         pos: 0,
-        files: empty_str,
-        input_types: empty_u32,
-        output_types: empty_u32,
-        ownership: empty_own,
-        mut_masks: empty_u32,
-        store_modes: empty_sm,
-        contracts: empty_contracts,
-        symbols: empty_syms,
-        expressions: empty_exprs,
-        control: empty_ctrl,
-        roots: empty_opt_u32,
-        stores: empty_stores,
-        externals: empty_opt_u32,
+        files: init_files,
+        input_types: init_input_types,
+        output_types: init_output_types,
+        ownership: init_ownership,
+        mut_masks: init_mut_masks,
+        store_modes: init_store_modes,
+        contracts: init_contracts,
+        symbols: init_symbols,
+        expressions: init_expressions,
+        control: init_control,
+        roots: init_roots,
+        stores: init_stores,
+        externals: init_externals,
         external: init_ext
     }, {
-        while: st => st.pos < order.length,
+        while: st => st.pos < n,
         next: st => {
             const old_pos: u64 = order[st.pos]
             const ext_slot = src.externals[old_pos]
@@ -129,31 +138,34 @@ function buildComplete(src: Complete, order: u32[], mapping: u32?[]): Complete {
             if (ext_slot.is_null) {
                 const none_ext: u32? = null
 
-                st.externals = st.externals.push(none_ext).value
+                st.externals = st.externals.appendAssumeCapacity(none_ext)
             } else {
                 const ei: u64 = ext_slot
                 const new_ei: u32? = integers.narrow(st.external.modules.length)
 
-                st.externals = st.externals.push(new_ei).value
+                st.externals = st.externals.appendAssumeCapacity(new_ei)
                 st.external = appendExternal(st.external, ext_src, ei)
             }
 
-            st.files = st.files.push(src.files[old_pos]).value
-            st.input_types = st.input_types.push(src.input_types[old_pos]).value
-            st.output_types = st.output_types.push(src.output_types[old_pos]).value
-            st.ownership = st.ownership.push(src.ownership[old_pos]).value
-            st.mut_masks = st.mut_masks.push(src.mut_masks[old_pos]).value
-            st.store_modes = st.store_modes.push(src.store_modes[old_pos]).value
-            st.contracts =
-                st.contracts.push(remapContracts(src.contracts[old_pos], mapping))
-                .value
-            st.symbols = st.symbols.push(src.symbols[old_pos]).value
-            st.expressions =
-                st.expressions.push(remapExprCalls(src.expressions[old_pos], mapping))
-                .value
-            st.control = st.control.push(src.control[old_pos]).value
-            st.roots = st.roots.push(src.roots[old_pos]).value
-            st.stores = st.stores.push(src.stores[old_pos]).value
+            st.files = st.files.appendAssumeCapacity(src.files[old_pos])
+            st.input_types =
+                st.input_types.appendAssumeCapacity(src.input_types[old_pos])
+            st.output_types =
+                st.output_types.appendAssumeCapacity(src.output_types[old_pos])
+            st.ownership = st.ownership.appendAssumeCapacity(src.ownership[old_pos])
+            st.mut_masks = st.mut_masks.appendAssumeCapacity(src.mut_masks[old_pos])
+            st.store_modes =
+                st.store_modes.appendAssumeCapacity(src.store_modes[old_pos])
+            st.contracts = st.contracts.appendAssumeCapacity(
+                remapContracts(src.contracts[old_pos], mapping)
+            )
+            st.symbols = st.symbols.appendAssumeCapacity(src.symbols[old_pos])
+            st.expressions = st.expressions.appendAssumeCapacity(
+                remapExprCalls(src.expressions[old_pos], mapping)
+            )
+            st.control = st.control.appendAssumeCapacity(src.control[old_pos])
+            st.roots = st.roots.appendAssumeCapacity(src.roots[old_pos])
+            st.stores = st.stores.appendAssumeCapacity(src.stores[old_pos])
 
             st.pos += 1
         },
@@ -210,7 +222,15 @@ function remapContracts(contracts: Contracts, mapping: u32?[]): Contracts {
 }
 
 function remapExprCalls(exprs: Expressions, mapping: u32?[]): Expressions {
-    return loop({ pos: 0, extra: exprs.extra, touched: false }, {
+    const start = firstChangedCall(exprs, mapping)
+
+    if (start.is_null) {
+        return exprs
+    }
+
+    const copied = copy(exprs.extra)
+
+    const updated = loop({ pos: start, extra: copied }, {
         while: st => st.pos < exprs.kinds.length,
         next: st => {
             if (exprs.kinds[st.pos] == ExpressionKind.Call) {
@@ -221,18 +241,41 @@ function remapExprCalls(exprs: Expressions, mapping: u32?[]): Expressions {
                     const mapped = mapping[old_id]
 
                     if (mapped.is_not_null && mapped != st.extra[first]) {
-                        st.extra = copy(st.extra).with(first, mapped)
-                        st.touched = true
+                        st.extra[first] = mapped
                     }
                 }
             }
 
             st.pos += 1
         },
-        return: st => match {
-            st.touched => { ...exprs, extra: st.extra },
-            _ => exprs
-        }
+        return: st => st.extra
+    })
+
+    return { ...exprs, extra: updated }
+}
+
+function firstChangedCall(exprs: Expressions, mapping: u32?[]): u64? {
+    const none_pos: u64? = null
+
+    return loop({ pos: 0, found: none_pos }, {
+        while: st => st.found.is_null && st.pos < exprs.kinds.length,
+        next: st => {
+            if (exprs.kinds[st.pos] == ExpressionKind.Call) {
+                const first: u64 = exprs.lhs[st.pos]
+                const old_id: u64 = exprs.extra[first]
+
+                if (old_id < mapping.length) {
+                    const mapped = mapping[old_id]
+
+                    if (mapped.is_not_null && mapped != exprs.extra[first]) {
+                        st.found = st.pos
+                    }
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.found
     })
 }
 
@@ -242,25 +285,16 @@ function remapIds(ids: u32[], mapping: u32?[]): u32[] {
     return loop({ pos: 0, out: empty_u32 }, {
         while: st => st.pos < ids.length,
         next: st => {
-            const mapped = remapOne(ids[st.pos], mapping)
+            const raw = ids[st.pos]
+            const old_id: u64 = raw
+            const mapped: u32 = match {
+                old_id < mapping.length => mapping[old_id] ?? raw,
+                _ => raw
+            }
 
             st.out = st.out.push(mapped).value
             st.pos += 1
         },
         return: st => st.out
     })
-}
-
-function remapOne(id: u32, mapping: u32?[]): u32 {
-    const old_id: u64 = id
-
-    if (old_id < mapping.length) {
-        const mapped = mapping[old_id]
-
-        if (mapped.is_not_null) {
-            return mapped
-        }
-    }
-
-    return id
 }

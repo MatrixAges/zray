@@ -12,6 +12,7 @@ export default function (in: Input): Output {
     const src = in.functions
     const total = src.files.length
     const empty_u32: u32[] = []
+    const init_order: u32[] = Array.withCapacity(total)
     const empty_bool: bool[] = []
     const done = Array.filled(total, false)
     const pushed = Array.filled(total, false)
@@ -20,7 +21,7 @@ export default function (in: Input): Output {
         root: 0,
         done,
         pushed,
-        order: empty_u32,
+        order: init_order,
         stack_ids: empty_u32,
         stack_entered: empty_bool
     }, {
@@ -51,7 +52,7 @@ export default function (in: Input): Output {
                     if (entered) {
                         if (!st.done[u]) {
                             st.done[u] = true
-                            st.order = st.order.push(top_id).value
+                            st.order = st.order.appendAssumeCapacity(top_id)
                         }
                     } else if (!st.done[u] && !st.pushed[u]) {
                         st.pushed[u] = true

@@ -1,7 +1,6 @@
-import { ExpressionKind } from "core/expression_table/kinds"
-
 import { StatementKind } from "@frontend/parser/body"
 import { ExprKind } from "@frontend/parser/expressions/state"
+import isDiscardableStatement from "@zx_ir/canonical/expressions/is_discardable_statement"
 import { name as readName } from "^analyzer/source"
 import { NameKind } from "^analyzer/source/state/model"
 import { bind, evaluate } from "^analyzer/statements/scopes"
@@ -13,7 +12,6 @@ import { Phase, Action } from "../model"
 import blockType from "./block_type"
 import { throwExpr } from "./divergence"
 
-import type { Expressions } from "core/expression_table/model"
 import type { Source } from "../../request"
 import type { Work } from "../model"
 
@@ -95,7 +93,13 @@ export default function (in: Input): Output {
             }
         }
 
-        const is_iter = isDiscardedIteration(work.state.local.expressions, work.value)
+        const can_discard = isDiscardableStatement(
+            work.state.types.context.base,
+            work.state.types.delta,
+            work.state.local.expressions,
+            work.state.local.expressions.kinds.length,
+            work.value
+        )
 
         const is_gen_loop = (
             - cur_frame.gen_symbol.is_not_null
@@ -104,7 +108,7 @@ export default function (in: Input): Output {
 
         const result =
             match {
-                is_iter || is_gen_loop => { state: work.state, value: work.value },
+                can_discard || is_gen_loop => { state: work.state, value: work.value },
                 _ => coerce({
                     state: work.state,
                     value: work.value,
@@ -170,20 +174,4 @@ function isLoopCall(source: Source, node_id: u64): bool {
 
     return readName({ source, kind: NameKind.Expression, index: node.first }).text ==
         "loop"
-}
-
-function isDiscardedIteration(expressions: Expressions, value: u32): bool {
-    const kind = expressions.kinds[value]
-
-    if (kind == ExpressionKind.Iteration) {
-        return true
-    }
-
-    if (kind == ExpressionKind.Scope) {
-        const inner = expressions.extra[expressions.lhs[value]]
-
-        return expressions.kinds[inner] == ExpressionKind.Iteration
-    }
-
-    return false
 }

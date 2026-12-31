@@ -10,14 +10,20 @@ pub const CallSigResult = union(enum) {
     diagnostic: zx.Diagnostic,
 };
 
+pub const PureResult = struct {
+    diagnostic: ?zx.Diagnostic = null,
+    changed: bool = false,
+    unchanged_prefix: usize = 0,
+};
+
 pub fn runPureZx(
     allocator: std.mem.Allocator,
     scratch: std.mem.Allocator,
     program: *ir.Program,
     entry_function: *?ir.FunctionId,
     store_initializers: []compiled.StoreInitializer,
-) zx.HostError!?zx.Diagnostic {
-    if (std.mem.indexOfScalar(u8, program.types.kinds, @backingInt(std.meta.Tag(ir.Type).type_param)) == null) return null;
+) zx.HostError!PureResult {
+    if (std.mem.indexOfScalar(u8, program.types.kinds, @backingInt(std.meta.Tag(ir.Type).type_param)) == null) return .{};
 
     var arena = std.heap.ArenaAllocator.init(scratch);
 
@@ -40,8 +46,8 @@ pub fn runPureZx(
         &.{},
     );
 
-    if (outcome.diagnostic.message.len != 0) return try diagnosticFromFacade(allocator, outcome.diagnostic);
-    if (!outcome.changed) return null;
+    if (outcome.diagnostic.message.len != 0) return .{ .diagnostic = try diagnosticFromFacade(allocator, outcome.diagnostic) };
+    if (!outcome.changed) return .{};
 
     if (outcome.types_delta.kinds.len != 0) {
         var storage: ir.TypeStorage = .{};
@@ -52,12 +58,13 @@ pub fn runPureZx(
         program.types = storage.view();
     }
 
-    const copied_fns = try adoptCompleteFunctions(allocator, outcome.functions);
+    var unchanged_prefix: usize = 0;
+    const copied_fns = try adoptCompleteFunctions(allocator, program.functions, outcome.functions, outcome.order, &unchanged_prefix);
 
     program.functions = copied_fns.view();
 
     if (outcome.root_expressions) |root_exprs| {
-        program.expressions = try copyExpressions(allocator, root_exprs);
+        program.expressions = try adoptExistingExpressions(allocator, program.expressions, root_exprs);
     }
 
     entry_function.* = if (outcome.entry_fn) |id| @fromBackingInt(id) else null;
@@ -66,7 +73,7 @@ pub fn runPureZx(
         init.function = @fromBackingInt(id);
     }
 
-    return null;
+    return .{ .changed = true, .unchanged_prefix = unchanged_prefix };
 }
 
 pub fn runMixed(
@@ -110,11 +117,13 @@ pub fn runMixed(
         try appendCopiedTypeDelta(allocator, types, outcome.types_delta);
     }
 
-    functions.* = try adoptCompleteFunctions(allocator, outcome.functions);
+    var ignored_prefix: usize = 0;
+
+    functions.* = try adoptCompleteFunctions(allocator, fn_view, outcome.functions, outcome.order, &ignored_prefix);
 
     if (root_program) |prog| {
         if (outcome.root_expressions) |exprs| {
-            prog.expressions = try copyExpressions(allocator, exprs);
+            prog.expressions = try adoptExistingExpressions(allocator, prog.expressions, exprs);
         }
     }
 
@@ -244,178 +253,127 @@ fn appendCopiedTypeDelta(allocator: std.mem.Allocator, storage: *ir.TypeStorage,
         .kinds = delta.kinds,
         .first = delta.first,
         .second = delta.second,
-        .labels = try copyStrings(allocator, delta.labels),
+        .labels = try ir.FunctionStorage.copyStrings(allocator, delta.labels),
         .children = delta.children,
         .field_types = delta.field_types,
-        .field_names = try copyStrings(allocator, delta.field_names),
-        .names = try copyStrings(allocator, delta.names),
+        .field_names = try ir.FunctionStorage.copyStrings(allocator, delta.field_names),
+        .names = try ir.FunctionStorage.copyStrings(allocator, delta.names),
     };
 
     try storage.appendDelta(allocator, owned);
 }
 
-fn adoptCompleteFunctions(allocator: std.mem.Allocator, src: anytype) std.mem.Allocator.Error!ir.FunctionStorage {
+fn adoptCompleteFunctions(allocator: std.mem.Allocator, orig: ir.FunctionTable, src: anytype, order: []const u32, unchanged_prefix: *usize) std.mem.Allocator.Error!ir.FunctionStorage {
     var storage: ir.FunctionStorage = .{};
 
     errdefer storage.deinit(allocator);
 
+    const orig_count = orig.count();
     const n = src.files.len;
+    var prefix_open = true;
+    var prefix_len: usize = 0;
 
     try storage.reserve(allocator, n);
-
-    const ext_src = src.external;
-    const ext_count = ext_src.modules.len;
-
-    if (ext_count != 0) {
-        try storage.external.reserve(allocator, ext_count);
-
-        for (0..ext_count) |ei| {
-            const raw_inputs = ext_src.inputs[ei];
-            const copied_inputs = if (raw_inputs) |names| try copyOptionalStrings(allocator, names) else null;
-            const raw_export = ext_src.exports[ei];
-            const copied_export = if (raw_export) |text| try copyString(allocator, text) else null;
-            const raw_errors = ext_src.errors[ei];
-            const copied_errors = if (raw_errors) |errs| try copyStrings(allocator, errs) else null;
-
-            storage.external.inputs.appendAssumeCapacity(copied_inputs);
-            storage.external.modules.appendAssumeCapacity(ext_src.modules[ei]);
-            storage.external.members.appendAssumeCapacity(try copyStrings(allocator, ext_src.members[ei]));
-            storage.external.exports.appendAssumeCapacity(copied_export);
-            storage.external.allocators.appendAssumeCapacity(ext_src.allocators[ei]);
-            storage.external.io.appendAssumeCapacity(ext_src.io[ei]);
-            storage.external.process.appendAssumeCapacity(ext_src.process[ei]);
-            storage.external.tuples.appendAssumeCapacity(ext_src.tuples[ei]);
-            storage.external.fallible.appendAssumeCapacity(ext_src.fallible[ei]);
-            storage.external.errors.appendAssumeCapacity(copied_errors);
-            storage.external.concurrent.appendAssumeCapacity(ext_src.concurrent[ei]);
-        }
-    }
+    if (src.external.modules.len != 0) try storage.external.reserve(allocator, src.external.modules.len);
 
     for (0..n) |i| {
-        storage.files.appendAssumeCapacity(try copyString(allocator, src.files[i]));
+        const old_id: usize = order[i];
+
         storage.input_types.appendAssumeCapacity(src.input_types[i]);
         storage.output_types.appendAssumeCapacity(src.output_types[i]);
         storage.ownership.appendAssumeCapacity(@fromBackingInt(@intCast(@backingInt(src.ownership[i]))));
         storage.mut_masks.appendAssumeCapacity(src.mut_masks[i]);
         storage.store_modes.appendAssumeCapacity(@fromBackingInt(@intCast(@backingInt(src.store_modes[i]))));
-        storage.contracts.appendAssumeCapacity(try copyContracts(allocator, src.contracts[i]));
-        storage.symbols.appendAssumeCapacity(try copySymbols(allocator, src.symbols[i]));
-        storage.expressions.appendAssumeCapacity(try copyExpressions(allocator, src.expressions[i]));
-        storage.control.appendAssumeCapacity(try copyControl(allocator, src.control[i]));
         storage.roots.appendAssumeCapacity(src.roots[i]);
-        storage.stores.appendAssumeCapacity(try copyStores(allocator, src.stores[i]));
-        storage.externals.appendAssumeCapacity(src.externals[i]);
+
+        if (old_id < orig_count) {
+            const exprs = try adoptExistingExpressions(allocator, orig.expressions[old_id], src.expressions[i]);
+            const contracts = try adoptExistingContracts(allocator, orig.contracts[old_id], src.contracts[i]);
+
+            storage.files.appendAssumeCapacity(orig.files[old_id]);
+            storage.symbols.appendAssumeCapacity(orig.symbols[old_id]);
+            storage.expressions.appendAssumeCapacity(exprs);
+            storage.control.appendAssumeCapacity(orig.control[old_id]);
+            storage.contracts.appendAssumeCapacity(contracts);
+            storage.stores.appendAssumeCapacity(orig.stores[old_id]);
+
+            var ext_same = true;
+
+            if (orig.externals[old_id]) |orig_ei| {
+                const new_ei: u32 = @intCast(storage.external.modules.items.len);
+                ext_same = new_ei == orig_ei;
+
+                inline for (@typeInfo(ir.ExternalTable).@"struct".field_names) |name| {
+                    @field(storage.external, name).appendAssumeCapacity(@field(orig.external, name)[orig_ei]);
+                }
+
+                storage.externals.appendAssumeCapacity(new_ei);
+            } else {
+                storage.externals.appendAssumeCapacity(null);
+            }
+
+            if (prefix_open and old_id == i and exprs.extra.ptr == orig.expressions[old_id].extra.ptr and contracts.expressions.ptr == orig.contracts[old_id].expressions.ptr and ext_same) {
+                prefix_len = i + 1;
+            } else {
+                prefix_open = false;
+            }
+        } else {
+            prefix_open = false;
+
+            storage.files.appendAssumeCapacity(try ir.FunctionStorage.copyString(allocator, src.files[i]));
+            storage.symbols.appendAssumeCapacity(try ir.FunctionStorage.copySymbols(allocator, zx.columns.view(ir.SymbolTable, src.symbols[i])));
+            storage.expressions.appendAssumeCapacity(try ir.FunctionStorage.copyExpressions(allocator, zx.columns.view(ir.ExpressionTable, src.expressions[i])));
+            storage.control.appendAssumeCapacity(try ir.FunctionStorage.copyControl(allocator, zx.columns.view(ir.ControlTable, src.control[i])));
+            storage.contracts.appendAssumeCapacity(try ir.FunctionStorage.copyContracts(allocator, zx.columns.view(ir.ContractTable, src.contracts[i])));
+            storage.stores.appendAssumeCapacity(try ir.FunctionStorage.copyStores(allocator, zx.columns.view(ir.StoreTable, src.stores[i])));
+            storage.externals.appendAssumeCapacity(null);
+        }
     }
+
+    unchanged_prefix.* = prefix_len;
 
     return storage;
 }
 
-fn copyString(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]const u8 {
-    return if (text.len == 0) "" else try allocator.dupe(u8, text);
+fn adoptExistingExprView(allocator: std.mem.Allocator, orig: ir.ExpressionTable, view: ir.ExpressionTable) std.mem.Allocator.Error!ir.ExpressionTable {
+    if (view.extra.ptr == orig.extra.ptr) return orig;
+
+    var updated = orig;
+
+    updated.extra = try ir.FunctionStorage.copySlice(u32, allocator, view.extra);
+
+    return updated;
 }
 
-fn copyStrings(allocator: std.mem.Allocator, values: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
-    if (values.len == 0) return &.{};
-
-    const result = try allocator.alloc([]const u8, values.len);
-
-    for (values, result) |text, *slot| slot.* = try copyString(allocator, text);
-
-    return result;
+fn adoptExistingExpressions(allocator: std.mem.Allocator, orig: ir.ExpressionTable, src: anytype) std.mem.Allocator.Error!ir.ExpressionTable {
+    return adoptExistingExprView(allocator, orig, zx.columns.view(ir.ExpressionTable, src));
 }
 
-fn copyOptionalStrings(allocator: std.mem.Allocator, values: []const ?[]const u8) std.mem.Allocator.Error![]const ?[]const u8 {
-    if (values.len == 0) return &.{};
+fn adoptExistingContracts(allocator: std.mem.Allocator, orig: ir.ContractTable, src: anytype) std.mem.Allocator.Error!ir.ContractTable {
+    if (orig.count() == 0) return .{};
 
-    const result = try allocator.alloc(?[]const u8, values.len);
-
-    for (values, result) |maybe_text, *slot| {
-        slot.* = if (maybe_text) |text| try copyString(allocator, text) else null;
-    }
-
-    return result;
-}
-
-fn copySlice(comptime T: type, allocator: std.mem.Allocator, values: []const T) std.mem.Allocator.Error![]const T {
-    return if (values.len == 0) &.{} else try allocator.dupe(T, values);
-}
-
-fn copySymbols(allocator: std.mem.Allocator, src: anytype) std.mem.Allocator.Error!ir.SymbolTable {
-    const view = zx.columns.view(ir.SymbolTable, src);
-
-    if (view.count() == 0) return .{};
-
-    return .{
-        .names = try copyStrings(allocator, view.names),
-        .ownership = try copySlice(ir.SymbolTable.Ownership, allocator, view.ownership),
-        .span_end = try copySlice(u64, allocator, view.span_end),
-        .span_start = try copySlice(u64, allocator, view.span_start),
-        .types = try copySlice(u32, allocator, view.types),
-    };
-}
-
-fn copyExpressions(allocator: std.mem.Allocator, src: anytype) std.mem.Allocator.Error!ir.ExpressionTable {
-    const view = zx.columns.view(ir.ExpressionTable, src);
-
-    if (view.count() == 0 and view.extra.len == 0 and view.strings.len == 0) return .{};
-
-    return .{
-        .extra = try copySlice(u32, allocator, view.extra),
-        .kinds = try copySlice(std.meta.Elem(@TypeOf(view.kinds)), allocator, view.kinds),
-        .lhs = try copySlice(u32, allocator, view.lhs),
-        .rhs = try copySlice(u32, allocator, view.rhs),
-        .spans = try copySlice(u64, allocator, view.spans),
-        .strings = try copyStrings(allocator, view.strings),
-        .types = try copySlice(u32, allocator, view.types),
-    };
-}
-
-fn copyControl(allocator: std.mem.Allocator, src: anytype) std.mem.Allocator.Error!ir.ControlTable {
-    const view = zx.columns.view(ir.ControlTable, src);
-    var result: ir.ControlTable = .{};
-
-    inline for (@typeInfo(ir.ControlTable).@"struct".field_names) |name| {
-        const slice = @field(view, name);
-
-        if (slice.len != 0) @field(result, name) = try allocator.dupe(std.meta.Elem(@TypeOf(slice)), slice);
-    }
-
-    return result;
-}
-
-fn copyContracts(allocator: std.mem.Allocator, src: anytype) std.mem.Allocator.Error!ir.ContractTable {
     const view = zx.columns.view(ir.ContractTable, src);
+    var any_changed = false;
 
-    if (view.count() == 0) return .{};
+    for (orig.expressions, view.expressions) |orig_e, view_e| {
+        if (view_e.extra.ptr != orig_e.extra.ptr) {
+            any_changed = true;
 
-    const copied_symbols = try allocator.alloc(ir.SymbolTable, view.symbols.len);
+            break;
+        }
+    }
 
-    for (view.symbols, copied_symbols) |row, *slot| slot.* = try copySymbols(allocator, row);
+    if (!any_changed) return orig;
 
-    const copied_expressions = try allocator.alloc(ir.ExpressionTable, view.expressions.len);
+    const exprs = try allocator.alloc(ir.ExpressionTable, orig.expressions.len);
 
-    for (view.expressions, copied_expressions) |row, *slot| slot.* = try copyExpressions(allocator, row);
+    for (orig.expressions, view.expressions, exprs) |orig_e, view_e, *slot| {
+        slot.* = try adoptExistingExprView(allocator, orig_e, view_e);
+    }
 
-    return .{
-        .expressions = copied_expressions,
-        .kinds = try copySlice(ir.ContractTable.Kind, allocator, view.kinds),
-        .predicates = try copySlice(u32, allocator, view.predicates),
-        .span_end = try copySlice(u64, allocator, view.span_end),
-        .span_start = try copySlice(u64, allocator, view.span_start),
-        .symbols = copied_symbols,
-    };
-}
+    var updated = orig;
 
-fn copyStores(allocator: std.mem.Allocator, src: anytype) std.mem.Allocator.Error!ir.StoreTable {
-    const view = zx.columns.view(ir.StoreTable, src);
+    updated.expressions = exprs;
 
-    if (view.count() == 0) return .{};
-
-    return .{
-        .handles = try copyStrings(allocator, view.handles),
-        .paths = try copyStrings(allocator, view.paths),
-        .readable = try copySlice(bool, allocator, view.readable),
-        .types = try copySlice(u32, allocator, view.types),
-        .writable = try copySlice(bool, allocator, view.writable),
-    };
+    return updated;
 }

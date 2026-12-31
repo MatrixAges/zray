@@ -83,7 +83,12 @@ function collectEntries(
             const [err, entry] = try encoding.decodeUtf8(slice)
 
             if (err.is_null && isHexDigest(entry)) {
-                touchDigest(mut s.cache, entry)
+                put(
+                    mut s.cache,
+                    entry,
+                    true,
+                    0
+                )
             }
 
             s.rem = idx
@@ -93,18 +98,12 @@ function collectEntries(
 
     mut final_cache = populated
 
-    touchDigest(mut final_cache, input.active_digest)
-
-    return iterMru(final_cache).map(e => e.value).collect()
-}
-
-function touchDigest(mut cache: LruCache<string, bool>, digest: string): void {
-    if (put(
-        cache,
-        digest,
+    put(
+        mut final_cache,
+        input.active_digest,
         true,
         0
-    )) {
-        return
-    }
+    )
+
+    return iterMru(final_cache).map(e => e.value).collect()
 }

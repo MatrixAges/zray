@@ -5,6 +5,7 @@ import row from "core/type_table/row"
 import { ExprKind } from "@frontend/parser/expressions/state"
 import { mark, restore } from "@zx_ir/canonical/refinement/facts"
 
+import { isDiverging } from "../divergence"
 import { probe } from "../hints"
 import { binary as finish, classify, decode, right } from "../operators"
 import { Phase, Action } from "./model"
@@ -78,6 +79,64 @@ export default function (in: Input): Output {
     const facts = restore({ facts: work.state.local.refinement.facts, mark: frame.mark })
 
     const state = { ...work.state, local.refinement.facts: facts }
+
+    if (frame.pending_null_left) {
+        const right_type = state.local.expressions.types[work.value]
+        const tables = { base: state.types.context.base, delta: state.types.delta }
+
+        const right_diverges = isDiverging({
+            expressions: state.local.expressions,
+            id: work.value
+        })
+
+        const right_opt = (
+            - !right_diverges
+            - and row({ tables, id: right_type }).kind == Kind.Optional
+        )
+
+        if (!right_opt) {
+            const left_span = work.source.tree.nodes[node.first].span
+
+            return {
+                ...work,
+                state: {
+                    ...state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message:
+                            "null requires an optional type context; add a ': T?' type annotation or guard before returning a non-optional value",
+                        start: left_span.start,
+                        end: left_span.end
+                    }
+                },
+                value: 0,
+                frames.binaries: work.frames.binaries.pop().value
+            }
+        }
+
+        const patched_state: Prepared = {
+            ...state,
+            local.expressions.types: state.local.expressions.types.with(
+                frame.left,
+                right_type
+            )
+        }
+
+        const result = finish({
+            state: patched_state,
+            operator,
+            left: frame.left,
+            right: work.value,
+            span: node.span
+        })
+
+        return {
+            ...work,
+            state: result.state,
+            value: result.value,
+            frames.binaries: work.frames.binaries.pop().value
+        }
+    }
 
     const result = finish({
         state: state,

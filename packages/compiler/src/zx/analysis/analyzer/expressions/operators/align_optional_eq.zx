@@ -1,0 +1,67 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import coerce from "../coerce"
+
+import type { Prepared } from "../../model"
+
+export type Aligned = { state: Prepared, left: u32, right: u32 }
+
+export default function alignOptionalEq(state: Prepared, left: u32, right: u32): Aligned {
+    const exprs = state.local.expressions
+    const l_idx: u64 = left
+    const r_idx: u64 = right
+    const l_type = exprs.types[l_idx]
+    const r_type = exprs.types[r_idx]
+
+    if (l_type == r_type) {
+        return { state, left, right }
+    }
+
+    const tables = { base: state.types.context.base, delta: state.types.delta }
+    const l_row = row({ tables, id: l_type })
+    const r_row = row({ tables, id: r_type })
+
+    const wrap_right = (
+        - l_row.kind == Kind.Optional
+        - and r_row.kind != Kind.Optional
+        - and exprs.kinds[r_idx] != ExpressionKind.None
+    )
+
+    if (wrap_right) {
+        const c = coerce({
+            state,
+            value: right,
+            expected: l_type,
+            span: {
+                start: exprs.spans[r_idx * 2],
+                end: exprs.spans[r_idx * 2 + 1]
+            }
+        })
+
+        return { state: c.state, left, right: c.value }
+    }
+
+    const wrap_left = (
+        - r_row.kind == Kind.Optional
+        - and l_row.kind != Kind.Optional
+        - and exprs.kinds[l_idx] != ExpressionKind.None
+    )
+
+    if (wrap_left) {
+        const c = coerce({
+            state,
+            value: left,
+            expected: r_type,
+            span: {
+                start: exprs.spans[l_idx * 2],
+                end: exprs.spans[l_idx * 2 + 1]
+            }
+        })
+
+        return { state: c.state, left: c.value, right }
+    }
+
+    return { state, left, right }
+}

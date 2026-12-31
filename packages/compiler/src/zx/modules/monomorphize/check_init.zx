@@ -1,41 +1,19 @@
-import integers from "std:integer"
-
 import emptyDiagnostic from "./empty_diagnostic"
 
 import type { Complete } from "core/function_table/complete"
 import type { Types } from "@zx_analysis/analyzer/types/state/model"
 import type { CheckState } from "./model"
 
-export type Input = { types: Types, functions: Complete }
+export type Input = { types: Types, functions: Complete, check_ids: u32[] }
 
 export type Output = CheckState
 
 export default function (in: Input): Output {
-    const empty_u32: u32[] = []
-
-    const ids = loop({ idx: in.functions.files.length, out: empty_u32 }, {
-        while: s => s.idx.is_positive,
-        next: s => {
-            const fid = s.idx - 1
-            const is_local = (
-                - in.functions.externals[fid].is_null
-                - and in.functions.roots[fid].is_not_null
-            )
-
-            if (is_local) {
-                s.out = s.out.push(integers.narrow(fid)).value
-            }
-
-            s.idx = fid
-        },
-        return: s => s.out
-    })
-
     return {
         types: in.types,
         functions: in.functions,
-        cloned_ids: ids,
-        pos: ids.length,
+        cloned_ids: in.check_ids,
+        pos: in.check_ids.length,
         diagnostic: emptyDiagnostic({})
     }
 }

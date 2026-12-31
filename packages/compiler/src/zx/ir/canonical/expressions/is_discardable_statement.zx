@@ -1,0 +1,245 @@
+import strings from "std:string"
+import { ExpressionKind } from "core/expression_table"
+import { isUnary, Kind } from "core/type_table"
+import { cursor_state_prefix } from "core/type_table/const"
+import decodeKind from "core/type_table/kind"
+
+import type { Expressions } from "core/expression_table"
+import type { Table } from "core/type_table/model"
+
+export default function isDiscardableStatement(
+    base: Table,
+    delta: Table?,
+    expressions: Expressions,
+    limit: u64,
+    value: u64
+): bool {
+    const inner = peelScope(expressions, limit, value)
+
+    if (inner >= limit) {
+        return false
+    }
+
+    const kind = expressions.kinds[inner]
+
+    if (kind == ExpressionKind.Iteration) {
+        return true
+    }
+
+    if (kind != ExpressionKind.Call) {
+        return false
+    }
+
+    if (inner >= expressions.types.length) {
+        return false
+    }
+
+    if (!callHasMutArg(expressions, limit, inner)) {
+        return false
+    }
+
+    return !hasMustUseType(base, delta, expressions.types[inner])
+}
+
+function peelScope(expressions: Expressions, limit: u64, start: u64): u64 {
+    return loop({ cur: start, steps: 0, done: false }, {
+        while: s => !s.done && s.steps < 32,
+        next: s => {
+            const is_scope = (
+                - s.cur < limit
+                - and expressions.kinds[s.cur] == ExpressionKind.Scope
+                - and expressions.lhs[s.cur] < expressions.extra.length
+            )
+
+            if (is_scope) {
+                s.cur = expressions.extra[expressions.lhs[s.cur]]
+                s.steps += 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.cur
+    })
+}
+
+function callHasMutArg(expressions: Expressions, limit: u64, call_id: u64): bool {
+    const first: u64 = expressions.lhs[call_id]
+
+    if (first + 1 >= expressions.extra.length) {
+        return false
+    }
+
+    const raw_arg: u64 = expressions.extra[first + 1]
+    const arg = peelScope(expressions, limit, raw_arg)
+
+    if (arg >= limit) {
+        return false
+    }
+
+    const arg_kind = expressions.kinds[arg]
+
+    if (arg_kind == ExpressionKind.MutRef) {
+        return true
+    }
+
+    if (arg_kind != ExpressionKind.Tuple) {
+        return false
+    }
+
+    const t_first: u64 = expressions.lhs[arg]
+    const t_count: u64 = expressions.rhs[arg]
+
+    if (t_first + t_count > expressions.extra.length) {
+        return false
+    }
+
+    return loop({ i: 0, hit: false }, {
+        while: s => !s.hit && s.i < t_count,
+        next: s => {
+            const elem = peelScope(expressions, limit, expressions.extra[t_first + s.i])
+
+            if (elem < limit && expressions.kinds[elem] == ExpressionKind.MutRef) {
+                s.hit = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.hit
+    })
+}
+
+function hasMustUseType(base: Table, delta: Table?, root_id: u32): bool {
+    const base_len = base.kinds.length
+    const delta_len = delta.is_not_null ? delta.kinds.length : 0
+    const delta_tbl: Table = delta ?? base
+    const total = base_len + delta_len
+    const init_seen: FixedArray<u32, 64> = FixedArray.filled(0)
+    const empty_u32: u32[] = []
+    const init_stack: u32[] = [root_id]
+
+    return loop({
+        seen_fast: init_seen,
+        seen_len: 0,
+        seen_spill: empty_u32,
+        stack: init_stack,
+        found: false
+    }, {
+        while: st => !st.found && st.stack.is_not_empty,
+        next: st => {
+            const [next_stack, cur_id] = st.stack.pop()
+
+            st.stack = next_stack
+
+            if (cur_id.is_not_null) {
+                const idx: u64 = cur_id
+
+                if (idx < total) {
+                    const in_fast = bufContains(st.seen_fast, st.seen_len, cur_id)
+                    const seen = in_fast || st.seen_spill.includes(cur_id)
+
+                    if (!seen) {
+                        if (st.seen_len < st.seen_fast.length) {
+                            st.seen_fast[st.seen_len] = cur_id
+                            st.seen_len += 1
+                        } else {
+                            st.seen_spill = st.seen_spill.push(cur_id).value
+                        }
+
+                        const in_delta = idx >= base_len
+                        const loc = in_delta ? idx - base_len : idx
+                        const tbl: Table = in_delta ? delta_tbl : base
+                        const k = decodeKind(tbl.kinds[loc])
+                        const first = tbl.first[loc]
+                        const second = tbl.second[loc]
+
+                        const is_cursor = (
+                            - k == Kind.TaggedUnion
+                            - and loc < tbl.labels.length
+                            - and strings.startsWith(tbl.labels[loc], cursor_state_prefix)
+                        )
+
+                        const blocked = match k {
+                            Kind.Task => true,
+                            Kind.ErrorSet => true,
+                            Kind.Atomic => true,
+                            Kind.PageRegion => true,
+                            _ => is_cursor
+                        }
+
+                        if (blocked) {
+                            st.found = true
+                        } else if (k != Kind.TypeTemplate) {
+                            st.stack = pushChildren({
+                                stack: st.stack,
+                                tbl,
+                                kind: k,
+                                first,
+                                second
+                            })
+                        }
+                    }
+                }
+            }
+        },
+        return: st => st.found
+    })
+}
+
+function bufContains(buf: FixedArray<u32, 64>, len: u64, item: u32): bool {
+    return loop({ i: 0, hit: false }, {
+        while: s => !s.hit && s.i < len,
+        next: s => {
+            if (buf[s.i] == item) {
+                s.hit = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.hit
+    })
+}
+
+function pushChildren(req: {
+    stack: u32[],
+    tbl: Table,
+    kind: Kind,
+    first: u32,
+    second: u32
+}): u32[] {
+    if (isUnary(req.kind)) {
+        return req.stack.push(req.first).value
+    }
+
+    if (req.kind == Kind.Map) {
+        return req.stack.push(req.first).value.push(req.second).value
+    }
+
+    const is_tuple = req.kind == Kind.Tuple
+    const is_fields = req.kind == Kind.Object || req.kind == Kind.TaggedUnion
+
+    if (!is_tuple && !is_fields) {
+        return req.stack
+    }
+
+    const start: u64 = req.first
+    const count: u64 = req.second
+    const limit = is_tuple ? req.tbl.children.length : req.tbl.field_types.length
+
+    return loop({ out: req.stack, pos: 0 }, {
+        while: st => st.pos < count && start + st.pos < limit,
+        next: st => {
+            const cid = match {
+                is_tuple => req.tbl.children[start + st.pos],
+                _ => req.tbl.field_types[start + st.pos]
+            }
+            const skip = req.kind == Kind.TaggedUnion && cid.is_zero
+
+            if (!skip) {
+                st.out = st.out.push(cid).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}

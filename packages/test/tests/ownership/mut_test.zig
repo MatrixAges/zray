@@ -1688,3 +1688,145 @@ test "DX-86 and DX-68 negative: escaping closures, readonly loop clauses, and ov
         \\}
     , "ownership", &.{});
 }
+
+test "DX-127 positive and negative: mut calls can discard ordinary return values as standalone statements while pure calls and linear return types are rejected" {
+    const allocator = std.testing.allocator;
+
+    const valid_src =
+        \\export type Input = { keys: string[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const cache: Map<string, u64> = Map.empty()
+        \\    const count: u64 = 0
+        \\
+        \\    putEntry(mut cache, "a", 1)
+        \\    bumpAndPrev(mut count)
+        \\    touch(mut cache, "b", 2)
+        \\
+        \\    const final_cache = loop({ i: 0, cache }, {
+        \\        while: s => s.i < in.keys.length,
+        \\        next: s => {
+        \\            putEntry(mut s.cache, in.keys[s.i], s.i)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.cache
+        \\    })
+        \\
+        \\    return final_cache.size + count
+        \\}
+        \\
+        \\function putEntry(mut cache: Map<string, u64>, key: string, value: u64): bool {
+        \\    const had = cache.has(key)
+        \\
+        \\    cache = cache.set(key, value).value
+        \\
+        \\    return !had
+        \\}
+        \\
+        \\function bumpAndPrev(mut count: u64): u64? {
+        \\    const prev = count
+        \\
+        \\    count += 1
+        \\
+        \\    return prev.is_zero ? null : prev
+        \\}
+        \\
+        \\function touch(mut cache: Map<string, u64>, key: string, value: u64): void {
+        \\    putEntry(cache, key, value)
+        \\}
+    ;
+
+    try expectValidSingle(allocator, valid_src);
+
+    // 1. Pure non-mut call returning bool as standalone statement
+    try expectSingleError(allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    pureCheck(in)
+        \\
+        \\    return in
+        \\}
+        \\
+        \\function pureCheck(v: u64): bool {
+        \\    return v.is_even
+        \\}
+    , "type_mismatch", &.{"void"});
+
+    // 2. try fallibleMut(mut xs) cannot be used as a standalone discarded statement
+    try expectSingleError(allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = Array.filled(in, 0)
+        \\
+        \\    try fallibleMut(mut xs)
+        \\
+        \\    return xs.length
+        \\}
+        \\
+        \\function fallibleMut(mut xs: u64[]): bool {
+        \\    if (xs.is_empty) {
+        \\        throw error.Empty
+        \\    }
+        \\
+        \\    xs[0] += 1
+        \\
+        \\    return true
+        \\}
+    , "syntax", &.{"standalone"});
+
+    // 3. mut call returning Atomic<u64> as standalone statement
+    try expectSingleError(allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = Array.filled(in, 0)
+        \\    const atom: Atomic<u64> = Atomic.init(0)
+        \\
+        \\    takeAtomic(mut xs, atom)
+        \\
+        \\    return xs.length
+        \\}
+        \\
+        \\function takeAtomic(mut xs: u64[], atom: Atomic<u64>): Atomic<u64> {
+        \\    xs[0] += 1
+        \\
+        \\    return atom
+        \\}
+    , "type_mismatch", &.{"void"});
+
+    // 4. mut helper returning Cursor<u64> (via generic param since Cursor<T> is only valid
+    //    as a generator return annotation) cannot be discarded as a standalone statement
+    try expectSingleError(allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const count: u64 = 0
+        \\
+        \\    wrapCursor(mut count, gen(in))
+        \\
+        \\    return count
+        \\}
+        \\
+        \\function gen(n: u64): Cursor<u64> {
+        \\    yield n
+        \\}
+        \\
+        \\function wrapCursor<T>(mut count: u64, c: T): T {
+        \\    count += 1
+        \\
+        \\    return c
+        \\}
+    , "type_mismatch", &.{"void"});
+}

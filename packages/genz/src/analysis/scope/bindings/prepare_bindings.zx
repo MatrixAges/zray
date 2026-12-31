@@ -1,5 +1,7 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import { contains as containsOwnedRef } from "../../owned_ref"
+
 import type { Active } from "../reuse/model"
 import type { Input as Bindings, Request } from "./model"
 
@@ -57,7 +59,7 @@ export default function (in: Input): Output {
             changes,
             borrowed: borrowed_flags,
             alias_sources: aliased_sources,
-            iteration: source.iteration_locals.is_not_null
+            iteration: source.iteration_locals.is_not_null && !anyOwnedBinding(source)
         },
         candidates: aliases.is_null ? null : aliases.candidates,
         element_storage: match {
@@ -66,4 +68,28 @@ export default function (in: Input): Output {
         },
         variables
     }
+}
+
+function anyOwnedBinding(src: Request): bool {
+    const vals = src.selection.values
+    const expr_types = src.expressions.types
+
+    return loop({ idx: 0, found: false }, {
+        while: s => !s.found && s.idx < vals.length,
+        next: s => {
+            const row: u64 = vals[s.idx]
+
+            if (row < expr_types.length) {
+                if (containsOwnedRef({
+                    types: src.types,
+                    id: expr_types[row]
+                })) {
+                    s.found = true
+                }
+            }
+
+            s.idx += 1
+        },
+        return: s => s.found
+    })
 }

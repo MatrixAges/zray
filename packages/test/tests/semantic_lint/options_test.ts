@@ -435,3 +435,154 @@ export default function (in: Input): Output {
         fixture.cleanup()
     }
 })
+
+test('semantic lint / DX-93 format collapses loop while, binding, and return double-paren condition lists idempotently and passes lint', () => {
+    const expected = `export type Input = { a: bool, b: bool, c: bool }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const r = check((
+        - in.a
+        - and in.b
+    ))
+
+    const ok = (
+        - in.a
+        - and in.b
+    )
+
+    const total = loop({ i: 0 }, {
+        while: s => (
+            - s.i < 2
+            - and ok
+        ),
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+
+    return (
+        - r.is_positive
+        - or total.is_positive
+    )
+}
+
+function check(flag: bool): u64 {
+    return flag ? 1 : 0
+}
+`
+
+    const fixture = createFixture({
+        'main.zx': `export type Input = { a: bool, b: bool, c: bool }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const r = check((
+        - in.a
+        - and in.b
+    ))
+
+    const ok = ((
+        - in.a
+        - and in.b
+    ))
+
+    const total = loop({ i: 0 }, {
+        while: s => ((
+            - s.i < 2
+            - and ok
+        )),
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+
+    return ((
+        - r.is_positive
+        - or total.is_positive
+    ))
+}
+
+function check(flag: bool): u64 {
+    return flag ? 1 : 0
+}
+`
+    })
+
+    try {
+        const first = spawnSync(executable, ['format', '--write', 'main.zx'], {
+            cwd: fixture.root,
+            encoding: 'utf8',
+            timeout: 60_000,
+            env: { ...process.env, ZXC_CACHE_DIR: `${fixture.root}/cache` }
+        })
+        assert.ifError(first.error)
+        assert.equal(first.status, 0, first.stderr)
+        assert.equal(first.stderr, '')
+        assert.equal(readFileSync(join(fixture.root, 'main.zx'), 'utf8'), expected)
+
+        const second = spawnSync(executable, ['format', 'main.zx'], {
+            cwd: fixture.root,
+            encoding: 'utf8',
+            timeout: 60_000,
+            env: { ...process.env, ZXC_CACHE_DIR: `${fixture.root}/cache` }
+        })
+        assert.ifError(second.error)
+        assert.equal(second.status, 0, second.stderr)
+        assert.equal(second.stderr, '')
+        assert.equal(second.stdout, expected)
+
+        const linted = fixture.run(['lint', 'main.zx'])
+        assert.equal(linted.status, 0, linted.stderr)
+    } finally {
+        fixture.cleanup()
+    }
+})
+
+test('semantic lint / DX-108 single-file --semantic accepts generic and non-generic Seq generator modules', () => {
+    const fixture = createFixture({
+        'model.zx': 'export type PairBox<K, V> = { keys: K[], values: V[] }\n',
+        'iter_pairs.zx': `import type { PairBox } from "./model"
+
+export default function iterPairs<K, V>(box: PairBox<K, V>): Seq<[K, V]> {
+    loop({ i: 0 }, {
+        while: s => s.i < box.keys.length,
+        next: s => {
+            yield [
+                box.keys[s.i],
+                box.values[s.i]
+            ]
+            s.i += 1
+        }
+    })
+}
+`,
+        'iter_names.zx': `export default function iterNames(items: string[]): Seq<string> {
+    loop({ i: 0 }, {
+        while: s => s.i < items.length,
+        next: s => {
+            if (items[s.i].is_not_empty) {
+                yield items[s.i]
+            }
+
+            s.i += 1
+        }
+    })
+}
+`
+    })
+
+    try {
+        for (const file of ['iter_pairs.zx', 'iter_names.zx']) {
+            const result = fixture.run(['lint', '--semantic', '--no-comments', file])
+            assert.equal(result.status, 0, result.stderr)
+            assert.equal(result.stderr, '')
+        }
+    } finally {
+        fixture.cleanup()
+    }
+})

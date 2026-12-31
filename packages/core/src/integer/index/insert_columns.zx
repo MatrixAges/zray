@@ -1,6 +1,7 @@
 import integers from "std:integer"
 
 import { max_u32 } from "../../const"
+import writeKeyAt from "../key_index"
 import {
     initial_capacity,
     capacity_growth,
@@ -66,10 +67,7 @@ export default function (in: Input): Output {
         _ => slot
     }
 
-    const keys = match {
-        in.count < in.keys.length => in.keys.with(in.count, in.key),
-        _ => in.keys.push(in.key).value
-    }
+    const keys = writeKeyAt(in.keys, in.count, in.key)
 
     return {
         count,

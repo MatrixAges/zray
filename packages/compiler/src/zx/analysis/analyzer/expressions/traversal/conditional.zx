@@ -1,5 +1,8 @@
 import append from "core/expression_table/append/conditional"
+import appendEmpty from "core/expression_table/append/empty"
 import { scalar_void } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
 
 import { ExprKind } from "@frontend/parser/expressions/state"
 import { assume } from "@zx_ir/canonical/refinement"
@@ -65,6 +68,49 @@ export default function (in: Input): Output {
         })
 
         const before = mark(expected.state.local.refinement.facts)
+        const yes_node = work.source.tree.nodes[node.second]
+
+        if (expected.type_id.is_null && yes_node.kind == ExprKind.Null) {
+            const yes_null = appendEmpty({
+                table: expected.state.local.expressions,
+                metadata: {
+                    type_id: scalar_void,
+                    span_start: yes_node.span.start,
+                    span_end: yes_node.span.end
+                },
+                optional: true
+            })
+
+            const false_ref = assume({
+                state: expected.state.local.refinement,
+                expressions: yes_null.table,
+                condition: work.value,
+                truth: false
+            })
+
+            return {
+                ...work,
+                state: {
+                    ...expected.state,
+                    local.expressions: yes_null.table,
+                    local.refinement: false_ref
+                },
+                node: node.third,
+                expected: null,
+                phase: Phase.Evaluate,
+                frames.actions: work.frames.actions.push(Action.No).value,
+                frames.conditionals: work.frames.conditionals.with(
+                    position,
+                    {
+                        ...frame,
+                        condition: work.value,
+                        yes: yes_null.id,
+                        pending_null: true,
+                        mark: before
+                    }
+                )
+            }
+        }
 
         const refinement = assume({
             state: expected.state.local.refinement,
@@ -169,20 +215,62 @@ function finishNo(work: Work): Output {
         id: work.value
     })
 
+    if (frame.pending_null) {
+        const no_type = work.state.local.expressions.types[work.value]
+
+        const tables = {
+            base: work.state.types.context.base,
+            delta: work.state.types.delta
+        }
+
+        const no_opt = (
+            - !no_diverges
+            - and row({ tables, id: no_type }).kind == Kind.Optional
+        )
+
+        if (!no_opt) {
+            const null_span = work.source.tree.nodes[node.second].span
+
+            return {
+                ...work,
+                state.local.refinement: restored,
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message:
+                        "null requires an optional type context; add a ': T?' type annotation or guard before returning a non-optional value",
+                    start: null_span.start,
+                    end: null_span.end
+                },
+                value: 0,
+                frames.conditionals: work.frames.conditionals.pop().value
+            }
+        }
+    }
+
+    const expressions_base = match frame.pending_null {
+        true => {
+            ...work.state.local.expressions,
+            types: work.state.local.expressions.types.with(
+                frame.yes,
+                work.state.local.expressions.types[work.value]
+            )
+        },
+        _ => work.state.local.expressions
+    }
+
     const result_type: u32 = match {
-        yes_diverges && !no_diverges =>
-            work.state.local.expressions.types[work.value],
+        yes_diverges && !no_diverges => expressions_base.types[work.value],
         yes_diverges && no_diverges => frame.expected ?? scalar_void,
-        _ => work.state.local.expressions.types[frame.yes]
+        _ => expressions_base.types[frame.yes]
     }
 
     const patched_yes = match {
         yes_diverges => retypeDiverging({
-            expressions: work.state.local.expressions,
+            expressions: expressions_base,
             id: frame.yes,
             type_id: result_type
         }),
-        _ => work.state.local.expressions
+        _ => expressions_base
     }
 
     const patched = match {

@@ -1,0 +1,192 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Complete } from "core/function_table/complete"
+
+export default function selectChecks(
+    compacted: Complete,
+    cloned_ids: u32[],
+    mapping: u32?[]
+): u32[] {
+    const count = compacted.files.length
+
+    if (count.is_zero || cloned_ids.is_empty) {
+        return []
+    }
+
+    const init_needs: bool[] = Array.filled(count, false)
+
+    const seeded = loop({ i: 0, needs: init_needs }, {
+        while: s => s.i < cloned_ids.length,
+        next: s => {
+            const old_idx: u64 = cloned_ids[s.i]
+
+            if (old_idx < mapping.length) {
+                const mapped = mapping[old_idx]
+
+                if (mapped.is_not_null) {
+                    const new_idx: u64 = mapped
+
+                    if (new_idx < count) {
+                        s.needs[new_idx] = true
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.needs
+    })
+
+    const first_pass = propagateOnce(compacted, count, seeded)
+
+    const marked = match {
+        !first_pass.changed || !first_pass.back_edge => first_pass.needs,
+        _ => loop({ needs: first_pass.needs, changed: true }, {
+            while: s => s.changed,
+            next: s => {
+                const step = propagateOnce(compacted, count, s.needs)
+
+                s.needs = step.needs
+                s.changed = step.changed
+            },
+            return: s => s.needs
+        })
+    }
+
+    return loop({ idx: count, out: [] }, {
+        while: s => s.idx.is_positive,
+        next: s => {
+            const fid = s.idx - 1
+            const keep = (
+                - marked[fid]
+                - and compacted.externals[fid].is_null
+                - and compacted.roots[fid].is_not_null
+            )
+
+            if (keep) {
+                s.out = s.out.push(integers.narrow(fid)).value
+            }
+
+            s.idx = fid
+        },
+        return: s => s.out
+    })
+}
+
+function propagateOnce(
+    compacted: Complete,
+    count: u64,
+    init_needs: bool[]
+): { needs: bool[], changed: bool, back_edge: bool } {
+    return loop({
+        fid: 0,
+        needs: init_needs,
+        changed: false,
+        back_edge: false
+    }, {
+        while: st => st.fid < count,
+        next: st => {
+            const fid = st.fid
+            const is_local = (
+                - compacted.externals[fid].is_null
+                - and compacted.roots[fid].is_not_null
+            )
+
+            if (is_local) {
+                const scan = scanCalleeMarks(
+                    compacted,
+                    fid,
+                    count,
+                    st.needs
+                )
+
+                if (scan.back_edge) {
+                    st.back_edge = true
+                }
+
+                if (!st.needs[fid] && scan.hit) {
+                    st.needs[fid] = true
+                    st.changed = true
+                }
+            }
+
+            st.fid += 1
+        },
+        return: st => ({
+            needs: st.needs,
+            changed: st.changed,
+            back_edge: st.back_edge
+        })
+    })
+}
+
+function scanCalleeMarks(
+    compacted: Complete,
+    fid: u64,
+    count: u64,
+    needs: bool[]
+): { hit: bool, back_edge: bool } {
+    const body_scan = scanExprCalls(
+        compacted.expressions[fid],
+        fid,
+        count,
+        needs
+    )
+
+    const c_exprs = compacted.contracts[fid].expressions
+
+    return loop({ i: 0, hit: body_scan.hit, back_edge: body_scan.back_edge }, {
+        while: s => s.i < c_exprs.length,
+        next: s => {
+            const sub = scanExprCalls(
+                c_exprs[s.i],
+                fid,
+                count,
+                needs
+            )
+
+            if (sub.hit) {
+                s.hit = true
+            }
+
+            if (sub.back_edge) {
+                s.back_edge = true
+            }
+
+            s.i += 1
+        },
+        return: s => ({ hit: s.hit, back_edge: s.back_edge })
+    })
+}
+
+function scanExprCalls(
+    exprs: Expressions,
+    fid: u64,
+    count: u64,
+    needs: bool[]
+): { hit: bool, back_edge: bool } {
+    return loop({ pos: 0, hit: false, back_edge: false }, {
+        while: st => st.pos < exprs.kinds.length,
+        next: st => {
+            if (exprs.kinds[st.pos] == ExpressionKind.Call) {
+                const first: u64 = exprs.lhs[st.pos]
+                const callee: u64 = exprs.extra[first]
+
+                if (callee < count) {
+                    if (callee > fid) {
+                        st.back_edge = true
+                    }
+
+                    if (needs[callee]) {
+                        st.hit = true
+                    }
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => ({ hit: st.hit, back_edge: st.back_edge })
+    })
+}

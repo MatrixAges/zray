@@ -1,9 +1,9 @@
 import append from "core/control_table/append/evaluate"
-import { ExpressionKind } from "core/expression_table/kinds"
+
+import isDiscardableStatement from "@zx_ir/canonical/expressions/is_discardable_statement"
 
 import { coerce } from "../expressions"
 
-import type { Expressions } from "core/expression_table/model"
 import type { Span } from "@frontend/lexer"
 import type { Prepared } from "../model"
 import type { Blocks } from "./blocks"
@@ -18,11 +18,17 @@ export type Input = {
 export type Output = { state: Prepared, blocks: Blocks }
 
 export default function (in: Input): Output {
-    const is_iteration = isDiscardedIteration(in.state.local.expressions, in.value)
+    const can_discard = isDiscardableStatement(
+        in.state.types.context.base,
+        in.state.types.delta,
+        in.state.local.expressions,
+        in.state.local.expressions.kinds.length,
+        in.value
+    )
 
     const result =
         match {
-            is_iteration => { state: in.state, value: in.value },
+            can_discard => { state: in.state, value: in.value },
             _ => coerce({
                 state: in.state,
                 value: in.value,
@@ -41,20 +47,4 @@ export default function (in: Input): Output {
             _ => in.blocks
         }
     }
-}
-
-function isDiscardedIteration(expressions: Expressions, value: u32): bool {
-    const kind = expressions.kinds[value]
-
-    if (kind == ExpressionKind.Iteration) {
-        return true
-    }
-
-    if (kind == ExpressionKind.Scope) {
-        const inner = expressions.extra[expressions.lhs[value]]
-
-        return expressions.kinds[inner] == ExpressionKind.Iteration
-    }
-
-    return false
 }

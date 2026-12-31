@@ -49,9 +49,13 @@ export default function (in: Input): Output {
         _ => null
     }
 
+    const val_row: u64 = binding.value
+
     const sym_type = match {
         symbol.is_not_null && row < source.symbol_types.length =>
             source.symbol_types[row],
+        val_row < source.expressions.types.length =>
+            source.expressions.types[val_row],
         _ => request.type_id
     }
 

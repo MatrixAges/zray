@@ -20,6 +20,7 @@
                         changed: false,
                         types_delta: $ctx.empty,
                         functions: $in.mono.functions,
+                        order: [],
                         root_expressions: $in.mono.root_expressions,
                         entry_fn: $in.mono.entry_fn,
                         extra_roots: $in.mono.extra_roots,
@@ -37,6 +38,7 @@
                         changed: false,
                         types_delta: $ctx.empty,
                         functions: $in.mono.functions,
+                        order: [],
                         root_expressions: $in.mono.root_expressions,
                         entry_fn: $in.mono.entry_fn,
                         extra_roots: $in.mono.extra_roots,
@@ -61,6 +63,7 @@
                         changed: $ctx.worklist.changed,
                         types_delta: $ctx.worklist.types.delta,
                         functions: $ctx.worklist.functions,
+                        order: [],
                         root_expressions: $ctx.worklist.root_expressions,
                         entry_fn: $in.mono.entry_fn,
                         extra_roots: $in.mono.extra_roots,
@@ -77,6 +80,7 @@
                 types: $ctx.worklist.types,
                 functions: $ctx.worklist.functions,
                 is_generic: $ctx.worklist.is_generic,
+                cloned_ids: $ctx.worklist.cloned_ids,
                 entry_fn: $in.mono.entry_fn,
                 extra_roots: $in.mono.extra_roots,
                 root_expressions: $ctx.worklist.root_expressions,
@@ -87,7 +91,11 @@
 
         <Call
             fn="check_init"
-            in={{ types: $ctx.worklist.types, functions: $ctx.compact.functions }}
+            in={{
+                types: $ctx.worklist.types,
+                functions: $ctx.compact.functions,
+                check_ids: $ctx.compact.check_ids
+            }}
         />
 
         <Call module="check_loop" />
@@ -99,6 +107,7 @@
                         changed: $ctx.compact.changed,
                         types_delta: $ctx.compact.types_delta,
                         functions: $ctx.check_loop.functions,
+                        order: $ctx.compact.order,
                         root_expressions: $ctx.compact.root_expressions,
                         entry_fn: $ctx.compact.entry_fn,
                         extra_roots: $ctx.compact.extra_roots,
@@ -115,6 +124,7 @@
                     changed: $ctx.compact.changed,
                     types_delta: $ctx.compact.types_delta,
                     functions: $ctx.check_loop.functions,
+                    order: $ctx.compact.order,
                     root_expressions: $ctx.compact.root_expressions,
                     entry_fn: $ctx.compact.entry_fn,
                     extra_roots: $ctx.compact.extra_roots,

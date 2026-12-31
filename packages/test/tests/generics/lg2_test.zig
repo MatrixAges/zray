@@ -1470,3 +1470,177 @@ test "LG-2: bare T ops, unused param, uninferrable call, unhashable key, owned r
         &.{ "16", "nesting" },
     );
 }
+
+test "DX-109 and DX-124: generic return values in direct equality and unannotated null ternary" {
+    const box_model_zx =
+        \\export type Box<V> = { items: V[] }
+        \\
+    ;
+
+    const get_val_zx =
+        \\import type { Box } from "./model"
+        \\
+        \\export default function getVal<V>(b: Box<V>, idx: u64): V {
+        \\    return b.items[idx]
+        \\}
+        \\
+    ;
+
+    const get_opt_zx =
+        \\import type { Box } from "./model"
+        \\
+        \\export default function getOpt<V>(b: Box<V>, idx: u64): V? {
+        \\    return idx < b.items.length ? b.items[idx] : null
+        \\}
+        \\
+    ;
+
+    const box_index_zx =
+        \\export { default as getOpt } from "./get_opt"
+        \\export { default as getVal } from "./get_val"
+        \\
+        \\export type { Box } from "./model"
+        \\
+    ;
+
+    const main_zx =
+        \\import { getOpt, getVal } from "./box"
+        \\
+        \\import type { Box } from "./box"
+        \\
+        \\export type Input = bool
+        \\
+        \\export type Output = {
+        \\    val_eq_lit: bool,
+        \\    lit_eq_val: bool,
+        \\    opt_eq_lit: bool,
+        \\    lit_eq_opt: bool,
+        \\    opt_eq_ref: bool,
+        \\    ref_eq_opt: bool,
+        \\    opt_eq_null: bool,
+        \\    null_eq_opt: bool,
+        \\    null_left?: u64,
+        \\    null_right?: u64,
+        \\    local_opt_eq: bool,
+        \\    local_null_left?: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const b: Box<u64> = { items: [11, 22] }
+        \\    const ref: u64[] = [11, 22]
+        \\    const flag = in
+        \\
+        \\    const a = flag ? null : getOpt(b, 0)
+        \\    const c = flag ? getOpt(b, 0) : null
+        \\    const d = flag ? null : localOpt(11)
+        \\
+        \\    return {
+        \\        val_eq_lit: getVal(b, 0) == 11,
+        \\        lit_eq_val: 11 == getVal(b, 0),
+        \\        opt_eq_lit: getOpt(b, 0) == 11,
+        \\        lit_eq_opt: 11 == getOpt(b, 0),
+        \\        opt_eq_ref: getOpt(b, 0) == ref[0],
+        \\        ref_eq_opt: ref[0] == getOpt(b, 0),
+        \\        opt_eq_null: getOpt(b, 9) == null,
+        \\        null_eq_opt: null == getOpt(b, 9),
+        \\        null_left: a,
+        \\        null_right: c,
+        \\        local_opt_eq: localOpt(11) == 11,
+        \\        local_null_left: d
+        \\    }
+        \\}
+        \\
+        \\function localOpt<T>(x: T): T? {
+        \\    return x
+        \\}
+        \\
+    ;
+
+    const code = try compileProjectVerifiedZig(
+        testing.allocator,
+        &.{
+            .{ .path = "box/index.zx", .source = box_index_zx },
+            .{ .path = "box/model.zx", .source = box_model_zx },
+            .{ .path = "box/get_val.zx", .source = get_val_zx },
+            .{ .path = "box/get_opt.zx", .source = get_opt_zx },
+            .{ .path = "main.zx", .source = main_zx },
+        },
+        .{ .entry = "main.zx" },
+    );
+
+    defer testing.allocator.free(code);
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "dx109 dx124 runtime" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\    const out_true = try gen.executeIn(arena.allocator(), true);
+        \\    try std.testing.expect(out_true.val_eq_lit);
+        \\    try std.testing.expect(out_true.lit_eq_val);
+        \\    try std.testing.expect(out_true.opt_eq_lit);
+        \\    try std.testing.expect(out_true.lit_eq_opt);
+        \\    try std.testing.expect(out_true.opt_eq_ref);
+        \\    try std.testing.expect(out_true.ref_eq_opt);
+        \\    try std.testing.expect(out_true.opt_eq_null);
+        \\    try std.testing.expect(out_true.null_eq_opt);
+        \\    try std.testing.expectEqual(@as(?u64, null), out_true.null_left);
+        \\    try std.testing.expectEqual(@as(?u64, 11), out_true.null_right);
+        \\    try std.testing.expect(out_true.local_opt_eq);
+        \\    try std.testing.expectEqual(@as(?u64, null), out_true.local_null_left);
+        \\
+        \\    const out_false = try gen.executeIn(arena.allocator(), false);
+        \\    try std.testing.expectEqual(@as(?u64, 11), out_false.null_left);
+        \\    try std.testing.expectEqual(@as(?u64, null), out_false.null_right);
+        \\    try std.testing.expectEqual(@as(?u64, 11), out_false.local_null_left);
+        \\}
+    ;
+
+    try runGeneratedRunner(testing.allocator, code, runner);
+
+    try expectAnalyzeFailure(
+        &.{
+            .{
+                .path = "main.zx",
+                .source =
+                \\export type Input = u64
+                \\
+                \\export type Output = u64?
+                \\
+                \\export default function (in: Input): Output {
+                \\    const bad = in > 0 ? null : 42
+                \\
+                \\    return bad
+                \\}
+                \\
+                ,
+            },
+        },
+        .{ .entry = "main.zx" },
+        "null requires an optional type context",
+    );
+
+    try expectAnalyzeFailure(
+        &.{
+            .{
+                .path = "main.zx",
+                .source =
+                \\export type Input = u64
+                \\
+                \\export type Output = bool
+                \\
+                \\export default function (in: Input): Output {
+                \\    const bad2 = null == 42
+                \\
+                \\    return bad2
+                \\}
+                \\
+                ,
+            },
+        },
+        .{ .entry = "main.zx" },
+        "null requires an optional type context",
+    );
+}

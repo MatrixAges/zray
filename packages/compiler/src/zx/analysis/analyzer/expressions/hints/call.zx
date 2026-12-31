@@ -8,6 +8,7 @@ import { lookup } from "../../bindings"
 import { read as readBinding } from "../../imports"
 import { name as readName } from "../../source"
 import { NameKind } from "../../source/state/model"
+import { hasTypeParam } from "../generics"
 import { enumOwner } from "../projections"
 
 import type { Context } from "./model"
@@ -119,8 +120,20 @@ export default function (in: Input): Output {
         return: state => state.result
     })
 
-    if (found.is_not_null || !field) {
-        return found
+    if (found.is_not_null) {
+        const has_tp = hasTypeParam({
+            tables: {
+                base: in.context.state.types.context.base,
+                delta: in.context.state.types.delta
+            },
+            id: found
+        })
+
+        return has_tp ? null : found
+    }
+
+    if (!field) {
+        return null
     }
 
     const union_owner = enumOwner({

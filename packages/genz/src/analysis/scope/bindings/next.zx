@@ -48,11 +48,11 @@ export default function (in: Input): Output {
     }
 
     const raw_type = data.types[row]
+    const not_param = symbol.is_null || symbol.is_not_zero
 
     const force_owned = (
         - owned_ref_active
-        - and symbol.is_not_null
-        - and symbol.is_not_zero
+        - and not_param
         - and containsOwnedRef({ types, id: raw_type })
     )
 
@@ -92,7 +92,7 @@ export default function (in: Input): Output {
         return { ...binding, action: route == Route.Skip ? Action.Skip : Action.Task }
     }
 
-    if (symbol.is_null) {
+    if (symbol.is_null && !force_owned) {
         return { ...binding, action: Action.Discard }
     }
 

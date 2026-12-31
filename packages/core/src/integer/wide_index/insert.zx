@@ -7,6 +7,7 @@ import {
     load_numerator,
     load_denominator
 } from "../index/const"
+import writeKeyAt from "../key_index"
 import grow from "./grow"
 import probe from "./probe"
 
@@ -50,11 +51,7 @@ export default function (in: Input): Output {
         _ => existing_slot
     }
 
-    const keys = match {
-        prepared.count < prepared.keys.length =>
-            prepared.keys.with(prepared.count, in.key),
-        _ => prepared.keys.push(in.key).value
-    }
+    const keys = writeKeyAt(prepared.keys, prepared.count, in.key)
 
     return {
         index: { count, keys, buckets: prepared.buckets.with(slot, position) },

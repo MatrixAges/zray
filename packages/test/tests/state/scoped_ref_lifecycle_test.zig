@@ -1814,3 +1814,81 @@ test "SR-2b unused owned ref move binding emits valid Zig without unmutated __zx
         cursor = name_end;
     }
 }
+
+test "DX-127 owned ref return from discarded mut call statement auto-disposes at statement end" {
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\import { openStream } from "zig:stream"
+        \\
+        \\import type { Stream } from "zig:stream"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const count: u64 = 0
+        \\
+        \\    swapAndOpen(mut count, in)
+        \\
+        \\    if (in > 0) {
+        \\        swapAndOpen(mut count, in + 1)
+        \\    }
+        \\
+        \\    const loop_count = loop({ i: 0, count }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            swapAndOpen(mut s.count, s.i)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.count
+        \\    })
+        \\
+        \\    return loop_count
+        \\}
+        \\
+        \\function swapAndOpen(mut counter: u64, id: u64): Stream {
+        \\    counter += 1
+        \\
+        \\    return openStream(id)
+        \\}
+        \\
+    ;
+
+    var bundle = try compileZxAndEmit(allocator, src);
+
+    defer bundle.deinit();
+
+    var close_count: usize = 0;
+    var raw_discard_call_count: usize = 0;
+    var idx: usize = 0;
+
+    while (idx <= bundle.modules.len) : (idx += 1) {
+        const emitted = if (idx == 0) bundle.entry.source else bundle.modules[idx - 1].source;
+        const needle = "closeStream(";
+        var cursor: usize = 0;
+
+        while (std.mem.indexOfPos(u8, emitted, cursor, needle)) |pos| {
+            close_count += 1;
+            cursor = pos + needle.len;
+        }
+
+        if (std.mem.indexOf(u8, emitted, "_ = try @import(") != null) {
+            raw_discard_call_count += 1;
+        }
+    }
+
+    if (close_count != 3 or raw_discard_call_count != 0) {
+        std.debug.print(
+            "expected 3 closeStream calls and 0 raw discarded calls (close_count={d}, raw_discard_call_count={d})\n--- entry ---\n{s}\n",
+            .{ close_count, raw_discard_call_count, bundle.entry.source },
+        );
+
+        for (bundle.modules) |mod| {
+            std.debug.print("--- {s} ---\n{s}\n", .{ mod.name, mod.source });
+        }
+
+        return error.TestExpectedDiscardDispose;
+    }
+}

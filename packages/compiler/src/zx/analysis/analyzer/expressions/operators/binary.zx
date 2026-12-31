@@ -18,6 +18,7 @@ import widens from "core/type_table/widens"
 
 import { isCapability } from "../../capability"
 import mismatchDetail from "../mismatch_detail"
+import alignOptionalEq from "./align_optional_eq"
 import finishBinary from "./binary_finish"
 import classify from "./classify"
 import comparable from "./comparable"
@@ -39,26 +40,41 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const left_index: u64 = in.left
-    const right_index: u64 = in.right
-    const left_type = in.state.local.expressions.types[left_index]
-    const right_type = in.state.local.expressions.types[right_index]
-    const left_start = in.state.local.expressions.spans[left_index * 2]
-    const left_end = in.state.local.expressions.spans[left_index * 2 + 1]
-    const right_start = in.state.local.expressions.spans[right_index * 2]
-    const right_end = in.state.local.expressions.spans[right_index * 2 + 1]
-    const left_kind = in.state.local.expressions.kinds[left_index]
-    const right_kind = in.state.local.expressions.kinds[right_index]
-
     const flags = classify(in.operator)
 
-    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
+    const aligned = match flags.equality {
+        true => alignOptionalEq(in.state, in.left, in.right),
+        _ => { state: in.state, left: in.left, right: in.right }
+    }
 
-    const left_row = row({tables, id: left_type})
+    if (aligned.state.diagnostic.message.is_not_empty) {
+        return { state: aligned.state, value: 0 }
+    }
+
+    const left_index: u64 = aligned.left
+    const right_index: u64 = aligned.right
+    const left_type = aligned.state.local.expressions.types[left_index]
+    const right_type = aligned.state.local.expressions.types[right_index]
+    const left_start = aligned.state.local.expressions.spans[left_index * 2]
+    const left_end = aligned.state.local.expressions.spans[left_index * 2 + 1]
+    const right_start = aligned.state.local.expressions.spans[right_index * 2]
+    const right_end = aligned.state.local.expressions.spans[right_index * 2 + 1]
+    const left_kind = aligned.state.local.expressions.kinds[left_index]
+    const right_kind = aligned.state.local.expressions.kinds[right_index]
+
+    const tables = {
+        base: aligned.state.types.context.base,
+        delta: aligned.state.types.delta
+    }
+
+    const left_row = row({ tables, id: left_type })
 
     if (left_row.kind == Kind.Vector) {
         return vectorBinary({
             ...in,
+            state: aligned.state,
+            left: aligned.left,
+            right: aligned.right,
             target: left_row,
             shift: flags.shift,
             equality: flags.equality
@@ -73,8 +89,8 @@ export default function (in: Input): Output {
             !integer || !unsigned =>
                 "shift requires an integer left operand and unsigned integer shift amount",
             _ => shiftBounds({
-                expressions: in.state.local.expressions,
-                node: in.right,
+                expressions: aligned.state.local.expressions,
+                node: aligned.right,
                 left_type
             })
         }
@@ -82,7 +98,7 @@ export default function (in: Input): Output {
         if (message.is_not_empty) {
             return {
                 state: {
-                    ...in.state,
+                    ...aligned.state,
                     diagnostic: {
                         code: "type_mismatch",
                         message,
@@ -95,12 +111,12 @@ export default function (in: Input): Output {
         }
 
         return finishBinary({
-            state: in.state,
-            table: in.state.local.expressions,
+            state: aligned.state,
+            table: aligned.state.local.expressions,
             type_id: left_type,
             operator: in.operator,
-            left: in.left,
-            right: in.right,
+            left: aligned.left,
+            right: aligned.right,
             span: in.span
         })
     }
@@ -111,13 +127,13 @@ export default function (in: Input): Output {
         if (!coalesce_ok) {
             return {
                 state: {
-                    ...in.state,
+                    ...aligned.state,
                     diagnostic: {
                         code: "type_mismatch",
                         message: mismatchDetail({
                             tables,
-                            nominal_base: in.state.types.nominal_base,
-                            nominal_delta: in.state.types.nominal_delta,
+                            nominal_base: aligned.state.types.nominal_base,
+                            nominal_delta: aligned.state.types.nominal_delta,
                             expected: left_row.first,
                             actual: right_type
                         }),
@@ -132,12 +148,12 @@ export default function (in: Input): Output {
         const coalesce_type = right_type == left_type ? left_type : left_row.first
 
         return finishBinary({
-            state: in.state,
-            table: in.state.local.expressions,
+            state: aligned.state,
+            table: aligned.state.local.expressions,
             type_id: coalesce_type,
             operator: in.operator,
-            left: in.left,
-            right: in.right,
+            left: aligned.left,
+            right: aligned.right,
             span: in.span
         })
     }
@@ -157,13 +173,13 @@ export default function (in: Input): Output {
     if (incompatible) {
         return {
             state: {
-                ...in.state,
+                ...aligned.state,
                 diagnostic: {
                     code: "type_mismatch",
                     message: mismatchDetail({
                         tables,
-                        nominal_base: in.state.types.nominal_base,
-                        nominal_delta: in.state.types.nominal_delta,
+                        nominal_base: aligned.state.types.nominal_base,
+                        nominal_delta: aligned.state.types.nominal_delta,
                         expected: left_type,
                         actual: right_type
                     }),
@@ -182,7 +198,7 @@ export default function (in: Input): Output {
     if (flags.integer_only && !integer_operand) {
         return {
             state: {
-                ...in.state,
+                ...aligned.state,
                 diagnostic: {
                     code: "type_mismatch",
                     message: "operator requires integer operands",
@@ -213,7 +229,7 @@ export default function (in: Input): Output {
     if (condition) {
         return {
             state: {
-                ...in.state,
+                ...aligned.state,
                 diagnostic: {
                     code: "type_mismatch",
                     message: "optional aggregates can only be compared with null",
@@ -235,7 +251,7 @@ export default function (in: Input): Output {
     if (bad_cap_op) {
         return {
             state: {
-                ...in.state,
+                ...aligned.state,
                 diagnostic: {
                     code: "capability",
                     message: "capability handles cannot be compared",
@@ -265,7 +281,7 @@ export default function (in: Input): Output {
     if (unsupported) {
         return {
             state: {
-                ...in.state,
+                ...aligned.state,
                 diagnostic: {
                     code: "type_mismatch",
                     message: "operator is not supported for these operand types",
@@ -283,10 +299,10 @@ export default function (in: Input): Output {
 
     if (widen_need) {
         const widen_type = widen_left ? right_type : left_type
-        const widen_operand = widen_left ? in.left : in.right
+        const widen_operand = widen_left ? aligned.left : aligned.right
 
         const widened = appendUnary({
-            table: in.state.local.expressions,
+            table: aligned.state.local.expressions,
             metadata: {
                 type_id: widen_type,
                 span_start: widen_left ? left_start : right_start,
@@ -297,23 +313,23 @@ export default function (in: Input): Output {
         })
 
         return finishBinary({
-            state: in.state,
+            state: aligned.state,
             table: widened.table,
             type_id,
             operator: in.operator,
-            left: widen_left ? widened.id : in.left,
-            right: widen_right ? widened.id : in.right,
+            left: widen_left ? widened.id : aligned.left,
+            right: widen_right ? widened.id : aligned.right,
             span: in.span
         })
     }
 
     return finishBinary({
-        state: in.state,
-        table: in.state.local.expressions,
+        state: aligned.state,
+        table: aligned.state.local.expressions,
         type_id,
         operator: in.operator,
-        left: in.left,
-        right: in.right,
+        left: aligned.left,
+        right: aligned.right,
         span: in.span
     })
 }

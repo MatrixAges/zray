@@ -1,6 +1,8 @@
 import { max_u32 } from "core/const"
+import appendEmpty from "core/expression_table/append/empty"
 import { scalar_bool, scalar_void } from "core/type_table/const"
 
+import { Operator } from "@frontend/parser/expressions/prepare"
 import { ExprKind } from "@frontend/parser/expressions/state"
 
 import { reference } from "../../collections/building"
@@ -15,6 +17,7 @@ import { errorLiteral, isErrorLiteral, throwExpr } from "./scopes/divergence"
 import sequence from "./sequence/enter"
 import template from "./templates/enter"
 
+import type { Mark } from "@zx_ir/canonical/refinement/facts"
 import type { Work } from "./model"
 
 export type Input = Work
@@ -105,6 +108,7 @@ export default function (in: Input): Output {
                 condition: 0,
                 yes: 0,
                 pending_empty: null,
+                pending_null: false,
                 mark: { nonnull: 0, captures: 0 }
             }).value
         }
@@ -204,17 +208,12 @@ export default function (in: Input): Output {
                 target: 0
             }).value
         },
-        ExprKind.Binary => {
-            ...in,
-            node: node.first,
-            expected: binary_expected,
-            frames.actions: in.frames.actions.push(Action.BinaryLeft).value,
-            frames.binaries: in.frames.binaries.push({
-                node: node_id,
-                left: 0,
-                mark
-            }).value
-        },
+        ExprKind.Binary => enterBinary(
+            in,
+            node_id,
+            binary_expected,
+            mark
+        ),
         ExprKind.Conditional => {
             ...in,
             node: node.first,
@@ -226,6 +225,7 @@ export default function (in: Input): Output {
                 condition: 0,
                 yes: 0,
                 pending_empty: null,
+                pending_null: false,
                 mark
             }).value
         },
@@ -235,5 +235,61 @@ export default function (in: Input): Output {
         ExprKind.Call => call(in),
         ExprKind.Template => template(in),
         _ => matching(in)
+    }
+}
+
+function enterBinary(
+    work: Work,
+    node_id: u64,
+    binary_expected: u32?,
+    mark: Mark
+): Work {
+    const node = work.source.tree.nodes[node_id]
+    const is_eq = node.operator == Operator.Equal || node.operator == Operator.NotEqual
+    const left_node = work.source.tree.nodes[node.first]
+
+    const defer_left_null = (
+        - binary_expected.is_null
+        - and is_eq
+        - and left_node.kind == ExprKind.Null
+    )
+
+    if (defer_left_null) {
+        const left_null = appendEmpty({
+            table: work.state.local.expressions,
+            metadata: {
+                type_id: scalar_void,
+                span_start: left_node.span.start,
+                span_end: left_node.span.end
+            },
+            optional: true
+        })
+
+        return {
+            ...work,
+            state.local.expressions: left_null.table,
+            node: node.second,
+            expected: null,
+            frames.actions: work.frames.actions.push(Action.BinaryRight).value,
+            frames.binaries: work.frames.binaries.push({
+                node: node_id,
+                left: left_null.id,
+                pending_null_left: true,
+                mark
+            }).value
+        }
+    }
+
+    return {
+        ...work,
+        node: node.first,
+        expected: binary_expected,
+        frames.actions: work.frames.actions.push(Action.BinaryLeft).value,
+        frames.binaries: work.frames.binaries.push({
+            node: node_id,
+            left: 0,
+            pending_null_left: false,
+            mark
+        }).value
     }
 }

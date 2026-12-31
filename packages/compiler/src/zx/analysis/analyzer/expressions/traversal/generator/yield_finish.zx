@@ -12,12 +12,15 @@ import { bindInternal, borrow } from "^analyzer/statements/scopes"
 
 import { Phase } from "../model"
 import projectField from "./project_field"
+import { StageKind, TerminalKind } from "./state/model"
 import yieldFwdSyms from "./yield_fwd_syms"
 import yieldTerminal from "./yield_terminal"
 import wrapStage from "./yield_wrap_stage"
 
+import type { Span } from "@frontend/lexer"
 import type { Prepared } from "^analyzer/model"
 import type { Work } from "../model"
+import type { GeneratorFrame } from "./state/model"
 
 export type Input = Work
 
@@ -115,62 +118,29 @@ export default function (in: Input): Output {
         borrows: [borrow(back.state.local.expressions.kinds[ywork.producer_val])]
     })
 
-    const g_done_ref = reference({
-        state: { ...back.state, local.expressions: v0_scoped.table },
-        symbol: gen_sym,
-        span: ywork.span
-    })
-
-    const done_field = projectField({
-        state: g_done_ref.state,
-        target: g_done_ref.value,
-        name: "$done",
-        span: ywork.span
-    })
-
-    const not_done = appendUnary({
-        table: done_field.state.local.expressions,
-        metadata: {
-            type_id: scalar_bool,
-            span_start: ywork.span.start,
-            span_end: ywork.span.end
-        },
-        operator: UnaryOperator.Not,
-        operand: done_field.value
-    })
-
-    const g_skip_ref = reference({
-        state: { ...done_field.state, local.expressions: not_done.table },
-        symbol: gen_sym,
-        span: ywork.span
-    })
-
-    const guarded = appendConditional({
-        table: g_skip_ref.state.local.expressions,
-        metadata: {
-            type_id: gframe.gen_state_type,
-            span_start: ywork.span.start,
-            span_end: ywork.span.end
-        },
-        condition: not_done.id,
-        yes: v0_scoped.id,
-        no: g_skip_ref.value
-    })
-
-    const state_with_cond: Prepared = {
-        ...g_skip_ref.state,
-        local.expressions: guarded.table
+    const next_out = match canStopEarly(gframe) {
+        true => guardNotDone({
+            state: { ...back.state, local.expressions: v0_scoped.table },
+            gen_sym,
+            gen_state_type: gframe.gen_state_type,
+            yes_val: v0_scoped.id,
+            span: ywork.span
+        }),
+        _ => {
+            state: { ...back.state, local.expressions: v0_scoped.table },
+            value: v0_scoped.id
+        }
     }
 
     const bound = bindInternal({
         scopes: in.scopes,
-        local: state_with_cond.local,
+        local: next_out.state.local,
         name: {
-            text: state_with_cond.local.symbols.names[gen_sym],
+            text: next_out.state.local.symbols.names[gen_sym],
             start: ywork.span.start,
             end: ywork.span.end
         },
-        value: guarded.id
+        value: next_out.value
     })
 
     const next_state_sym = match (s_frame.state_symbol == gen_sym) {
@@ -185,9 +155,79 @@ export default function (in: Input): Output {
 
     return {
         ...in,
-        state: { ...state_with_cond, local: bound.local },
+        state: { ...next_out.state, local: bound.local },
         scopes: { ...bound.scopes, frames: updated_frames },
         phase: Phase.ScopeNext,
         frames.yields: in.frames.yields.pop().value
+    }
+}
+
+function canStopEarly(frame: GeneratorFrame): bool {
+    const full_terminal = (
+        - frame.terminal.kind == TerminalKind.Reduce
+        - or frame.terminal.kind == TerminalKind.Collect
+    )
+
+    if (!full_terminal) {
+        return true
+    }
+
+    return frame.stages.some(
+        s => s.kind == StageKind.Take || s.kind == StageKind.TakeWhile
+    )
+}
+
+function guardNotDone(req: {
+    state: Prepared,
+    gen_sym: u32,
+    gen_state_type: u32,
+    yes_val: u32,
+    span: Span
+}): { state: Prepared, value: u32 } {
+    const g_done_ref = reference({
+        state: req.state,
+        symbol: req.gen_sym,
+        span: req.span
+    })
+
+    const done_field = projectField({
+        state: g_done_ref.state,
+        target: g_done_ref.value,
+        name: "$done",
+        span: req.span
+    })
+
+    const not_done = appendUnary({
+        table: done_field.state.local.expressions,
+        metadata: {
+            type_id: scalar_bool,
+            span_start: req.span.start,
+            span_end: req.span.end
+        },
+        operator: UnaryOperator.Not,
+        operand: done_field.value
+    })
+
+    const g_skip_ref = reference({
+        state: { ...done_field.state, local.expressions: not_done.table },
+        symbol: req.gen_sym,
+        span: req.span
+    })
+
+    const guarded = appendConditional({
+        table: g_skip_ref.state.local.expressions,
+        metadata: {
+            type_id: req.gen_state_type,
+            span_start: req.span.start,
+            span_end: req.span.end
+        },
+        condition: not_done.id,
+        yes: req.yes_val,
+        no: g_skip_ref.value
+    })
+
+    return {
+        state: { ...g_skip_ref.state, local.expressions: guarded.table },
+        value: guarded.id
     }
 }

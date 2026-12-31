@@ -668,3 +668,83 @@ test "style: DX-91 strips redundant inner parentheses around if and else-if cond
 
     try expectFormatted(source, "if_condition_list.zx", expected);
 }
+
+test "style: DX-93 strips redundant double parentheses around loop while, binding, and return condition lists while preserving call args" {
+    const source =
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\export type Output = bool
+        \\export default function (in: Input): Output {
+        \\    const r = check((
+        \\        - in.a
+        \\        - and in.b
+        \\    ))
+        \\
+        \\    const ok = ((
+        \\        - in.a
+        \\        - and in.b
+        \\    ))
+        \\
+        \\    const total = loop({ i: 0 }, {
+        \\        while: s => ((
+        \\            - s.i < 2
+        \\            - and ok
+        \\        )),
+        \\        next: s => {
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.i
+        \\    })
+        \\
+        \\    return ((
+        \\        - r.is_positive
+        \\        - or total.is_positive
+        \\    ))
+        \\}
+        \\
+        \\function check(flag: bool): u64 {
+        \\    return flag ? 1 : 0
+        \\}
+        \\
+    ;
+
+    const expected =
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const r = check((
+        \\        - in.a
+        \\        - and in.b
+        \\    ))
+        \\
+        \\    const ok = (
+        \\        - in.a
+        \\        - and in.b
+        \\    )
+        \\
+        \\    const total = loop({ i: 0 }, {
+        \\        while: s => (
+        \\            - s.i < 2
+        \\            - and ok
+        \\        ),
+        \\        next: s => {
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.i
+        \\    })
+        \\
+        \\    return (
+        \\        - r.is_positive
+        \\        - or total.is_positive
+        \\    )
+        \\}
+        \\
+        \\function check(flag: bool): u64 {
+        \\    return flag ? 1 : 0
+        \\}
+        \\
+    ;
+
+    try expectFormatted(source, "condition_list_double_parens.zx", expected);
+}

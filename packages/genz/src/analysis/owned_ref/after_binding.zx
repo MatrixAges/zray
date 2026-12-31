@@ -8,6 +8,7 @@ import contains from "./contains"
 import emitDispose from "./emit_dispose"
 
 import type { EmitState } from "@lower_state/emit"
+import type { DeferMode } from "./model"
 
 export type Input = {
     emit: EmitState,
@@ -53,13 +54,18 @@ export default function (in: Input): Output {
     const val_id = identifier({ state: ctx0, name: in.name })
     const emit_with_id = publishContext({ emit: after_guard.emit, context: val_id.state })
 
+    const defer_mode: DeferMode? = match {
+        in.symbol.is_null => null,
+        _ => ({ on_error_only: false, guard_name })
+    }
+
     const disposed = emitDispose({
         emit: emit_with_id,
         env: { types: emit_with_id.cache.types, natives: plan.natives },
         type_id: in.type_id,
         value_expr: val_id.id,
         allocator_name: "allocator".bytes,
-        defer_mode: { on_error_only: false, guard_name }
+        defer_mode
     })
 
     const next_emit: EmitState = match {
