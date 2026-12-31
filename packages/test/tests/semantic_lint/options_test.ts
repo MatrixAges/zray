@@ -586,3 +586,191 @@ export default function iterPairs<K, V>(box: PairBox<K, V>): Seq<[K, V]> {
         fixture.cleanup()
     }
 })
+
+test('semantic lint / GS-4 hint[tuple-input-unpack] guides internal <=3-tuple unpack and exempts contracts', () => {
+    const fixture = createFixture({
+        'pkg.yaml': `name: gs4_demo
+version: 1.0.0
+
+exports:
+    .: ./main.zx
+    ./public_pair: ./public_pair.zx
+`,
+        'main.zx': `import addPair from "./add_pair"
+import extTyped from "./ext_typed"
+import helperUsesInput from "./helper_uses_input"
+import keepsIn from "./keeps_in"
+import objInput from "./obj_input"
+import publicPair from "./public_pair"
+import quadTuple from "./quad_tuple"
+
+import type { Input as ExtInput } from "./ext_typed"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const extra: ExtInput = [in, 1]
+    const a = addPair([in, 2]) + publicPair([in, 3]) + extTyped(extra)
+
+    const q = quadTuple([
+        in,
+        1,
+        2,
+        3
+    ])
+
+    const b = q + objInput({ a: in, b: 1 })
+    const c = keepsIn([in, 4]) + helperUsesInput([in, 5])
+
+    return a + b + c
+}
+`,
+        'add_pair.zx': `export type Input = [u64, u64]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [a, b] = in
+
+    return a + b
+}
+`,
+        'public_pair.zx': `export type Input = [u64, u64]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [a, b] = in
+
+    return a + b
+}
+`,
+        'ext_typed.zx': `export type Input = [u64, u64]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [a, b] = in
+
+    return a + b
+}
+`,
+        'quad_tuple.zx': `export type Input = [
+    u64,
+    u64,
+    u64,
+    u64
+]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [
+        a,
+        b,
+        c,
+        d
+    ] = in
+
+    return a + b + c + d
+}
+`,
+        'obj_input.zx': `export type Input = { a: u64, b: u64 }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const { a, b } = in
+
+    return a + b
+}
+`,
+        'keeps_in.zx': `export type Input = [u64, u64]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [a, b] = in
+
+    return a + b + in.first
+}
+`,
+        'helper_uses_input.zx': `export type Input = [u64, u64]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [a, b] = in
+
+    return helper([a, b])
+}
+
+function helper(x: Input): u64 {
+    return x.first + x.second
+}
+`,
+        'pkg_rx/pkg.yaml': `name: gs4_rx_demo
+version: 1.0.0
+entry: main.rx
+`,
+        'pkg_rx/main.rx': `<Module>
+    <Type from="rx_typed" as="T" />
+
+    <Args in={u64} out={u64} />
+
+    <Call fn="./rx_called" in={[$in, 1]} />
+
+    <Return value={$ctx.rx_called} />
+</Module>
+`,
+        'pkg_rx/rx_typed.zx': `export type Input = [u64, u64]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [a, b] = in
+
+    return a + b
+}
+`,
+        'pkg_rx/rx_called.zx': `export type Input = [u64, u64]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [a, b] = in
+
+    return a + b
+}
+`
+    })
+
+    try {
+        const result = fixture.run(['lint', '--semantic', 'pkg.yaml'])
+        assert.equal(result.status, 0, result.stderr)
+        assert.match(result.stderr, /hint\[tuple-input-unpack\]:.*add_pair\.zx:1:/)
+
+        for (const exempt of [
+            'public_pair.zx',
+            'ext_typed.zx',
+            'quad_tuple.zx',
+            'obj_input.zx',
+            'keeps_in.zx',
+            'helper_uses_input.zx'
+        ]) {
+            assert.doesNotMatch(
+                result.stderr,
+                new RegExp(`hint\\[tuple-input-unpack\\]:.*${exempt.replace('.', '\\.')}`),
+                result.stderr
+            )
+        }
+
+        const rxResult = fixture.run(['lint', '--semantic', 'pkg_rx/pkg.yaml'])
+        assert.equal(rxResult.status, 0, rxResult.stderr)
+        assert.doesNotMatch(rxResult.stderr, /hint\[tuple-input-unpack\]:/, rxResult.stderr)
+    } finally {
+        fixture.cleanup()
+    }
+})

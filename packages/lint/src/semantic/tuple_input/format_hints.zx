@@ -1,0 +1,130 @@
+import path from "std:path"
+import strings from "std:string"
+
+import type { Candidate, FinalizeRequest } from "./model"
+
+export default function formatHints(in: FinalizeRequest): string {
+    const has_any = in.summaries.some(item => item.candidate.is_not_null)
+
+    if (!has_any) {
+        return ""
+    }
+
+    const empty_set: Set<string> = Set.empty()
+    const slash_root = strings.replaceAll(in.root, "\\", "/")
+    const initial_paths = addPublicPaths(empty_set, slash_root, in.public_paths)
+    const empty_candidates: Candidate[] = []
+
+    const merged = loop({
+        i: 0,
+        paths: initial_paths,
+        stems: empty_set,
+        candidates: empty_candidates
+    }, {
+        while: s => s.i < in.summaries.length,
+        next: s => {
+            const item = in.summaries[s.i]
+
+            s.paths = addAll(s.paths, item.paths)
+            s.stems = addAll(s.stems, item.stems)
+
+            const cand = item.candidate
+
+            if (cand.is_not_null) {
+                s.candidates = s.candidates.push(cand).value
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const empty_lines: string[] = []
+
+    const lines = loop({ i: 0, out: empty_lines }, {
+        while: s => s.i < merged.candidates.length,
+        next: s => {
+            const c = merged.candidates[s.i]
+            const path_hit = (
+                - merged.paths.has(c.norm_path)
+                - or merged.paths.has(c.abs_path)
+                - or merged.paths.has(c.path)
+            )
+            const exempt = path_hit || merged.stems.has(c.base)
+
+            if (!exempt) {
+                const msg =
+                    "internal Input tuple of <= 3 elements is only unpacked on the first line; prefer a named function with direct parameters"
+                const line =
+                    `hint[tuple-input-unpack]: ${c.path}:${c.line}:${c.column}: ${msg}\n`
+
+                s.out = s.out.push(line).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    if (lines.is_empty) {
+        return ""
+    }
+
+    return strings.join("", lines)
+}
+
+function addPublicPaths(
+    initial: Set<string>,
+    slash_root: string,
+    public_paths: string[]
+): Set<string> {
+    return loop({ i: 0, out: initial }, {
+        while: s => s.i < public_paths.length,
+        next: s => {
+            const raw = strings.replaceAll(public_paths[s.i], "\\", "/")
+
+            if (raw.is_not_empty) {
+                const norm = strings.replaceAll(path.normalize(raw), "\\", "/")
+                s.out = addWithVariants(s.out, norm)
+
+                if (!path.isAbsolute(raw) && slash_root.is_not_empty) {
+                    const joined = strings.replaceAll(
+                        path.join([slash_root, raw]),
+                        "\\",
+                        "/"
+                    )
+                    s.out = addWithVariants(s.out, joined)
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function addWithVariants(set: Set<string>, norm: string): Set<string> {
+    if (norm.is_empty || norm == ".") {
+        return set
+    }
+
+    const with_base = set.add(norm).value
+    const has_ext = strings.endsWith(norm, ".zx") || strings.endsWith(norm, ".rx")
+
+    if (has_ext) {
+        return with_base
+    }
+
+    return with_base.add(`${norm}.zx`).value.add(`${norm}/index.zx`).value
+}
+
+function addAll(initial: Set<string>, items: string[]): Set<string> {
+    return loop({ i: 0, out: initial }, {
+        while: s => s.i < items.length,
+        next: s => {
+            s.out = s.out.add(items[s.i]).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

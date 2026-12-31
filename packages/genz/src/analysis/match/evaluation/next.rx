@@ -10,6 +10,22 @@
     <If on={$ctx.literal.cursor.index < $ctx.literal.cursor.operations.length}>
         <Call fn="operand" in={$ctx.literal.cursor} />
 
+        <If
+            on={(
+                - $ctx.operand.pre_resolved_left.is_not_null
+                - and $ctx.operand.right.is_null
+            )}
+        >
+            <Call
+                fn="advance"
+                in={[$ctx.literal.cursor, $ctx.operand.pre_resolved_left]}
+            />
+
+            <Return
+                value={{ emit: $ctx.literal.emit, cursor: $ctx.advance }}
+            />
+        </If>
+
         <Return
             value={{
                 emit: $ctx.literal.emit,

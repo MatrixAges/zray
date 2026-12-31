@@ -11,6 +11,7 @@ const generator_source_op = zx.facade.Operation(@import("lint_cli_facade"), "Lin
 const redundant_widen_op = zx.facade.Operation(@import("lint_cli_facade"), "LintRedundantWiden", "lint_redundant_widen");
 const barrel_op = zx.facade.Operation(@import("lint_cli_facade"), "LintBarrel", "lint_barrel");
 const policy_op = zx.facade.Operation(@import("lint_cli_facade"), "LintPolicy", "lint_policy");
+const tuple_input_op = zx.facade.Operation(@import("lint_cli_facade"), "LintTupleInput", "lint_tuple_input");
 const BorrowedRequest = generated.ValueInput;
 const Header = zx.syntax.header;
 pub const formatting_required = "import order, blank lines or indentation require formatting";
@@ -281,6 +282,56 @@ fn collectGeneratorCandidatesWithMode(allocator: std.mem.Allocator, source: []co
     };
 
     return dupeWarnings(allocator, res.items);
+}
+
+fn dupeStrSlice(allocator: std.mem.Allocator, list: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
+    if (list.len == 0) return &.{};
+
+    const out = try allocator.alloc([]const u8, list.len);
+
+    for (list, out) |s, *d| d.* = try allocator.dupe(u8, s);
+
+    return out;
+}
+
+pub fn collectTupleInputHints(allocator: std.mem.Allocator, root: []const u8, standalone: bool, public_paths: []const []const u8, files: anytype) std.mem.Allocator.Error![]const u8 {
+    if (standalone or files.len <= 1) return "";
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    var step_arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer step_arena.deinit();
+
+    const out_alloc = arena.allocator();
+    const Summary = std.meta.Elem(@FieldType(std.meta.Child(@FieldType(tuple_input_op.ValueInput, "finalize")), "summaries"));
+    const summaries = try out_alloc.alloc(Summary, files.len);
+
+    for (files, summaries) |file, *slot| {
+        _ = step_arena.reset(.retain_capacity);
+
+        const extracted = tuple_input_op.executeCanonical(step_arena.allocator(), .{ .extract = .{ .root = root, .path = file.path, .source = file.source }, .finalize = null }) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        const sum = extracted.summary.?;
+
+        slot.* = .{
+            .paths = try dupeStrSlice(out_alloc, sum.paths),
+            .stems = try dupeStrSlice(out_alloc, sum.stems),
+            .candidate = if (sum.candidate) |c| .{ .path = file.path, .norm_path = try out_alloc.dupe(u8, c.norm_path), .abs_path = try out_alloc.dupe(u8, c.abs_path), .base = try out_alloc.dupe(u8, c.base), .line = c.line, .column = c.column } else null,
+        };
+    }
+
+    const res = tuple_input_op.executeCanonical(out_alloc, .{ .extract = null, .finalize = .{ .root = root, .public_paths = public_paths, .summaries = summaries } }) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    return allocator.dupe(u8, res.output);
 }
 
 fn collectShortcutsView(allocator: std.mem.Allocator, source: []const u8, view: anytype, contracts: anytype, body: anytype) std.mem.Allocator.Error![]ShortcutWarning {

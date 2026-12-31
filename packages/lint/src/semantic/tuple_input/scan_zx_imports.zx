@@ -1,0 +1,81 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import path from "std:path"
+
+import targetMarks from "./target_marks"
+
+import type { Program } from "@/syntax"
+import type { CurrentFile, Marks } from "./model"
+
+export type Input = { root: string, file: CurrentFile, header: Program }
+
+export type Output = Marks
+
+export default function (in: Input): Output {
+    const { root, file, header } = in
+
+    const source = file.source
+    const raw_dir = path.dirname(file.norm_path)
+    const base_dir = raw_dir == "." ? "" : raw_dir
+    const empty: string[] = []
+
+    return loop({ row: 0, paths: empty, stems: empty }, {
+        while: s => s.row < header.imports.length,
+        next: s => {
+            const imp = header.imports[s.row]
+            const { start, end } = imp.path
+
+            if (end > start + 2) {
+                const touches_input = hasInputImport(
+                    source,
+                    header,
+                    imp.first,
+                    imp.count
+                )
+
+                const exempt = imp.wildcard || imp.exported || touches_input
+
+                if (exempt) {
+                    const [_, spec_opt] = try encoding.decodeUtf8(
+                        source.slice(start + 1, end - 1)
+                    )
+                    const marks = targetMarks({
+                        root,
+                        base_dir,
+                        spec: spec_opt.or_empty,
+                        strip_member: false
+                    })
+
+                    if (marks.paths.is_not_empty) {
+                        s.paths = s.paths.concat(marks.paths).value
+                    }
+
+                    if (marks.stems.is_not_empty) {
+                        s.stems = s.stems.concat(marks.stems).value
+                    }
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.pick("paths", "stems")
+    })
+}
+
+function hasInputImport(
+    source: u8[],
+    header: Program,
+    first: u64,
+    count: u64
+): bool {
+    const end = first + count
+
+    if (first > header.import_sources.length || end > header.import_sources.length) {
+        return false
+    }
+
+    return header.import_sources.slice(first, end).some(
+        sp =>
+            bytes.equals(source.slice(sp.start, sp.end), "Input")
+    )
+}

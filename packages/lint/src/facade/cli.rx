@@ -115,6 +115,19 @@
             </If>
         </Case>
 
+        <Case value={Facade.Op.LintTupleInput}>
+            <If on={$in.lint_tuple_input.is_not_null}>
+                <Call
+                    module="../semantic/tuple_input/entry"
+                    in={$in.lint_tuple_input}
+                />
+
+                <Return
+                    value={{ lint_tuple_input: $ctx.entry }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Op.FormatConfigJson}>
             <If on={$in.format_config_json.is_not_null}>
                 <Call

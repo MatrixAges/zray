@@ -14,10 +14,9 @@ export default function (in: Input): Output {
         return in
     }
 
-    const init_table: Interner<{ path: string, has_via: bool, via: u8[] }> =
+    const init_table: Interner<{ path: string, via?: u8[] }> =
         emptyInterner()
 
-    const empty_via: u8[] = []
     const counts: u64[] = []
     const groups: u64[] = []
     const sentinel = in.length
@@ -40,7 +39,7 @@ export default function (in: Input): Output {
             } else {
                 const via = alias.via
                 const prev_len = state.table.items.length
-                const key = { path, has_via: via.is_not_null, via: via ?? empty_via }
+                const key = { path, via }
                 const gid: u64 = intern(mut state.table, key)
 
                 if (gid < prev_len) {
@@ -83,7 +82,7 @@ export default function (in: Input): Output {
                 state.preamble = state.preamble.push({
                     name: shard_name,
                     path: key.path,
-                    via: key.has_via ? key.via : null,
+                    via: key.via,
                     member: null,
                     exported: false
                 }).value

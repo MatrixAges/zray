@@ -21,9 +21,13 @@ import type {
     Input as LintSemanticShortcutsInput
 } from "../semantic/shortcut/model"
 import type {
+    Input as LintTupleInput,
+    Output as LintTupleOutput
+} from "../semantic/tuple_input/model"
+import type {
     Input as LintRedundantWidenInput
 } from "../semantic/widen/model"
-import type { SourceRequest as LintSourceOnlyInput } from "../syntax/input"
+import type { SourceRequest as LintSourceOnlyInput } from "../syntax"
 import type { ShortcutIssue } from "../syntax/style/shortcut/model"
 
 export enum Op {
@@ -36,6 +40,7 @@ export enum Op {
     LintRedundantWiden,
     LintBarrel,
     LintPolicy,
+    LintTupleInput,
     FormatConfigJson,
 }
 
@@ -50,6 +55,7 @@ export type Request = {
     lint_redundant_widen?: LintRedundantWidenInput,
     lint_barrel?: LintBarrelInput,
     lint_policy?: LintPolicyInput,
+    lint_tuple_input?: LintTupleInput,
     format_config_json?: FormatConfigJsonInput,
 }
 
@@ -63,5 +69,6 @@ export type Response = {
     lint_redundant_widen?: { items: ShortcutIssue[] },
     lint_barrel?: { items: ShortcutIssue[] },
     lint_policy?: LintPolicyOutput,
+    lint_tuple_input?: LintTupleOutput,
     format_config_json?: FormatConfigJsonOutput,
 }

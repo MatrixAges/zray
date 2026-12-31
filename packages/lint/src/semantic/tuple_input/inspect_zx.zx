@@ -1,0 +1,312 @@
+import bytes from "std:bytes"
+
+import { locate } from "@/comments"
+import { ExprKind, PatternKind, StatementKind, TypeKind } from "@/syntax"
+
+import type { Span } from "@/source"
+import type { Program } from "@/syntax"
+import type { Candidate, CurrentFile } from "./model"
+
+export type Input = { file: CurrentFile, header: Program }
+
+export type Output = Candidate?
+
+export default function (in: Input): Output {
+    const { file, header } = in
+
+    const body = header.body
+
+    const skip_header = (
+        - !file.check_candidate
+        - or header.diagnostic.is_not_null
+        - or body.is_null
+    )
+
+    if (skip_header) {
+        return null
+    }
+
+    const has_context = (
+        - header.context_name.is_not_null
+        - or header.context_pattern.is_not_null
+    )
+
+    if (has_context || header.default_type_param_count.is_not_zero) {
+        return null
+    }
+
+    const source = file.source
+    const decl = findTupleInput(source, header)
+
+    if (decl.is_null) {
+        return null
+    }
+
+    const param = findParam(source, header)
+
+    if (param.is_null) {
+        return null
+    }
+
+    const param_bytes = param.name
+
+    if (param_bytes.is_empty || hasOtherInputTypeRef(source, header, param.type_node)) {
+        return null
+    }
+
+    const rhs_idx = firstStmtFlatUnpackRhs(
+        source,
+        header,
+        body,
+        param_bytes,
+        decl.arity
+    )
+
+    if (rhs_idx.is_null) {
+        return null
+    }
+
+    const block = header.blocks.blocks[body]
+
+    if (hasOtherParamExprRef(
+        source,
+        header,
+        block.span,
+        rhs_idx,
+        param_bytes
+    )) {
+        return null
+    }
+
+    const offset = decl.name.start <= source.length ? decl.name.start : source.length
+    const pos = locate({ source: source.slice(0, offset), offset })
+
+    return {
+        path: file.path,
+        norm_path: file.norm_path,
+        abs_path: file.abs_path,
+        base: file.base,
+        line: pos.line,
+        column: pos.column
+    }
+}
+
+function findTupleInput(source: u8[], header: Program): { name: Span, arity: u64 }? {
+    const none_row: u64? = null
+
+    const scanned = loop({ i: 0, blocked: false, input_row: none_row }, {
+        while: s => !s.blocked && s.i < header.declarations.length,
+        next: s => {
+            const d = header.declarations[s.i]
+            const nm = sliceSpan(source, d.name)
+            const special = d.c_extern || d.capability || d.hook
+
+            if (special || bytes.equals(nm, "Context")) {
+                s.blocked = true
+            } else if (bytes.equals(nm, "Input")) {
+                s.input_row = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    const row = scanned.input_row
+
+    if (scanned.blocked || row.is_null) {
+        return null
+    }
+
+    const decl = header.declarations[row]
+
+    if (decl.enumeration || decl.type_param_count.is_not_zero) {
+        return null
+    }
+
+    if (decl.value >= header.types.nodes.length) {
+        return null
+    }
+
+    const ty = header.types.nodes[decl.value]
+    const arity_ok = ty.count >= 1 && ty.count <= 3
+
+    if (ty.kind != TypeKind.Tuple || !arity_ok) {
+        return null
+    }
+
+    return { name: decl.name, arity: ty.count }
+}
+
+function findParam(source: u8[], header: Program): { name: u8[], type_node?: u64 }? {
+    const none_node: u64? = null
+    const classic = header.function_name.is_null && header.default_parameters.is_empty
+
+    if (classic) {
+        return { name: "in".bytes, type_node: none_node }
+    }
+
+    if (header.default_parameters.is_single) {
+        const param = header.default_parameters[0]
+
+        if (param.is_mut || param.value >= header.types.nodes.length) {
+            return null
+        }
+
+        const ty = header.types.nodes[param.value]
+
+        const is_input = (
+            - ty.kind == TypeKind.Named
+            - and bytes.equals(sliceSpan(source, ty.name), "Input")
+        )
+
+        if (is_input) {
+            return { name: sliceSpan(source, param.name), type_node: param.value }
+        }
+    }
+
+    return null
+}
+
+function hasOtherInputTypeRef(source: u8[], header: Program, allowed_node: u64?): bool {
+    return loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < header.types.nodes.length,
+        next: s => {
+            const skip = allowed_node.is_not_null && s.i == allowed_node
+
+            if (!skip) {
+                const ty = header.types.nodes[s.i]
+                const is_input = (
+                    - ty.kind == TypeKind.Named
+                    - and bytes.equals(sliceSpan(source, ty.name), "Input")
+                )
+
+                if (is_input) {
+                    s.found = true
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function hasOtherParamExprRef(
+    source: u8[],
+    header: Program,
+    block_span: Span,
+    stmt0_rhs_idx: u64,
+    param_bytes: u8[]
+): bool {
+    return loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < header.expressions.nodes.length,
+        next: s => {
+            if (s.i != stmt0_rhs_idx) {
+                const node = header.expressions.nodes[s.i]
+                const inside = (
+                    - node.span.start >= block_span.start
+                    - and node.span.end <= block_span.end
+                )
+                const same_ident = (
+                    - inside
+                    - and node.kind == ExprKind.Identifier
+                    - and bytes.equals(sliceSpan(source, node.span), param_bytes)
+                )
+
+                if (same_ident) {
+                    s.found = true
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function firstStmtFlatUnpackRhs(
+    source: u8[],
+    header: Program,
+    body: u64,
+    param_bytes: u8[],
+    arity: u64
+): u64? {
+    const blocks = header.blocks
+
+    if (body >= blocks.blocks.length) {
+        return null
+    }
+
+    const block = blocks.blocks[body]
+
+    if (block.count < 2 || block.head >= blocks.extra_data.length) {
+        return null
+    }
+
+    const stmt_idx = blocks.extra_data[block.head]
+
+    if (stmt_idx >= blocks.statements.length) {
+        return null
+    }
+
+    const stmt0 = blocks.statements[stmt_idx]
+
+    if (stmt0.kind != StatementKind.Destructure) {
+        return null
+    }
+
+    if (stmt0.first >= header.expressions.nodes.length) {
+        return null
+    }
+
+    const rhs = header.expressions.nodes[stmt0.first]
+
+    const rhs_match = (
+        - rhs.kind == ExprKind.Identifier
+        - and bytes.equals(sliceSpan(source, rhs.span), param_bytes)
+    )
+
+    if (!rhs_match) {
+        return null
+    }
+
+    if (stmt0.span.start > rhs.span.start || rhs.span.start > source.length) {
+        return null
+    }
+
+    const lhs = source.slice(stmt0.span.start, rhs.span.start)
+
+    const brackets = (
+        - bytes.indexOfScalar(lhs, 0, '[').is_not_null
+        - and bytes.indexOfScalar(lhs, 0, ']').is_not_null
+        - and bytes.indexOfScalar(lhs, 0, '{').is_null
+    )
+
+    if (!brackets) {
+        return null
+    }
+
+    if (stmt0.second.is_not_zero) {
+        const pat_idx = stmt0.second - 1
+
+        if (pat_idx >= blocks.names.length) {
+            return null
+        }
+
+        const pat = blocks.names[pat_idx]
+        const seq_ok = pat.kind == PatternKind.Sequence && pat.count == arity
+
+        return seq_ok ? stmt0.first : null
+    }
+
+    return stmt0.count == arity ? stmt0.first : null
+}
+
+function sliceSpan(source: u8[], span: Span): u8[] {
+    if (span.start > span.end || span.end > source.length) {
+        return ""
+    }
+
+    return source.slice(span.start, span.end)
+}

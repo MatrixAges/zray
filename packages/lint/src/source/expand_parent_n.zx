@@ -1,0 +1,78 @@
+import encoding from "std:encoding"
+
+export default function expandParentN(base_dir: string, spec: string): string? {
+    const b = spec.bytes
+    const not_dots = b.length < 4 || b[0] != '.'
+
+    if (not_dots || b[1] != '.') {
+        return null
+    }
+
+    const scanned = loop({
+        pos: 2,
+        value: 0,
+        ok: true,
+        done: false
+    }, {
+        while: s => !s.done && s.ok && s.pos < b.length,
+        next: s => {
+            const ch = b[s.pos]
+
+            if (ch == '/') {
+                s.done = true
+            } else if (ch >= '0' && ch <= '9') {
+                s.value = s.value * 10 + (ch - '0')
+
+                if (s.value > 64) {
+                    s.ok = false
+                }
+
+                s.pos += 1
+            } else {
+                s.ok = false
+            }
+        },
+        return: s => s
+    })
+
+    const valid = (
+        - scanned.done
+        - and scanned.ok
+        - and scanned.pos > 2
+    )
+
+    if (!valid || scanned.value.is_zero) {
+        return null
+    }
+
+    const rest_start = scanned.pos + 1
+
+    if (rest_start >= b.length) {
+        return null
+    }
+
+    const [_, rest_opt] = try encoding.decodeUtf8(b.slice(rest_start, b.length))
+
+    const rest = rest_opt.or_empty
+
+    if (rest.is_empty) {
+        return null
+    }
+
+    const up = loop({ rem: scanned.value, acc: base_dir }, {
+        while: s => s.rem.is_not_zero,
+        next: s => {
+            s.acc = match {
+                s.acc.is_empty => "..",
+                _ => `${s.acc}/..`
+            }
+            s.rem -= 1
+        },
+        return: s => s.acc
+    })
+
+    return match {
+        up.is_empty => rest,
+        _ => `${up}/${rest}`
+    }
+}

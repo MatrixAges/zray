@@ -62,6 +62,8 @@ export default function (in: Input): Output {
                     state.valid = true
                 } else if (entry.kind == Kind.TypeParam) {
                     state.valid = in.allow_type_param.or_false
+                } else if (entry.kind == Kind.Optional) {
+                    state.stack = state.stack.push(entry.first).value
                 } else if (entry.kind == Kind.Tuple || entry.kind == Kind.Object) {
                     const tbl =
                         entry.delta ? in.tables.delta : in.tables.base

@@ -1130,3 +1130,230 @@ test "S4-B1: multi-module project passes Map<string, u64> and Set<u64> across mo
         },
     }
 }
+
+test "DX-131: optional keys T? and structs with optional fields in Map and Set" {
+    const allocator = std.testing.allocator;
+
+    const zx_src =
+        \\export type ImportKey = { path: string, via?: u8[] }
+        \\
+        \\export type Input = { base: u64 }
+        \\
+        \\export type Output = {
+        \\    u32_map_size: u64,
+        \\    u32_map_null: u64?,
+        \\    u32_map_zero: u64?,
+        \\    u32_map_42: u64?,
+        \\    u32_map_del_null: u64?,
+        \\    u32_map_has_null_after_del: bool,
+        \\    u32_map_has_zero_after_del: bool,
+        \\    u32_set_size: u64,
+        \\    u32_set_has_null: bool,
+        \\    u32_set_has_zero: bool,
+        \\    u32_set_has_42: bool,
+        \\    str_map_size: u64,
+        \\    str_map_keys_len: u64,
+        \\    str_map_vals_len: u64,
+        \\    str_map_null: u64?,
+        \\    str_map_empty: u64?,
+        \\    str_map_abc: u64?,
+        \\    str_map_long: u64?,
+        \\    bytes_set_size: u64,
+        \\    bytes_set_vals_len: u64,
+        \\    bytes_set_has_null: bool,
+        \\    bytes_set_has_empty: bool,
+        \\    bytes_set_has_abc: bool,
+        \\    bytes_set_has_long: bool,
+        \\    struct_map_size: u64,
+        \\    struct_map_keys_len: u64,
+        \\    struct_map_vals_len: u64,
+        \\    struct_null_via: u64?,
+        \\    struct_empty_via: u64?,
+        \\    struct_alias_via: u64?
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const u_null: u32? = null
+        \\    const u_zero: u32? = 0
+        \\    const u_42: u32? = 42
+        \\    const u32_m0: Map<u32?, u64> = Map.empty()
+        \\    const u32_m1 = u32_m0.set(u_null, in.base + 1).value
+        \\    const u32_m2 = u32_m1.set(u_zero, in.base + 2).value
+        \\    const u32_m3 = u32_m2.set(u_42, in.base + 3).value
+        \\    const u32_map_size = u32_m3.size
+        \\    const u32_map_null = u32_m3.get(u_null)
+        \\    const u32_map_zero = u32_m3.get(u_zero)
+        \\    const u32_map_42 = u32_m3.get(u_42)
+        \\    const u32_del = u32_m3.delete(u_null)
+        \\    const u32_s0: Set<u32?> = Set.empty()
+        \\    const u32_s1 = u32_s0.add(u_null).value.add(u_zero).value.add(u_42).value
+        \\    const u32_s2 = u32_s1.delete(u_zero).value
+        \\
+        \\    const s_null: string? = null
+        \\    const s_empty: string? = ""
+        \\    const s_abc: string? = "abc"
+        \\    const s_long: string? = "longer_than_twelve_bytes_umbra"
+        \\    const str_m0: Map<string?, u64> = Map.empty()
+        \\    const str_m1 = str_m0.set(s_null, in.base + 10).value
+        \\    const str_m2 = str_m1.set(s_empty, in.base + 20).value
+        \\    const str_m3 = str_m2.set(s_abc, in.base + 30).value
+        \\    const str_m4 = str_m3.set(s_long, in.base + 40).value
+        \\
+        \\    const b_null: u8[]? = null
+        \\    const b_empty: u8[]? = "".bytes
+        \\    const b_abc: u8[]? = "abc".bytes
+        \\    const b_long: u8[]? = "longer_than_twelve_bytes_umbra".bytes
+        \\    const bs0: Set<u8[]?> = Set.empty()
+        \\    const bs1 = bs0.add(b_null).value.add(b_empty).value
+        \\    const bs2 = bs1.add(b_abc).value.add(b_long).value
+        \\
+        \\    const ik_null: ImportKey = { path: "mod", via: null }
+        \\    const ik_empty: ImportKey = { path: "mod", via: "".bytes }
+        \\    const ik_alias: ImportKey = { path: "mod", via: " alias".bytes }
+        \\    const sm0: Map<ImportKey, u64> = Map.empty()
+        \\    const sm1 = sm0.set(ik_null, in.base + 100).value
+        \\    const sm2 = sm1.set(ik_empty, in.base + 200).value
+        \\    const sm3 = sm2.set(ik_alias, in.base + 300).value
+        \\
+        \\    return {
+        \\        u32_map_size,
+        \\        u32_map_null,
+        \\        u32_map_zero,
+        \\        u32_map_42,
+        \\        u32_map_del_null: u32_del.part,
+        \\        u32_map_has_null_after_del: u32_del.value.has(u_null),
+        \\        u32_map_has_zero_after_del: u32_del.value.has(u_zero),
+        \\        u32_set_size: u32_s2.size,
+        \\        u32_set_has_null: u32_s2.has(u_null),
+        \\        u32_set_has_zero: u32_s2.has(u_zero),
+        \\        u32_set_has_42: u32_s2.has(u_42),
+        \\        str_map_size: str_m4.size,
+        \\        str_map_keys_len: str_m4.keys.length,
+        \\        str_map_vals_len: str_m4.values.length,
+        \\        str_map_null: str_m4.get(s_null),
+        \\        str_map_empty: str_m4.get(s_empty),
+        \\        str_map_abc: str_m4.get(s_abc),
+        \\        str_map_long: str_m4.get(s_long),
+        \\        bytes_set_size: bs2.size,
+        \\        bytes_set_vals_len: bs2.values.length,
+        \\        bytes_set_has_null: bs2.has(b_null),
+        \\        bytes_set_has_empty: bs2.has(b_empty),
+        \\        bytes_set_has_abc: bs2.has(b_abc),
+        \\        bytes_set_has_long: bs2.has(b_long),
+        \\        struct_map_size: sm3.size,
+        \\        struct_map_keys_len: sm3.keys.length,
+        \\        struct_map_vals_len: sm3.values.length,
+        \\        struct_null_via: sm3.get(ik_null),
+        \\        struct_empty_via: sm3.get(ik_empty),
+        \\        struct_alias_via: sm3.get(ik_alias)
+        \\    }
+        \\}
+    ;
+
+    const code = try compileZx(allocator, zx_src);
+
+    defer allocator.free(code);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "optional keys distinguish null from zero and empty" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), .{ .base = 10 });
+        \\    try std.testing.expectEqual(@as(u64, 3), out.u32_map_size);
+        \\    try std.testing.expectEqual(@as(?u64, 11), out.u32_map_null);
+        \\    try std.testing.expectEqual(@as(?u64, 12), out.u32_map_zero);
+        \\    try std.testing.expectEqual(@as(?u64, 13), out.u32_map_42);
+        \\    try std.testing.expectEqual(@as(?u64, 11), out.u32_map_del_null);
+        \\    try std.testing.expect(!out.u32_map_has_null_after_del);
+        \\    try std.testing.expect(out.u32_map_has_zero_after_del);
+        \\    try std.testing.expectEqual(@as(u64, 2), out.u32_set_size);
+        \\    try std.testing.expect(out.u32_set_has_null);
+        \\    try std.testing.expect(!out.u32_set_has_zero);
+        \\    try std.testing.expect(out.u32_set_has_42);
+        \\    try std.testing.expectEqual(@as(u64, 4), out.str_map_size);
+        \\    try std.testing.expectEqual(@as(u64, 4), out.str_map_keys_len);
+        \\    try std.testing.expectEqual(@as(u64, 4), out.str_map_vals_len);
+        \\    try std.testing.expectEqual(@as(?u64, 20), out.str_map_null);
+        \\    try std.testing.expectEqual(@as(?u64, 30), out.str_map_empty);
+        \\    try std.testing.expectEqual(@as(?u64, 40), out.str_map_abc);
+        \\    try std.testing.expectEqual(@as(?u64, 50), out.str_map_long);
+        \\    try std.testing.expectEqual(@as(u64, 4), out.bytes_set_size);
+        \\    try std.testing.expectEqual(@as(u64, 4), out.bytes_set_vals_len);
+        \\    try std.testing.expect(out.bytes_set_has_null);
+        \\    try std.testing.expect(out.bytes_set_has_empty);
+        \\    try std.testing.expect(out.bytes_set_has_abc);
+        \\    try std.testing.expect(out.bytes_set_has_long);
+        \\    try std.testing.expectEqual(@as(u64, 3), out.struct_map_size);
+        \\    try std.testing.expectEqual(@as(u64, 3), out.struct_map_keys_len);
+        \\    try std.testing.expectEqual(@as(u64, 3), out.struct_map_vals_len);
+        \\    try std.testing.expectEqual(@as(?u64, 110), out.struct_null_via);
+        \\    try std.testing.expectEqual(@as(?u64, 210), out.struct_empty_via);
+        \\    try std.testing.expectEqual(@as(?u64, 310), out.struct_alias_via);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner_code);
+
+    try expectCompileError(
+        allocator,
+        \\export type Input = { x: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export type Bad = Map<f64?, u64>
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.x
+        \\}
+    ,
+        "hashable",
+    );
+
+    try expectCompileError(
+        allocator,
+        \\export type Input = { x: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export type Bad = Set<f32?>
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.x
+        \\}
+    ,
+        "hashable",
+    );
+
+    try expectCompileError(
+        allocator,
+        \\export type Input = { x: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export type Bad = Map<{ path: string, bad?: u64[] }, u64>
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.x
+        \\}
+    ,
+        "hashable",
+    );
+
+    try expectCompileError(
+        allocator,
+        \\export type Input = { x: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export type Bad = Map<Map<string, u64>?, u64>
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.x
+        \\}
+    ,
+        "hashable",
+    );
+}

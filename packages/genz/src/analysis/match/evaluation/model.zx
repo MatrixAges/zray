@@ -8,7 +8,8 @@ export type Input = Plan.Pick("operations", "first", "second") & {
     binary_expressions: BinaryExpressions,
     labels: Labels,
     types: Table,
-    shared: bool
+    shared: bool,
+    subject_reference?: u32
 }
 
 export type Cursor = Input & {
@@ -22,7 +23,12 @@ export type Step = { emit: EmitState, cursor: Cursor }
 
 export { Operation } from "../model"
 
-export type Children = { left: u32, right?: u32, layout: bool }
+export type Children = {
+    left: u32,
+    right?: u32,
+    layout: bool,
+    pre_resolved_left?: u32
+}
 
 export type Resolved = { left: u32, right?: u32 }
 

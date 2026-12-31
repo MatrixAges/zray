@@ -5,9 +5,15 @@ import type { Children as Output, Cursor as Input } from "./model"
 export default function (in: Input): Output {
     const operation = in.operations[in.index]
 
+    const use_subject = (
+        - operation == Operation.Equality
+        - or operation == Operation.Subject
+    )
+
     return {
         left: in.first[in.index],
         right: operation == Operation.Equality ? in.second[in.index] : null,
-        layout: operation == Operation.Value
+        layout: operation == Operation.Value,
+        pre_resolved_left: use_subject ? in.subject_reference : null
     }
 }

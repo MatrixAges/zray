@@ -1,27 +1,27 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-31 13:05`
-- **当前状态**：**健康 / 在途排查提示：`plan-724`（`GS-3`）出现 `test-cz1` `KIT-6Q` 单测退化（`92/93`）与 `task-43758` 打包 `720s` 超时，无阻断止损项**
+- **最新更新时间**：`2026-12-31 15:04`
+- **当前状态**：**健康 / 在途优化提示：`plan-725` 新增 `tuple_input/` 存在 `O(N²)` 拼接与重复扫描风险，已登记 `DX-133..134`，无阻断止损项**
 - **目标会话**：`6c62c18b-576d-42b3-a638-561c9ebc0930`（用户手动开启的 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`）。
 
-## 1. 本周期核查结论（`11:05 -> 13:05`）
+## 1. 本周期核查结论（`13:05 -> 15:04`）
 
-1. **`w723` 完整落地并兑现上次风险提示**：
-    - `12:35` `48827099e`（`[x] DX-130/107/109/124/129/127/108/93`）：冷态三阶段 `stage0` 逐字节一致（`17,002,384 B` / `16.21 MiB`）；`select_checks.zx` 已升级沿拓扑序单遍传播（含回边兜底），`entry.zig:136-143` 已保留 `prev_types`/`unchanged_prefix`，`main.pkg.yaml` 实装泛型 `writeKeyAt<K>` 的 `smoke_stage1` 从 `15.04s / 1,259 MB` 压回 **`12.10s / 288 MB PASS`**（`-971 MB`，`infer 3531ms`，`norm_vs_w722 +0.0%`）；同时已删除 `manifest.zx` `touchDigest` 吞值包装壳、`next_directory.zx` 冗余 `copy` 并补 3 层多分支测试。
-    - `smoke_stage1.py` 与 `verify_tier1.py` 默认阈值均未被放宽，无 worktree、无残留 `--serve` / 孤儿 `zig` 进程。
-2. **在途 `plan-724`（`GS-3`）与磁盘观察**：
-    - 3 轨并发子代理（`eca39dfb`、`45ba399b`、`79ee8b9b`）均已完成并处于 `RUN_STATE_IDLE`；工作区仅改 `.zx`/`.rx`（`545` 文件 `+1608/-3915`，暂存删除 `5` 文件 `-148L`，`PROD_ZIG == 0`）。
-    - **`task-43758` 退出码 `124`（`720s` 超时）与 `KIT-6Q` 退化**：主控将根 `zig build`、`compiler test`、`cli test` 与 6 组 `packages/test` 目标打进同一条 `720s` 命令；`test-cz1` 在 `92/93` 处失败（`KIT-6Q: borrowed multi-slice struct propagates through inlined helper scope and const alias without dereference copy` 生成 `const v0 = in.@"0";` 而非 `&in.@"0"`），其余目标继续运行导致撞满 `720s` 超时。主控 `13:03–13:04` 已立即定位 `cz1` 与 `genz` 相关改动，方向正确。
-    - **缓存增长**：`.zig-cache` 合计由 `36.2G` 涨至 **`48.5G`**（`+12.3G`：`packages/test` `26G -> 29G`、`packages/compiler` `3.2G -> 8.4G`、`packages/cli` `2.0G -> 4.5G`、根 `5.0G -> 6.6G`）；剩余磁盘 `603Gi`（`34%`），暂无容量危机但需留意增量。
+1. **`w724`（`GS-3`）完整收口并解决 `636 MB` 内存尖峰**：
+    - `14:34` `30e7c9b76`：落地共享泛型 `Interner<T>`，物理删除 `6` 个冗余微文件，简化 `478` 个 `0..3` 参叶拆包壳（源码净删 `~2,250L`，`PROD_ZIG=0`），修复 `test-cz1` `KIT-6Q` 借用透传退化（`93/93 PASS`），并在用户 `14:08:50` 询问后立即定位回退误转的动态扩容 `Array.filled`，将 `smoke_stage1` 峰值 RSS 从 `636 MB` 压回 **`290 MB`（`12.23s`）**，4 分区 `12.03s / 303 MB`，三阶段 `w724-stage2 == w724-stage3` 逐字节一致 **`16,936,720 B` / `16.15 MiB`（较 `w723` 净减 `-65,664 B`）**。
+    - 上轮建议已基本落地：删除 `signature_plan/enqueue_column.zx` 消除双查表，`ast_lower/intern.zx` 增加 `<= 32` 零 `Map` 拷贝快路径并登记 `DX-132`，`DX-58` 旧文案已清理。
+    - `smoke_stage1.py` / `verify_tier1.py` 阈值未放宽；无 extra worktree、无残留 `--serve` 或孤儿 `zig` 进程；`plan-725` 的 3 个子代理（`8b3bd3f4`、`1b7e700c`、`4abbd260`）已于 `14:55` 全部清理。
+2. **在途 `plan-725`（`GS-4` + `DX-131` + `DX-125`）与磁盘观察**：
+    - 当前正在串行运行根 `zig build -Dstage0=...w724-stage3/bin/zxc-bootstrap`（`timeout=360s`，已运行约 `2.5` 分钟）。`DX-131` `hashable_key.zx` 放行 `Kind.Optional` 与 `DX-125` `match` `subject_reference` 透传改动均切中根因；`dedup_imports.zx` 保留 `has_via` 待 `stage0` 晋升后再简化，边界合理。
+    - **缓存增长**：`.zig-cache` 合计从 `48.5G` 增至 **`52.9G`**（`+4.4G`：`packages/test` `31G`、`packages/compiler` `8.9G`、根 `7.6G`、`packages/cli` `5.4G`）；磁盘剩余 `598Gi`（`34%`），暂无容量危机但连续两周期稳步增长，可在合适节点顺手清理失效缓存。
 3. **源码级 `(g)` 深挖发现（已直接排入 `docs/todos_self_hosted.md`）**：
-    - **`DX-131`（已排入 `docs/todos_self_hosted.md`，归类：已有能力的局部缺陷或未接通）**：`packages/genz/src/analysis/map_runtime/declarations/{hash/into_opt.zx:95,eql/any_opt.zx:64}` 已实现 `.optional` 哈希与判等，但 `packages/compiler/src/zx/analysis/semantic/types/validation/hashable_key.zx:45-92` 漏判 `Kind.Optional`（直接返回 `false`），迫使 `packages/compiler/src/backends/zig/output/type_shards/render/dedup_imports.zx:43` 手写 `{ path, has_via: via.is_not_null, via: via ?? empty_via }` 绕过。
-    - **在途 `plan-724` 代码审查小项（提交前顺手收口）**：
-        1. `packages/compiler/src/backends/zig/signature_plan/{enqueue_column.zx:17-29,select.zx:99-111}`：删除 `enqueue_imports.zx` 时把同一段 `13` 行 `loop` 完整复制粘贴进两处调用方，且 `if (!it.seen.has(imp)) { it.seen = it.seen.add(imp).value }` 做了冗余二次查表（`set_container.zx:82-86` 中 `Set.add` 已直转 `inner.set` 单次去重）。
-        2. `packages/compiler/src/rx/analysis/state_hooks/ast_lower/intern.zx:23`：`atom_offsets: copy(in.pool.atom_offsets).set(in.text, off).value` 在按值传参的 `intern` 中对 `Map<string, u64>` 显式 `copy(...)` 并跨多处调用（`build_listener_ast.zx`、`expr_obj.zx`、`apply_fn.zx`）；建议核查生成 Zig 是否消除拷贝，否则改 `mut` 防 `O(N^2)` 克隆。
-        3. 遗留文案清理：`docs/todos_self_hosted.md:687` 已关闭条目 `DX-58` 内仍留有旧“待用户确认”字样，后续整理归档时一并清理。
+    - **`DX-133`（`packages/lint/src/semantic/tuple_input/` `1,349L` / `11` 文件）**：
+        - `entry.rx:12-14` 每文件调用 `scan_rx.zx:81-89,213-221` 与 `scan_zx_imports.zx:60-61,84-94`，反复执行 `copy(state.paths).concat(found.paths).value` 与 `copy(state.stems).concat(found.stems).value`，仅在收尾 `format_hints.zx:14-15` 才转为 `Set<string>`——在 `15,000+` 文件工作区上构成 `O(N²)` 拷贝与内存尖峰风险；
+        - 另 `normalize_path.zx:1-68`、三份 `isAbsPath`（`{init_state,current_file,target_marks}.zx`）、`parentDir`/`basename`、`parseParentN` 与已有 `std:path` 及 `lint/src/source/normalize_path.zx` 重复，`scan_rx.zx`（`287L`）亦未复用 `lint/src/comments/code_scan.zx` 与 `rx/` 既有扫描原语。
+    - **`DX-134`（`genz` `arr.concat(Array.filled(delta, v))` 原地扩容融合缺失）**：
+        - `w724` 的 `636 MB`（`+348 MB`）峰值内存尖峰虽已手动回退几处，但 `packages/{compiler,genz}/src` 仍残留 `Array.filled` + `.concat` 组合（如循环内的 `packages/genz/src/analysis/bounds/fact_index.zx:61-63,70-72`、`normalize_recursive.zx:198` 及 `ownership/loops/activations/push.zx:25-27`）。需从 `genz` 第一性原理融合原地扩容与尾区填充，避免业务侧绕开 `Array.filled`。
 
 ## 2. 后续执行提示（供活跃会话参考）
 
-1. 先按现有排查路线修复 `plan-724` `test-cz1` `KIT-6Q` 的借用指针透传退化，并将后续验证命令拆分为独立有界步骤（参照 `scripts/verify_tier1.py` 分步执行），避免单次打包 `720s` 超时浪费时间。
-2. `plan-724` 提交前顺手检查并收敛 `signature_plan/{enqueue_column.zx,select.zx}` 的重复循环与 `has+add` 双查表，以及 `ast_lower/intern.zx` 生成 Zig 的 `Map` 拷贝行为。
-3. **`DX-131`（`hashable_key.zx` 放行 `Kind.Optional`）已登记至 `docs/todos_self_hosted.md`**，待 `GS-3` 收口后按队列推进并清理 `dedup_imports.zx:43` 的 `has_via` 绕写。
+1. 当前 `plan-725` 根构建与单测完成后，**全仓运行 `zxc lint --semantic` 验收 `GS-4` 时务必留意 `tuple_input` 的耗时与内存**；建议在 `plan-725` 提交前或紧随其后按 **`DX-133`** 将 `ScanState.{paths,stems}` 改为在线 `Set<string>` / 原地 `mut` 累积，并复用 `std:path` 与既有扫描原语瘦身。
+2. `plan-725` 完成后，将 **`DX-134`**（`genz` `concat(Array.filled(...))` 原地扩容融合）纳入后续 `genz` 优化队列推进。
+3. `.zig-cache` 已达 `52.9G`（连续两周期上涨），可在完成阶段晋升后顺手按规范清理非保留旧构建产物。

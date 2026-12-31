@@ -241,6 +241,23 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator, shared_unr
                 }
 
                 if (has_policy_errors) return .failed;
+
+                const standalone = !input.manifest and resources.loaded.config.name.len == 0 and context.options.project == null;
+
+                if (!standalone and checked_files.items.len > 1) {
+                    var public_paths: std.ArrayList([]const u8) = .empty;
+
+                    if (resources.loaded.config.entry) |entry| try public_paths.append(context.allocator, try std.fs.path.resolve(context.allocator, &.{ resources.loaded.project.root_dir, entry }));
+                    for (resources.loaded.config.exports) |exp| try public_paths.append(context.allocator, try std.fs.path.resolve(context.allocator, &.{ resources.loaded.project.root_dir, exp.source }));
+
+                    const hints = try @import("lint").source.collectTupleInputHints(context.allocator, resources.loaded.project.root_dir, standalone, public_paths.items, checked_files.items);
+
+                    if (hints.len != 0) {
+                        try context.stderr.writeAll(hints);
+                        try context.stderr.flush();
+                    }
+                }
+
                 if (local_collector) |*u| return finishUnreferenced(u, context.allocator, context.stderr, context.options.fail_on_findings);
 
                 return .success;

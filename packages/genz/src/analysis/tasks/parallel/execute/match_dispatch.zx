@@ -23,6 +23,24 @@ export default function (in: Input): Output {
         return { emit: arms.emit, uses_context: false, uses_io: false }
     }
 
+    const pre_left = work.children.pre_resolved_left
+    const right = work.children.right
+
+    if (pre_left.is_not_null && right.is_not_null) {
+        return {
+            emit: arms.emit,
+            uses_context: false,
+            uses_io: false,
+            work: { expression: { id: right, layout: false } },
+            pending: PendingState.Match({
+                ...cursor,
+                pending: work,
+                left: pre_left,
+                stage: MatchStage.ArmRight
+            })
+        }
+    }
+
     return {
         emit: arms.emit,
         uses_context: false,

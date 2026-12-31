@@ -1,0 +1,257 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import path from "std:path"
+
+import { codeScan } from "@/comments"
+import { commentEnd } from "@/rx/bounds"
+
+import targetMarks from "./target_marks"
+
+import type { CurrentFile, FileSummary, Marks } from "./model"
+
+export type Input = { root: string, file: CurrentFile }
+
+export type Output = FileSummary
+
+export default function (in: Input): Output {
+    const { root, file } = in
+
+    const source = file.source
+    const raw_dir = path.dirname(file.norm_path)
+    const base_dir = raw_dir == "." ? "" : raw_dir
+    const empty: string[] = []
+
+    const found = loop({ pos: 0, paths: empty, stems: empty }, {
+        while: s => s.pos < source.length,
+        next: s => {
+            const b = source[s.pos]
+
+            if (b == '{') {
+                s.pos = skipBraceExpr(source, s.pos + 1)
+            } else if (b != '<') {
+                s.pos += 1
+            } else if (bytes.startsWithText(source, s.pos, "<!--")) {
+                const after = commentEnd({ source, start: s.pos })
+                s.pos = after <= source.length ? after : source.length
+            } else {
+                const tag_start = s.pos + 1
+                const skip_tag = (
+                    - tag_start >= source.length
+                    - or source[tag_start] == '/'
+                    - or source[tag_start] == '!'
+                    - or source[tag_start] == '?'
+                )
+
+                if (skip_tag) {
+                    const gt = bytes.indexOfScalar(source, tag_start, '>')
+                    s.pos = match {
+                        gt.is_not_null => gt + 1,
+                        _ => source.length
+                    }
+                } else {
+                    const tag_end = scanNameEnd(source, tag_start)
+                    const tag = source.slice(tag_start, tag_end)
+                    const tag_res = scanTagAttrs(
+                        source,
+                        tag_end,
+                        {
+                            tag,
+                            root,
+                            base_dir,
+                            paths: s.paths,
+                            stems: s.stems
+                        }
+                    )
+                    s.pos = tag_res.pos
+                    s.paths = tag_res.paths
+                    s.stems = tag_res.stems
+                }
+            }
+        },
+        return: s => s.pick("paths", "stems")
+    })
+
+    return { paths: found.paths, stems: found.stems }
+}
+
+function scanTagAttrs(
+    source: u8[],
+    start: u64,
+    ctx: {
+        tag: u8[],
+        root: string,
+        base_dir: string,
+        paths: string[],
+        stems: string[]
+    }
+): { pos: u64, paths: string[], stems: string[] } {
+    return loop({
+        pos: start,
+        done: false,
+        paths: ctx.paths,
+        stems: ctx.stems
+    }, {
+        while: a => !a.done && a.pos < source.length,
+        next: a => {
+            const p = skipSpaces(source, a.pos)
+
+            if (p >= source.length) {
+                a.pos = source.length
+                a.done = true
+            } else if (source[p] == '>') {
+                a.pos = p + 1
+                a.done = true
+            } else if (source[p] == '/') {
+                a.pos = p + 1
+            } else if (source[p] == '{') {
+                a.pos = skipBraceExpr(source, p + 1)
+            } else {
+                const name_end = scanNameEnd(source, p)
+
+                if (name_end == p) {
+                    a.pos = p + 1
+                } else {
+                    const name = source.slice(p, name_end)
+                    const eq_pos = skipSpaces(source, name_end)
+
+                    if (eq_pos >= source.length || source[eq_pos] != '=') {
+                        a.pos = eq_pos
+                    } else {
+                        const val_pos = skipSpaces(source, eq_pos + 1)
+
+                        if (val_pos >= source.length) {
+                            a.pos = source.length
+                            a.done = true
+                        } else if (source[val_pos] == '{') {
+                            a.pos = skipBraceExpr(source, val_pos + 1)
+                        } else if (source[val_pos] == '"' || source[val_pos] == '\'') {
+                            const quote = source[val_pos]
+                            const end_q = skipQuoted(source, val_pos + 1, quote)
+                            const raw_val = source.slice(val_pos + 1, end_q)
+                            const marks = applyAttr(
+                                ctx.tag,
+                                name,
+                                { raw_val, root: ctx.root, base_dir: ctx.base_dir }
+                            )
+
+                            if (marks.paths.is_not_empty) {
+                                a.paths = a.paths.concat(marks.paths).value
+                            }
+
+                            if (marks.stems.is_not_empty) {
+                                a.stems = a.stems.concat(marks.stems).value
+                            }
+
+                            a.pos = end_q < source.length ? end_q + 1 : source.length
+                        } else {
+                            a.pos = scanNameEnd(source, val_pos)
+
+                            if (a.pos == val_pos) {
+                                a.pos = val_pos + 1
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        return: a => a.pick("pos", "paths", "stems")
+    })
+}
+
+function applyAttr(
+    tag: u8[],
+    name: u8[],
+    req: { raw_val: u8[], root: string, base_dir: string }
+): Marks {
+    const is_type_from = bytes.equals(tag, "Type") && bytes.equals(name, "from")
+    const is_module_fn = bytes.equals(tag, "Module") && bytes.equals(name, "fn")
+    const is_provider_with = bytes.equals(tag, "Provider") && bytes.equals(name, "with")
+    const is_call_fn = bytes.equals(tag, "Call") && bytes.equals(name, "fn")
+    const strip = is_module_fn || is_provider_with || is_call_fn
+
+    if (!is_type_from && !strip) {
+        return { paths: [], stems: [] }
+    }
+
+    const [_, dec_text] = try encoding.decodeUtf8(req.raw_val)
+
+    return targetMarks({
+        root: req.root,
+        base_dir: req.base_dir,
+        spec: dec_text.or_empty,
+        strip_member: strip
+    })
+}
+
+function skipBraceExpr(source: u8[], start: u64): u64 {
+    return loop({ pos: start, depth: 1 }, {
+        while: s => s.depth.is_not_zero && s.pos < source.length,
+        next: s => {
+            const scanned = codeScan({
+                source,
+                start: s.pos,
+                stop_on_closing_brace: true
+            })
+
+            if (scanned.finding.is_null) {
+                s.pos = scanned.resume_offset
+                s.depth = 0
+            } else {
+                const at = scanned.resume_offset
+
+                if (at + 1 < source.length && source[at + 1] == '/') {
+                    const nl = bytes.indexOfScalar(source, at + 2, '\n')
+                    s.pos = match {
+                        nl.is_not_null => nl + 1,
+                        _ => source.length
+                    }
+                } else {
+                    const close = bytes.indexOfText(source, at + 2, "*/")
+                    s.pos = match {
+                        close.is_not_null => close + 2,
+                        _ => source.length
+                    }
+                }
+            }
+        },
+        return: s => s.pos
+    })
+}
+
+function scanNameEnd(source: u8[], start: u64): u64 {
+    const name_chars = "_-:.".bytes
+
+    return loop({ pos: start, done: false }, {
+        while: s => !s.done && s.pos < source.length,
+        next: s => {
+            const b = source[s.pos]
+            const ok = b.is_alnum || bytes.indexOfScalar(name_chars, 0, b).is_not_null
+
+            if (ok) {
+                s.pos += 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.pos
+    })
+}
+
+function skipSpaces(source: u8[], start: u64): u64 {
+    return loop(start, {
+        while: i => i < source.length && source[i].is_whitespace,
+        next: i => {
+            i += 1
+        }
+    })
+}
+
+function skipQuoted(source: u8[], start: u64, quote: u8): u64 {
+    return loop(start, {
+        while: i => i < source.length && source[i] != quote,
+        next: i => {
+            const step: u64 = source[i] == '\\' && i + 1 < source.length ? 2 : 1
+            i += step
+        }
+    })
+}

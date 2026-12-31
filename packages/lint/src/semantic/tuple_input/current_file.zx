@@ -1,0 +1,50 @@
+import path from "std:path"
+import strings from "std:string"
+
+import type { CurrentFile, FileRequest } from "./model"
+
+export default function currentFile(req: FileRequest): CurrentFile {
+    const slash_path = strings.replaceAll(req.path, "\\", "/")
+
+    const norm_path = match {
+        slash_path.is_empty => "",
+        _ => strings.replaceAll(path.normalize(slash_path), "\\", "/")
+    }
+
+    const slash_root = strings.replaceAll(req.root, "\\", "/")
+
+    const abs_path = match {
+        norm_path.is_empty => "",
+        path.isAbsolute(norm_path) || slash_root.is_empty => norm_path,
+        _ => strings.replaceAll(path.join([slash_root, norm_path]), "\\", "/")
+    }
+
+    const base = path.basename(norm_path)
+    const is_rx = strings.endsWith(norm_path, ".rx")
+    const is_zx_ext = strings.endsWith(norm_path, ".zx")
+
+    const is_decl_or_state = (
+        - strings.endsWith(norm_path, ".d.zx")
+        - or strings.endsWith(norm_path, ".state.zx")
+    )
+
+    const is_special = is_decl_or_state || strings.endsWith(norm_path, ".listener.zx")
+    const is_zx = is_zx_ext && !is_special
+
+    const check_candidate = (
+        - is_zx
+        - and base != "index.zx"
+        - and !strings.endsWith(norm_path, ".const.zx")
+    )
+
+    return {
+        path: req.path,
+        norm_path,
+        abs_path,
+        base,
+        source: req.source.bytes,
+        is_rx,
+        is_zx,
+        check_candidate
+    }
+}

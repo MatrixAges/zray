@@ -1,0 +1,35 @@
+export type Candidate = {
+    path: string,
+    norm_path: string,
+    abs_path: string,
+    base: string,
+    line: u64,
+    column: u64
+}
+
+export type Marks = { paths: string[], stems: string[] }
+
+export type FileRequest = { root: string, path: string, source: string }
+
+export type FileSummary = { paths: string[], stems: string[], candidate?: Candidate }
+
+export type FinalizeRequest = {
+    root: string,
+    public_paths: string[],
+    summaries: FileSummary[]
+}
+
+export type Input = { extract?: FileRequest, finalize?: FinalizeRequest }
+
+export type Output = { summary?: FileSummary, output: string }
+
+export type CurrentFile = {
+    path: string,
+    norm_path: string,
+    abs_path: string,
+    base: string,
+    source: u8[],
+    is_rx: bool,
+    is_zx: bool,
+    check_candidate: bool
+}

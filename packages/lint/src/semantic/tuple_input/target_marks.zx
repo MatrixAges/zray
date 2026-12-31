@@ -1,0 +1,152 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import path from "std:path"
+import strings from "std:string"
+
+import { expandParentN } from "@/source"
+
+import type { Marks } from "./model"
+
+export type Input = {
+    root: string,
+    base_dir: string,
+    spec: string,
+    strip_member: bool
+}
+
+export type Output = Marks
+
+export default function (in: Input): Output {
+    const empty: string[] = []
+    const raw_spec = strings.replaceAll(in.spec, "\\", "/")
+
+    const protocol = (
+        - strings.startsWith(raw_spec, "std:")
+        - or strings.startsWith(raw_spec, "zig:")
+        - or strings.startsWith(raw_spec, "c:")
+        - or strings.startsWith(raw_spec, "lib:")
+    )
+
+    if (raw_spec.is_empty || protocol) {
+        return { paths: empty, stems: empty }
+    }
+
+    const spec = in.strip_member ? stripMember(raw_spec) : raw_spec
+
+    const skip = (
+        - spec.is_empty
+        - or spec == "."
+        - or spec == "./"
+        - or spec == ".."
+    )
+
+    if (skip) {
+        return { paths: empty, stems: empty }
+    }
+
+    const no_ext = stripExt(spec)
+
+    if (strings.startsWith(spec, "./") || strings.startsWith(spec, "../")) {
+        const joined = match {
+            in.base_dir.is_empty || in.base_dir == "." => path.normalize(no_ext),
+            _ => path.join([in.base_dir, no_ext])
+        }
+
+        return { paths: pairCandidates(cleanSlashes(joined)), stems: empty }
+    }
+
+    const expanded_n = expandParentN(in.base_dir, no_ext)
+
+    if (expanded_n.is_not_null) {
+        return {
+            paths: pairCandidates(cleanSlashes(path.normalize(expanded_n))),
+            stems: empty
+        }
+    }
+
+    if (strings.startsWith(spec, "@/")) {
+        const [_, rest_opt] = try encoding.decodeUtf8(
+            no_ext.bytes.slice(2, no_ext.bytes.length)
+        )
+
+        const rest = rest_opt.or_empty
+        const slash_root = strings.replaceAll(in.root, "\\", "/")
+        const src_norm = cleanSlashes(path.join([slash_root, "src", rest]))
+        const root_norm = cleanSlashes(path.join([slash_root, rest]))
+        const paths = pairCandidates(src_norm).concat(pairCandidates(root_norm)).value
+
+        return { paths, stems: empty }
+    }
+
+    const last = path.basename(no_ext)
+
+    const stems: string[] = match {
+        last.is_empty => empty,
+        _ => [`${last}.zx`]
+    }
+
+    if (path.isAbsolute(no_ext)) {
+        return { paths: pairCandidates(cleanSlashes(path.normalize(no_ext))), stems }
+    }
+
+    return { paths: empty, stems }
+}
+
+function cleanSlashes(raw: string): string {
+    if (raw.is_empty || raw == ".") {
+        return ""
+    }
+
+    return strings.replaceAll(raw, "\\", "/")
+}
+
+function pairCandidates(norm: string): string[] {
+    if (norm.is_empty) {
+        return []
+    }
+
+    return [`${norm}.zx`, `${norm}/index.zx`]
+}
+
+function stripExt(raw: string): string {
+    const has_ext = strings.endsWith(raw, ".zx") || strings.endsWith(raw, ".rx")
+
+    if (!has_ext) {
+        return raw
+    }
+
+    const [_, text] = try encoding.decodeUtf8(raw.bytes.slice(0, raw.bytes.length - 3))
+
+    return text.or_empty
+}
+
+function stripMember(spec: string): string {
+    if (strings.endsWith(spec, ".zx") || strings.endsWith(spec, ".rx")) {
+        return spec
+    }
+
+    const b = spec.bytes
+    const last_slash = bytes.lastIndexOfScalar(b, '/')
+
+    const start: u64 = match {
+        last_slash.is_not_null => last_slash + 1,
+        _ => 0
+    }
+
+    const tail = b.slice(start, b.length)
+    const dots = bytes.equals(tail, ".") || bytes.equals(tail, "..")
+
+    if (tail.is_empty || dots) {
+        return spec
+    }
+
+    const dot = bytes.indexOfScalar(tail, 0, '.')
+
+    if (dot.is_null || dot.is_zero) {
+        return spec
+    }
+
+    const [_, text] = try encoding.decodeUtf8(b.slice(0, start + dot))
+
+    return text.or_empty
+}

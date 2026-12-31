@@ -1,0 +1,64 @@
+<Module>
+    <Type from="model" as="TupleInput" />
+
+    <Args in={TupleInput.Input} out={TupleInput.Output} />
+
+    <If on={$in.extract.is_not_null}>
+        <Call fn="current_file" in={$in.extract} />
+
+        <If on={$ctx.current_file.is_rx}>
+            <Call
+                fn="scan_rx"
+                in={{ root: $in.extract.root, file: $ctx.current_file }}
+            />
+
+            <Return value={{ summary: $ctx.scan_rx, output: "" }} />
+        </If>
+
+        <If on={$ctx.current_file.is_zx}>
+            <Call
+                module="@/syntax/parsed_view"
+                in={{ source: $ctx.current_file.source }}
+            />
+
+            <If on={$ctx.parsed_view.header.is_not_null}>
+                <Call
+                    fn="scan_zx_imports"
+                    in={{
+                        root: $in.extract.root,
+                        file: $ctx.current_file,
+                        header: $ctx.parsed_view.header
+                    }}
+                />
+
+                <Call
+                    fn="inspect_zx"
+                    in={{ file: $ctx.current_file, header: $ctx.parsed_view.header }}
+                />
+
+                <Return
+                    value={{
+                        summary: {
+                            paths: $ctx.scan_zx_imports.paths,
+                            stems: $ctx.scan_zx_imports.stems,
+                            candidate: $ctx.inspect_zx
+                        },
+                        output: ""
+                    }}
+                />
+            </If>
+        </If>
+
+        <Return
+            value={{ summary: { paths: [], stems: [] }, output: "" }}
+        />
+    </If>
+
+    <If on={$in.finalize.is_not_null}>
+        <Call fn="format_hints" in={$in.finalize} />
+
+        <Return value={{ output: $ctx.format_hints }} />
+    </If>
+
+    <Return value={{ output: "" }} />
+</Module>

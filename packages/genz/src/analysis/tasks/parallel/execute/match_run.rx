@@ -55,6 +55,7 @@
                                     },
                                     pending: Parallel.PendingState.Match({
                                         ...$in.resume.pending.Match,
+                                        subject_ref: $ctx.subject.reference,
                                         spans: $ctx.subject.spans,
                                         stage: Parallel.MatchStage.BindSubject
                                     })
@@ -107,7 +108,9 @@
                                     emit: $ctx.scopeReferences.emit,
                                     source: $ctx.match_request,
                                     spans: $in.resume.pending.Match.spans,
-                                    fallback: $ctx.scopeReferences.value
+                                    fallback: $ctx.scopeReferences.value,
+                                    subject_reference:
+                                        $in.resume.pending.Match.subject_ref
                                 }}
                             />
 
@@ -168,6 +171,8 @@
                                     source: $ctx.match_request,
                                     spans: $in.resume.pending.Match.spans,
                                     fallback: $in.resume.pending.Match.fallback,
+                                    subject_reference:
+                                        $in.resume.pending.Match.subject_ref,
                                     progress: {
                                         plan:
                                             $in.resume.pending.Match.pending
@@ -212,6 +217,9 @@
                                         spans: $in.resume.pending.Match.spans,
                                         fallback:
                                             $in.resume.pending.Match.fallback,
+                                        subject_reference:
+                                            $in.resume.pending.Match
+                                            .subject_ref,
                                         progress: {
                                             plan:
                                                 $in.resume.pending.Match

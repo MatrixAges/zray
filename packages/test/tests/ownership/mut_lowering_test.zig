@@ -3013,3 +3013,148 @@ test "DX-127 runtime: standalone and loop-body mut calls discarding bool and tup
         .hits = 1,
     }, null);
 }
+
+test "DX-125: const binding of match on boolean and integer expressions with mut call arms compiles and evaluates subject once" {
+    var tmp = try compileSingle(
+        \\export type Box = { total: i64, ops: u64 }
+        \\
+        \\export type Probe = { calls: u64, value: u64 }
+        \\
+        \\export type Input = { seed: u64, values: u64[] }
+        \\
+        \\export type Output = {
+        \\    loop_sum: i64,
+        \\    loop_total: i64,
+        \\    top_val: i64,
+        \\    sw_val: i64,
+        \\    probe_sw: i64,
+        \\    probe_eq: i64,
+        \\    box_total: i64,
+        \\    box_ops: u64,
+        \\    probe_calls: u64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init_box: Box = { total: 0, ops: 0 }
+        \\    const init_sum: i64 = 0
+        \\
+        \\    const looped = loop({ i: 0, box: init_box, sum: init_sum }, {
+        \\        while: s => s.i < in.values.length,
+        \\        next: s => {
+        \\            const v = in.values[s.i]
+        \\            const next_snap = match v.is_even {
+        \\                true => addBox(mut s.box, 2),
+        \\                _ => subBox(mut s.box, 1)
+        \\            }
+        \\
+        \\            s.sum += next_snap
+        \\            s.i += 1
+        \\        },
+        \\        return: s => ({ box: s.box, sum: s.sum })
+        \\    })
+        \\
+        \\    const local_box: Box = { total: 0, ops: 0 }
+        \\    const probe: Probe = { calls: 0, value: in.seed % 3 }
+        \\
+        \\    const top_val = match (in.seed + 1).is_even {
+        \\        true => addBox(mut local_box, 5),
+        \\        _ => subBox(mut local_box, 1)
+        \\    }
+        \\
+        \\    const sw_val = match (in.seed * 3) % 4 {
+        \\        0 => addBox(mut local_box, 100),
+        \\        1 => addBox(mut local_box, 200),
+        \\        2 => addBox(mut local_box, 300),
+        \\        _ => subBox(mut local_box, 10)
+        \\    }
+        \\
+        \\    const probe_sw = match bumpProbe(mut probe) {
+        \\        1 => addBox(mut local_box, 10),
+        \\        2 => addBox(mut local_box, 20),
+        \\        _ => subBox(mut local_box, 1)
+        \\    }
+        \\
+        \\    const probe_eq = match pickTag(mut probe, in.seed) {
+        \\        "alpha" => addBox(mut local_box, 3),
+        \\        "beta" => addBox(mut local_box, 7),
+        \\        _ => subBox(mut local_box, 2)
+        \\    }
+        \\
+        \\    return {
+        \\        loop_sum: looped.sum,
+        \\        loop_total: looped.box.total,
+        \\        top_val,
+        \\        sw_val,
+        \\        probe_sw,
+        \\        probe_eq,
+        \\        box_total: local_box.total,
+        \\        box_ops: local_box.ops + looped.box.ops,
+        \\        probe_calls: probe.calls
+        \\    }
+        \\}
+        \\
+        \\function addBox(mut b: Box, delta: i64): i64 {
+        \\    b.total += delta
+        \\    b.ops += 1
+        \\
+        \\    return b.total
+        \\}
+        \\
+        \\function subBox(mut b: Box, delta: i64): i64 {
+        \\    b.total -= delta
+        \\    b.ops += 1
+        \\
+        \\    return b.total
+        \\}
+        \\
+        \\function bumpProbe(mut p: Probe): u64 {
+        \\    p.calls += 1
+        \\
+        \\    return p.value
+        \\}
+        \\
+        \\function pickTag(mut p: Probe, seed: u64): string {
+        \\    p.calls += 1
+        \\
+        \\    return seed.is_even ? "alpha" : "beta"
+        \\}
+    , null);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        loop_sum: i64,
+        loop_total: i64,
+        top_val: i64,
+        sw_val: i64,
+        probe_sw: i64,
+        probe_eq: i64,
+        box_total: i64,
+        box_ops: u64,
+        probe_calls: u64,
+    };
+
+    try expectRun(tmp.dir, "{\"seed\":1,\"values\":[2,3,4]}", Result{
+        .loop_sum = 6,
+        .loop_total = 3,
+        .top_val = 5,
+        .sw_val = -5,
+        .probe_sw = 5,
+        .probe_eq = 12,
+        .box_total = 12,
+        .box_ops = 7,
+        .probe_calls = 2,
+    }, null);
+
+    try expectRun(tmp.dir, "{\"seed\":2,\"values\":[1,4]}", Result{
+        .loop_sum = 0,
+        .loop_total = 1,
+        .top_val = -1,
+        .sw_val = 299,
+        .probe_sw = 319,
+        .probe_eq = 322,
+        .box_total = 322,
+        .box_ops = 6,
+        .probe_calls = 2,
+    }, null);
+}
