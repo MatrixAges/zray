@@ -1,0 +1,347 @@
+import { binaryOperator, unaryOperator } from "core/expression_table/decode"
+import {
+    BinaryOperator,
+    ExpressionKind as Kind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import cowCall from "./hoistable_cow_call"
+import { CowQuery } from "./hoistable_cow_call"
+import irPeel from "./ir_peel"
+import { PeelQuery } from "./ir_peel"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type PeelCtx = {
+    body: [Expressions, Control?],
+    skipped: bool[],
+    pre_mut_syms: u32[]
+}
+
+export type IterTarget = { iter_cur: u32, iter_path: u32[] }
+
+export type DirectRes = { ok: bool, iters: IterTarget[] }
+
+export type BodyItem = { expr: u32, rem: u32[] }
+
+export type Input = { ctx: PeelCtx, rhs: u32, target: [u32, u32[]] }
+
+export type Output = DirectRes
+
+export default function cowRhs(in: Input): Output {
+    return checkDirect(in.ctx, in.rhs, in.target)
+}
+
+function checkDirect(ctx: PeelCtx, rhs: u32, target: [u32, u32[]]): DirectRes {
+    const table = ctx.body.value
+    const n = table.kinds.length
+    const empty_it: IterTarget[] = []
+    const cur = peelId(ctx, rhs)
+
+    if (cur >= n) {
+        return { ok: false, iters: empty_it }
+    }
+
+    if (isDirectLeaf(ctx, cur, target)) {
+        return { ok: true, iters: empty_it }
+    }
+
+    const cb: u64 = table.lhs[cur]
+    const is_cond = table.kinds[cur] == Kind.Conditional && cb + 1 < table.extra.length
+
+    const branches: u32[] = match is_cond {
+        true => [
+            table.extra[cb],
+            table.extra[cb + 1]
+        ],
+        _ => [cur]
+    }
+
+    const empty_p: u32[] = []
+
+    return loop({ i: 0, ok: true, iters: empty_it }, {
+        while: s => s.ok && s.i < branches.length,
+        next: s => {
+            const b = peelId(ctx, branches[s.i])
+
+            if (b >= n) {
+                s.ok = false
+            } else if (!isDirectLeaf(ctx, b, target)) {
+                const walked = loop({ cur: b, ipath: empty_p, done: false }, {
+                    while: w => !w.done && w.cur < n,
+                    next: w => {
+                        const wk = table.kinds[w.cur]
+
+                        if (wk == Kind.Field && w.ipath.length < 3) {
+                            const next_cur = peelId(ctx, table.lhs[w.cur])
+
+                            w.ipath = [table.rhs[w.cur]].concat(w.ipath).value
+                            w.cur = next_cur
+                        } else {
+                            w.done = true
+                        }
+                    },
+                    return: w => w
+                })
+                const is_it = walked.cur < n && table.kinds[walked.cur] == Kind.Iteration
+                const ib: u64 = is_it ? table.lhs[walked.cur] : 0
+
+                if (is_it && ib + 5 < table.extra.length) {
+                    const hit: IterTarget = {
+                        iter_cur: walked.cur,
+                        iter_path: walked.ipath
+                    }
+                    const ii = table.extra[ib]
+                    const ip = table.extra[ib + 2]
+                    const bd = table.extra[ib + 5]
+                    const ok_init = checkIterInit(ctx, [ii, hit.iter_path], target)
+
+                    if (ok_init && checkIterBody(ctx, [bd, ip], hit.iter_path)) {
+                        s.iters = s.iters.push(hit).value
+                    } else {
+                        s.ok = false
+                    }
+                } else {
+                    s.ok = false
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ ok: s.ok, iters: s.iters })
+    })
+}
+
+function isDirectLeaf(ctx: PeelCtx, cur: u32, target: [u32, u32[]]): bool {
+    const [sym, path] = target
+
+    const [table, ctrl] = ctx.body
+
+    const k = table.kinds[cur]
+    const r = table.rhs[cur]
+    const first: u64 = k == Kind.ListOperation ? table.lhs[cur] : 0
+    const ok_lo = k == Kind.ListOperation && first + 1 < table.extra.length
+
+    const raw_op: u32 = ok_lo ? table.extra[first] : 0
+    const ok_op = ok_lo && irPeel(PeelQuery.PreservingListOp({ raw: raw_op })).flag
+
+    const base_id: u32 = match {
+        ok_lo => table.extra[first + 1],
+        k == Kind.ListUpdate => r,
+        _ => cur
+    }
+
+    const tgt: [u32, u32[], bool] = [sym, path, false]
+
+    const mp = {
+        table,
+        ctrl,
+        raw_id: base_id,
+        target: tgt
+    }
+
+    const hit_mp = match k {
+        Kind.ListUpdate => irPeel(PeelQuery.MatchPrefix(mp)).opt_u32.is_not_null,
+        Kind.ListOperation => irPeel(PeelQuery.MatchPrefix(mp)).opt_u32.is_not_null,
+        _ => false
+    }
+
+    return match k {
+        Kind.Unary => unaryOperator(r) == UnaryOperator.ArrayWithCapacity,
+        Kind.Binary => binaryOperator(r) == BinaryOperator.ArrayFilled,
+        Kind.List => true,
+        Kind.ListUpdate => hit_mp,
+        Kind.ListOperation => ok_op && hit_mp,
+        _ => false
+    }
+}
+
+function checkIterInit(
+    ctx: PeelCtx,
+    init_spec: [u32, u32[]],
+    sym_path: [u32, u32[]]
+): bool {
+    const [ii, iter_path] = init_spec
+
+    const table = ctx.body.value
+    const n = table.kinds.length
+
+    const walked = loop({ i: 0, cur: peelId(ctx, ii), ok: true }, {
+        while: s => s.ok && s.i < iter_path.length,
+        next: s => {
+            if (s.cur >= n || table.kinds[s.cur] != Kind.Object) {
+                s.ok = false
+            } else {
+                const fv = irPeel(
+                    PeelQuery.ObjField({
+                        table,
+                        row: s.cur,
+                        field: iter_path[s.i]
+                    })
+                ).opt_u32
+
+                if (fv.is_null) {
+                    s.ok = false
+                } else {
+                    s.cur = peelId(ctx, fv)
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    return walked.ok && walked.cur < n && isDirectLeaf(ctx, walked.cur, sym_path)
+}
+
+function checkIterBody(ctx: PeelCtx, body_spec: [u32, u32], iter_path: u32[]): bool {
+    const [bd, ip] = body_spec
+
+    const init_work: BodyItem[] = [{ expr: bd, rem: copy(iter_path) }]
+
+    return loop({ work: init_work, steps: 0, ok: true }, {
+        while: s => s.ok && s.work.is_not_empty,
+        next: s => {
+            const [rest, top] = s.work.pop()
+
+            s.work = rest
+
+            if (s.steps >= 16 || top.is_null) {
+                s.ok = false
+            } else {
+                s.steps += 1
+                const pushed = stepBodyNode(ctx, top, [ip, iter_path])
+
+                if (pushed.is_null) {
+                    s.ok = false
+                } else {
+                    s.work = s.work.concat(pushed).value
+                }
+            }
+        },
+        return: s => s.ok
+    })
+}
+
+function stepBodyNode(ctx: PeelCtx, item: BodyItem, spec: [u32, u32[]]): BodyItem[]? {
+    const [ip, iter_path] = spec
+
+    const [table, ctrl] = ctx.body
+
+    const e = peelId(ctx, item.expr)
+    const bad: BodyItem[]? = null
+    const ok_done: BodyItem[]? = []
+
+    if (e >= table.kinds.length) {
+        return bad
+    }
+
+    const k = table.kinds[e]
+    const lf: u64 = table.lhs[e]
+    const rp = item.rem
+
+    if (k == Kind.Conditional) {
+        if (lf + 1 >= table.extra.length) {
+            return bad
+        }
+
+        const br0: BodyItem = {
+            expr: table.extra[lf],
+            rem: copy(rp)
+        }
+
+        const br1: BodyItem = {
+            expr: table.extra[lf + 1],
+            rem: rp
+        }
+
+        return [br0, br1]
+    }
+
+    if (rp.is_not_empty) {
+        const pref = copy(iter_path.slice(0, iter_path.length -| rp.length))
+        const pref_tgt: [u32, u32[], bool] = [ip, pref, false]
+
+        const mp = {
+            table,
+            ctrl,
+            raw_id: e,
+            target: pref_tgt
+        }
+
+        if (irPeel(PeelQuery.MatchPrefix(mp)).opt_u32.is_not_null) {
+            return ok_done
+        }
+
+        if (k != Kind.Object) {
+            return bad
+        }
+
+        const fv = irPeel(PeelQuery.ObjField({
+            table,
+            row: e,
+            field: rp[0]
+        })).opt_u32
+
+        if (fv.is_not_null) {
+            return [{ expr: fv, rem: copy(rp.tail) }]
+        }
+
+        const sid = irPeel(PeelQuery.SingleSpread({ table, row: e })).opt_u32
+
+        if (sid.is_null) {
+            return bad
+        }
+
+        return [{ expr: sid, rem: rp }]
+    }
+
+    const empty_p: u32[] = []
+    const full_tgt: [u32, u32[], bool] = [ip, iter_path, false]
+
+    const mp_full = {
+        table,
+        ctrl,
+        raw_id: e,
+        target: full_tgt
+    }
+
+    if (irPeel(PeelQuery.MatchPrefix(mp_full)).opt_u32.is_not_null) {
+        return ok_done
+    }
+
+    const r = table.rhs[e]
+    const ok_lo = k == Kind.ListOperation && lf + 1 < table.extra.length
+    const raw_op: u32 = ok_lo ? table.extra[lf] : 0
+    const ok_op = ok_lo && irPeel(PeelQuery.PreservingListOp({ raw: raw_op })).flag
+
+    const ok_u = k == Kind.Unary && unaryOperator(r) == UnaryOperator.ArrayWithCapacity
+    const ok_b = k == Kind.Binary && binaryOperator(r) == BinaryOperator.ArrayFilled
+
+    if (k == Kind.ListUpdate) {
+        return [{ expr: r, rem: empty_p }]
+    }
+
+    if (ok_op) {
+        return [{
+            expr: table.extra[lf + 1],
+            rem: empty_p
+        }]
+    }
+
+    return ok_u || ok_b || k == Kind.List ? ok_done : bad
+}
+
+function peelId(ctx: PeelCtx, raw_id: u32): u32 {
+    const [table, ctrl] = ctx.body
+
+    return cowCall(CowQuery.PeelValue({
+        table,
+        ctrl,
+        skipped: ctx.skipped,
+        raw_id,
+        pre_mut_syms: ctx.pre_mut_syms
+    })).value
+}

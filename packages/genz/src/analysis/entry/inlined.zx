@@ -106,7 +106,9 @@ export default function (in: Input): Output {
         bounded: true,
         cost: in.expressions.kinds.length,
         has_vector: input_leaf.vector || output_leaf.vector,
-        has_alloc: false
+        has_alloc: false,
+        has_mut: false,
+        has_call: false
     }, {
         while: state => (
             - state.bounded
@@ -123,7 +125,14 @@ export default function (in: Input): Output {
                 _ => callAllocates(in.callee_allocates, in.expressions, state.index)
             }
 
+            const is_mut = (
+                - expression == ExpressionKind.MutRef
+                - or expression == ExpressionKind.MutWrite
+            )
+
             state.has_alloc = state.has_alloc || allocates
+            state.has_mut = state.has_mut || is_mut
+            state.has_call = state.has_call || expression == ExpressionKind.Call
 
             state.bounded = (
                 match expression {
@@ -131,8 +140,6 @@ export default function (in: Input): Output {
                     ExpressionKind.Transform => false,
                     ExpressionKind.Task => false,
                     ExpressionKind.Parallel => false,
-                    ExpressionKind.MutRef => false,
-                    ExpressionKind.MutWrite => false,
                     ExpressionKind.MutProject => false,
                     _ => true
                 }
@@ -152,7 +159,18 @@ export default function (in: Input): Output {
         }
     })
 
-    if (!scan.bounded || scan.has_alloc) {
+    const mut_blocked = (
+        - scan.has_mut
+        - and (scan.has_call || in.expressions.kinds.length > 64)
+    )
+
+    const scan_rejected = (
+        - !scan.bounded
+        - or scan.has_alloc
+        - or mut_blocked
+    )
+
+    if (scan_rejected) {
         return false
     }
 

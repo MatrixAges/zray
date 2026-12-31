@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-711.md](waves/wave-711.md)：完成 `DX-120`（`EmitState` 低频字段下沉按需单元素切片内联瘦身 `-1,088 B`、程序级共享 `caller_index` `O(1)` 复用、跨 `Index` 位点持久化的 `BodyMemo`/`MutDecision` 记忆化与统一 `SamePath`、`iter_lanes` 零分配预筛 + `O(1)` 纪元戳查重、`unwrap_scopes` 只读零分配快路径与 `hoist_bounds` 未证明访问前置短路、`smoke_stage1.py` 15 波按模块数归一化累积爬坡检查；`smoke_stage1` `emit` `8,944 -> 8,013ms` `-931ms`、`wall` `13.04 -> 12.06s` `-7.5%` 相对 `15w_norm_low` `+1.5%`、`276 -> 273MB` `PASS`，**46/46** 规则单测与 **387/387** 核心回归测试全绿，`PROD_ZIG=-5`）。
+- [wave-712.md](waves/wave-712.md)：完成 `KIT-6J`（嵌套循环与内联后外层只读状态捕获元组零拷贝别名化、非空 `Scope`/循环捕获 `TupleField`/多槽位解构与 `Iteration` RHS 独占证明、真叶子零分配 `mut` 辅助函数 `inline fn`；`37/37` 四方隔离基准 `0` 失败/`rss_over_1.50x=0`，`persistent_map_hamt 1.00x Z`、`persistent_set_hamt 1.00x B`、`symspell_lookup 1.04x B` 新入线，`segment_tree_lazy 1.62x->1.47x Z`、`suffix_array_lcp 2.06x->1.77x Z`、`deque_window 1.53x->1.36x B`；`smoke_stage1` `11.95s / emit 7,923ms / 273MB PASS`，**387/387** 核心测试与 **7/7** `test-kit-*` 全绿）。
 
 ## Next Queue
 
-1. **`KIT-6` 剩余延迟热点收敛（`plan-712.md`，严守 `AR-31` 与 `15w_norm_low` `emit` 曲线守卫）**：围绕 `vp_tree_metric`、`segment_tree_lazy`、`interval_tree_stab`、`persistent_stack_share`、`graph_csr_algos` 等剩余 `> 1.06x` 项从 `genz` 第一性原理继续收敛机器码质量，保持 `37/37` `rss_over_1.50x=0` 且 `EmitState` 零热结构膨胀。
+1. **`DX-121` + `KIT-6K` 编译器收敛与剩余热点攻坚（`plan-713.md`，严守 `AR-31` 与 `15w_norm_low` 守卫）**：吸收 `DX-121`（统一 `analysis/ir/unwrap_scopes.zx` 与通用 `ir` 剥壳模块、将 `alias_tuple_*.zx` 改为单次按需索引消除重复全表扫、命名化 `entry/const.zx` `mut` 叶子内联阈值并修剪旧 `.zig-cache`），同时定位打通跨模块 `exclusiveMutParam` 残余防线与非逃逸 `stack` 小缓冲堆分配消除。
 2. **`KIT-7` → `GS-1..4` → `DX-97..103, DX-105, DX-107..110, DX-112` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

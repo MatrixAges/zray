@@ -1,0 +1,205 @@
+import { ExpressionKind } from "core/expression_table"
+import { optional as decodeOptional } from "core/expression_table/decode"
+
+import aliasTupleEscape from "./alias_tuple_escape"
+import aliasTupleReach from "./alias_tuple_reach"
+
+import type { Expressions } from "core/expression_table"
+import type { Request } from "./model"
+
+export type Input = {
+    source: Request,
+    row: u64,
+    pos: u64,
+    sym_id: u32
+}
+
+export type Output = { source_sym?: u32, readonly_mutable_ok: bool }
+
+export default function (in: Input): Output {
+    const { source, row, pos, sym_id } = in
+
+    const src = resolveTupleFieldSource(source.expressions, row)
+
+    if (src.is_null) {
+        return { source_sym: null, readonly_mutable_ok: false }
+    }
+
+    const src_id = src
+    const src_idx: u64 = src_id
+
+    const not_mutable = (
+        - src_idx >= source.mutable_symbols.length
+        - or !source.mutable_symbols[src_idx]
+    )
+
+    if (not_mutable) {
+        return { source_sym: src_id, readonly_mutable_ok: true }
+    }
+
+    if (source.in_place_state.is_not_null && source.in_place_state == src_id) {
+        return { source_sym: src_id, readonly_mutable_ok: false }
+    }
+
+    const reached = aliasTupleReach({
+        source,
+        pos,
+        src: src_id,
+        sym_id
+    })
+
+    if (!reached.ok) {
+        return { source_sym: src_id, readonly_mutable_ok: false }
+    }
+
+    const ok = aliasTupleEscape({
+        source,
+        pos,
+        sym_id,
+        reach: reached.reach
+    })
+
+    return { source_sym: src_id, readonly_mutable_ok: ok }
+}
+
+function resolveTupleFieldSource(expressions: Expressions, row: u64): u32? {
+    const expr_count = expressions.kinds.length
+
+    if (row >= expr_count) {
+        return null
+    }
+
+    const tuple_ref: u64 = unwrapEmptyScopes(expressions, expressions.lhs[row])
+    const field_idx: u64 = expressions.rhs[row]
+
+    const bad_ref = (
+        - tuple_ref >= expr_count
+        - or expressions.kinds[tuple_ref] != ExpressionKind.Reference
+    )
+
+    if (bad_ref) {
+        return null
+    }
+
+    const tuple_sym = expressions.lhs[tuple_ref]
+    const extra_len = expressions.extra.length
+    const no_sym: u32? = null
+
+    return loop({
+        idx: 0,
+        found: no_sym,
+        conflict: false,
+        valid: true
+    }, {
+        while: st => st.valid && !st.conflict && st.idx < expr_count,
+        next: st => {
+            if (expressions.kinds[st.idx] == ExpressionKind.Scope) {
+                const offset: u64 = expressions.lhs[st.idx]
+                const sc: u64 = expressions.rhs[st.idx]
+
+                if (offset + 1 + 2 * sc > extra_len) {
+                    st.valid = false
+                } else {
+                    const inner = scanScopeBindings({
+                        expressions,
+                        offset,
+                        sc,
+                        tuple_sym,
+                        field_idx,
+                        found: st.found,
+                        conflict: st.conflict
+                    })
+
+                    st.found = inner.found
+                    st.conflict = inner.conflict
+                }
+            }
+
+            st.idx += 1
+        },
+        return: st => (st.valid && !st.conflict) ? st.found : no_sym
+    })
+}
+
+function scanScopeBindings(req: {
+    expressions: Expressions,
+    offset: u64,
+    sc: u64,
+    tuple_sym: u32,
+    field_idx: u64,
+    found?: u32,
+    conflict: bool
+}): { found?: u32, conflict: bool } {
+    const { expressions, offset, sc, tuple_sym, field_idx } = req
+
+    const expr_count = expressions.kinds.length
+    const extra_len = expressions.extra.length
+    const no_sym: u32? = null
+
+    return loop({ j: 0, found: req.found, conflict: req.conflict }, {
+        while: bs => !bs.conflict && bs.j < sc,
+        next: bs => {
+            const bound = decodeOptional(expressions.extra[offset + 1 + bs.j])
+
+            if (bound.is_not_null && bound == tuple_sym) {
+                const raw_init = expressions.extra[offset + 1 + sc + bs.j]
+                const init_expr: u64 = unwrapEmptyScopes(expressions, raw_init)
+
+                const is_tup = match {
+                    init_expr < expr_count =>
+                        expressions.kinds[init_expr] == ExpressionKind.Tuple,
+                    _ => false
+                }
+
+                const elem_off: u64 = is_tup ? expressions.lhs[init_expr] : 0
+                const in_range = (
+                    - is_tup
+                    - and field_idx < expressions.rhs[init_expr]
+                    - and elem_off + field_idx < extra_len
+                )
+                const elem_expr: u64 = match {
+                    in_range =>
+                        unwrapEmptyScopes(expressions, expressions
+                            .extra[elem_off + field_idx]),
+                    _ => expr_count
+                }
+                const is_elem_ref = (
+                    - elem_expr < expr_count
+                    - and expressions.kinds[elem_expr] == ExpressionKind.Reference
+                )
+                const cand: u32? = is_elem_ref ? expressions.lhs[elem_expr] : no_sym
+
+                if (cand.is_null) {
+                    bs.conflict = true
+                } else if (bs.found.is_null) {
+                    bs.found = cand
+                } else if (bs.found != cand) {
+                    bs.conflict = true
+                }
+            }
+
+            bs.j += 1
+        },
+        return: bs => ({ found: bs.found, conflict: bs.conflict })
+    })
+}
+
+function unwrapEmptyScopes(table: Expressions, start: u32): u32 {
+    const expr_count = table.kinds.length
+    const extra_len = table.extra.length
+
+    return loop({ cur: start, depth: 0 }, {
+        while: s => (
+            - s.depth < 16
+            - and s.cur < expr_count
+            - and table.kinds[s.cur] == ExpressionKind.Scope
+            - and table.rhs[s.cur].is_zero
+            - and table.lhs[s.cur] < extra_len
+        ),
+        next: s => {
+            s.cur = table.extra[table.lhs[s.cur]]
+            s.depth += 1
+        },
+        return: s => s.cur
+    })
+}

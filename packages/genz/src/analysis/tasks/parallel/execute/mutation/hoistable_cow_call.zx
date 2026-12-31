@@ -2,8 +2,10 @@ import integers from "std:integer"
 import { ExpressionKind as Kind } from "core/expression_table/kinds"
 import { mut_max_params, mut_multi_param_bit } from "core/function_table/const"
 
-import { unwrapMutRef, unwrapScopes } from "@/analysis/ir"
-import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
+import { unwrapMutRef } from "@/analysis/ir"
+
+import irPeel from "./ir_peel"
+import { PeelQuery } from "./ir_peel"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
@@ -49,7 +51,8 @@ export type Output = {
     mut_syms: u32[],
     same: bool,
     found_expr?: u32,
-    is_tuple_zero: bool
+    is_tuple_zero: bool,
+    destructure_pos?: u32
 }
 
 export default function (in: Input): Output {
@@ -61,7 +64,8 @@ export default function (in: Input): Output {
         mut_syms: [],
         same: false,
         found_expr: null,
-        is_tuple_zero: false
+        is_tuple_zero: false,
+        destructure_pos: null
     }
 
     return match in {
@@ -265,53 +269,14 @@ function lookupBinding(
     q: { table: Expressions, ctrl?: Control, sym: u32 },
     base: Output
 ): Output {
-    const { table, ctrl, sym } = q
+    const r = irPeel(PeelQuery.LookupBinding(q))
 
-    const none: u32? = null
-
-    const scope_rhs = irLookup(LookupQuery.ScopeBindingRhs({
-        table,
-        control: ctrl,
-        sym,
-        cross_iteration: true
-    })).expr
-
-    if (scope_rhs.is_not_null) {
-        return { ...base, found_expr: scope_rhs, is_tuple_zero: false }
+    return {
+        ...base,
+        found_expr: r.found_expr,
+        is_tuple_zero: r.flag,
+        destructure_pos: r.destructure_pos
     }
-
-    if (ctrl.is_null) {
-        return base
-    }
-
-    const zero_pair: [u64, u64] = [0, 0]
-
-    const hit = loop({ at: zero_pair, hits: 0, expr: none }, {
-        while: s => s.hits < 2 && s.at.value < ctrl.destructure_values.length,
-        next: s => {
-            const [stmt, pos] = s.at
-            const df: u64 = ctrl.destructure_first[stmt]
-            const dc: u64 = ctrl.destructure_count[stmt]
-
-            if (pos >= dc || df + dc > ctrl.destructure_symbols.length) {
-                s.at = [stmt + 1, 0]
-            } else {
-                const ds = ctrl.destructure_symbols[df + pos]
-
-                if (ds.is_not_null && ds == sym) {
-                    const dv: u32? = ctrl.destructure_values[stmt]
-
-                    s.hits += 1
-                    s.expr = pos.is_zero ? dv : none
-                }
-
-                s.at = [stmt, pos + 1]
-            }
-        },
-        return: s => s.hits == 1 ? s.expr : none
-    })
-
-    return { ...base, found_expr: hit, is_tuple_zero: hit.is_not_null }
 }
 
 function peelValue(q: PeelReq, base: Output): u32 {
@@ -323,7 +288,7 @@ function peelValue(q: PeelReq, base: Output): u32 {
     return loop({ cur: q.raw_id, hops: 0, peeled_tuple: false }, {
         while: s => s.hops < 8 && s.cur < tk.length,
         next: s => {
-            const u = unwrapScopes({ table, start: s.cur })
+            const u = irPeel(PeelQuery.ScopeResult({ table, raw_id: s.cur })).node
 
             if (u != s.cur) {
                 s.cur = u
@@ -334,16 +299,38 @@ function peelValue(q: PeelReq, base: Output): u32 {
                     mutated_syms.includes(ref_sym) => base,
                     _ => lookupBinding({ table, ctrl, sym: ref_sym }, base)
                 }
+                const fexpr = found.found_expr
+                const dpos = found.destructure_pos
 
-                if (found.found_expr.is_null) {
+                if (fexpr.is_null) {
                     s.hops = 8
-                } else if (found.is_tuple_zero) {
-                    s.cur = s.peeled_tuple ? s.cur : found.found_expr
-                    s.hops = s.peeled_tuple ? 8 : 0
-                    s.peeled_tuple = true
-                } else {
-                    s.cur = found.found_expr
+                } else if (dpos.is_null) {
+                    s.cur = fexpr
                     s.hops += 1
+                } else {
+                    const dv_u = irPeel(
+                        PeelQuery.ScopeResult({ table, raw_id: fexpr })
+                    ).node
+                    const is_tup = dv_u < tk.length && tk[dv_u] == Kind.Tuple
+                    const is_lo = dv_u < tk.length && tk[dv_u] == Kind.ListOperation
+
+                    if (is_tup && dpos < table.rhs[dv_u]) {
+                        const idx: u64 = table.lhs[dv_u] + dpos
+                        const ok_idx = idx < table.extra.length
+
+                        s.cur = ok_idx ? table.extra[idx] : s.cur
+                        s.hops = ok_idx ? s.hops + 1 : 8
+                    } else if (dpos.is_zero && !s.peeled_tuple) {
+                        if (is_lo) {
+                            s.cur = dv_u
+                            s.hops = 0
+                            s.peeled_tuple = true
+                        } else {
+                            s.hops = 8
+                        }
+                    } else {
+                        s.hops = 8
+                    }
                 }
             } else {
                 const is_tf = !s.peeled_tuple && tk[u] == Kind.TupleField

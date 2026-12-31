@@ -1,20 +1,15 @@
-import {
-    binaryOperator,
-    collectionKind,
-    unaryOperator
-} from "core/expression_table/decode"
+import { binaryOperator, unaryOperator } from "core/expression_table/decode"
 import {
     BinaryOperator,
-    CollectionKind,
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
 
-import { unwrapScopes } from "@/analysis/ir"
-
 import hoistableCow from "./hoistable_cow"
 import cowCall from "./hoistable_cow_call"
 import { CowQuery } from "./hoistable_cow_call"
+import irPeel from "./ir_peel"
+import { PeelQuery } from "./ir_peel"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
@@ -66,7 +61,7 @@ export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
         return bad
     }
 
-    const u = unwrapScopes({ table: t, start: expr })
+    const u = irPeel(PeelQuery.ScopeResult({ table: t, raw_id: expr })).node
 
     if (u >= n) {
         return bad
@@ -103,12 +98,49 @@ export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
             return bad
         }
 
-        const rhs = cowCall(
-            CowQuery.LookupBinding({ table: t, ctrl, sym: lhs })
-        ).found_expr
+        const lb = cowCall(CowQuery.LookupBinding({ table: t, ctrl, sym: lhs }))
+        const fexpr = lb.found_expr
+        const dpos = lb.destructure_pos
 
-        if (rhs.is_not_null) {
-            return [mkFrame(ns, rhs, keep_info)]
+        if (fexpr.is_not_null) {
+            if (dpos.is_null) {
+                return [mkFrame(ns, fexpr, keep_info)]
+            }
+
+            const dv_u = irPeel(PeelQuery.ScopeResult({ table: t, raw_id: fexpr })).node
+
+            if (dv_u >= n) {
+                return bad
+            }
+
+            const dk = t.kinds[dv_u]
+
+            if (dk == ExpressionKind.ListOperation) {
+                if (dpos.is_zero) {
+                    return [mkFrame(ns, dv_u, keep_info)]
+                }
+
+                return bad
+            }
+
+            if (dk == ExpressionKind.Tuple) {
+                const idx: u64 = t.lhs[dv_u] + dpos
+                const ok_t = dpos < t.rhs[dv_u] && idx < t.extra.length
+
+                if (ok_t) {
+                    return [mkFrame(ns, t.extra[idx], keep_info)]
+                }
+
+                return bad
+            }
+
+            if (path.length >= 3) {
+                return bad
+            }
+
+            const np = [dpos].concat(path).value
+
+            return [mkFrame(ns, dv_u, [np, ssym, spath])]
         }
 
         const pair = iterPairForSym(t, [step_site, lhs], path)
@@ -190,20 +222,19 @@ export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
             return bad
         }
 
-        const fv = objField(t, u, path[0])
+        const fv = irPeel(PeelQuery.ObjField({
+            table: t,
+            row: u,
+            field: path[0]
+        })).opt_u32
 
         if (fv.is_not_null) {
             return [mkFrame(ns, fv, [path.tail, ssym, spath])]
         }
 
-        const off: u64 = t.lhs[u]
-        const cnt: u64 = t.rhs[u]
-        const has_hdr = off + 1 + 2 * cnt < t.extra.length
-        const spreads: u64 = has_hdr ? t.extra[off] : 0
-        const sid: u32 = spreads == 1 ? t.extra[off + 1 + 2 * cnt] : n.trunc_u32
-        const ok_sp = spreads == 1 && sid < n && t.types[sid] == t.types[u]
+        const sid = irPeel(PeelQuery.SingleSpread({ table: t, row: u })).opt_u32
 
-        if (ok_sp) {
+        if (sid.is_not_null) {
             return [mkFrame(ns, sid, keep_info)]
         }
 
@@ -214,7 +245,10 @@ export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
     const lf: u64 = lhs
     const uop = k == ExpressionKind.Unary ? unaryOperator(t.rhs[u]) : UnaryOperator.Not
     const ok_u = uop == UnaryOperator.ArrayWithCapacity || uop == UnaryOperator.Copy
-    const ok_op = k == ExpressionKind.ListOperation && isPreservingListOp(t.extra[lf])
+
+    const is_lo = k == ExpressionKind.ListOperation && lf < t.extra.length
+    const raw_op: u32 = is_lo ? t.extra[lf] : 0
+    const ok_op = is_lo && irPeel(PeelQuery.PreservingListOp({ raw: raw_op })).flag
 
     return match k {
         ExpressionKind.List => t.rhs[u].is_zero ? ok_empty : bad,
@@ -320,41 +354,4 @@ function iterPairForSym(t: Expressions, who: [[u32?, u32], u32], path: u32[]): F
     }
 
     return [mkFrame(ns, init, [path, none, ep]), mkFrame(ns, body, [path, sym, path])]
-}
-
-function isPreservingListOp(raw: u32): bool {
-    return match collectionKind(raw) {
-        CollectionKind.Push => true,
-        CollectionKind.Pop => true,
-        CollectionKind.Append => true,
-        CollectionKind.Concat => true,
-        CollectionKind.Reverse => true,
-        CollectionKind.Sort => true,
-        CollectionKind.AppendAssumeCapacity => true,
-        CollectionKind.AppendSliceAssumeCapacity => true,
-        _ => false
-    }
-}
-
-function objField(t: Expressions, row: u32, fp: u32): u32? {
-    const off: u64 = t.lhs[row]
-    const cnt: u64 = t.rhs[row]
-    const none: u32? = null
-
-    if (off + 1 + 2 * cnt > t.extra.length) {
-        return none
-    }
-
-    return loop({ j: 0, n: 0, hit: none }, {
-        while: s => s.n < 2 && s.j < cnt,
-        next: s => {
-            if (t.extra[off + 1 + s.j] == fp) {
-                s.n += 1
-                s.hit = t.extra[off + 1 + cnt + s.j]
-            }
-
-            s.j += 1
-        },
-        return: s => s.n == 1 ? s.hit : none
-    })
 }

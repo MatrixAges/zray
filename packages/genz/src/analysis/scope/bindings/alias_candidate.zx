@@ -3,9 +3,10 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import get from "core/integer/index/get"
 
 import { hasAtomic } from "../../types"
+import aliasTupleSource from "./alias_tuple_source"
 
-import type { Expressions } from "core/expression_table/model"
 import type { Active } from "../reuse/model"
+import type { Output as TupleInfo } from "./alias_tuple_source"
 import type { Request } from "./model"
 
 export type Candidate = {
@@ -91,10 +92,21 @@ export default function (in: Input): Output {
         id: source.symbol_types[sym_idx]
     })
 
+    const no_tuple_info: TupleInfo = { source_sym: null, readonly_mutable_ok: false }
+
+    const tuple_info = match {
+        is_tuple_field => aliasTupleSource({
+            source,
+            row,
+            pos,
+            sym_id
+        }),
+        _ => no_tuple_info
+    }
+
     const resolved_src: u32? = match {
         is_ref => source.expressions.lhs[row],
-        is_tuple_field =>
-            resolveTupleFieldSource({ expressions: source.expressions, row }),
+        is_tuple_field => tuple_info.source_sym,
         _ => null
     }
 
@@ -157,9 +169,14 @@ export default function (in: Input): Output {
         _ => get({ index: env.state_members, key: src }).is_not_null
     }
 
+    const immutable_sym = (
+        - sym_idx >= source.mutable_symbols.length
+        - or !source.mutable_symbols[sym_idx]
+    )
+
     const same_state = match {
         src_thread => true,
-        has_borrow => sym_in_state == src_in_state,
+        has_borrow || (is_tuple_field && immutable_sym) => sym_in_state == src_in_state,
         _ => !sym_in_state && !src_in_state
     }
 
@@ -179,10 +196,18 @@ export default function (in: Input): Output {
 
     const target_name = names[src_idx]
 
-    const immutable_src = (
+    const src_never_mutated = (
         - src_idx >= source.mutable_symbols.length
         - or !source.mutable_symbols[src_idx]
     )
+
+    const readonly_tuple_src = (
+        - is_tuple_field
+        - and immutable_sym
+        - and tuple_info.readonly_mutable_ok
+    )
+
+    const immutable_src = src_never_mutated || readonly_tuple_src
 
     const not_alias_src = (
         - aliases.is_null
@@ -192,11 +217,6 @@ export default function (in: Input): Output {
     const not_alias_sym = (
         - aliases.is_null
         - or !aliases.alias_symbols.some(id => id == src)
-    )
-
-    const immutable_sym = (
-        - sym_idx >= source.mutable_symbols.length
-        - or !source.mutable_symbols[sym_idx]
     )
 
     const plain_ok = (
@@ -236,72 +256,4 @@ export default function (in: Input): Output {
         prev_borrowed,
         next_borrowed: src_borrowed
     }
-}
-
-function resolveTupleFieldSource(req: { expressions: Expressions, row: u64 }): u32? {
-    const expressions = req.expressions
-    const tuple_ref: u64 = expressions.lhs[req.row]
-    const field_idx: u64 = expressions.rhs[req.row]
-
-    if (expressions.kinds[tuple_ref] != ExpressionKind.Reference) {
-        return null
-    }
-
-    const tuple_sym = expressions.lhs[tuple_ref]
-    const expr_count = expressions.kinds.length
-    const no_sym: u32? = null
-
-    return loop({ idx: 0, found: no_sym }, {
-        while: st => st.found.is_null && st.idx < expr_count,
-        next: st => {
-            if (expressions.kinds[st.idx] == ExpressionKind.Scope) {
-                const offset: u64 = expressions.lhs[st.idx]
-                const sc: u64 = expressions.rhs[st.idx]
-
-                const hit = loop({ j: 0, sym: no_sym }, {
-                    while: bs => bs.sym.is_null && bs.j < sc,
-                    next: bs => {
-                        const bound =
-                            decodeOptional(expressions.extra[offset + 1 + bs.j])
-
-                        if (bound == tuple_sym) {
-                            const init_expr: u64 =
-                                expressions.extra[offset + 1 + sc + bs.j]
-
-                            const is_tuple =
-                                expressions.kinds[init_expr] == ExpressionKind.Tuple
-
-                            const in_range = (
-                                - is_tuple
-                                - and field_idx < expressions.rhs[init_expr]
-                            )
-
-                            if (in_range) {
-                                const elem_off: u64 = expressions.lhs[init_expr]
-                                const elem_expr: u64 =
-                                    expressions.extra[elem_off + field_idx]
-
-                                if (
-                                    expressions.kinds[elem_expr] ==
-                                        ExpressionKind.Reference
-                                ) {
-                                    bs.sym = expressions.lhs[elem_expr]
-                                }
-                            }
-                        }
-
-                        bs.j += 1
-                    },
-                    return: bs => bs.sym
-                })
-
-                if (hit.is_not_null) {
-                    st.found = hit
-                }
-            }
-
-            st.idx += 1
-        },
-        return: st => st.found
-    })
 }
