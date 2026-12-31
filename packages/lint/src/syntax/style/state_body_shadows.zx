@@ -1,0 +1,336 @@
+import { ExprKind, PatternKind, StatementKind } from "@/syntax/model"
+
+import type { BlockTree, ExprTree } from "@/syntax/model"
+import type { Span } from "../../source"
+import type { Body } from "../model"
+
+export type Input = {
+    body: Body,
+    blocks: BlockTree,
+    root_block?: u64,
+    pattern_row?: u64,
+    initial_out: Span[]
+}
+
+export type Output = Span[]
+
+export type ShadowState = { b_work: u64[], e_work: u64[], out: Span[] }
+
+export default function (in: Input): Output {
+    const empty_u64: u64[] = []
+
+    const pat_row = in.pattern_row
+
+    const pat_init = match {
+        pat_row.is_not_null => [pat_row],
+        _ => empty_u64
+    }
+
+    const with_pat = loop({ p_work: pat_init, out: in.initial_out }, {
+        while: s => s.p_work.is_not_empty,
+        next: s => {
+            const [rest, row] = s.p_work.pop()
+
+            s.p_work = rest
+
+            if (row.is_not_null && row < in.blocks.names.length) {
+                const node = in.blocks.names[row]
+
+                if (node.kind == PatternKind.Name) {
+                    s.out = s.out.push(node.span).value
+                } else if (node.kind != PatternKind.Hole) {
+                    s.p_work = loop({ rem: node.count, p_work: s.p_work }, {
+                        while: p => p.rem.is_not_zero,
+                        next: p => {
+                            p.rem -= 1
+                            const edge: u64 = in.blocks.extra_data[node.head + p.rem]
+
+                            p.p_work = p.p_work.push(edge).value
+                        },
+                        return: p => p.p_work
+                    })
+                }
+            }
+        },
+        return: s => s.out
+    })
+
+    if (in.root_block.is_null) {
+        return with_pat
+    }
+
+    return collectBodyShadows(in.body, in.root_block, with_pat)
+}
+
+function collectBodyShadows(body: Body, root_block: u64, initial_out: Span[]): Span[] {
+    const blocks = body.blocks
+    const exprs = body.expressions
+    const empty_u64: u64[] = []
+
+    return loop({ b_work: [root_block], e_work: empty_u64, out: initial_out }, {
+        while: s => s.b_work.is_not_empty || s.e_work.is_not_empty,
+        next: s => {
+            if (s.b_work.is_not_empty) {
+                const [rest_b, b_row] = s.b_work.pop()
+
+                s.b_work = rest_b
+
+                if (b_row.is_not_null && b_row < blocks.blocks.length) {
+                    const next = scanBlock(
+                        blocks,
+                        b_row,
+                        { b_work: s.b_work, e_work: s.e_work, out: s.out }
+                    )
+
+                    s.b_work = next.b_work
+                    s.e_work = next.e_work
+                    s.out = next.out
+                }
+            } else {
+                const [rest_e, e_row] = s.e_work.pop()
+
+                s.e_work = rest_e
+
+                if (e_row.is_not_null && e_row < exprs.nodes.length) {
+                    const node = exprs.nodes[e_row]
+
+                    if (node.kind == ExprKind.Lambda) {
+                        s.out = loop({ q: 0, out: s.out }, {
+                            while: r => r.q < node.count,
+                            next: r => {
+                                const p_idx: u64 = exprs.extra_data[node.head + r.q]
+
+                                if (p_idx < exprs.parameters.length) {
+                                    r.out = r.out.push(exprs.parameters[p_idx].name).value
+                                }
+
+                                r.q += 1
+                            },
+                            return: r => r.out
+                        })
+                        s.e_work = s.e_work.push(node.first).value
+                    } else if (node.kind == ExprKind.StateBlock) {
+                        s.b_work = s.b_work.push(node.first).value
+                    } else {
+                        const kids = collectExprChildren(exprs, e_row)
+
+                        s.e_work = loop({ k: 0, work: s.e_work }, {
+                            while: r => r.k < kids.length,
+                            next: r => {
+                                r.work = r.work.push(kids[r.k]).value
+                                r.k += 1
+                            },
+                            return: r => r.work
+                        })
+                    }
+                }
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function scanBlock(blocks: BlockTree, b_row: u64, st: ShadowState): ShadowState {
+    const blk = blocks.blocks[b_row]
+    const empty_u64: u64[] = []
+
+    return loop({
+        rem: blk.count,
+        b_work: st.b_work,
+        e_work: st.e_work,
+        out: st.out
+    }, {
+        while: p => p.rem.is_not_zero,
+        next: p => {
+            p.rem -= 1
+            const stmt_idx: u64 = blocks.extra_data[blk.head + p.rem]
+
+            if (stmt_idx < blocks.statements.length) {
+                const stmt = blocks.statements[stmt_idx]
+                const k = stmt.kind
+
+                if (k == StatementKind.Constant || k == StatementKind.MutBind) {
+                    p.out = p.out.push(stmt.name).value
+                    p.e_work = p.e_work.push(stmt.first).value
+
+                    if (k == StatementKind.MutBind && stmt.second.is_not_zero) {
+                        p.e_work = p.e_work.push(stmt.second - 1).value
+                    }
+                } else if (k == StatementKind.Destructure) {
+                    p.e_work = p.e_work.push(stmt.first).value
+
+                    const pat_init = match stmt.second.is_not_zero {
+                        true => [stmt.second - 1],
+                        _ => loop({ q: 0, ps: empty_u64 }, {
+                            while: r => r.q < stmt.count,
+                            next: r => {
+                                r.ps =
+                                    r.ps.push(blocks.extra_data[stmt.head + r.q]).value
+                                r.q += 1
+                            },
+                            return: r => r.ps
+                        })
+                    }
+
+                    p.out = loop({ pw: pat_init, out: p.out }, {
+                        while: r => r.pw.is_not_empty,
+                        next: r => {
+                            const [rest_p, row] = r.pw.pop()
+
+                            r.pw = rest_p
+
+                            if (row.is_not_null && row < blocks.names.length) {
+                                const pat = blocks.names[row]
+
+                                if (pat.kind == PatternKind.Name) {
+                                    r.out = r.out.push(pat.span).value
+                                } else if (pat.kind != PatternKind.Hole) {
+                                    r.pw = loop({ pr: pat.count, pw: r.pw }, {
+                                        while: q => q.pr.is_not_zero,
+                                        next: q => {
+                                            q.pr -= 1
+                                            q.pw =
+                                                q.pw.push(blocks
+                                                    .extra_data[pat.head + q.pr]).value
+                                        },
+                                        return: q => q.pw
+                                    })
+                                }
+                            }
+                        },
+                        return: r => r.out
+                    })
+                } else if (k == StatementKind.Branch) {
+                    p.e_work = p.e_work.push(stmt.first).value
+                    p.b_work = p.b_work.push(stmt.second).value
+
+                    if (stmt.third.is_not_zero) {
+                        p.b_work = p.b_work.push(stmt.third - 1).value
+                    }
+                } else if (k == StatementKind.Switch) {
+                    p.e_work = p.e_work.push(stmt.first).value
+
+                    const sw = loop({ q: 0, b_work: p.b_work, e_work: p.e_work }, {
+                        while: r => r.q < stmt.count,
+                        next: r => {
+                            const c_idx: u64 = blocks.extra_data[stmt.head + r.q]
+
+                            if (c_idx < blocks.cases.length) {
+                                const item = blocks.cases[c_idx]
+
+                                r.b_work = r.b_work.push(item.body).value
+
+                                if (item.value.is_not_zero) {
+                                    r.e_work = r.e_work.push(item.value - 1).value
+                                }
+                            }
+
+                            r.q += 1
+                        },
+                        return: r => r
+                    })
+
+                    p.b_work = sw.b_work
+                    p.e_work = sw.e_work
+                } else if (
+                    - k == StatementKind.StateUpdate
+                    - or k == StatementKind.StoreSet
+                ) {
+                    p.e_work = p.e_work.push(stmt.first).value.push(stmt.second).value
+                } else if (k == StatementKind.Evaluate) {
+                    p.e_work = p.e_work.push(stmt.first).value
+                } else if (stmt.first.is_not_zero) {
+                    p.e_work = p.e_work.push(stmt.first - 1).value
+                }
+            }
+        },
+        return: p => ({ b_work: p.b_work, e_work: p.e_work, out: p.out })
+    })
+}
+
+function collectExprChildren(exprs: ExprTree, row: u64): u64[] {
+    const node = exprs.nodes[row]
+    const k = node.kind
+
+    if (k == ExprKind.Conditional) {
+        return [node.first, node.second, node.third]
+    }
+
+    const empty_u64: u64[] = []
+
+    if (k == ExprKind.Match) {
+        const w1 = match node.first.is_not_zero {
+            true => [node.first - 1],
+            _ => empty_u64
+        }
+
+        const w2 = node.flag ? w1.push(node.second).value : w1
+
+        return loop({ rem: node.count, work: w2 }, {
+            while: p => p.rem.is_not_zero,
+            next: p => {
+                p.rem -= 1
+                const a_idx: u64 = exprs.extra_data[node.head + p.rem]
+
+                if (a_idx < exprs.arms.length) {
+                    const arm = exprs.arms[a_idx]
+
+                    p.work = p.work.push(arm.condition).value.push(arm.result).value
+                }
+            },
+            return: p => p.work
+        })
+    }
+
+    const list_count = k == ExprKind.Map ? node.count * 2 : node.count
+
+    const with_items = loop({ rem: list_count, work: empty_u64 }, {
+        while: p => p.rem.is_not_zero,
+        next: p => {
+            p.rem -= 1
+            const edge: u64 = exprs.extra_data[node.head + p.rem]
+            const child: u64? = match k {
+                ExprKind.Call => edge,
+                ExprKind.List => edge,
+                ExprKind.Map => edge,
+                ExprKind.Object => exprs.fields[edge].value,
+                ExprKind.Template =>
+                    exprs.parts[edge].expression ? exprs.parts[edge].value : null,
+                _ => null
+            }
+
+            if (child.is_not_null) {
+                p.work = p.work.push(child).value
+            }
+        },
+        return: p => p.work
+    })
+
+    const arity = match k {
+        ExprKind.Field => 1,
+        ExprKind.Unary => 1,
+        ExprKind.Capture => 1,
+        ExprKind.Propagate => 1,
+        ExprKind.Async => 1,
+        ExprKind.Await => 1,
+        ExprKind.Cancel => 1,
+        ExprKind.Yield => 1,
+        ExprKind.YieldAll => 1,
+        ExprKind.Throw => 1,
+        ExprKind.Mut => 1,
+        ExprKind.Call => 1,
+        ExprKind.Index => 2,
+        ExprKind.Range => 2,
+        ExprKind.Binary => 2,
+        ExprKind.Pipeline => 2,
+        _ => 0
+    }
+
+    if (arity.is_zero) {
+        return with_items
+    }
+
+    const w_first = with_items.push(node.first).value
+
+    return arity == 2 ? w_first.push(node.second).value : w_first
+}

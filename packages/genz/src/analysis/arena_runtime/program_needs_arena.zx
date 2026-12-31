@@ -4,6 +4,7 @@ import {
     BinaryOperator,
     CollectionKind,
     ExpressionKind,
+    SystemOpKind,
     TransformKind,
     UnaryOperator
 } from "core/expression_table/kinds"
@@ -11,15 +12,18 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import {
+    isBorrowedFixedArrayToArray,
     isFusedFilterTransform,
     isTier1UmbraView
 } from "@/analysis/collections/filter_fusion"
 import decodeBinaryOperator from "@expr_decode/binary_operator"
 import decodeCollectionKind from "@expr_decode/collection_kind"
+import decodeSystemOpKind from "@expr_decode/system_op_kind"
 import decodeTransformKind from "@expr_decode/transform_kind"
 import decodeUnaryOperator from "@expr_decode/unary_operator"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
 import type { GrowthInput } from "../string_append"
 
 export type Input = {
@@ -63,7 +67,6 @@ export default function (in: Input): Output {
         Kind.Set => true,
         Kind.Task => true,
         Kind.AlignedSlice => true,
-        Kind.FixedArray => true,
         Kind.PageRegion => true,
         _ => false
     })
@@ -74,17 +77,21 @@ export default function (in: Input): Output {
 
     const externals = functions.externals
 
-    if (needsArena(scan.body_expressions, externals, true)) {
+    if (needsArena(scan.types, scan.body_expressions, { externals, entry: true })) {
         return true
     }
 
     return functions.expressions.some((exprs, i) => (
         - reachable.is_null || reachable[i]
-        - and needsArena(exprs, externals, false)
+        - and needsArena(scan.types, exprs, { externals, entry: false })
     ))
 }
 
-function needsArena(exprs: Expressions, externals: u32?[], entry: bool): bool {
+function needsArena(
+    types: Table,
+    exprs: Expressions,
+    ctx: { externals: u32?[], entry: bool }
+): bool {
     return exprs.kinds.some((tag, pos) => match tag {
         ExpressionKind.Reference => false,
         ExpressionKind.Integer => false,
@@ -153,9 +160,31 @@ function needsArena(exprs: Expressions, externals: u32?[], entry: bool): bool {
         },
         ExpressionKind.Call =>
             (
-                - entry
-                - or externalCall(exprs.extra[exprs.lhs[pos]], externals)
+                - ctx.entry
+                - or externalCall(exprs.extra[exprs.lhs[pos]], ctx.externals)
             ),
+        ExpressionKind.SystemOp => match decodeSystemOpKind(
+            exprs.extra[exprs.lhs[pos]]
+        ) {
+            SystemOpKind.AlignedSliceAlloc => true,
+            SystemOpKind.PageRegionMap => true,
+            SystemOpKind.FixedArrayToArray => !isBorrowedFixedArrayToArray({
+                rows: exprs.pick(
+                    "kinds",
+                    "lhs",
+                    "rhs",
+                    "extra"
+                ),
+                expr_types: exprs.types,
+                types,
+                sys_id: pos.trunc_u32
+            }),
+            SystemOpKind.JsonDecode => true,
+            SystemOpKind.JsonTryDecode => true,
+            SystemOpKind.JsonEncode => true,
+            SystemOpKind.JsonEncodePretty => true,
+            _ => false
+        },
         _ => true
     })
 }

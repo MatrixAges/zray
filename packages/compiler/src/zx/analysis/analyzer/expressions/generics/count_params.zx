@@ -1,9 +1,9 @@
-import { Kind } from "core/type_table/model"
-import row from "core/type_table/row"
+import { childSlice, isUnary, Kind, row } from "core/type_table"
 
 import hasAnyTypeParam from "./has_any_type_param"
 
-import type { Table, Tables } from "core/type_table/model"
+import type { Tables } from "core/type_table"
+import type { Table } from "core/type_table/model"
 
 export type ParamInfo = { count: u64, used: bool[], names: string[] }
 
@@ -48,7 +48,8 @@ export default function (in: Input): Output {
                 const idx: u64 = cur_id
 
                 if (idx < total) {
-                    const in_fast = bufContains(st.seen_fast, st.seen_len, cur_id)
+                    const in_fast =
+                        st.seen_fast.toArray().slice(0, st.seen_len).includes(cur_id)
                     const seen = in_fast || st.seen_spill.includes(cur_id)
 
                     if (!seen) {
@@ -113,68 +114,37 @@ export default function (in: Input): Output {
     return { count, used: done.used, names: done.names }
 }
 
-function bufContains(buf: FixedArray<u32, 64>, len: u64, item: u32): bool {
-    return loop({ i: 0, hit: false }, {
-        while: s => !s.hit && s.i < len,
-        next: s => {
-            if (buf[s.i] == item) {
-                s.hit = true
-            }
-
-            s.i += 1
-        },
-        return: s => s.hit
-    })
-}
-
 function pushChildren(
     stack: u32[],
     tbl: Table,
-    kind: Kind,
+    tag: Kind,
     first: u32,
     second: u32
 ): u32[] {
-    const unary = match kind {
-        Kind.Optional => true,
-        Kind.List => true,
-        Kind.Set => true,
-        Kind.Vector => true,
-        Kind.Atomic => true,
-        Kind.AlignedSlice => true,
-        Kind.FixedArray => true,
-        _ => false
-    }
-
-    if (unary) {
+    if (isUnary(tag) && tag != Kind.TypeTemplate) {
         return stack.push(first).value
     }
 
-    if (kind == Kind.Map || kind == Kind.Task) {
+    if (tag == Kind.Map || tag == Kind.Task) {
         return stack.push(first).value.push(second).value
     }
 
-    const seq = match kind {
-        Kind.Tuple => true,
-        Kind.Object => true,
-        Kind.TaggedUnion => true,
-        _ => false
-    }
+    const kids = childSlice(
+        tbl,
+        tag,
+        first,
+        second
+    )
 
-    if (!seq) {
+    if (kids.is_empty) {
         return stack
     }
 
-    const start: u64 = first
-    const count: u64 = second
-
     return loop({ out: stack, pos: 0 }, {
-        while: st => st.pos < count,
+        while: st => st.pos < kids.length,
         next: st => {
-            const cid = match kind {
-                Kind.Tuple => tbl.children[start + st.pos],
-                _ => tbl.field_types[start + st.pos]
-            }
-            const skip = kind == Kind.TaggedUnion && cid.is_zero
+            const cid = kids[st.pos]
+            const skip = tag == Kind.TaggedUnion && cid.is_zero
 
             if (!skip) {
                 st.out = st.out.push(cid).value

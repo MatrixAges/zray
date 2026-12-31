@@ -5608,3 +5608,119 @@ test "DX-98: FixedArray.toArray().slice(...).includes(...) compiles and executes
         \\}
     );
 }
+
+test "DX-135: read-only non-escaping FixedArray.toArray().slice().includes() borrows stack slice with zero allocator.dupe" {
+    const loop_source =
+        \\export type Input = { items: u32[], probe: u32 }
+        \\
+        \\export type Output = {
+        \\    has_probe: bool,
+        \\    probe_idx?: u64,
+        \\    any_gt_10: bool,
+        \\    unique: u32[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: FixedArray<u32, 8> = FixedArray.filled(0)
+        \\    const seed: u32[] = []
+        \\
+        \\    return loop({ i: 0, len: 0, buf, unique: seed }, {
+        \\        while: s => s.i < in.items.length,
+        \\        next: s => {
+        \\            const val = in.items[s.i]
+        \\
+        \\            if (!s.buf.toArray().slice(0, s.len).includes(val)) {
+        \\                s.buf[s.len] = val
+        \\                s.len += 1
+        \\                s.unique = s.unique.push(val).value
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => ({
+        \\            has_probe: s.buf.toArray().slice(0, s.len).includes(in.probe),
+        \\            probe_idx: s.buf.toArray().indexOf(in.probe),
+        \\            any_gt_10: s.buf.toArray().slice(0, s.len).some(x => x > 10),
+        \\            unique: s.unique
+        \\        })
+        \\    })
+        \\}
+    ;
+
+    var loop_ast = try compileZx(loop_source);
+
+    defer freeZig(&loop_ast);
+    errdefer std.debug.print("generated loop Zig:\n{s}\n", .{loop_ast.source});
+
+    const loop_user = try userCode(loop_ast.source);
+
+    try testing.expect(std.mem.indexOf(u8, loop_user, "allocator.dupe") == null);
+
+    try emitAndRun(loop_source,
+        \\test "state_active loop borrows FixedArray slices with zero allocator.dupe" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const items = [_]u32{ 5, 15, 5, 25, 15, 35 };
+        \\    const hit = try gen.executeIn(arena.allocator(), .{ .items = &items, .probe = 25 });
+        \\
+        \\    try testing.expect(hit.has_probe);
+        \\    try testing.expectEqual(@as(?u64, 2), hit.probe_idx);
+        \\    try testing.expect(hit.any_gt_10);
+        \\    try testing.expectEqualSlices(u32, &.{ 5, 15, 25, 35 }, hit.unique);
+        \\
+        \\    const miss = try gen.executeIn(arena.allocator(), .{ .items = &items, .probe = 99 });
+        \\
+        \\    try testing.expect(!miss.has_probe);
+        \\    try testing.expectEqual(@as(?u64, null), miss.probe_idx);
+        \\    try testing.expect(miss.any_gt_10);
+        \\}
+    );
+
+    const pure_source =
+        \\export type Input = u32
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: FixedArray<u32, 4> = [in, in + 1, in + 2, in + 3]
+        \\
+        \\    return buf.toArray().slice(0, 3).includes(in + 2)
+        \\}
+    ;
+
+    var pure_ast = try compileZx(pure_source);
+
+    defer freeZig(&pure_ast);
+    errdefer std.debug.print("generated pure Zig:\n{s}\n", .{pure_ast.source});
+
+    try testing.expect(std.mem.indexOf(u8, pure_ast.source, "allocator.dupe") == null);
+
+    try emitAndRun(pure_source,
+        \\test "pure FixedArray.toArray().slice().includes() runs without allocator.dupe" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try testing.expect(try gen.executeIn(arena.allocator(), 10));
+        \\}
+    );
+
+    const escape_source =
+        \\export type Input = u32
+        \\
+        \\export type Output = u32[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: FixedArray<u32, 4> = [in, in + 1, in + 2, in + 3]
+        \\
+        \\    return buf.toArray().slice(1, 3)
+        \\}
+    ;
+
+    var escape_ast = try compileZx(escape_source);
+
+    defer freeZig(&escape_ast);
+    errdefer std.debug.print("generated escape Zig:\n{s}\n", .{escape_ast.source});
+
+    try testing.expect(std.mem.indexOf(u8, escape_ast.source, "allocator.dupe") != null);
+}

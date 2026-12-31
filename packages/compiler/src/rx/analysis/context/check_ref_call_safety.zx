@@ -1,18 +1,6 @@
 import strings from "std:string"
-import {
-    kind_aligned_slice,
-    kind_atomic,
-    kind_fixed_array,
-    kind_list,
-    kind_map,
-    kind_object,
-    kind_optional,
-    kind_set,
-    kind_tagged_union,
-    kind_tuple,
-    kind_type_template,
-    kind_vector
-} from "core/type_table/const"
+import { childSlice, isUnary, Kind } from "core/type_table"
+import decodeKind from "core/type_table/kind"
 
 import type { Stores } from "core/store_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
@@ -253,7 +241,7 @@ function typeContainsTarget(types: TypeTable, root_id: u32, needle_id: u32): boo
 
                 const unseen = (
                     - idx < types.kinds.length
-                    - and !bufContains(c.seen.buf, c.seen.len, cur)
+                    - and !c.seen.buf.toArray().slice(0, c.seen.len).includes(cur)
                     - and !c.seen.extra.includes(cur)
                 )
 
@@ -273,46 +261,42 @@ function pushChildren(
     tid: u32
 ): void {
     const idx: u64 = tid
-    const kind = types.kinds[idx]
-    const first: u64 = types.first[idx]
-    const second: u64 = types.second[idx]
+    const tag = decodeKind(types.kinds[idx])
 
-    const is_unary = match kind {
-        kind_optional => true,
-        kind_list => true,
-        kind_set => true,
-        kind_vector => true,
-        kind_atomic => true,
-        kind_aligned_slice => true,
-        kind_fixed_array => true,
-        kind_type_template => true,
-        _ => false
-    }
-
-    if (is_unary) {
+    if (isUnary(tag)) {
         pushBuf(mut stack, types.first[idx])
 
         return
     }
 
-    if (kind == kind_map) {
+    if (tag == Kind.Map || tag == Kind.Task) {
         pushBuf(mut stack, types.first[idx])
         pushBuf(mut stack, types.second[idx])
 
         return
     }
 
-    const kids: u32[] = match kind {
-        kind_tuple => types.children.slice(first, first + second),
-        kind_object => types.field_types.slice(first, first + second),
-        kind_tagged_union => types.field_types.slice(first, first + second),
-        _ => []
+    const kids = childSlice(
+        types,
+        tag,
+        types.first[idx],
+        types.second[idx]
+    )
+
+    if (kids.is_empty) {
+        return
     }
 
     loop({ pos: 0 }, {
         while: s => s.pos < kids.length,
         next: s => {
-            pushBuf(mut stack, kids[s.pos])
+            const cid = kids[s.pos]
+            const skip = tag == Kind.TaggedUnion && cid.is_zero
+
+            if (!skip) {
+                pushBuf(mut stack, cid)
+            }
+
             s.pos += 1
         }
     })
@@ -342,18 +326,4 @@ function popBuf(mut s: { buf: FixedArray<u32, 64>, len: u64, extra: u32[] }): u3
     s.len -= 1
 
     return s.buf[s.len]
-}
-
-function bufContains(buf: FixedArray<u32, 64>, len: u64, needle: u32): bool {
-    return loop({ pos: 0, found: false }, {
-        while: s => !s.found && s.pos < len,
-        next: s => {
-            if (buf[s.pos] == needle) {
-                s.found = true
-            }
-
-            s.pos += 1
-        },
-        return: s => s.found
-    })
 }

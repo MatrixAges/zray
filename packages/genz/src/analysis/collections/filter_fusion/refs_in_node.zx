@@ -1,0 +1,243 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { ExprRows } from "./model"
+
+export default function refsInNode(rows: ExprRows, idx: u64, target: u32): u32 {
+    const kind = rows.kinds[idx]
+    const lhs: u64 = rows.lhs[idx]
+    const rhs: u64 = rows.rhs[idx]
+
+    const single_lhs = match kind {
+        ExpressionKind.Unary => true,
+        ExpressionKind.Some => true,
+        ExpressionKind.OptionalValue => true,
+        ExpressionKind.Length => true,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.MutRef => true,
+        ExpressionKind.Capture => true,
+        ExpressionKind.AwaitTask => true,
+        ExpressionKind.CancelTask => true,
+        _ => false
+    }
+
+    if (single_lhs) {
+        return hit(rows.lhs[idx], target)
+    }
+
+    if (kind == ExpressionKind.UnionValue) {
+        return hitOpt(decodeOptional(rows.rhs[idx]), target)
+    }
+
+    if (kind == ExpressionKind.Index || kind == ExpressionKind.MutWrite) {
+        return hit(rows.lhs[idx], target) + hit(rows.rhs[idx], target)
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        return hitRange({
+            extra: rows.extra,
+            start: lhs,
+            end: lhs + 2,
+            target
+        })
+    }
+
+    if (kind == ExpressionKind.Conditional) {
+        return hit(rows.rhs[idx], target) + hitRange({
+            extra: rows.extra,
+            start: lhs,
+            end: lhs + 2,
+            target
+        })
+    }
+
+    if (kind == ExpressionKind.ListUpdate) {
+        return hit(rows.rhs[idx], target) + hitRange({
+            extra: rows.extra,
+            start: lhs,
+            end: lhs + 2,
+            target
+        })
+    }
+
+    if (kind == ExpressionKind.MutProject) {
+        if (rhs.is_zero) {
+            return hit(rows.extra[lhs], target)
+        }
+
+        const first = hit(rows.extra[lhs], target)
+        const second = hit(rows.extra[lhs + 1], target)
+        const fallback = hitOpt(decodeOptional(rows.extra[lhs + 2]), target)
+
+        return first + second + fallback
+    }
+
+    if (kind == ExpressionKind.Call) {
+        return hit(rows.extra[lhs + 1], target)
+    }
+
+    if (kind == ExpressionKind.Scope) {
+        const result_hits = hit(rows.extra[lhs], target)
+
+        const bind_hits = hitRange({
+            extra: rows.extra,
+            start: lhs + 1 + rhs,
+            end: lhs + 1 + 2 * rhs,
+            target
+        })
+
+        return result_hits + bind_hits
+    }
+
+    if (kind == ExpressionKind.Iteration) {
+        const init_hits = hit(rows.extra[lhs], target)
+        const cond_hits = hit(rows.extra[lhs + 4], target)
+        const next_hits = hit(rows.extra[lhs + 5], target)
+
+        return init_hits + cond_hits + next_hits
+    }
+
+    if (kind == ExpressionKind.Transform) {
+        const target_hits = hit(rows.extra[lhs + 1], target)
+        const body_hits = hit(rows.extra[lhs + 2], target)
+        const init_hits = hitOpt(decodeOptional(rows.extra[lhs + 3]), target)
+
+        return target_hits + body_hits + init_hits
+    }
+
+    if (kind == ExpressionKind.Match) {
+        const subj_hits = hitOpt(decodeOptional(rows.extra[lhs]), target)
+        const fallback_hits = hit(rows.extra[lhs + 1], target)
+
+        const arm_hits = hitRange({
+            extra: rows.extra,
+            start: lhs + 2,
+            end: lhs + 2 + 2 * rhs,
+            target
+        })
+
+        return subj_hits + fallback_hits + arm_hits
+    }
+
+    if (kind == ExpressionKind.UnionMatch) {
+        const subj_hits = hit(rows.extra[lhs], target)
+        const fallback_hits = hitOpt(decodeOptional(rows.extra[lhs + 1]), target)
+        const arm_start = lhs + 2 + 2 * rhs
+
+        const arm_hits = hitRange({
+            extra: rows.extra,
+            start: arm_start,
+            end: arm_start + rhs,
+            target
+        })
+
+        return subj_hits + fallback_hits + arm_hits
+    }
+
+    return refsInSequence(rows, idx, target)
+}
+
+function refsInSequence(rows: ExprRows, idx: u64, target: u32): u32 {
+    const kind = rows.kinds[idx]
+    const lhs: u64 = rows.lhs[idx]
+    const rhs: u64 = rows.rhs[idx]
+
+    const seq_hit = match kind {
+        ExpressionKind.List => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.Template => true,
+        ExpressionKind.Parallel => true,
+        _ => false
+    }
+
+    if (seq_hit) {
+        return hitRange({
+            extra: rows.extra,
+            start: lhs,
+            end: lhs + rhs,
+            target
+        })
+    }
+
+    if (kind == ExpressionKind.Map) {
+        return hitRange({
+            extra: rows.extra,
+            start: lhs,
+            end: lhs + 2 * rhs,
+            target
+        })
+    }
+
+    if (kind == ExpressionKind.Object) {
+        const eval_count: u64 = rows.extra[lhs]
+        const start = lhs + 1 + rhs
+        const end = lhs + 1 + 2 * rhs + eval_count
+
+        return hitRange({
+            extra: rows.extra,
+            start,
+            end,
+            target
+        })
+    }
+
+    if (kind == ExpressionKind.ListOperation) {
+        return hitRange({
+            extra: rows.extra,
+            start: lhs + 1,
+            end: lhs + 2 + rhs,
+            target
+        })
+    }
+
+    if (kind == ExpressionKind.SystemOp) {
+        return hitRange({
+            extra: rows.extra,
+            start: lhs + 2,
+            end: lhs + 2 + rhs,
+            target
+        })
+    }
+
+    if (kind == ExpressionKind.Task) {
+        return hitRange({
+            extra: rows.extra,
+            start: lhs,
+            end: lhs + 1 + rhs,
+            target
+        })
+    }
+
+    return 0
+}
+
+function hit(id: u32, target: u32): u32 {
+    return id == target ? 1 : 0
+}
+
+function hitOpt(id: u32?, target: u32): u32 {
+    if (id.is_null) {
+        return 0
+    }
+
+    return id == target ? 1 : 0
+}
+
+function hitRange(span: {
+    extra: u32[],
+    start: u64,
+    end: u64,
+    target: u32
+}): u32 {
+    const zero_u32: u32 = 0
+
+    return loop({ pos: span.start, count: zero_u32 }, {
+        while: s => s.pos < span.end,
+        next: s => {
+            s.count += hit(span.extra[s.pos], span.target)
+            s.pos += 1
+        },
+        return: s => s.count
+    })
+}

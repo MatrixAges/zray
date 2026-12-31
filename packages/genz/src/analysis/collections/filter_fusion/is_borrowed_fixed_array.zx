@@ -1,0 +1,312 @@
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import {
+    CollectionKind,
+    ExpressionKind,
+    SystemOpKind,
+    TransformKind
+} from "core/expression_table/kinds"
+import {
+    kind_enumeration,
+    kind_error_set,
+    kind_optional,
+    kind_scalar,
+    scalar_string
+} from "core/type_table/const"
+
+import findSingleConsumer from "./find_single_consumer"
+import isFusedFilterTransform from "./is_fused_transform"
+import isPureReadOnlySubtree from "./pure_readonly_subtree"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { ExprRows } from "./model"
+
+export type Input = {
+    rows: ExprRows,
+    expr_types: u32[],
+    types: TypeTable,
+    sys_id: u32
+}
+
+export type Output = bool
+
+export default function isBorrowedFixedArrayToArray(in: Input): Output {
+    const { rows, expr_types, types, sys_id } = in
+
+    const sys_idx: u64 = sys_id
+
+    if (sys_idx >= rows.kinds.length || rows.kinds[sys_idx] != ExpressionKind.SystemOp) {
+        return false
+    }
+
+    const sys_base: u64 = rows.lhs[sys_idx]
+
+    if (rows.rhs[sys_idx] != 1 || sys_base + 2 >= rows.extra.length) {
+        return false
+    }
+
+    if (decodeSystemOpKind(rows.extra[sys_base]) != SystemOpKind.FixedArrayToArray) {
+        return false
+    }
+
+    if (!isAddressableLvalue(rows, rows.extra[sys_base + 2])) {
+        return false
+    }
+
+    const walked = walkSliceChain(rows, sys_id)
+
+    if (walked.is_null) {
+        return false
+    }
+
+    const [cur, cons_idx] = walked
+
+    if (cons_idx >= rows.kinds.length) {
+        return false
+    }
+
+    const cons_kind = rows.kinds[cons_idx]
+
+    if (cons_kind == ExpressionKind.Length) {
+        return rows.lhs[cons_idx] == cur
+    }
+
+    if (cons_kind == ExpressionKind.Index) {
+        return (
+            - rows.lhs[cons_idx] == cur
+            - and cons_idx < expr_types.length
+            - and isNonPointerResultType(types, expr_types[cons_idx])
+        )
+    }
+
+    if (cons_kind == ExpressionKind.Transform) {
+        return validTransformConsumer(rows, cur, cons_idx)
+    }
+
+    if (cons_kind == ExpressionKind.Scope) {
+        return validScopeConsumer({
+            rows,
+            expr_types,
+            types,
+            cur,
+            cons_idx
+        })
+    }
+
+    return false
+}
+
+function isAddressableLvalue(rows: ExprRows, arg0: u32): bool {
+    const total = rows.kinds.length
+    const extra_len = rows.extra.length
+
+    const final_arg = loop({ cur_arg: arg0, steps: 0, done: false }, {
+        while: s => !s.done && s.steps < 16 && s.cur_arg < total,
+        next: s => {
+            const k = rows.kinds[s.cur_arg]
+            const lhs: u64 = rows.lhs[s.cur_arg]
+
+            const empty_scope = (
+                - k == ExpressionKind.Scope
+                - and rows.rhs[s.cur_arg].is_zero
+                - and lhs < extra_len
+            )
+
+            if (empty_scope) {
+                s.cur_arg = rows.extra[lhs]
+                s.steps += 1
+            } else if (k == ExpressionKind.Field || k == ExpressionKind.TupleField) {
+                s.cur_arg = rows.lhs[s.cur_arg]
+                s.steps += 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.cur_arg
+    })
+
+    if (final_arg >= total) {
+        return false
+    }
+
+    const final_kind = rows.kinds[final_arg]
+
+    return (
+        - final_kind == ExpressionKind.Reference
+        - or final_kind == ExpressionKind.Capture
+    )
+}
+
+function walkSliceChain(rows: ExprRows, start_id: u32): [u32, u64]? {
+    return loop({
+        cur: start_id,
+        steps: 0,
+        cons_idx: 0,
+        done: false,
+        failed: false
+    }, {
+        while: s => !s.done && !s.failed && s.steps <= 4,
+        next: s => {
+            const cons = findSingleConsumer(rows, s.cur)
+
+            if (cons.is_null || cons >= rows.kinds.length) {
+                s.failed = true
+            } else if (rows.kinds[cons] == ExpressionKind.ListOperation) {
+                const l_base: u64 = rows.lhs[cons]
+
+                if (l_base + 1 >= rows.extra.length) {
+                    s.failed = true
+                } else {
+                    const op_kind = decodeCollectionKind(rows.extra[l_base])
+
+                    const step_ok = (
+                        - op_kind == CollectionKind.Slice
+                        - and s.steps < 4
+                        - and rows.extra[l_base + 1] == s.cur
+                    )
+
+                    if (step_ok) {
+                        s.cur = cons.trunc_u32
+                        s.steps += 1
+                    } else {
+                        s.failed = true
+                    }
+                }
+            } else {
+                s.cons_idx = cons
+                s.done = true
+            }
+        },
+        return: s => match {
+            s.done && !s.failed => [s.cur, s.cons_idx],
+            _ => null
+        }
+    })
+}
+
+function validTransformConsumer(rows: ExprRows, cur: u32, cons_idx: u64): bool {
+    const t_base: u64 = rows.lhs[cons_idx]
+
+    if (t_base + 2 >= rows.extra.length || rows.extra[t_base + 1] != cur) {
+        return false
+    }
+
+    const tk = decodeTransformKind(rows.extra[t_base])
+    const filter_id = cons_idx.trunc_u32
+
+    const is_fused_filter = (
+        - tk == TransformKind.Filter
+        - and isFusedFilterTransform({ rows, filter_id })
+    )
+
+    const allowed_kind = (
+        - tk == TransformKind.Some
+        - or tk == TransformKind.Every
+        - or is_fused_filter
+    )
+
+    if (!allowed_kind) {
+        return false
+    }
+
+    return isPureReadOnlySubtree(rows, rows.extra[t_base + 2])
+}
+
+function validScopeConsumer(scope: {
+    rows: ExprRows,
+    expr_types: u32[],
+    types: TypeTable,
+    cur: u32,
+    cons_idx: u64
+}): bool {
+    const { rows, expr_types, types, cur, cons_idx } = scope
+
+    if (cons_idx >= expr_types.length) {
+        return false
+    }
+
+    if (!isNonPointerResultType(types, expr_types[cons_idx])) {
+        return false
+    }
+
+    const s_lhs: u64 = rows.lhs[cons_idx]
+    const s_cnt: u64 = rows.rhs[cons_idx]
+
+    if (s_cnt.is_zero || s_lhs + 1 + 2 * s_cnt > rows.extra.length) {
+        return false
+    }
+
+    const found_k = loop({ k: 0, hit: s_cnt }, {
+        while: s => s.k < s_cnt && s.hit == s_cnt,
+        next: s => {
+            if (rows.extra[s_lhs + 1 + s_cnt + s.k] == cur) {
+                s.hit = s.k
+            }
+
+            s.k += 1
+        },
+        return: s => s.hit
+    })
+
+    if (found_k == s_cnt) {
+        return false
+    }
+
+    if (!isPureReadOnlySubtree(rows, rows.extra[s_lhs])) {
+        return false
+    }
+
+    return loop({ j: 0, ok: true }, {
+        while: s => s.ok && s.j < s_cnt,
+        next: s => {
+            if (s.j != found_k) {
+                const bound_val = rows.extra[s_lhs + 1 + s_cnt + s.j]
+
+                if (!isPureReadOnlySubtree(rows, bound_val)) {
+                    s.ok = false
+                }
+            }
+
+            s.j += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function isNonPointerResultType(types: TypeTable, tid: u32): bool {
+    const idx: u64 = tid
+
+    if (idx >= types.kinds.length) {
+        return false
+    }
+
+    const k = types.kinds[idx]
+
+    if (k == kind_scalar) {
+        return types.first[idx] != scalar_string
+    }
+
+    if (k == kind_enumeration || k == kind_error_set) {
+        return true
+    }
+
+    if (k == kind_optional) {
+        const inner: u64 = types.first[idx]
+
+        if (inner >= types.kinds.length) {
+            return false
+        }
+
+        const inner_kind = types.kinds[inner]
+
+        const is_scalar = (
+            - inner_kind == kind_scalar
+            - and types.first[inner] != scalar_string
+        )
+
+        return is_scalar || inner_kind == kind_enumeration
+    }
+
+    return false
+}

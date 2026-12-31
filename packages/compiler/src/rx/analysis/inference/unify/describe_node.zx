@@ -1,0 +1,97 @@
+import { describeType } from "@zx_analysis/analyzer/expressions"
+
+import { Kind } from "../unification"
+
+import type { View } from "./model"
+
+export default function describeNode(view: View, node: u32): string {
+    const idx: u64 = node
+
+    if (idx >= view.graph.kinds.length) {
+        return "unknown"
+    }
+
+    const k = view.graph.kinds[idx]
+
+    if (k == Kind.Known) {
+        return describeType({
+            tables: view.tables,
+            origins: null,
+            id: view.graph.arguments[idx]
+        })
+    }
+
+    if (k == Kind.Object) {
+        return formatObjectNode(view, idx)
+    }
+
+    if (k == Kind.List || k == Kind.Optional) {
+        return formatContainerNode(view, idx, k == Kind.List)
+    }
+
+    if (k == Kind.Tuple) {
+        return `${view.graph.members[idx].length}-tuple`
+    }
+
+    if (k == Kind.Sequence) {
+        return "sequence"
+    }
+
+    return "unknown"
+}
+
+function formatObjectNode(view: View, idx: u64): string {
+    const st = view.fields[idx]
+    const count = view.graph.members[idx].length
+
+    if (st.is_null || count.is_zero) {
+        return "{}"
+    }
+
+    const avail = count < st.names.length ? count : st.names.length
+
+    if (avail.is_zero) {
+        return "{}"
+    }
+
+    const max_shown: u64 = 4
+    const shown = avail > max_shown ? max_shown : avail
+    const truncated = avail > max_shown
+
+    const joined = loop({ i: 0, out: "" }, {
+        while: p => p.i < shown,
+        next: p => {
+            const sep = p.i.is_positive ? ", " : ""
+
+            p.out = `${p.out}${sep}${st.names[p.i]}`
+            p.i += 1
+        },
+        return: p => p.out
+    })
+
+    if (truncated) {
+        return `{ ${joined}, ... }`
+    }
+
+    return `{ ${joined} }`
+}
+
+function formatContainerNode(view: View, idx: u64, is_list: bool): string {
+    const elem: u64 = view.graph.arguments[idx]
+
+    if (elem < view.graph.kinds.length && view.graph.kinds[elem] == Kind.Known) {
+        const inner = describeType({
+            tables: view.tables,
+            origins: null,
+            id: view.graph.arguments[elem]
+        })
+
+        if (is_list) {
+            return `${inner}[]`
+        }
+
+        return `${inner}?`
+    }
+
+    return is_list ? "list" : "optional"
+}

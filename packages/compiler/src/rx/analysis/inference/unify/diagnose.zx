@@ -1,42 +1,134 @@
-import { Route } from "../unification"
-import {
-    recursive_type,
-    nesting_limit,
-    sequence_shape,
-    input_shape,
-    tuple_length
-} from "./const"
+import { Kind as Concrete } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { Kind, Route } from "../unification"
 import {
     concrete_types,
-    object_requirements,
     container_requirements,
+    input_shape,
+    nesting_limit,
+    object_requirements,
+    recursive_type,
+    sequence_shape,
+    tuple_length,
     tuple_requirements
 } from "./const"
+import describeNode from "./describe_node"
 
-import type { Route as Admission } from "../unification"
-import type { Diagnostic } from "./model"
+import type { Diagnostic, Frame, View } from "./model"
 
-export type Input = Admission
+export type Input = { view: View, frame: Frame }
 
 export type Output = Diagnostic?
 
 export default function (in: Input): Output {
-    const message: string? = match in {
-        Route.Depth => nesting_limit,
-        Route.Recursive => recursive_type,
-        Route.SequenceMismatch => sequence_shape,
-        Route.ShapeMismatch => input_shape,
-        Route.TupleMismatch => tuple_length,
-        Route.ConcreteMismatch => concrete_types,
-        Route.ConcreteObjectMismatch => object_requirements,
-        Route.ConcreteContainerMismatch => container_requirements,
-        Route.ConcreteTupleMismatch => tuple_requirements,
-        _ => null
+    const { view, frame } = in
+
+    const route = frame.route
+
+    if (route == Route.Depth) {
+        return { message: nesting_limit, depth: true }
     }
+
+    if (route == Route.Recursive) {
+        return { message: recursive_type, depth: false }
+    }
+
+    const message = formatRouteMismatch(view, frame)
 
     if (message.is_null) {
         return null
     }
 
-    return { message, depth: in == Route.Depth }
+    return { message, depth: false }
+}
+
+function formatRouteMismatch(view: View, frame: Frame): string? {
+    const route = frame.route
+
+    const is_error = match route {
+        Route.ConcreteMismatch => true,
+        Route.ConcreteObjectMismatch => true,
+        Route.ConcreteContainerMismatch => true,
+        Route.ConcreteTupleMismatch => true,
+        Route.SequenceMismatch => true,
+        Route.ShapeMismatch => true,
+        Route.TupleMismatch => true,
+        _ => false
+    }
+
+    if (!is_error) {
+        return null
+    }
+
+    if (route == Route.TupleMismatch) {
+        const left_len = tupleLen(view, frame.parent)
+        const right_len = tupleLen(view, frame.child)
+
+        return `${tuple_length} (${left_len} vs ${right_len})`
+    }
+
+    const left_desc = describeNode(view, frame.parent)
+    const right_desc = describeNode(view, frame.child)
+
+    if (route == Route.ConcreteMismatch) {
+        return `${concrete_types} (${left_desc} vs ${right_desc})`
+    }
+
+    if (route == Route.ShapeMismatch) {
+        return `${input_shape} (${left_desc} vs ${right_desc})`
+    }
+
+    if (route == Route.SequenceMismatch) {
+        const p: u64 = frame.parent
+
+        const left_seq = (
+            - p < view.graph.kinds.length
+            - and view.graph.kinds[p] == Kind.Sequence
+        )
+
+        const other_desc = left_seq ? right_desc : left_desc
+
+        return `${sequence_shape} (got ${other_desc})`
+    }
+
+    const p: u64 = frame.parent
+    const left_known = p < view.graph.kinds.length && view.graph.kinds[p] == Kind.Known
+    const inferred_desc = left_known ? right_desc : left_desc
+    const known_desc = left_known ? left_desc : right_desc
+
+    return match route {
+        Route.ConcreteObjectMismatch =>
+            `${object_requirements} (${inferred_desc} vs ${known_desc})`,
+        Route.ConcreteContainerMismatch =>
+            `${container_requirements} (${inferred_desc} vs ${known_desc})`,
+        Route.ConcreteTupleMismatch =>
+            `${tuple_requirements} (${inferred_desc} vs ${known_desc})`,
+        _ => null
+    }
+}
+
+function tupleLen(view: View, node: u32): u64 {
+    const idx: u64 = node
+
+    if (idx >= view.graph.kinds.length) {
+        return 0
+    }
+
+    const k = view.graph.kinds[idx]
+
+    if (k == Kind.Tuple) {
+        return view.graph.members[idx].length
+    }
+
+    if (k == Kind.Known) {
+        const target = row({
+            tables: view.tables,
+            id: view.graph.arguments[idx]
+        })
+
+        return target.kind == Concrete.Tuple ? target.second : 0
+    }
+
+    return 0
 }

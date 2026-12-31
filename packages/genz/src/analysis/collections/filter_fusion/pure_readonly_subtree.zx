@@ -1,0 +1,352 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { ExprRows } from "./model"
+
+export type WalkState = {
+    stack: FixedArray<u32, 64>,
+    sp: u64,
+    visited: u64,
+    ok: bool
+}
+
+export default function isPureReadOnlySubtree(rows: ExprRows, root: u32): bool {
+    const init_stack: FixedArray<u32, 64> = FixedArray.filled(0)
+    const total = rows.kinds.length
+    const extra_len = rows.extra.length
+
+    mut seeded = init_stack
+
+    seeded[0] = root
+
+    const start: WalkState = {
+        stack: seeded,
+        sp: 1,
+        visited: 0,
+        ok: true
+    }
+
+    return loop(start, {
+        while: st => st.ok && st.sp.is_positive,
+        next: st => {
+            st.sp -= 1
+            const cur: u64 = st.stack[st.sp]
+
+            if (cur >= total || st.visited >= 128) {
+                st.ok = false
+            } else {
+                st.visited += 1
+                const kind = rows.kinds[cur]
+
+                if (isRejectedKind(kind)) {
+                    st.ok = false
+                } else {
+                    pushChildren(
+                        mut st,
+                        rows,
+                        cur,
+                        extra_len
+                    )
+                }
+            }
+        },
+        return: st => st.ok
+    })
+}
+
+function isRejectedKind(kind: ExpressionKind): bool {
+    return match kind {
+        ExpressionKind.Call => true,
+        ExpressionKind.Task => true,
+        ExpressionKind.Parallel => true,
+        ExpressionKind.AwaitTask => true,
+        ExpressionKind.CancelTask => true,
+        ExpressionKind.MutWrite => true,
+        ExpressionKind.MutRef => true,
+        ExpressionKind.MutProject => true,
+        _ => false
+    }
+}
+
+function pushChildren(
+    mut st: WalkState,
+    rows: ExprRows,
+    cur: u64,
+    extra_len: u64
+): void {
+    const kind = rows.kinds[cur]
+    const lhs: u64 = rows.lhs[cur]
+    const rhs: u64 = rows.rhs[cur]
+
+    const direct_lhs = match kind {
+        ExpressionKind.Some => true,
+        ExpressionKind.OptionalValue => true,
+        ExpressionKind.Length => true,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.Unary => true,
+        ExpressionKind.Capture => true,
+        _ => false
+    }
+
+    if (direct_lhs) {
+        pushOne(st, rows.lhs[cur])
+
+        return
+    }
+
+    if (kind == ExpressionKind.Index) {
+        pushOne(st, rows.lhs[cur])
+        pushOne(st, rows.rhs[cur])
+
+        return
+    }
+
+    if (kind == ExpressionKind.UnionValue) {
+        pushOpt(st, decodeOptional(rows.rhs[cur]))
+
+        return
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        pushRange(
+            st,
+            rows.extra,
+            lhs,
+            2
+        )
+
+        return
+    }
+
+    if (kind == ExpressionKind.Conditional || kind == ExpressionKind.ListUpdate) {
+        pushOne(st, rows.rhs[cur])
+
+        pushRange(
+            st,
+            rows.extra,
+            lhs,
+            2
+        )
+
+        return
+    }
+
+    if (kind == ExpressionKind.Iteration) {
+        if (lhs + 6 > extra_len) {
+            st.ok = false
+
+            return
+        }
+
+        pushOne(st, rows.extra[lhs])
+        pushOne(st, rows.extra[lhs + 4])
+        pushOne(st, rows.extra[lhs + 5])
+
+        return
+    }
+
+    if (kind == ExpressionKind.Transform) {
+        if (lhs + 4 > extra_len) {
+            st.ok = false
+
+            return
+        }
+
+        pushOne(st, rows.extra[lhs + 1])
+        pushOne(st, rows.extra[lhs + 2])
+        pushOpt(st, decodeOptional(rows.extra[lhs + 3]))
+
+        return
+    }
+
+    if (kind == ExpressionKind.Scope) {
+        if (lhs + 1 + 2 * rhs > extra_len) {
+            st.ok = false
+
+            return
+        }
+
+        pushOne(st, rows.extra[lhs])
+
+        pushRange(
+            st,
+            rows.extra,
+            lhs + 1 + rhs,
+            rhs
+        )
+
+        return
+    }
+
+    pushMoreChildren(
+        st,
+        rows,
+        cur,
+        extra_len
+    )
+}
+
+function pushMoreChildren(
+    mut st: WalkState,
+    rows: ExprRows,
+    cur: u64,
+    extra_len: u64
+): void {
+    const kind = rows.kinds[cur]
+    const lhs: u64 = rows.lhs[cur]
+    const rhs: u64 = rows.rhs[cur]
+
+    const seq_kind = match kind {
+        ExpressionKind.List => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.Template => true,
+        _ => false
+    }
+
+    if (seq_kind) {
+        pushRange(
+            st,
+            rows.extra,
+            lhs,
+            rhs
+        )
+
+        return
+    }
+
+    if (kind == ExpressionKind.Map) {
+        pushRange(
+            st,
+            rows.extra,
+            lhs,
+            2 * rhs
+        )
+
+        return
+    }
+
+    if (kind == ExpressionKind.ListOperation) {
+        pushRange(
+            st,
+            rows.extra,
+            lhs + 1,
+            rhs + 1
+        )
+
+        return
+    }
+
+    if (kind == ExpressionKind.SystemOp) {
+        pushRange(
+            st,
+            rows.extra,
+            lhs + 2,
+            rhs
+        )
+
+        return
+    }
+
+    if (kind == ExpressionKind.Object) {
+        if (lhs >= extra_len) {
+            st.ok = false
+
+            return
+        }
+
+        const eval_count: u64 = rows.extra[lhs]
+
+        pushRange(
+            st,
+            rows.extra,
+            lhs + 1 + rhs,
+            rhs + eval_count
+        )
+
+        return
+    }
+
+    if (kind == ExpressionKind.Match) {
+        if (lhs + 2 + 2 * rhs > extra_len) {
+            st.ok = false
+
+            return
+        }
+
+        pushOpt(st, decodeOptional(rows.extra[lhs]))
+        pushOne(st, rows.extra[lhs + 1])
+
+        pushRange(
+            st,
+            rows.extra,
+            lhs + 2,
+            2 * rhs
+        )
+
+        return
+    }
+
+    if (kind == ExpressionKind.UnionMatch) {
+        if (lhs + 2 + 3 * rhs > extra_len) {
+            st.ok = false
+
+            return
+        }
+
+        pushOne(st, rows.extra[lhs])
+        pushOpt(st, decodeOptional(rows.extra[lhs + 1]))
+
+        pushRange(
+            st,
+            rows.extra,
+            lhs + 2 + 2 * rhs,
+            rhs
+        )
+    }
+}
+
+function pushOne(mut st: WalkState, child: u32): void {
+    if (!st.ok || st.sp >= 64) {
+        st.ok = false
+
+        return
+    }
+
+    st.stack[st.sp] = child
+    st.sp += 1
+}
+
+function pushOpt(mut st: WalkState, child: u32?): void {
+    if (child.is_null) {
+        return
+    }
+
+    pushOne(st, child)
+}
+
+function pushRange(
+    mut st: WalkState,
+    extra: u32[],
+    start: u64,
+    count: u64
+): void {
+    if (!st.ok || start + count > extra.length) {
+        st.ok = false
+
+        return
+    }
+
+    loop({ pos: start, end: start + count, done: false }, {
+        while: s => !s.done && s.pos < s.end,
+        next: s => {
+            pushOne(st, extra[s.pos])
+
+            if (!st.ok) {
+                s.done = true
+            }
+
+            s.pos += 1
+        }
+    })
+}

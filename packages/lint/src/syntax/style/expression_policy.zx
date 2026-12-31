@@ -8,6 +8,7 @@ import { loop_name, postfix_diagnostic } from "../../loop/const"
 import simple from "./simple"
 
 import type { ExprNode } from "@/syntax/model"
+import type { Span } from "../../source"
 import type { Body } from "../model"
 import type { Issue } from "./model"
 
@@ -15,7 +16,8 @@ export type Input = {
     body: Body,
     row: u64,
     source: u8[],
-    nested: bool
+    nested: bool,
+    type_arg_bindings: Span[]
 }
 
 export type Output = Issue?
@@ -67,7 +69,12 @@ export default function (in: Input): Output {
     }
 
     if (node.kind == ExprKind.Call && node.type_argument.is_not_zero) {
-        if (!isHookWithTypeArg(nodes, in.source, node.first)) {
+        if (!isAllowedStateTypeArgCall(
+            nodes,
+            in.source,
+            node.first,
+            in.type_arg_bindings
+        )) {
             return {
                 span: node.span,
                 naming: false,
@@ -112,22 +119,44 @@ export default function (in: Input): Output {
     return { span: node.span, naming: false, message }
 }
 
-function isHookWithTypeArg(nodes: ExprNode[], source: u8[], row: u64): bool {
+function isAllowedStateTypeArgCall(
+    nodes: ExprNode[],
+    source: u8[],
+    row: u64,
+    bindings: Span[]
+): bool {
+    if (bindings.is_empty) {
+        return false
+    }
+
     const callee = nodes[row]
 
     if (callee.kind != ExprKind.Identifier) {
         return false
     }
 
+    if (callee.name.end <= callee.name.start || callee.name.end > source.length) {
+        return false
+    }
+
     const text =
         borrowU8Range(source, callee.name.start, callee.name.end - callee.name.start)
 
-    return (
-        - bytes.equals(text, "useState")
-        - or bytes.equals(text, "useReducer")
-        - or bytes.equals(text, "useMemo")
-        - or bytes.equals(text, "useRef")
-        - or bytes.equals(text, "useEffect")
-        - or bytes.equals(text, "createRef")
-    )
+    return loop({ i: 0, matched: false }, {
+        while: s => !s.matched && s.i < bindings.length,
+        next: s => {
+            const sp = bindings[s.i]
+
+            if (sp.end > sp.start && sp.end <= source.length) {
+                const bound = borrowU8Range(source, sp.start, sp.end - sp.start)
+
+                if (bytes.equals(text, bound)) {
+                    s.matched = true
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.matched
+    })
 }

@@ -6,9 +6,12 @@ import {
     block,
     builtin,
     call,
+    constSlice,
     expressionStatement,
     field,
     identifier,
+    integer,
+    slice,
     tryValue,
     undefined,
     variable
@@ -20,7 +23,7 @@ import {
     ExpressionsBuiltinName
 } from "@/printer/model"
 
-import { head } from "../../state/list"
+import { construct, head } from "../../state/list"
 import { len_field, ptr_field } from "../../types/state"
 import numberedName from "./numbered_name"
 
@@ -76,6 +79,46 @@ export default function (in: Input): Output {
         })
 
         return { state: blk.state, root: blk.id, uses_allocator: false }
+    }
+
+    if (in.borrow_slice.or_false) {
+        const zero_idx = integer({ state, value: 0 })
+
+        const raw_slice = slice({
+            state: zero_idx.state,
+            target: arg0,
+            start: zero_idx.id,
+            end: null
+        })
+
+        if (in.list_layout.is_null) {
+            const slice_ty = constSlice({ state: raw_slice.state, value: resolved_type })
+
+            const casted = builtin({
+                state: slice_ty.state,
+                name: ExpressionsBuiltinName.As,
+                arguments: [slice_ty.id, raw_slice.id]
+            })
+
+            return { state: casted.state, root: casted.id, uses_allocator: false }
+        }
+
+        const wrapped = construct({
+            context: raw_slice.state,
+            fields: emptyFields({}),
+            first: in.field_base,
+            layout: in.list_layout,
+            value: raw_slice.id,
+            owned: false,
+            capacity: null
+        })
+
+        return {
+            state: wrapped.context,
+            root: wrapped.root,
+            uses_allocator: false,
+            fields: wrapped.fields
+        }
     }
 
     const next_serial = state.serial + 1

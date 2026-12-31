@@ -16,6 +16,7 @@ import inspect from "./expression_policy"
 import { Kind } from "./model"
 import pipeline from "./pipeline"
 
+import type { Span } from "../../source"
 import type { Body } from "../model"
 import type { Issue, State, Visit } from "./model"
 
@@ -248,11 +249,14 @@ export default function (in: Input): Output {
         }
     }
 
+    const empty_bindings: Span[] = []
+
     const found_issue = inspect({
         body,
         source,
         row: visit.row,
-        nested: visit.nested
+        nested: visit.nested,
+        type_arg_bindings: visit.type_arg_bindings ?? empty_bindings
     })
 
     if (node.kind == ExprKind.Pipeline) {

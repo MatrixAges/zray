@@ -14,6 +14,7 @@ pub const Case = struct {
     outs: ?[]const ?[]const u8 = null,
     returned: bool = false,
     code: ?[]const u8 = null,
+    message_contains: []const []const u8 = &.{},
 };
 
 pub fn run(case: Case) !void {
@@ -40,6 +41,8 @@ pub fn runAllocated(allocator: std.mem.Allocator, case: Case) !void {
             .{ .path = "text.zx", .source = "export type Input = string\n\nexport type Output = string\n\nexport default function (in: Input): Output {\n  return in\n}\n" },
             .{ .path = "length.zx", .source = length },
             .{ .path = "text_length.zx", .source = length },
+            .{ .path = "user.zx", .source = "export type Input = { id: u64 }\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n  return in.id\n}\n" },
+            .{ .path = "map_fn.zx", .source = "export type Input = Map<string, u64>\n\nexport type Output = Map<string, u64>\n\nexport default function (in: Input): Output {\n  return in\n}\n" },
         },
     });
 
@@ -49,6 +52,17 @@ pub fn runAllocated(allocator: std.mem.Allocator, case: Case) !void {
         try std.testing.expect(result.value == .diagnostic);
         try std.testing.expectEqualStrings(code, result.value.diagnostic.code);
         try std.testing.expectEqualStrings("main.rx", result.value.diagnostic.path);
+
+        for (case.message_contains) |needle| {
+            if (std.mem.indexOf(u8, result.value.diagnostic.message, needle) == null) {
+                std.debug.print(
+                    "expected diagnostic message to contain {s}, got: {s}\n",
+                    .{ needle, result.value.diagnostic.message },
+                );
+
+                return error.TestExpectedEqual;
+            }
+        }
 
         return;
     }

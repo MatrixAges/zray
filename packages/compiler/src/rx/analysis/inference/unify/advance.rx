@@ -96,7 +96,10 @@
             />
         </If>
 
-        <Call fn="reject_child" in={$ctx.scan.step} />
+        <Call
+            fn="reject_child"
+            in={{ cursor: $in.cursor, scan: $ctx.scan }}
+        />
 
         <If on={$ctx.reject_child.is_not_null}>
             <Return

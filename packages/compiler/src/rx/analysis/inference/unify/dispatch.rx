@@ -18,7 +18,10 @@
         }}
     />
 
-    <Call fn="diagnose" in={$ctx.prepare.frame.route} />
+    <Call
+        fn="diagnose"
+        in={{ view: $in.view, frame: $ctx.prepare.frame }}
+    />
 
     <If on={$ctx.diagnose.is_not_null}>
         <Return

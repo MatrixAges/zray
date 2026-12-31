@@ -1,23 +1,49 @@
+import { Kind } from "../unification"
 import { Step } from "../unification/application/model"
+import alignmentNames from "./alignment_names"
 import { missing_field, nesting_limit } from "./const"
+import describeNode from "./describe_node"
 
-import type { Step as State } from "../unification/application/model"
-import type { Diagnostic } from "./model"
+import type { Cursor, Diagnostic, Scan } from "./model"
 
-export type Input = State
+export type Input = { cursor: Cursor, scan: Scan }
 
 export type Output = Diagnostic?
 
 export default function (in: Input): Output {
-    const message: string? = match in {
-        Step.MissingField => missing_field,
-        Step.Depth => nesting_limit,
-        _ => null
+    if (in.scan.step == Step.Depth) {
+        return { message: nesting_limit, depth: true }
     }
 
-    if (message.is_null) {
+    if (in.scan.step != Step.MissingField) {
         return null
     }
 
-    return { message, depth: in == Step.Depth }
+    const frames = in.cursor.frames
+
+    if (frames.is_empty) {
+        return { message: missing_field, depth: false }
+    }
+
+    const row = frames[frames.length - 1]
+    const frame = row.snapshot
+    const names = alignmentNames(in.cursor.view, frame)
+
+    const field_name = match {
+        in.scan.position < names.incoming.length => names.incoming[in.scan.position],
+        _ => ""
+    }
+
+    const p: u64 = frame.parent
+    const left_known = in.cursor.view.graph.kinds[p] == Kind.Known
+    const known_node = left_known ? frame.parent : frame.child
+
+    const complete_desc = describeNode(in.cursor.view, known_node)
+
+    const message = match field_name.is_not_empty {
+        true => `${missing_field} '${field_name}' (complete type: ${complete_desc})`,
+        _ => `${missing_field} (complete type: ${complete_desc})`
+    }
+
+    return { message, depth: false }
 }

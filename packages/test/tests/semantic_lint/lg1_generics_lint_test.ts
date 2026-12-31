@@ -227,3 +227,71 @@ function empty<T>(): Box<T> {
         fixture.cleanup()
     }
 })
+
+test('dx103 lint / call-site-type-args allows std:state bindings (including aliases) and rejects user functions named useState/createRef', () => {
+    const fixture = createFixture({
+        'pkg.yaml': 'name: dx103-lint-state\nversion: 1.0.0\n\nexports:\n    .: src/ok_alias.zx\n',
+        'src/local_use_state.zx': `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return useState<u64>(in)
+}
+
+function useState<T>(x: T): T {
+    return x
+}
+`,
+        'src/shadowed_fn.zx': `import { useState } from "std:state"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return useState<u64>(in)
+}
+
+function useState<T>(x: T): T {
+    return x
+}
+`,
+        'src/shadowed_param.zx': `import { useState } from "std:state"
+
+export default function shadowed(useState: u64): u64 {
+    return useState<u64>(useState)
+}
+`,
+        'src/ok_alias.zx': `import { useRef, useState as useLocalState } from "std:state"
+
+import type { Input, Output } from "./types"
+
+export default function (in: Input): Output {
+    const r = useRef<u64>(in)
+
+    const [v] = useLocalState<u64>(0)
+
+    return r.current + v
+}
+`,
+        'src/types.zx': `export type Input = u64
+
+export type Output = u64
+`
+    })
+
+    try {
+        for (const file of ['src/local_use_state.zx', 'src/shadowed_fn.zx', 'src/shadowed_param.zx']) {
+            const res = fixture.run(['lint', file])
+            assert.equal(res.status, 1, `${file}: ${res.stderr}`)
+            assert.match(res.stderr, /call-site-type-args/, `${file}: ${res.stderr}`)
+        }
+
+        const ok = fixture.run(['lint', 'src/ok_alias.zx'])
+        assert.equal(ok.status, 0, ok.stderr)
+        assert.equal(ok.stderr, '')
+    } finally {
+        fixture.cleanup()
+    }
+})

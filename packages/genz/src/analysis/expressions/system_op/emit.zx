@@ -2,6 +2,7 @@ import { AstPayloadOwnership, StateValueMode } from "ast_rows"
 import { SystemOpKind } from "core/expression_table/kinds"
 import { requireAllocation } from "memory"
 
+import { isBorrowedFixedArrayToArray } from "@/analysis/collections/filter_fusion"
 import { sourceFlags } from "@/analysis/collections/workflow"
 import { collectSpans } from "@/analysis/transform/execute/rows"
 import { initialize } from "@/ast/context"
@@ -151,6 +152,21 @@ export default function (in: Input): Output {
         _ => 0
     }
 
+    const borrow_slice = match {
+        op == SystemOpKind.FixedArrayToArray => isBorrowedFixedArrayToArray({
+            rows: expressions.pick(
+                "kinds",
+                "lhs",
+                "rhs",
+                "extra"
+            ),
+            expr_types: expressions.types,
+            types,
+            sys_id: id
+        }),
+        _ => false
+    }
+
     const domain_in: DomainInput = {
         state: initialize(origin),
         cursor,
@@ -159,7 +175,8 @@ export default function (in: Input): Output {
         field_base: origin.field_base,
         alignment,
         in_place,
-        shared
+        shared,
+        borrow_slice
     }
 
     const out = dispatchDomain(domain_in)

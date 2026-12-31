@@ -1,0 +1,23 @@
+import refsInNode from "./refs_in_node"
+
+import type { ExprRows } from "./model"
+
+export default function findSingleConsumer(rows: ExprRows, target: u32): u64? {
+    const total = rows.kinds.length
+    const zero_u32: u32 = 0
+
+    return loop({ idx: 0, total_refs: zero_u32, only_idx: 0 }, {
+        while: s => s.idx < total && s.total_refs <= 1,
+        next: s => {
+            const hits = refsInNode(rows, s.idx, target)
+
+            if (hits.is_positive) {
+                s.only_idx = s.idx
+                s.total_refs += hits
+            }
+
+            s.idx += 1
+        },
+        return: s => s.total_refs == 1 ? s.only_idx : null
+    })
+}

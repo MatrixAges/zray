@@ -1,0 +1,231 @@
+import bytes from "std:bytes"
+import { borrowU8Range } from "memory"
+
+import { ImportKind } from "@/syntax/model"
+
+import collectBodyShadows from "./state_body_shadows"
+
+import type { Span } from "../../source"
+import type { Body } from "../model"
+import type { Header } from "./model"
+
+export type Input = { source: u8[], header: Header, body: Body }
+
+export type Output = { default_bindings: Span[], fn_bindings: Span[][] }
+
+export default function (in: Input): Output {
+    const { source, header, body } = in
+
+    const base = collectBaseImports(source, header)
+    const empty_list: Span[][] = []
+
+    if (base.is_empty) {
+        return { default_bindings: [], fn_bindings: empty_list }
+    }
+
+    const empty_spans: Span[] = []
+
+    const fn_mod = loop({ i: 0, out: empty_spans }, {
+        while: s => s.i < header.private_functions.length,
+        next: s => {
+            s.out = s.out.push(header.private_functions[s.i].name).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const mod_shadows = loop({ i: 0, out: fn_mod }, {
+        while: s => s.i < header.constants.length,
+        next: s => {
+            s.out = s.out.push(header.constants[s.i].name).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const after_mod = filterShadowed(source, base, mod_shadows)
+
+    if (after_mod.is_empty) {
+        return { default_bindings: [], fn_bindings: empty_list }
+    }
+
+    const def_params = loop({ i: 0, out: empty_spans }, {
+        while: s => s.i < header.default_parameters.length,
+        next: s => {
+            s.out = s.out.push(header.default_parameters[s.i].name).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const ctx_name = header.context_name
+
+    const def_ctx = match {
+        ctx_name.is_not_null => def_params.push(ctx_name).value,
+        _ => def_params
+    }
+
+    const def_shadows = collectBodyShadows({
+        body,
+        blocks: header.blocks,
+        root_block: body.root,
+        pattern_row: header.context_pattern,
+        initial_out: def_ctx
+    })
+
+    const default_bindings = filterShadowed(source, after_mod, def_shadows)
+
+    const fn_bindings = loop({ i: 0, out: empty_list }, {
+        while: s => s.i < header.private_functions.length,
+        next: s => {
+            const fn = header.private_functions[s.i]
+            const end = fn.first_parameter + fn.parameter_count
+            const params = header.private_parameters.slice(fn.first_parameter, end)
+
+            const p_spans = loop({ j: 0, out: empty_spans }, {
+                while: q => q.j < params.length,
+                next: q => {
+                    q.out = q.out.push(params[q.j].name).value
+                    q.j += 1
+                },
+                return: q => q.out
+            })
+
+            const shadows = collectBodyShadows({
+                body,
+                blocks: header.blocks,
+                root_block: fn.body,
+                initial_out: p_spans
+            })
+
+            s.out = s.out.push(filterShadowed(source, after_mod, shadows)).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return { default_bindings, fn_bindings }
+}
+
+function collectBaseImports(source: u8[], header: Header): Span[] {
+    const empty: Span[] = []
+
+    return loop({ i: 0, out: empty }, {
+        while: s => s.i < header.imports.length,
+        next: s => {
+            const imp = header.imports[s.i]
+
+            const ok = (
+                - imp.kind == ImportKind.Enumeration
+                - and !imp.wildcard
+                - and !imp.exported
+                - and imp.path.end >= imp.path.start + 2
+                - and imp.path.end <= source.length
+            )
+
+            if (ok) {
+                const mod_path = borrowU8Range(
+                    source,
+                    imp.path.start + 1,
+                    imp.path.end - imp.path.start - 2
+                )
+
+                if (bytes.equals(mod_path, "std:state")) {
+                    s.out = loop({ k: 0, out: s.out }, {
+                        while: p => p.k < imp.count,
+                        next: p => {
+                            const idx = imp.first + p.k
+                            const in_bounds = (
+                                - idx < header.import_sources.length
+                                - and idx < header.import_names.length
+                            )
+
+                            if (in_bounds) {
+                                const orig = header.import_sources[idx]
+
+                                if (isStateTypeArgApi(source, orig)) {
+                                    p.out = p.out.push(header.import_names[idx]).value
+                                }
+                            }
+
+                            p.k += 1
+                        },
+                        return: p => p.out
+                    })
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function isStateTypeArgApi(source: u8[], span: Span): bool {
+    if (span.end <= span.start || span.end > source.length) {
+        return false
+    }
+
+    const text = borrowU8Range(source, span.start, span.end - span.start)
+
+    return match {
+        bytes.equals(text, "useState") => true,
+        bytes.equals(text, "useReducer") => true,
+        bytes.equals(text, "useMemo") => true,
+        bytes.equals(text, "useRef") => true,
+        bytes.equals(text, "useEffect") => true,
+        bytes.equals(text, "createRef") => true,
+        bytes.equals(text, "createState") => true,
+        bytes.equals(text, "createSelector") => true,
+        bytes.equals(text, "createAction") => true,
+        bytes.equals(text, "createAdapter") => true,
+        bytes.equals(text, "createListener") => true,
+        bytes.equals(text, "createContext") => true,
+        _ => false
+    }
+}
+
+function filterShadowed(source: u8[], candidates: Span[], shadows: Span[]): Span[] {
+    if (shadows.is_empty) {
+        return candidates
+    }
+
+    const empty: Span[] = []
+
+    return loop({ i: 0, out: empty }, {
+        while: s => s.i < candidates.length,
+        next: s => {
+            const cand = candidates[s.i]
+
+            if (cand.end > cand.start && cand.end <= source.length) {
+                const cand_text = borrowU8Range(source, cand.start, cand.end - cand.start)
+
+                const shadowed = loop({ j: 0, hit: false }, {
+                    while: p => !p.hit && p.j < shadows.length,
+                    next: p => {
+                        const sh = shadows[p.j]
+
+                        if (sh.end > sh.start && sh.end <= source.length) {
+                            const sh_text =
+                                borrowU8Range(source, sh.start, sh.end - sh.start)
+
+                            if (bytes.equals(cand_text, sh_text)) {
+                                p.hit = true
+                            }
+                        }
+
+                        p.j += 1
+                    },
+                    return: p => p.hit
+                })
+
+                if (!shadowed) {
+                    s.out = s.out.push(cand).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
