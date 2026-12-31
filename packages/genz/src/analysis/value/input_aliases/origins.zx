@@ -1,6 +1,8 @@
 import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import { unwrapScopes } from "@/analysis/ir"
+
 import type { Expressions } from "core/expression_table/model"
 import type { Bindings } from "./model"
 
@@ -11,63 +13,53 @@ export type Output = bool[]
 export default function (in: Input): Output {
     const table = in.expressions
     const kind_count = table.kinds.length
+
+    if (kind_count.is_zero) {
+        return []
+    }
+
     const init_aliases: bool[] = Array.filled(kind_count, false)
 
-    return loop({
-        aliases: init_aliases,
-        pass: 0,
-        idx: 0,
-        any_changed: false
-    }, {
-        while: st => st.pass < 4 && (st.idx < kind_count || st.any_changed),
+    return loop({ aliases: init_aliases, pass: 0, keep_going: true }, {
+        while: st => st.keep_going && st.pass < kind_count,
         next: st => {
-            if (st.idx < kind_count) {
-                if (!st.aliases[st.idx]) {
-                    const hit = rowIsAlias(
-                        table,
-                        st.aliases,
-                        { bindings: in.bindings, row: st.idx }
-                    )
+            const init_raw: u32 = 0
 
-                    if (hit) {
-                        st.aliases[st.idx] = true
-                        st.any_changed = true
+            const scanned = loop({
+                aliases: st.aliases,
+                idx: 0,
+                raw_idx: init_raw,
+                any_changed: false,
+                has_higher_dep: false
+            }, {
+                while: cur => cur.idx < kind_count,
+                next: cur => {
+                    if (!cur.aliases[cur.idx]) {
+                        const res = evalAliasRow(
+                            table,
+                            cur.aliases,
+                            { bindings: in.bindings, row: cur.idx, raw_row: cur.raw_idx }
+                        )
+
+                        if (res.hit) {
+                            cur.aliases[cur.idx] = true
+                            cur.any_changed = true
+                        } else if (res.higher_dep) {
+                            cur.has_higher_dep = true
+                        }
                     }
-                }
 
-                st.idx += 1
-            } else {
-                st.pass += 1
-                st.idx = 0
-                st.any_changed = false
-            }
+                    cur.idx += 1
+                    cur.raw_idx +%= 1
+                },
+                return: cur => cur.pick("aliases", "any_changed", "has_higher_dep")
+            })
+
+            st.aliases = scanned.aliases
+            st.keep_going = scanned.any_changed && scanned.has_higher_dep
+            st.pass += 1
         },
         return: st => st.aliases
-    })
-}
-
-function peelEmptyScopes(table: Expressions, start: u32): u64 {
-    const n = table.kinds.length
-    const extra_len = table.extra.length
-    const init_cur: u64 = start
-
-    return loop({ cur: init_cur, steps: 0, active: true }, {
-        while: s => s.active && s.steps < 16 && s.cur < n,
-        next: s => {
-            const is_empty_scope = (
-                - table.kinds[s.cur] == ExpressionKind.Scope
-                - and table.rhs[s.cur].is_zero
-            )
-            const base: u64 = is_empty_scope ? table.lhs[s.cur] : extra_len
-
-            if (is_empty_scope && base < extra_len) {
-                s.cur = table.extra[base]
-                s.steps += 1
-            } else {
-                s.active = false
-            }
-        },
-        return: s => s.cur
     })
 }
 
@@ -77,42 +69,44 @@ function resolveTupleElement(
     target: { raw: u32, field_idx: u64 }
 ): u64? {
     const n = table.kinds.length
-    const t0 = peelEmptyScopes(table, target.raw)
     const no_row: u64? = null
+    const start_row: u64 = unwrapScopes({ table, start: target.raw, empty_only: true })
 
-    if (t0 >= n) {
+    const resolved = loop({ cur: start_row, hops: 0, active: true }, {
+        while: s => (
+            - s.active
+            - and s.hops < 16
+            - and s.cur < n
+            - and table.kinds[s.cur] == ExpressionKind.Reference
+        ),
+        next: s => {
+            const sym: u64 = table.lhs[s.cur]
+
+            const valid_sym = (
+                - sym < bindings.values.length
+                - and !bindings.repeated[sym]
+                - and bindings.values[sym] != max_u32
+            )
+
+            if (valid_sym) {
+                s.cur = unwrapScopes({
+                    table,
+                    start: bindings.values[sym],
+                    empty_only: true
+                })
+                s.hops += 1
+            } else {
+                s.active = false
+            }
+        },
+        return: s => s.cur
+    })
+
+    if (resolved >= n || table.kinds[resolved] != ExpressionKind.Tuple) {
         return no_row
     }
 
-    const kind = table.kinds[t0]
-
-    if (kind == ExpressionKind.Tuple) {
-        return tupleElementAt(table, t0, target.field_idx)
-    }
-
-    if (kind != ExpressionKind.Reference) {
-        return no_row
-    }
-
-    const sym: u64 = table.lhs[t0]
-
-    const valid_sym = (
-        - sym < bindings.values.length
-        - and !bindings.repeated[sym]
-        - and bindings.values[sym] != max_u32
-    )
-
-    if (!valid_sym) {
-        return no_row
-    }
-
-    const b0 = peelEmptyScopes(table, bindings.values[sym])
-
-    if (b0 >= n || table.kinds[b0] != ExpressionKind.Tuple) {
-        return no_row
-    }
-
-    return tupleElementAt(table, b0, target.field_idx)
+    return tupleElementAt(table, resolved, target.field_idx)
 }
 
 function tupleElementAt(table: Expressions, tup_row: u64, field_idx: u64): u64? {
@@ -124,84 +118,108 @@ function tupleElementAt(table: Expressions, tup_row: u64, field_idx: u64): u64? 
         return no_row
     }
 
-    return peelEmptyScopes(table, table.extra[elem_off + field_idx])
+    const elem_row: u64 = unwrapScopes({
+        table,
+        start: table.extra[elem_off + field_idx],
+        empty_only: true
+    })
+
+    return elem_row
 }
 
-function rowIsAlias(
+function evalAliasRow(
     table: Expressions,
     aliases: bool[],
-    ctx: { bindings: Bindings, row: u64 }
-): bool {
+    ctx: {
+        bindings: Bindings,
+        row: u64,
+        raw_row: u32
+    }
+): { hit: bool, higher_dep: bool } {
     const n = table.kinds.length
     const row = ctx.row
     const kind = table.kinds[row]
 
     if (kind == ExpressionKind.Scope) {
-        if (!table.rhs[row].is_zero) {
-            return false
+        const inner: u64 = unwrapScopes({ table, start: ctx.raw_row, empty_only: true })
+
+        if (inner == row || inner >= n) {
+            return { hit: false, higher_dep: false }
         }
 
-        const off: u64 = table.lhs[row]
+        const hit = aliases[inner]
 
-        if (off >= table.extra.length) {
-            return false
-        }
-
-        const inner: u64 = table.extra[off]
-
-        return inner < n && aliases[inner]
+        return { hit, higher_dep: !hit && inner > row }
     }
 
     if (kind == ExpressionKind.Field || kind == ExpressionKind.OptionalValue) {
         const target: u64 = table.lhs[row]
 
-        return target < n && aliases[target]
+        if (target >= n) {
+            return { hit: false, higher_dep: false }
+        }
+
+        const hit = aliases[target]
+
+        return { hit, higher_dep: !hit && target > row }
     }
 
     if (kind == ExpressionKind.TupleField) {
         const target: u64 = table.lhs[row]
 
         if (target < n && aliases[target]) {
-            return true
+            return { hit: true, higher_dep: false }
         }
 
-        const field_idx: u64 = table.rhs[row]
+        const target_higher = target < n && target > row
 
         const elem = resolveTupleElement(table, ctx.bindings, {
             raw: table.lhs[row],
-            field_idx
+            field_idx: table.rhs[row]
         })
 
         if (elem.is_null) {
-            return false
+            return { hit: false, higher_dep: target_higher }
         }
 
-        return elem < n && aliases[elem]
+        if (elem >= n) {
+            return { hit: false, higher_dep: target_higher }
+        }
+
+        const hit = aliases[elem]
+
+        return { hit, higher_dep: !hit && (target_higher || elem > row) }
     }
 
     if (kind == ExpressionKind.Reference) {
         const symbol: u64 = table.lhs[row]
 
         if (symbol.is_zero) {
-            return true
+            return { hit: true, higher_dep: false }
         }
 
         const bindings = ctx.bindings
 
         if (symbol >= bindings.values.length || bindings.repeated[symbol]) {
-            return false
+            return { hit: false, higher_dep: false }
         }
 
         const binding = bindings.values[symbol]
 
         if (binding == max_u32) {
-            return false
+            return { hit: false, higher_dep: false }
         }
 
         const pos: u64 = binding
 
-        return pos < n && aliases[pos]
+        if (pos >= n) {
+            return { hit: false, higher_dep: false }
+        }
+
+        const hit = aliases[pos]
+
+        return { hit, higher_dep: !hit && pos > row }
     }
 
-    return false
+    return { hit: false, higher_dep: false }
 }

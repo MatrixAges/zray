@@ -9,12 +9,9 @@ import type { Env } from "../../model"
 import type { BaseExprs } from "./base_exprs"
 
 export type SmallTip = {
-    same_cond: u32,
-    true_start: u32,
-    true_count: u32,
-    can_grow_cond: u32,
-    cur_start: u32,
-    cur_count: u32,
+    small_cond: u32,
+    small_start: u32,
+    small_count: u32,
     bool_false: u32
 }
 
@@ -72,17 +69,7 @@ export default function prepareSmallTip(
 
     binding(
         s.context,
-        { name: "old_cls", type_expr: sym.usize_prim, value: e.old_cls_expr }
-    )
-
-    binding(
-        s.context,
         { name: "old_slot_size", type_expr: sym.usize_prim, value: e.old_slot_expr }
-    )
-
-    binding(
-        s.context,
-        { name: "new_cls", type_expr: sym.usize_prim, value: e.new_cls_expr }
     )
 
     binding(
@@ -120,13 +107,41 @@ export default function prepareSmallTip(
         capture: "chunk".bytes
     })
 
+    const cur_count = stmtPos(s) - cur_start
+    const small_start = stmtPos(s)
+
+    binding(
+        s.context,
+        { name: "old_cls", type_expr: sym.usize_prim, value: e.old_cls_expr }
+    )
+
+    binding(
+        s.context,
+        { name: "new_cls", type_expr: sym.usize_prim, value: e.new_cls_expr }
+    )
+
+    branch(s.context, {
+        condition: e.same_cls,
+        yes_start: spans.true_start,
+        yes_count: spans.true_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "flags", type_expr: sym.u8_prim, value: env.debug.flags })
+
+    branch(s.context, {
+        condition: e.can_grow_cond,
+        yes_start: cur_start,
+        yes_count: cur_count,
+        no_start: 0,
+        no_count: 0
+    })
+
     return {
-        same_cond: b.same_small_class,
-        true_start: spans.true_start,
-        true_count: spans.true_count,
-        can_grow_cond: e.can_grow_cond,
-        cur_start,
-        cur_count: stmtPos(s) - cur_start,
+        small_cond: b.new_le_small,
+        small_start,
+        small_count: stmtPos(s) - small_start,
         bool_false: spans.bool_false
     }
 }

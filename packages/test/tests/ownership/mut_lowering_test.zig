@@ -2673,3 +2673,86 @@ test "KIT-6O: zero-call zero-alloc pointer-rewiring mut leaf helper up to 160 ex
         .mid = 2,
     }, null);
 }
+
+fn checkAllMutInlineCallValue(bundle: *const Bundle) !void {
+    var mut_modules: usize = 0;
+
+    for (bundle.modules) |mod| {
+        if (contains(mod.source, "*zx_abi.val_")) {
+            mut_modules += 1;
+
+            try testing.expect(contains(mod.source, "pub inline fn callValue("));
+        }
+    }
+
+    try testing.expectEqual(@as(usize, 2), mut_modules);
+}
+
+test "DX-123: zero-alloc mut helper calling another zero-alloc mut helper emits pub inline fn callValue" {
+    var tmp = try compileProject(&.{
+        .{
+            .path = "heap/model.zx",
+            .source =
+            \\export type Heap = { keys: u64[] }
+            ,
+        },
+        .{
+            .path = "heap/swap.zx",
+            .source =
+            \\import type { Heap } from "./model"
+            \\
+            \\export default function swapNodes(mut h: Heap, a: u64, b: u64): void {
+            \\    const tmp = h.keys[a]
+            \\
+            \\    h.keys[a] = h.keys[b]
+            \\    h.keys[b] = tmp
+            \\}
+            ,
+        },
+        .{
+            .path = "heap/sift.zx",
+            .source =
+            \\import swapNodes from "./swap"
+            \\
+            \\import type { Heap } from "./model"
+            \\
+            \\export default function siftUp(mut h: Heap, idx: u64): void {
+            \\    if (idx.is_zero) {
+            \\        return
+            \\    }
+            \\
+            \\    const parent = (idx - 1) / 2
+            \\
+            \\    if (h.keys[idx] < h.keys[parent]) {
+            \\        swapNodes(mut h, parent, idx)
+            \\    }
+            \\}
+            ,
+        },
+        .{
+            .path = "main.zx",
+            .source =
+            \\import siftUp from "./heap/sift"
+            \\
+            \\import type { Heap } from "./heap/model"
+            \\
+            \\export type Input = { a: u64, b: u64, c: u64 }
+            \\
+            \\export type Output = u64[]
+            \\
+            \\export default function (in: Input): Output {
+            \\    const keys: u64[] = [in.a, in.b, in.c]
+            \\    const heap: Heap = { keys }
+            \\
+            \\    siftUp(mut heap, 2)
+            \\
+            \\    return heap.keys
+            \\}
+            ,
+        },
+    }, checkAllMutInlineCallValue);
+
+    defer tmp.cleanup();
+
+    try expectRun(tmp.dir, "{\"a\":30,\"b\":20,\"c\":10}", [3]u64{ 10, 20, 30 }, null);
+}

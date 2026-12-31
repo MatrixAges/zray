@@ -1,5 +1,5 @@
 import { ExpressionKind } from "core/expression_table/kinds"
-import { kind_vector } from "core/type_table/const"
+import { kind_scalar, kind_vector, scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -7,11 +7,9 @@ import body from "../calls/body"
 import { expressionAllocates } from "../uniqueness/order"
 import {
     maximum_body_expressions,
+    maximum_inline_helper_calls,
     maximum_leaf_expressions,
-    maximum_loop_leaf_calls,
-    maximum_loop_leaf_expressions,
     maximum_loop_leaf_iterations,
-    maximum_mut_leaf_expressions,
     maximum_result_fields,
     maximum_routing_fields,
     maximum_scalar_expressions,
@@ -55,6 +53,11 @@ export default function (in: Input): Output {
         - and in.types.second[input] >= minimum_record_fields
     )
 
+    const void_output = (
+        - in.types.kinds[output] == kind_scalar
+        - and in.types.first[output] == scalar_void
+    )
+
     const input_leaf = leafType({
         types: in.types,
         type_id: in.input_type,
@@ -79,12 +82,7 @@ export default function (in: Input): Output {
             return false
         }
     } else if (output_leaf.supported) {
-        const limit = wide ? maximum_loop_leaf_expressions : maximum_scalar_expressions
-
-        if (
-            - in.types.second[input] > maximum_scalar_input_fields
-            - or in.expressions.kinds.length > limit
-        ) {
+        if (in.types.second[input] > maximum_scalar_input_fields) {
             return false
         }
     } else if (wide) {
@@ -111,13 +109,12 @@ export default function (in: Input): Output {
     const scan = loop({
         index: 0,
         bounded: true,
-        cost: in.expressions.kinds.length,
         has_vector: input_leaf.vector || output_leaf.vector,
         has_direct_alloc: false,
         has_call_alloc: false,
         has_mut: false,
         call_count: 0,
-        has_switch: false,
+        first_callee: 0,
         iter_count: 0
     }, {
         while: state => (
@@ -140,17 +137,16 @@ export default function (in: Input): Output {
                 - or expression == ExpressionKind.MutWrite
             )
 
-            const is_switch = (
-                - expression == ExpressionKind.Match
-                - or expression == ExpressionKind.UnionMatch
-            )
-
             state.has_direct_alloc = state.has_direct_alloc || direct_alloc
             state.has_call_alloc = state.has_call_alloc || callee_alloc
             state.has_mut = state.has_mut || is_mut
-            state.has_switch = state.has_switch || is_switch
 
             if (expression == ExpressionKind.Call) {
+                if (state.call_count.is_zero) {
+                    state.first_callee =
+                        in.expressions.extra[in.expressions.lhs[state.index]]
+                }
+
                 state.call_count += 1
             }
 
@@ -169,61 +165,57 @@ export default function (in: Input): Output {
             const iter_exceeded = state.iter_count > maximum_loop_leaf_iterations
 
             state.bounded = kind_bounded && !iter_exceeded
-
-            if (expression == ExpressionKind.Object) {
-                const fields: u64 = in.expressions.rhs[state.index]
-
-                if (fields > maximum_body_expressions - state.cost) {
-                    state.bounded = false
-                } else {
-                    state.cost += fields
-                }
-            }
-
             state.index += 1
         }
     })
 
     const expr_len = in.expressions.kinds.length
-    const has_call = scan.call_count.is_not_zero
     const scalar_output = output_leaf.supported && !output_leaf.list
-    const packed_loop_abi = input_kind == Kind.Tuple || (wide && scan.has_switch)
+    const packed_loop_abi = input_kind == Kind.Tuple || wide
 
-    const loop_calls_ok = (
+    const helper_calls_ok = (
         - !scan.has_call_alloc
-        - and scan.call_count <= maximum_loop_leaf_calls
+        - and scan.call_count <= maximum_inline_helper_calls
     )
 
     const loop_leaf_ok = (
         - scan.iter_count.is_not_zero
         - and packed_loop_abi
-        - and loop_calls_ok
+        - and helper_calls_ok
         - and !scan.has_direct_alloc
         - and !scan.has_mut
         - and scalar_output
-        - and expr_len <= maximum_loop_leaf_expressions
     )
 
     const iter_blocked = scan.iter_count.is_not_zero && !loop_leaf_ok
-    const non_loop_wide = wide && output_leaf.supported && scan.iter_count.is_zero
-    const non_loop_over = non_loop_wide && expr_len > maximum_scalar_expressions
+
+    const non_loop_aggregate_over = (
+        - aggregate
+        - and output_leaf.supported
+        - and scan.iter_count.is_zero
+        - and expr_len > maximum_scalar_expressions
+    )
 
     const thin_wrapper = (
-        - scan.iter_count.is_zero
+        - aggregate
+        - and !void_output
+        - and scan.iter_count.is_zero
         - and !scan.has_mut
+        - and !scan.has_direct_alloc
         - and scan.call_count == 1
         - and expr_len <= maximum_thin_wrapper_expressions
+        - and thinCalleeSafe(in, scan.first_callee, owner)
     )
 
     const alloc_blocked = scan.has_direct_alloc || (scan.has_call_alloc && !thin_wrapper)
 
-    const large_mut_leaf = expr_len > maximum_mut_leaf_expressions
-    const mut_blocked = scan.has_mut && (has_call || large_mut_leaf)
+    const large_mut = expr_len > maximum_scalar_expressions
+    const mut_blocked = scan.has_mut && (!helper_calls_ok || large_mut)
 
     const scan_rejected = (
         - !scan.bounded
         - or iter_blocked
-        - or non_loop_over
+        - or non_loop_aggregate_over
         - or alloc_blocked
         - or mut_blocked
     )
@@ -271,4 +263,24 @@ function callAllocates(flags: bool[]?, exprs: Expressions, row: u64): bool {
     const target: u64 = exprs.extra[exprs.lhs[row]]
 
     return target >= flags.length || flags[target]
+}
+
+function thinCalleeSafe(src: Input, callee: u64, limit: u64): bool {
+    if (callee >= limit) {
+        return false
+    }
+
+    const is_local = callee < src.local.length && src.local[callee]
+    const is_pure = callee < src.pure.length && src.pure[callee]
+    const not_io = callee >= src.io.length || !src.io[callee]
+    const not_process = callee >= src.process.length || !src.process[callee]
+    const not_task = callee >= src.tasks.length || !src.tasks[callee]
+
+    return (
+        - is_local
+        - and is_pure
+        - and not_io
+        - and not_process
+        - and not_task
+    )
 }

@@ -5181,3 +5181,96 @@ test "KIT-6O: single-function multi-branch wide-record metric loops unbox captur
         \\}
     );
 }
+
+test "DX-123: multi-hop tuple reference and deep private helper chain propagate input slice aliases without loop fromSlice" {
+    const source =
+        \\export type Input = { xs: f64[], ys: f64[], n: u64 }
+        \\
+        \\export type Output = f64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return hop1(in.xs, in.ys, in.n)
+        \\}
+        \\
+        \\function hop1(xs: f64[], ys: f64[], n: u64): f64 {
+        \\    return hop2(xs, ys, n)
+        \\}
+        \\
+        \\function hop2(xs: f64[], ys: f64[], n: u64): f64 {
+        \\    return hop3(xs, ys, n)
+        \\}
+        \\
+        \\function hop3(xs: f64[], ys: f64[], n: u64): f64 {
+        \\    return hop4(xs, ys, n)
+        \\}
+        \\
+        \\function hop4(xs: f64[], ys: f64[], n: u64): f64 {
+        \\    return hop5(xs, ys, n)
+        \\}
+        \\
+        \\function hop5(xs: f64[], ys: f64[], n: u64): f64 {
+        \\    const pair0: [f64[], f64[]] = [xs, ys]
+        \\    const pair1 = pair0
+        \\    const a = pair1.value
+        \\    const b = pair1.part
+        \\
+        \\    return loop({ i: 0, acc: 0.0 }, {
+        \\        while: s => s.i < n,
+        \\        next: s => {
+        \\            s.acc += a[s.i] * b[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{ast.source});
+
+    const user = try userCode(ast.source);
+    var while_count: usize = 0;
+    var search: usize = 0;
+
+    while (std.mem.indexOfPos(u8, user, search, "while (")) |start| {
+        const open = std.mem.indexOfScalarPos(u8, user, start, '{') orelse
+            return error.MissingWhileBody;
+
+        var depth: usize = 1;
+        var cursor: usize = open + 1;
+
+        while (cursor < user.len and depth > 0) : (cursor += 1) {
+            if (user[cursor] == '{') {
+                depth += 1;
+            } else if (user[cursor] == '}') {
+                depth -= 1;
+            }
+        }
+
+        try testing.expect(depth == 0);
+        try testing.expect(std.mem.indexOf(u8, user[open..cursor], ".fromSlice(") == null);
+
+        while_count += 1;
+        search = cursor;
+    }
+
+    try testing.expect(while_count >= 1);
+
+    try emitAndRun(source,
+        \\test "multi-hop tuple reference and deep helper chain compute exact dot product without fromSlice" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const xs = [_]f64{ 1.0, 2.0, 3.0 };
+        \\    const ys = [_]f64{ 4.0, 5.0, 6.0 };
+        \\
+        \\    try testing.expectApproxEqAbs(@as(f64, 32.0), try gen.executeIn(arena.allocator(), .{
+        \\        .xs = &xs,
+        \\        .ys = &ys,
+        \\        .n = xs.len,
+        \\    }), 1e-12);
+        \\}
+    );
+}

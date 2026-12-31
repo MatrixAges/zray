@@ -29,6 +29,7 @@ export type TipExprs = {
     new_end: u32,
     verify_slice: u32,
     bool_true: u32,
+    same_cls: u32,
     can_grow_cond: u32
 }
 
@@ -220,6 +221,13 @@ export default function smallTipExprs(
         sym.zero
     )
 
+    const same_cls = binary(
+        ctx,
+        O.Equal,
+        new_cls_id,
+        old_cls_id
+    )
+
     const len_gt_old = binary(
         ctx,
         O.Greater,
@@ -227,25 +235,11 @@ export default function smallTipExprs(
         b.mem_len
     )
 
-    const len_le_small = binary(
-        ctx,
-        O.LessEqual,
-        b.new_len_id,
-        sym.small_max
-    )
-
-    const cache_and_gt = binary(
+    const can_grow_cond = binary(
         ctx,
         O.LogicalAnd,
         env.debug.cache,
         len_gt_old
-    )
-
-    const can_grow_cond = binary(
-        ctx,
-        O.LogicalAnd,
-        cache_and_gt,
-        len_le_small
     )
 
     return {
@@ -266,6 +260,7 @@ export default function smallTipExprs(
         new_end,
         verify_slice,
         bool_true,
+        same_cls,
         can_grow_cond
     }
 }

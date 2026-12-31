@@ -213,19 +213,9 @@ export default function emitResize(mut s: RuntimeState, env: Env, b: BaseExprs):
     })
 
     branch(s.context, {
-        condition: tip.same_cond,
-        yes_start: tip.true_start,
-        yes_count: tip.true_count,
-        no_start: 0,
-        no_count: 0
-    })
-
-    binding(s.context, { name: "flags", type_expr: sym.u8_prim, value: env.debug.flags })
-
-    branch(s.context, {
-        condition: tip.can_grow_cond,
-        yes_start: tip.cur_start,
-        yes_count: tip.cur_count,
+        condition: tip.small_cond,
+        yes_start: tip.small_start,
+        yes_count: tip.small_count,
         no_start: 0,
         no_count: 0
     })

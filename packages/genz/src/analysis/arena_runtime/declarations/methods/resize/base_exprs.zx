@@ -1,4 +1,4 @@
-import { binary, builtin, call, field, identifier } from "@/ast/emit"
+import { binary, builtin, field } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
@@ -34,7 +34,7 @@ export type BaseExprs = {
     is_large: u32,
     is_small: u32,
     new_is_large: u32,
-    same_small_class: u32,
+    new_le_small: u32,
     node_expr: u32,
     node_alloc_ptr: u32,
     node_alloc_len: u32,
@@ -154,36 +154,6 @@ export default function baseExprs(mut ctx: Context, sym: Symbols): BaseExprs {
         sym.small_max
     )
 
-    const size_class_fn = identifier(ctx, "sizeClass")
-
-    const new_cls = call(
-        ctx,
-        size_class_fn,
-        [ids.new_len_id, ids.align_bytes_id],
-        false
-    )
-
-    const old_cls = call(
-        ctx,
-        size_class_fn,
-        [mem_len, ids.align_bytes_id],
-        false
-    )
-
-    const same_cls = binary(
-        ctx,
-        O.Equal,
-        new_cls,
-        old_cls
-    )
-
-    const same_small_class = binary(
-        ctx,
-        O.LogicalAnd,
-        new_le_small,
-        same_cls
-    )
-
     const node_alloc_ptr = field(ctx, ids.node_id, "alloc_ptr")
     const node_alloc_len = field(ctx, ids.node_id, "alloc_len")
     const node_alloc_align = field(ctx, ids.node_id, "alloc_align")
@@ -270,7 +240,7 @@ export default function baseExprs(mut ctx: Context, sym: Symbols): BaseExprs {
         is_large,
         is_small,
         new_is_large,
-        same_small_class,
+        new_le_small,
         node_expr,
         node_alloc_ptr,
         node_alloc_len,
