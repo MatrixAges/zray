@@ -1,6 +1,7 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import peelExpr from "./peel"
+import peelFieldOwner from "./peel_field_owner"
 
 import type { Env } from "./model"
 
@@ -25,25 +26,26 @@ export default function (in: Input): Output {
         allow_widen: true
     })
 
-    if (expressions.kinds[resolved.id] != ExpressionKind.Field) {
+    const is_idx_field = (
+        - expressions.kinds[resolved.id] == ExpressionKind.Field
+        - and expressions.rhs[resolved.id] == idx_field
+    )
+
+    if (!is_idx_field) {
         return false
     }
 
-    const owner = expressions.lhs[resolved.id]
-
-    const unaliased_step = peelExpr({
+    const base = peelFieldOwner({
         expressions,
         aliases,
-        raw_id: owner,
-        alias_limit: resolved.limit,
-        allow_widen: false
+        raw_owner: expressions.lhs[resolved.id],
+        limit: resolved.limit,
+        field_pos: idx_field
     })
 
-    const is_step = (
-        - unaliased_step.id == owner
-        - and expressions.kinds[owner] == ExpressionKind.Reference
-        - and expressions.lhs[owner] == env.step_sym
+    return (
+        - base.value.is_null
+        - and expressions.kinds[base.owner] == ExpressionKind.Reference
+        - and expressions.lhs[base.owner] == env.step_sym
     )
-
-    return is_step && expressions.rhs[resolved.id] == idx_field
 }

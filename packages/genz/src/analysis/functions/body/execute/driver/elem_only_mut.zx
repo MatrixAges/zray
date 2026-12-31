@@ -1,0 +1,146 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+import { kind_list } from "core/type_table/const"
+
+import { unwrapMutRef } from "@/analysis/ir"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    types: Table,
+    selected: bool[],
+    state_active: bool,
+    sym: u32,
+    param_type_id: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const table = in.expressions
+    const kinds = table.kinds
+    const n = kinds.length
+    const ok_head = in.state_active && in.param_type_id < in.types.kinds.length
+    const ok_kind = ok_head && in.types.kinds[in.param_type_id] == kind_list
+    const ok_sel = in.param_type_id < in.selected.length && in.selected[in.param_type_id]
+    const no_cap = !kinds.includes(ExpressionKind.Capture)
+    const eligible = ok_kind && ok_sel && no_cap
+
+    if (!eligible) {
+        return false
+    }
+
+    const init_used: bool[] = Array.filled(n, false)
+
+    const used_ref = loop({ r: 0, used: init_used }, {
+        while: s => s.r < n,
+        next: s => {
+            const lhs = table.lhs[s.r]
+
+            if (kinds[s.r] == ExpressionKind.Index && lhs < n) {
+                if (kinds[lhs] == ExpressionKind.MutRef) {
+                    s.used[lhs] = true
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => s.used
+    })
+
+    const res = loop({ r: 0, ok: true, writes: 0 }, {
+        while: s => s.ok && s.r < n,
+        next: s => {
+            const k = kinds[s.r]
+            const lhs = table.lhs[s.r]
+            const target_id: u32? = match {
+                k == ExpressionKind.MutProject => table.extra[lhs],
+                k == ExpressionKind.MutWrite => lhs,
+                k == ExpressionKind.MutRef && !used_ref[s.r] =>
+                    unwrapMutRef({ table, id: lhs }),
+                _ => null
+            }
+
+            if (target_id.is_not_null) {
+                const p = peelRootAndIndexed(table, target_id)
+                const is_ref = kinds[p.root] == ExpressionKind.Reference
+                const hit = is_ref && table.lhs[p.root] == in.sym
+                const bad = (
+                    - k == ExpressionKind.MutProject
+                    - or !p.direct_index
+                    - or hasInlineMultiply(table, p.index_row)
+                )
+
+                if (hit && bad) {
+                    s.ok = false
+                } else if (hit) {
+                    s.writes += 1
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => s
+    })
+
+    return res.ok && res.writes.is_positive
+}
+
+function peelRootAndIndexed(
+    table: Expressions,
+    start: u32
+): { root: u32, direct_index: bool, index_row: u32 } {
+    const first = unwrapMutRef({ table, id: start })
+    const zero: u32 = 0
+
+    return loop({ cur: first, direct: false, idx_row: zero }, {
+        while: s => (
+            - table.kinds[s.cur] == ExpressionKind.Field
+            - or table.kinds[s.cur] == ExpressionKind.TupleField
+            - or table.kinds[s.cur] == ExpressionKind.Index
+        ),
+        next: s => {
+            const is_idx = table.kinds[s.cur] == ExpressionKind.Index
+
+            s.direct = is_idx
+            if (is_idx) {
+                s.idx_row = s.cur
+            }
+            s.cur = unwrapMutRef({
+                table,
+                id: table.lhs[s.cur]
+            })
+        },
+        return: s => ({ root: s.cur, direct_index: s.direct, index_row: s.idx_row })
+    })
+}
+
+function hasInlineMultiply(table: Expressions, index_row: u32): bool {
+    const sub = table.rhs[index_row]
+
+    if (sub >= table.kinds.length || table.kinds[sub] != ExpressionKind.Binary) {
+        return false
+    }
+
+    const op = decodeBinaryOperator(table.rhs[sub])
+
+    if (op == BinaryOperator.Multiply) {
+        return true
+    }
+
+    const first: u64 = table.lhs[sub]
+    const left_mul = isMulExpr(table, table.extra[first])
+    const right_mul = isMulExpr(table, table.extra[first + 1])
+
+    return left_mul || right_mul
+}
+
+function isMulExpr(table: Expressions, row: u32): bool {
+    if (row >= table.kinds.length || table.kinds[row] != ExpressionKind.Binary) {
+        return false
+    }
+
+    return decodeBinaryOperator(table.rhs[row]) == BinaryOperator.Multiply
+}

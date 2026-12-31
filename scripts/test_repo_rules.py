@@ -771,5 +771,37 @@ class BootstrapDiagnosticsTests(unittest.TestCase):
             self.assertIn(f'failService("{stage}"', source)
 
 
+class KitBenchSummaryTests(unittest.TestCase):
+    def test_run_kit_bench_reports_rss_ratio_and_outlier_summary(self):
+        import run_kit_bench
+
+        sample = {
+            "rows": {
+                "inverted_index_gallop": {
+                    "zray_fast": {"ok": True, "median_ms": 2.41, "rss_mib": 3.55},
+                    "blood": {"ok": True, "median_ms": 1.65, "rss_mib": 2.30},
+                    "zig": {"ok": True, "median_ms": 1.73, "rss_mib": 1.50},
+                },
+                "symspell_lookup": {
+                    "zray_fast": {"ok": True, "median_ms": 0.912, "rss_mib": 5.41},
+                    "blood": {"ok": True, "median_ms": 0.915, "rss_mib": 3.89},
+                    "zig": {"ok": True, "median_ms": 1.62, "rss_mib": 3.10},
+                },
+            }
+        }
+        self.assertEqual(
+            run_kit_bench.fmt_rss_ratio(
+                sample["rows"]["inverted_index_gallop"]["zray_fast"],
+                sample["rows"]["inverted_index_gallop"]["blood"],
+            ),
+            "1.54x",
+        )
+        rss_over, lat_over = run_kit_bench.summarize_outliers(
+            sample, ["inverted_index_gallop", "symspell_lookup"]
+        )
+        self.assertEqual(rss_over, ["inverted_index_gallop(1.54x)"])
+        self.assertEqual(lat_over, ["inverted_index_gallop(1.46x/blood)"])
+
+
 if __name__ == "__main__":
     unittest.main()

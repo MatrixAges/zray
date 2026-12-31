@@ -4165,3 +4165,272 @@ test "KIT-6F: root zx.Arena frees outgrown large slice blocks without hoarding p
         \\}
     );
 }
+
+test "KIT-6G: element-only mut parameters emit zx_mut_val_ and cloneChunk hoists COW guards across safe mut callees" {
+    const source =
+        \\export type Pool = { values: u64[], extra: u64[] }
+        \\
+        \\export type Input = { src: u64, dst: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init_vals: u64[] = Array.filled(32, 0)
+        \\
+        \\    const seeded = loop({ i: 0, vals: init_vals }, {
+        \\        while: s => s.i < 32,
+        \\        next: s => {
+        \\            s.vals[s.i] = s.i + 1
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.vals
+        \\    })
+        \\
+        \\    scaleInto(mut seeded, 2)
+        \\
+        \\    const init_extra: u64[] = []
+        \\    const pool0: Pool = { values: seeded, extra: init_extra }
+        \\
+        \\    mut pool = pool0
+        \\
+        \\    cloneChunk(mut pool, in.src, in.dst)
+        \\
+        \\    return pool.values[in.dst] + pool.values[in.dst + 15] + pool.extra.length
+        \\}
+        \\
+        \\function scaleInto(mut out: u64[], factor: u64): void {
+        \\    loop({ i: 0 }, {
+        \\        while: s => s.i < 16,
+        \\        next: s => {
+        \\            out[s.i] = out[s.i] * factor
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\}
+        \\
+        \\function grow(mut pool: Pool): void {
+        \\    pool.extra = pool.extra.push(1).value
+        \\}
+        \\
+        \\function cloneChunk(mut pool: Pool, src: u64, dst: u64): void {
+        \\    grow(pool)
+        \\
+        \\    loop({ i: 0 }, {
+        \\        while: s => s.i < 16,
+        \\        next: s => {
+        \\            pool.values[dst + s.i] = pool.values[src + s.i]
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+
+    const helper = findHelperContaining(ast.source, "input_2") catch |err| {
+        std.debug.print("generated Zig:\n{s}\n", .{ast.source});
+
+        return err;
+    };
+
+    errdefer std.debug.print("generated cloneChunk:\n{s}\n", .{helper});
+
+    const reserve_pos = std.mem.indexOf(u8, helper, "reserveExclusive") orelse return error.MissingReserve;
+    const loop_pos = std.mem.indexOf(u8, helper, "while (") orelse return error.MissingLoop;
+
+    try testing.expect(std.mem.indexOf(u8, ast.source, "= input_0.*;") != null);
+    try testing.expect(reserve_pos < loop_pos);
+    try testing.expect(std.mem.indexOf(u8, helper[loop_pos..], "reserveExclusive") == null);
+
+    try emitAndRun(source,
+        \\test "register-pinned scaleInto and hoisted cloneChunk produce expected copied values" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try testing.expectEqual(@as(u64, 35), try gen.executeIn(arena.allocator(), .{
+        \\        .src = 0,
+        \\        .dst = 16,
+        \\    }));
+        \\}
+    );
+}
+
+test "KIT-6G: non-escaping no_grow dynamic list literals bind stack array buffers without allocator.dupe" {
+    const source =
+        \\export type Input = { base: f64, count: u64 }
+        \\
+        \\export type Output = f64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, total: 0.0 }, {
+        \\        while: s => s.i < in.count,
+        \\        next: s => {
+        \\            const x = in.base + s.i.to_f64
+        \\            const q: f64[] = [x, x + 1.0, x + 2.0, x + 3.0]
+        \\
+        \\            s.total += sumSlice(q)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+        \\
+        \\function sumSlice(xs: f64[]): f64 {
+        \\    return loop({ i: 0, acc: 0.0 }, {
+        \\        while: s => s.i < xs.length,
+        \\        next: s => {
+        \\            s.acc += xs[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    errdefer std.debug.print("generated executeIn:\n{s}\n", .{body});
+
+    const has_stack_buf = std.mem.indexOf(u8, body, "[4]f64 = undefined") != null or
+        std.mem.indexOf(u8, body, "[4]f64=undefined") != null;
+
+    try testing.expect(has_stack_buf);
+    try testing.expect(std.mem.indexOf(u8, body, ".dupe(f64,") == null);
+
+    try emitAndRun(source,
+        \\test "non-escaping dynamic list literal sums accurately without dupe" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try testing.expectEqual(@as(f64, 42.0), try gen.executeIn(arena.allocator(), .{
+        \\        .base = 1.0,
+        \\        .count = 3,
+        \\    }));
+        \\}
+    );
+}
+
+test "KIT-6G: counted loops hoist bounds checks on length-invariant loop-state slices and u32 LessEqual bounds" {
+    const source =
+        \\export type Input = {
+        \\    rank: f64[],
+        \\    incoming: f64[],
+        \\    cnt: u32[],
+        \\    n: u64,
+        \\    base: f64,
+        \\    damp: f64,
+        \\    max_class: u32
+        \\}
+        \\
+        \\export type Output = f64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const rank0 = copy(in.rank)
+        \\    const incoming0 = copy(in.incoming)
+        \\    const cnt0 = copy(in.cnt)
+        \\
+        \\    const updated = loop({ i: 0, rank: rank0, incoming: incoming0 }, {
+        \\        while: s => s.i < in.n,
+        \\        next: s => {
+        \\            s.rank[s.i] = in.base + in.damp * s.incoming[s.i]
+        \\            s.incoming[s.i] = 0.0
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s
+        \\    })
+        \\
+        \\    const zeroed = loop({ b: 0, cnt: cnt0 }, {
+        \\        while: s => s.b <= in.max_class,
+        \\        next: s => {
+        \\            s.cnt[s.b] = 0
+        \\            s.b += 1
+        \\        },
+        \\        return: s => s.cnt
+        \\    })
+        \\
+        \\    const rsum = updated.rank[0] + updated.rank[1] + updated.rank[2]
+        \\    const isum = updated.incoming[0] + updated.incoming[1] + updated.incoming[2]
+        \\    const csum = zeroed[0].to_f64 + zeroed[1].to_f64 + zeroed[2].to_f64 + zeroed[3].to_f64
+        \\
+        \\    return rsum + isum + csum
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    errdefer std.debug.print("generated executeIn:\n{s}\n", .{body});
+
+    var search_from: usize = 0;
+    var checked_loops: usize = 0;
+
+    while (checked_loops < 2) {
+        const loop_start = std.mem.indexOfPos(u8, body, search_from, "while (") orelse return error.MissingLoop;
+        const open_brace = std.mem.indexOfScalarPos(u8, body, loop_start, '{') orelse return error.MissingLoopBody;
+        var depth: usize = 1;
+        var pos = open_brace + 1;
+
+        while (pos < body.len and depth > 0) : (pos += 1) {
+            if (body[pos] == '{') {
+                depth += 1;
+            } else if (body[pos] == '}') {
+                depth -= 1;
+            }
+        }
+
+        const loop_body = body[open_brace..pos];
+
+        try testing.expect(std.mem.indexOf(u8, loop_body, "error.IndexOutOfBounds") == null);
+
+        search_from = pos;
+        checked_loops += 1;
+    }
+
+    try emitAndRun(source,
+        \\test "state-slice and u32 LessEqual hoisted loops compute expected results and bounds errors" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const rank = [_]f64{ 1.0, 2.0, 3.0 };
+        \\    const incoming = [_]f64{ 4.0, 6.0, 8.0 };
+        \\    const cnt = [_]u32{ 5, 7, 9, 11 };
+        \\
+        \\    try testing.expectEqual(@as(f64, 21.5), try gen.executeIn(arena.allocator(), .{
+        \\        .rank = &rank,
+        \\        .incoming = &incoming,
+        \\        .cnt = &cnt,
+        \\        .n = 3,
+        \\        .base = 0.5,
+        \\        .damp = 0.5,
+        \\        .max_class = 2,
+        \\    }));
+        \\    try testing.expectEqual(@as(f64, 10.5), try gen.executeIn(arena.allocator(), .{
+        \\        .rank = &rank,
+        \\        .incoming = &incoming,
+        \\        .cnt = &cnt,
+        \\        .n = 3,
+        \\        .base = 0.5,
+        \\        .damp = 0.5,
+        \\        .max_class = 3,
+        \\    }));
+        \\    try testing.expectError(error.IndexOutOfBounds, gen.executeIn(arena.allocator(), .{
+        \\        .rank = &rank,
+        \\        .incoming = &incoming,
+        \\        .cnt = &cnt,
+        \\        .n = 3,
+        \\        .base = 0.5,
+        \\        .damp = 0.5,
+        \\        .max_class = 4,
+        \\    }));
+        \\}
+    );
+}

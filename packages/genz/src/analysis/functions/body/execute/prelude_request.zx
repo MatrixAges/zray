@@ -44,9 +44,13 @@ export default function (in: Input): Output {
 
     const lower = source.emit.lower
     const params = lower.symbols.unpacked_params
+    const origins = lower.symbols.mut_val_origins
 
-    const unused_params =
-        params.filter(sym => !lower.used[sym]).value.map(sym => lower.names[sym]).value
+    const unused_params = params.filter(sym => !lower.used[sym]).value.map(sym => {
+        const has_origin = sym < origins.length && origins[sym].is_not_empty
+
+        return has_origin ? origins[sym] : lower.names[sym]
+    }).value
 
     return {
         unused_params,

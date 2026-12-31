@@ -6,7 +6,7 @@ import {
     UnaryOperator
 } from "core/expression_table/kinds"
 
-import isStackArrayList from "./stack_array_list"
+import stackArrayElemBytes from "./stack_array_list"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
@@ -16,18 +16,21 @@ export default function hasStackArrayAlloc(expressions: Expressions, types: Tabl
         while: s => !s.found && s.row < expressions.kinds.length,
         next: s => {
             const kind = expressions.kinds[s.row]
+            const rhs = expressions.rhs[s.row]
 
             const is_alloc = match kind {
                 ExpressionKind.Unary =>
-                    decodeUnaryOperator(expressions.rhs[s.row]) ==
-                    UnaryOperator.ArrayWithCapacity,
+                    decodeUnaryOperator(rhs) == UnaryOperator.ArrayWithCapacity,
                 ExpressionKind.Binary =>
-                    decodeBinaryOperator(expressions.rhs[s.row]) ==
-                    BinaryOperator.ArrayFilled,
+                    decodeBinaryOperator(rhs) == BinaryOperator.ArrayFilled,
+                ExpressionKind.List => rhs.is_positive && rhs <= 128,
                 _ => false
             }
 
-            if (is_alloc && isStackArrayList(types, expressions.types[s.row])) {
+            const elem_ok =
+                stackArrayElemBytes(types, expressions.types[s.row]).is_not_null
+
+            if (is_alloc && elem_ok) {
                 s.found = true
             }
 

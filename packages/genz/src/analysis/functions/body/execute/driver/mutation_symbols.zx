@@ -11,6 +11,8 @@ import {
 import { integer } from "@/printer/text"
 import eligibleParam from "@state_analysis/borrowing/eligible_param"
 
+import isElemOnlyMutList from "./elem_only_mut"
+
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
 import type { ActiveBody, SymbolTables } from "@/analysis/lower_state"
@@ -19,6 +21,8 @@ export type Input = {
     body: ActiveBody,
     types: Table,
     borrowed: bool[],
+    selected: bool[],
+    state_active: bool,
     names: u8[][],
     count: u64
 }
@@ -26,6 +30,7 @@ export type Input = {
 export type Output = SymbolTables.Pick(
     "mut_pointer_symbols",
     "mut_entry_shadows",
+    "mut_val_origins",
     "mutated_const_symbols",
     "unpacked_params",
     "project_symbols"
@@ -41,6 +46,7 @@ export default function (in: Input): Output {
             names: in.names,
             mut_pointer_symbols: [],
             mut_entry_shadows: [],
+            mut_val_origins: [],
             mutated_const_symbols: [],
             project_symbols: [],
             unpacked_params: [],
@@ -51,6 +57,7 @@ export default function (in: Input): Output {
     const pointers: bool[] = Array.filled(in.count, false)
     const empty: u8[] = []
     const shadows: u8[][] = Array.filled(in.count, empty)
+    const origins: u8[][] = Array.filled(in.count, empty)
     const bound = projections(in, pointers, shadows)
 
     const roots: bool[] = match {
@@ -59,13 +66,38 @@ export default function (in: Input): Output {
     }
 
     if (mut_mask < multi_param) {
+        const is_mut0 = mut_mask.is_not_zero && in.count.is_positive
+
+        const is_elem_val = match is_mut0 {
+            true => isElemOnlyMutList({
+                expressions,
+                types: in.types,
+                selected: in.selected,
+                state_active: in.state_active,
+                sym: 0,
+                param_type_id: in.body.input_type
+            }),
+            _ => false
+        }
+
+        const next_names = match is_elem_val {
+            true => copy(in.names).with(
+                0,
+                integer({ output: copy("zx_mut_val_".bytes), value: 0 })
+            ),
+            _ => in.names
+        }
+
+        const next_ptrs = match {
+            mut_mask.is_not_zero && !is_elem_val => bound.pointers.with(0, true),
+            _ => bound.pointers
+        }
+
         return {
-            names: in.names,
-            mut_pointer_symbols: match {
-                mut_mask.is_not_zero => bound.pointers.with(0, true),
-                _ => bound.pointers
-            },
+            names: next_names,
+            mut_pointer_symbols: next_ptrs,
             mut_entry_shadows: bound.shadows,
+            mut_val_origins: is_elem_val ? origins.with(0, "in".bytes) : origins,
             project_symbols: bound.projects,
             mutated_const_symbols: roots,
             unpacked_params: [],
@@ -80,6 +112,7 @@ export default function (in: Input): Output {
     return loop({
         i: 0,
         pointers: bound.pointers,
+        origins,
         names: in.names,
         params,
         const_borrowed
@@ -108,8 +141,31 @@ export default function (in: Input): Output {
                         _ => false
                     }
 
-                    s.names[sym] = parameterName(k)
-                    s.pointers[sym] = is_mut
+                    const is_mut_k = is_mut && k < param_ids.length
+                    const elem_val = match is_mut_k {
+                        true => isElemOnlyMutList({
+                            expressions,
+                            types: in.types,
+                            selected: in.selected,
+                            state_active: in.state_active,
+                            sym,
+                            param_type_id: param_ids[k]
+                        }),
+                        _ => false
+                    }
+                    const p_name = parameterName(k)
+
+                    if (elem_val) {
+                        s.origins[sym] = p_name
+                        s.names[sym] = integer({
+                            output: copy("zx_mut_val_".bytes),
+                            value: sym
+                        })
+                        s.pointers[sym] = false
+                    } else {
+                        s.names[sym] = p_name
+                        s.pointers[sym] = is_mut
+                    }
 
                     if (is_const_borrow && sym < s.const_borrowed.length) {
                         s.const_borrowed[sym] = true
@@ -125,6 +181,7 @@ export default function (in: Input): Output {
             names: s.names,
             mut_pointer_symbols: s.pointers,
             mut_entry_shadows: bound.shadows,
+            mut_val_origins: s.origins,
             project_symbols: bound.projects,
             mutated_const_symbols: roots,
             unpacked_params: s.params,

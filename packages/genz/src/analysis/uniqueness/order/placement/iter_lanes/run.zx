@@ -1,0 +1,243 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_object } from "core/type_table/const"
+
+import { Role } from "../../model"
+import { func_escape, func_local } from "../../placement_const"
+import isWithin from "../../placement_within"
+import checkSpine from "./check"
+import lanesClosed from "./lanes_closed"
+
+import type { Index, Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source, order } = in.placement
+    const { expressions: exprs, types } = source
+    const { edges } = order.graph
+    const { repeated, time } = order.nodes
+
+    const parents = order.graph.repeated.parent
+    const n = exprs.kinds.length
+    const has_cand = exprs.kinds.some(k => k == ExpressionKind.Iteration)
+
+    const same: Output = {
+        ...in.pick(
+            "field_only",
+            "member_head",
+            "member_next",
+            "roots"
+        ),
+        any: in.member_head.is_not_empty
+    }
+
+    if (!has_cand) {
+        return same
+    }
+
+    const idx = buildIndex(in)
+    const init_fo = in.field_only.is_empty ? Array.filled(n, false) : copy(in.field_only)
+    const init_st = { owner: Array.filled(n, max_u32), fo: init_fo, any: false }
+
+    const found = loop({ pass: 0, changed: true, st: init_st }, {
+        while: p => p.changed && p.pass < 4,
+        next: p => {
+            p.changed = false
+            const scan = loop({ r: 0, changed: false, st: p.st }, {
+                while: s => s.r < n,
+                next: s => {
+                    const r = s.r
+                    const ty: u64 = exprs.types[r]
+                    const lhs: u64 = exprs.lhs[r]
+                    const is_cand = (
+                        - exprs.kinds[r] == ExpressionKind.Iteration
+                        - and exprs.rhs[r].is_zero
+                        - and lhs <= exprs.extra.length
+                        - and exprs.extra.length - lhs >= 6
+                        - and time[r] != max_u32
+                        - and in.roots[r] != func_escape
+                        - and !s.st.fo[r]
+                        - and ty < types.kinds.length
+                        - and types.kinds[ty] == kind_object
+                    )
+                    const fc: u64 = is_cand ? types.second[ty] : 0
+
+                    if (fc.is_positive && fc <= 16) {
+                        const sp = checkSpine({ inp: in, idx, iter: r })
+                        const ok_pair = (
+                            - sp.ok
+                            - and sp.init_obj != sp.step_obj
+                            - and s.st.owner[sp.init_obj] == max_u32
+                            - and s.st.owner[sp.step_obj] == max_u32
+                        )
+                        if (ok_pair) {
+                            const closed = lanesClosed({
+                                inp: in,
+                                idx,
+                                pair: [r, sp.init_obj, sp.step_obj],
+                                owner: s.st.owner
+                            })
+
+                            if (closed) {
+                                const ri: u32 = integers.narrow(r)
+
+                                s.st.owner[sp.init_obj] = ri
+                                s.st.owner[sp.step_obj] = ri
+                                s.st.fo[r] = true
+                                s.st.fo[sp.init_obj] = true
+                                s.st.fo[sp.step_obj] = true
+                                s.st.any = true
+                                s.changed = true
+                            }
+                        }
+                    }
+
+                    s.r += 1
+                },
+                return: s => s.omit("r")
+            })
+
+            p.st = scan.st
+            p.changed = scan.changed
+            p.pass += 1
+        },
+        return: p => p.st
+    })
+
+    if (!found.any) {
+        return same
+    }
+
+    const m = edges.child.length
+
+    const init_lnk = {
+        head: in.member_head.is_empty ? Array.filled(n, max_u32) : copy(in.member_head),
+        next: in.member_next.is_empty ? Array.filled(m, max_u32) : copy(in.member_next),
+        roots: copy(in.roots)
+    }
+
+    const lnk = loop({ e: 0, st: init_lnk }, {
+        while: s => s.e < m,
+        next: s => {
+            const p = edges.parent[s.e]
+            const is_mem = edges.role[s.e] == Role.member && p != max_u32
+            const owner = is_mem ? found.owner[p] : max_u32
+
+            if (owner != max_u32) {
+                s.st.head[p] = max_u32
+                s.st.next[s.e] = s.st.head[owner]
+                s.st.head[owner] = integers.narrow(s.e)
+                const mc: u64 = edges.child[s.e]
+                const a = s.st.roots[mc]
+                const b = repeated[owner]
+                const trivial = a == func_escape || b == func_escape
+
+                s.st.roots[mc] = match {
+                    trivial => func_escape,
+                    a == func_local || b == func_local => func_local,
+                    a == b => a,
+                    _ => loop({ cur: a, found: func_local }, {
+                        while: l => l.found == func_local && l.cur < parents.length,
+                        next: l => {
+                            if (isWithin({ use_region: b, def_region: l.cur, parents })) {
+                                l.found = l.cur
+                            } else {
+                                l.cur = parents[l.cur]
+                            }
+                        },
+                        return: l => l.found
+                    })
+                }
+            }
+
+            s.e += 1
+        },
+        return: s => s.st
+    })
+
+    return {
+        field_only: found.fo,
+        any: true,
+        member_head: lnk.head,
+        member_next: lnk.next,
+        roots: lnk.roots
+    }
+}
+
+function buildIndex(inp: Input): Index {
+    const { kinds, lhs } = inp.placement.source.expressions
+    const { child } = inp.placement.order.graph.edges
+
+    const n = kinds.length
+    const m = child.length
+    const syms = inp.placement.source.symbols
+
+    const eo: [u32[], u32[]] = loop({
+        i: 0,
+        h: Array.filled(n, max_u32),
+        nx: Array.filled(m, max_u32)
+    }, {
+        while: s => s.i < m,
+        next: s => {
+            const c: u64 = child[s.i]
+
+            if (c < n) {
+                s.nx[s.i] = s.h[c]
+                s.h[c] = integers.narrow(s.i)
+            }
+
+            s.i += 1
+        },
+        return: s => [s.h, s.nx]
+    })
+
+    const init_rn: { sym: [u32[], u32[]], alias: [u32[], u32[]], proj: [u32[], u32[]] } =
+        {
+            sym: [Array.filled(syms, max_u32), Array.filled(n, max_u32)],
+            alias: [Array.filled(n, max_u32), Array.filled(n, max_u32)],
+            proj: [Array.filled(n, max_u32), Array.filled(n, max_u32)]
+        }
+
+    const rn = loop({ i: 0, st: init_rn }, {
+        while: s => s.i < n,
+        next: s => {
+            const i = s.i
+            const k = kinds[i]
+            const al = inp.aliases[i]
+            const ri: u32 = integers.narrow(i)
+
+            if (k == ExpressionKind.Reference && lhs[i] < syms) {
+                s.st.sym[1][i] = s.st.sym[0][lhs[i]]
+                s.st.sym[0][lhs[i]] = ri
+            }
+
+            if (al != max_u32 && al < n) {
+                s.st.alias[1][i] = s.st.alias[0][al]
+                s.st.alias[0][al] = ri
+            }
+
+            if (k == ExpressionKind.Field || k == ExpressionKind.TupleField) {
+                const tgt: u64 = lhs[i]
+                const ok_t = tgt < n
+                const tgt_iter = ok_t && kinds[tgt] == ExpressionKind.Iteration
+                const tgt_fo = ok_t && inp.field_only[tgt]
+                const is_dir = tgt_iter || tgt_fo
+                const fb: u64 = ok_t ? inp.aliases[tgt] : max_u32
+                const owner: u64 = is_dir ? tgt : fb
+                const ok_ow = owner < n
+                const own_iter = ok_ow && kinds[owner] == ExpressionKind.Iteration
+                const own_fo = ok_ow && inp.field_only[owner]
+
+                if (own_iter || own_fo) {
+                    s.st.proj[1][i] = s.st.proj[0][owner]
+                    s.st.proj[0][owner] = ri
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.st
+    })
+
+    return { out: eo, ...rn }
+}

@@ -3,14 +3,20 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { unwrapScopes } from "@/analysis/ir"
 
+import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = { expressions: Expressions, iter_id: u32, raw_init: u32 }
+export type Input = {
+    expressions: Expressions,
+    control?: Control,
+    iter_id: u32,
+    raw_init: u32
+}
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { expressions } = in
+    const { expressions, control } = in
 
     return loop({ cur: in.raw_init, hops: 0, done: false }, {
         while: s => !s.done && s.hops < 8,
@@ -30,8 +36,11 @@ export default function (in: Input): Output {
                         s.hops += 1
                     }
                 } else if (k == ExpressionKind.Reference) {
-                    const sym = expressions.lhs[s.cur]
-                    const bound = findEnclosingScopeBinding(expressions, sym)
+                    const bound = findInitBinding(
+                        expressions,
+                        control,
+                        expressions.lhs[s.cur]
+                    )
 
                     if (bound.is_not_null) {
                         s.cur = bound
@@ -46,6 +55,42 @@ export default function (in: Input): Output {
         },
         return: s => s.cur
     })
+}
+
+function findInitBinding(expressions: Expressions, control: Control?, sym: u32): u32? {
+    const scoped = findEnclosingScopeBinding(expressions, sym)
+
+    if (scoped.is_not_null) {
+        return scoped
+    }
+
+    if (control.is_not_null) {
+        return findControlConstant(control, sym)
+    }
+
+    return null
+}
+
+function findControlConstant(control: Control, sym: u32): u32? {
+    const none: u32? = null
+    const sym_len = control.constant_symbols.length
+    const val_len = control.constant_values.length
+    const limit = sym_len < val_len ? sym_len : val_len
+
+    const res = loop({ i: 0, count: 0, hit: none }, {
+        while: s => s.count < 2 && s.i < limit,
+        next: s => {
+            if (control.constant_symbols[s.i] == sym) {
+                s.count += 1
+                s.hit = control.constant_values[s.i]
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    return res.count == 1 ? res.hit : none
 }
 
 function findEnclosingScopeBinding(expressions: Expressions, sym: u32): u32? {

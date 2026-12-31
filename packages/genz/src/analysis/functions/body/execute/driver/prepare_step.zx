@@ -61,6 +61,8 @@ export default function (in: Input): Output {
         body: in.body,
         types: in.emit.cache.types,
         borrowed: in.emit.cache.borrowed,
+        selected: in.emit.cache.selected,
+        state_active: flags.state_active,
         names: toBytesList(prep.names),
         count: lower.used.length
     })
@@ -93,7 +95,8 @@ export default function (in: Input): Output {
             mutable_symbols: mutable
         },
         flags.borrow_input: prep.borrow_input,
-        flags.allows_allocation: prep.allows_allocation
+        flags.allows_allocation: prep.allows_allocation,
+        env.active_control: in.body.control
     }
 
     const next_lower = loop({ i: 0, state: prepared }, {
@@ -103,6 +106,10 @@ export default function (in: Input): Output {
 
             const has_ptr = mutation.mut_pointer_symbols[s.i]
             const has_shadow = mutation.mut_entry_shadows[s.i].is_not_empty
+            const has_val_origin = (
+                - s.i < mutation.mut_val_origins.length
+                - and mutation.mut_val_origins[s.i].is_not_empty
+            )
             const has_unpacked = mutation.unpacked_params.includes(key)
             const has_const_mut = (
                 - s.i < mutation.mutated_const_symbols.length
@@ -112,6 +119,7 @@ export default function (in: Input): Output {
             const is_state_sym = (
                 - has_ptr
                 - or has_shadow
+                - or has_val_origin
                 - or has_unpacked
                 - or has_const_mut
             )

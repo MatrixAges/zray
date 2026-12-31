@@ -11,6 +11,7 @@ import { func_local } from "../placement_const"
 import mutCallReadOnly from "../placement_mut_read_only"
 import storageFree from "../placement_storage_free"
 import isScalarStringSafeCall from "./scalar_call_safe"
+import typeCanAliasList from "./type_can_alias"
 
 import type { Input as Placement } from "../placement_model"
 
@@ -29,6 +30,7 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const start: u32 = integers.narrow(in.root)
+    const root_type = in.placement.source.expressions.types[in.root]
     const cap: u64 = 256
 
     return loop({
@@ -55,7 +57,8 @@ export default function (in: Input): Output {
                         placement: in.placement,
                         adj: in.adj,
                         cur,
-                        edge: w.edge
+                        edge: w.edge,
+                        root_type
                     })
 
                     if (!res.ok) {
@@ -107,7 +110,8 @@ function stepEdge(arg: {
     placement: Placement,
     adj: Adjacency,
     cur: u32,
-    edge: u32
+    edge: u32,
+    root_type: u32
 }): EdgeStep {
     const { source, order } = arg.placement
     const { expressions: exprs, types } = source
@@ -242,7 +246,19 @@ function stepEdge(arg: {
                 return { ok: true, added: [parent] }
             }
 
-            return fail
+            const can_alias = typeCanAliasList({
+                types,
+                ret_type: exprs.types[parent],
+                root_list_type: arg.root_type
+            })
+
+            const non_alias = (
+                - !has_mut
+                - and !can_alias
+                - and isScalarStringSafeCall({ source, row: parent })
+            )
+
+            return non_alias ? keep : fail
         }
 
         const ok = match {

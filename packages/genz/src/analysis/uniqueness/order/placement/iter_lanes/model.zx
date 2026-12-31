@@ -1,0 +1,32 @@
+import type { Input as Placement } from "../../placement_model"
+import type { Use } from "../../placement_observes"
+
+export type Input = {
+    placement: Placement,
+    uses: Use[],
+    aliases: u32[],
+    crosses: bool[],
+    roots: u32[],
+    field_only: bool[],
+    member_head: u32[],
+    member_next: u32[]
+}
+
+export type Output = {
+    field_only: bool[],
+    any: bool,
+    member_head: u32[],
+    member_next: u32[],
+    roots: u32[]
+}
+
+export type Index = {
+    out: [u32[], u32[]],
+    sym: [u32[], u32[]],
+    alias: [u32[], u32[]],
+    proj: [u32[], u32[]]
+}
+
+export type Bfs = { q: u32[], v: u32[], ok: bool }
+
+export type SpinePair = { ok: bool, init_obj: u32, step_obj: u32 }

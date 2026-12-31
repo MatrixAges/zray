@@ -1,0 +1,152 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    raw_owner: u32,
+    limit: u64,
+    field_pos: u32
+}
+
+export type Output = { owner: u32, limit: u64, value?: u32 }
+
+export default function (in: Input): Output {
+    const { expressions, aliases, field_pos } = in
+
+    const none: u32? = null
+
+    return loop({
+        cur: in.raw_owner,
+        limit: in.limit,
+        steps: 0,
+        value: none,
+        done: false
+    }, {
+        while: s => !s.done && s.steps < 24,
+        next: s => {
+            const peeled = peelOwner(
+                expressions,
+                aliases,
+                s.cur,
+                s.limit
+            )
+
+            s.cur = peeled.id
+            s.limit = peeled.limit
+
+            if (expressions.kinds[s.cur] != ExpressionKind.Object) {
+                s.done = true
+            } else {
+                const first: u64 = expressions.lhs[s.cur]
+                const count: u64 = expressions.rhs[s.cur]
+                const spreads: u64 = expressions.extra[first]
+                const hit = findFieldValue(
+                    expressions,
+                    first,
+                    count,
+                    field_pos
+                )
+
+                if (hit.is_not_null) {
+                    s.value = hit
+                    s.done = true
+                } else if (spreads == 1) {
+                    s.cur = expressions.extra[first + 1 + 2 * count]
+                    s.steps += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => ({ owner: s.cur, limit: s.limit, value: s.value })
+    })
+}
+
+function findFieldValue(
+    expressions: Expressions,
+    first: u64,
+    count: u64,
+    field_pos: u32
+): u32? {
+    const pos = loop({ i: 0 }, {
+        while: s => s.i < count && expressions.extra[first + 1 + s.i] != field_pos,
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+
+    return pos < count ? expressions.extra[first + 1 + count + pos] : null
+}
+
+function peelOwner(
+    expressions: Expressions,
+    aliases: Alias[],
+    raw_owner: u32,
+    limit: u64
+): { id: u32, limit: u64 } {
+    return loop({
+        cur: raw_owner,
+        limit,
+        steps: 0,
+        done: false
+    }, {
+        while: s => !s.done && s.steps < 16,
+        next: s => {
+            const k = expressions.kinds[s.cur]
+
+            if (k == ExpressionKind.Reference) {
+                const aliased = lookupBefore(aliases, s.limit, expressions.lhs[s.cur])
+
+                if (aliased.is_not_null) {
+                    s.cur = aliased.expr
+                    s.limit = aliased.pos
+                    s.steps += 1
+                } else {
+                    s.done = true
+                }
+            } else if (k == ExpressionKind.Scope && expressions.rhs[s.cur].is_zero) {
+                const sfirst: u64 = expressions.lhs[s.cur]
+
+                s.cur = expressions.extra[sfirst]
+                s.steps += 1
+            } else {
+                s.done = true
+            }
+        },
+        return: s => ({ id: s.cur, limit: s.limit })
+    })
+}
+
+function lookupBefore(aliases: Alias[], limit: u64, sym: u32): { expr: u32, pos: u64 }? {
+    const start = limit <= aliases.length ? limit : aliases.length
+    const zero_u32: u32 = 0
+
+    const hit = loop({
+        pos: start,
+        val: zero_u32,
+        hit_pos: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+
+            if (aliases[s.pos].symbol == sym && aliases[s.pos].field.is_null) {
+                s.val = aliases[s.pos].value
+                s.hit_pos = s.pos
+                s.found = true
+            }
+        },
+        return: s => s
+    })
+
+    if (!hit.found) {
+        return null
+    }
+
+    return { expr: hit.val, pos: hit.hit_pos }
+}

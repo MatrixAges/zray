@@ -1,0 +1,42 @@
+import { max_u64, type_id_u8, type_id_u16, type_id_u32 } from "core/const"
+
+import type { PathExpr } from "./model"
+
+export type Input = { raw_limit?: PathExpr, is_inclusive: bool }
+
+export type Output = { limit: PathExpr, inclusive: bool }?
+
+export default function (in: Input): Output {
+    const { raw_limit, is_inclusive } = in
+
+    if (raw_limit.is_null) {
+        return null
+    }
+
+    if (!is_inclusive) {
+        return { limit: raw_limit, inclusive: false }
+    }
+
+    if (raw_limit.is_const) {
+        if (raw_limit.const_val == max_u64) {
+            return null
+        }
+
+        return {
+            limit: { ...raw_limit, const_val: raw_limit.const_val + 1 },
+            inclusive: false
+        }
+    }
+
+    const narrow = match raw_limit.type_id {
+        type_id_u8 => true,
+        type_id_u16 => true,
+        type_id_u32 => true,
+        _ => false
+    }
+
+    return match narrow {
+        true => { limit: raw_limit, inclusive: true },
+        _ => null
+    }
+}

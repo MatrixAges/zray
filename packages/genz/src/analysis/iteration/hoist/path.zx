@@ -1,8 +1,10 @@
+import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { kind_list, kind_object, kind_tuple } from "core/type_table/const"
 
 import isUnsigned from "../../bounds/unsigned"
 import peelExpr from "./peel"
+import peelFieldOwner from "./peel_field_owner"
 
 import type { Env, PathExpr } from "./model"
 
@@ -43,6 +45,7 @@ export default function (in: Input): Output {
         return {
             is_const: true,
             is_len: false,
+            is_state_field: false,
             const_val: (hi << 32) | lo,
             sym: 0,
             tuple_slot: null,
@@ -87,13 +90,12 @@ function parseBasePath(
 ): PathExpr? {
     const { expressions, types } = env
 
-    const peeled = peelExpr({
-        expressions,
-        aliases: env.aliases,
+    const peeled = peelBaseExpr(
+        env,
         raw_id,
         alias_limit,
-        allow_widen: !want_list
-    })
+        want_list
+    )
 
     const id = peeled.id
     const cur_limit = peeled.limit
@@ -119,6 +121,7 @@ function parseBasePath(
         return {
             is_const: false,
             is_len: false,
+            is_state_field: false,
             const_val: 0,
             sym,
             tuple_slot: null,
@@ -138,6 +141,7 @@ function parseBasePath(
         return {
             is_const: false,
             is_len: false,
+            is_state_field: false,
             const_val: 0,
             sym: slot.sym,
             tuple_slot: slot.slot,
@@ -159,9 +163,23 @@ function parseBasePath(
         allow_widen: false
     })
 
-    const owner = peeled_owner.id
-    const owner_type_id = expressions.types[owner]
     const field_pos = expressions.rhs[id]
+
+    const base = peelFieldOwner({
+        expressions,
+        aliases: env.aliases,
+        raw_owner: peeled_owner.id,
+        limit: peeled_owner.limit,
+        field_pos
+    })
+
+    if (base.value.is_not_null) {
+        return null
+    }
+
+    const owner = base.owner
+    const owner_limit = base.limit
+    const owner_type_id = expressions.types[owner]
 
     const owner_ok = (
         - owner_type_id < types.kinds.length
@@ -177,15 +195,37 @@ function parseBasePath(
     if (expressions.kinds[owner] == ExpressionKind.Reference) {
         const sym = expressions.lhs[owner]
 
-        if (!isOuterSym(env, sym)) {
+        if (isOuterSym(env, sym)) {
+            return {
+                is_const: false,
+                is_len: false,
+                is_state_field: false,
+                const_val: 0,
+                sym,
+                tuple_slot: null,
+                owner_type_id,
+                field_pos,
+                type_id
+            }
+        }
+
+        const is_inv_state = (
+            - want_list
+            - and (sym == env.step_sym || sym == env.cond_sym)
+            - and owner_type_id == env.state_type_id
+            - and env.inv_state_fields.includes(field_pos)
+        )
+
+        if (!is_inv_state) {
             return null
         }
 
         return {
             is_const: false,
             is_len: false,
+            is_state_field: true,
             const_val: 0,
-            sym,
+            sym: max_u32,
             tuple_slot: null,
             owner_type_id,
             field_pos,
@@ -194,7 +234,7 @@ function parseBasePath(
     }
 
     if (expressions.kinds[owner] == ExpressionKind.TupleField) {
-        const slot = matchOuterTupleSlot(env, owner, peeled_owner.limit)
+        const slot = matchOuterTupleSlot(env, owner, owner_limit)
 
         if (slot.is_null) {
             return null
@@ -203,6 +243,7 @@ function parseBasePath(
         return {
             is_const: false,
             is_len: false,
+            is_state_field: false,
             const_val: 0,
             sym: slot.sym,
             tuple_slot: slot.slot,
@@ -276,4 +317,43 @@ function isOuterSym(env: Env, sym: u32): bool {
         - and ok_name
         - and ok_shadow
     )
+}
+
+function peelBaseExpr(
+    env: Env,
+    raw_id: u32,
+    alias_limit: u64,
+    want_list: bool
+): { id: u32, limit: u64 } {
+    const { expressions } = env
+
+    const first = peelExpr({
+        expressions,
+        aliases: env.aliases,
+        raw_id,
+        alias_limit,
+        allow_widen: !want_list
+    })
+
+    if (!want_list) {
+        return first
+    }
+
+    return loop({ id: first.id, limit: first.limit, hops: 0 }, {
+        while: s => s.hops < 16 && expressions.kinds[s.id] == ExpressionKind.ListUpdate,
+        next: s => {
+            const next = peelExpr({
+                expressions,
+                aliases: env.aliases,
+                raw_id: expressions.rhs[s.id],
+                alias_limit: s.limit,
+                allow_widen: false
+            })
+
+            s.id = next.id
+            s.limit = next.limit
+            s.hops += 1
+        },
+        return: s => ({ id: s.id, limit: s.limit })
+    })
 }

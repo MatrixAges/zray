@@ -7,6 +7,7 @@ export type { Alias } from "../../bounds/model"
 export type PathExpr = {
     is_const: bool,
     is_len: bool,
+    is_state_field: bool,
     const_val: u64,
     sym: u32,
     tuple_slot?: u32,
@@ -20,6 +21,8 @@ export type HoistedCheck = { arr: PathExpr, off?: PathExpr, expr_ids: u32[] }
 export type Plan = {
     init_val: PathExpr,
     limit: PathExpr,
+    inclusive: bool,
+    state_name: u8[],
     checks: HoistedCheck[],
     proven_rows: u32[]
 }
@@ -38,6 +41,8 @@ export type Env = {
     types: Table,
     cond_sym: u32,
     step_sym: u32,
+    state_type_id: u32,
+    inv_state_fields: u32[],
     bound_syms: u32[],
     aliases: Alias[],
     names: u8[][],

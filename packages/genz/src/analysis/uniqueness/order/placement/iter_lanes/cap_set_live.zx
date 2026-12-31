@@ -1,0 +1,356 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    CollectionKind,
+    ExpressionKind,
+    TransformKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+import {
+    kind_fixed_array,
+    kind_list,
+    kind_map,
+    kind_object,
+    kind_optional,
+    kind_set,
+    kind_tagged_union,
+    kind_tuple
+} from "core/type_table/const"
+
+import { func_escape, func_local } from "../../placement_const"
+import isWithin from "../../placement_within"
+
+import type { Table } from "core/type_table/model"
+import type { Input as Placement } from "../../placement_model"
+
+export type Input = { placement: Placement, live: u32[], block_scratch: bool[] }
+
+export type Output = { live: u32[], block_scratch: bool[] }
+
+export default function (in: Input): Output {
+    const { source, order } = in.placement
+    const { expressions: exprs } = source
+    const { repeated, time } = order.nodes
+    const { parent: parents } = order.graph.repeated
+
+    const clean_fn = (
+        - in.placement.store_count.is_zero
+        - and in.placement.txn_sym.is_null
+        - and order.graph.setters.is_empty
+    )
+
+    if (!clean_fn || !hasInflatedSetOp(in.placement, in.live)) {
+        return { live: in.live, block_scratch: in.block_scratch }
+    }
+
+    const n = exprs.kinds.length
+
+    const has_hazard = loop({ r: 0, bad: false }, {
+        while: s => !s.bad && s.r < n,
+        next: s => {
+            if (time[s.r] != max_u32) {
+                const k = exprs.kinds[s.r]
+                const is_pm = match k {
+                    ExpressionKind.Transform =>
+                        decodeTransformKind(exprs.extra[exprs.lhs[s.r]]) ==
+                        TransformKind.ParallelMap,
+                    _ => false
+                }
+
+                const hit_bad = (
+                    - k == ExpressionKind.Task
+                    - or k == ExpressionKind.Parallel
+                    - or is_pm
+                )
+
+                if (hit_bad) {
+                    s.bad = true
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => s.bad
+    })
+
+    if (has_hazard) {
+        return { live: in.live, block_scratch: in.block_scratch }
+    }
+
+    return loop({ r: 0, live: copy(in.live), block: copy(in.block_scratch) }, {
+        while: s => s.r < n,
+        next: s => {
+            const set_ty = inflatedSetType(in.placement, s.live, s.r)
+
+            if (set_ty.is_not_null) {
+                const capped = resolveSetCap(in.placement, set_ty, repeated[s.r])
+
+                if (capped.is_not_null) {
+                    const use_cap = match {
+                        s.live[s.r] == func_escape => true,
+                        capped == func_local => false,
+                        s.live[s.r] == func_local => true,
+                        _ => isWithin({
+                            use_region: capped,
+                            def_region: s.live[s.r],
+                            parents
+                        })
+                    }
+
+                    if (use_cap && capped != s.live[s.r]) {
+                        s.live[s.r] = capped
+                        if (s.r < s.block.length) {
+                            s.block[s.r] = false
+                        }
+                    }
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => ({ live: s.live, block_scratch: s.block })
+    })
+}
+
+function hasInflatedSetOp(p: Placement, live: u32[]): bool {
+    const n = p.source.expressions.kinds.length
+
+    return loop({ r: 0, hit: false }, {
+        while: s => !s.hit && s.r < n,
+        next: s => {
+            if (inflatedSetType(p, live, s.r).is_not_null) {
+                s.hit = true
+            }
+
+            s.r += 1
+        },
+        return: s => s.hit
+    })
+}
+
+function inflatedSetType(p: Placement, live: u32[], r: u64): u32? {
+    const { expressions: exprs, types } = p.source
+    const { repeated, time } = p.order.nodes
+
+    const is_inflated = (
+        - time[r] != max_u32
+        - and exprs.kinds[r] == ExpressionKind.ListOperation
+        - and live[r] != repeated[r]
+    )
+
+    if (!is_inflated) {
+        return null
+    }
+
+    const lhs: u64 = exprs.lhs[r]
+    const op = decodeCollectionKind(exprs.extra[lhs])
+
+    if (op != CollectionKind.SetAdd && op != CollectionKind.SetDelete) {
+        return null
+    }
+
+    const recv = exprs.extra[lhs + 1]
+    const set_ty = exprs.types[recv]
+
+    if (set_ty >= types.kinds.length || types.kinds[set_ty] != kind_set) {
+        return null
+    }
+
+    return set_ty
+}
+
+function resolveSetCap(p: Placement, set_ty: u32, start_rep: u32): u32? {
+    const { expressions: exprs, types } = p.source
+    const { repeated, time } = p.order.nodes
+    const { parent: parents, owner: owners, concurrent } = p.order.graph.repeated
+
+    const results = p.order.graph.results
+    const n = exprs.kinds.length
+
+    const view_or_call = loop({ r: 0, bad: false }, {
+        while: s => !s.bad && s.r < n,
+        next: s => {
+            if (time[s.r] != max_u32) {
+                const k = exprs.kinds[s.r]
+
+                if (k == ExpressionKind.Unary) {
+                    const is_sv =
+                        decodeUnaryOperator(exprs.rhs[s.r]) == UnaryOperator.SetValues
+
+                    if (is_sv) {
+                        if (typeContainsSet(types, exprs.types[exprs.lhs[s.r]], set_ty)) {
+                            s.bad = true
+                        }
+                    }
+                } else if (k == ExpressionKind.Call) {
+                    const arg = exprs.extra[exprs.lhs[s.r] + 1]
+
+                    if (typeContainsSet(types, exprs.types[arg], set_ty)) {
+                        s.bad = true
+                    }
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => s.bad
+    })
+
+    if (view_or_call) {
+        return null
+    }
+
+    const escapes_ret = loop({ i: 0, hit: false }, {
+        while: s => !s.hit && s.i < results.length,
+        next: s => {
+            const res_ty = exprs.types[results[s.i]]
+
+            if (typeContainsSet(types, res_ty, set_ty)) {
+                s.hit = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.hit
+    })
+
+    if (escapes_ret) {
+        return null
+    }
+
+    const has_set_row: bool[] = Array.filled(n, false)
+
+    const marked = loop({ r: 0, flags: has_set_row }, {
+        while: s => s.r < n,
+        next: s => {
+            if (time[s.r] != max_u32) {
+                if (typeContainsSet(types, exprs.types[s.r], set_ty)) {
+                    s.flags[s.r] = true
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => s.flags
+    })
+
+    const none: u32? = null
+
+    const inner_cap = loop({ cur: start_rep, found: none }, {
+        while: s => s.found.is_null && s.cur < owners.length,
+        next: s => {
+            const cand = s.cur
+            const owner_row = owners[cand]
+            const is_iter = (
+                - !concurrent[cand]
+                - and exprs.kinds[owner_row] == ExpressionKind.Iteration
+            )
+
+            if (is_iter) {
+                const leaked_outside = loop({ r: 0, leak: false }, {
+                    while: q => !q.leak && q.r < n,
+                    next: q => {
+                        if (marked[q.r]) {
+                            const inside = isWithin({
+                                use_region: repeated[q.r],
+                                def_region: cand,
+                                parents
+                            })
+
+                            if (!inside) {
+                                q.leak = true
+                            }
+                        }
+
+                        q.r += 1
+                    },
+                    return: q => q.leak
+                })
+
+                if (!leaked_outside) {
+                    s.found = cand
+                }
+            }
+
+            s.cur = parents[cand]
+        },
+        return: s => s.found
+    })
+
+    return inner_cap ?? func_local
+}
+
+function typeContainsSet(types: Table, root_ty: u32, want_set: u32): bool {
+    return loop({
+        queue: [root_ty],
+        visited: [root_ty],
+        cursor: 0,
+        hit: false
+    }, {
+        while: s => !s.hit && s.cursor < s.queue.length,
+        next: s => {
+            const t = s.queue[s.cursor]
+            const tu: u64 = t
+
+            s.cursor += 1
+            if (t == want_set) {
+                s.hit = true
+            } else if (tu < types.kinds.length) {
+                const tk = types.kinds[tu]
+                const first: u64 = types.first[tu]
+                const second: u64 = types.second[tu]
+
+                const kids: u32[] = match tk {
+                    kind_optional => [integers.narrow(first)],
+                    kind_list => [integers.narrow(first)],
+                    kind_fixed_array => [integers.narrow(first)],
+                    kind_set => [integers.narrow(first)],
+                    kind_map => [integers.narrow(first), integers.narrow(second)],
+                    kind_object => sliceKids(types.field_types, first, second),
+                    kind_tagged_union => sliceKids(types.field_types, first, second),
+                    kind_tuple => sliceKids(types.children, first, second),
+                    _ => []
+                }
+
+                const next = pushKids(s.queue, s.visited, kids)
+
+                s.queue = next.value
+                s.visited = next.part
+                if (s.visited.length >= 64) {
+                    s.hit = true
+                }
+            }
+        },
+        return: s => s.hit
+    })
+}
+
+function sliceKids(items: u32[], first: u64, count: u64): u32[] {
+    if (first > items.length || count > items.length - first) {
+        return []
+    }
+
+    return items.slice(first, first + count)
+}
+
+function pushKids(queue: u32[], visited: u32[], kids: u32[]): [u32[], u32[]] {
+    const init_pair: [u32[], u32[]] = [queue, visited]
+
+    return loop({ i: 0, pair: init_pair }, {
+        while: s => s.i < kids.length && s.pair.part.length < 64,
+        next: s => {
+            const id = kids[s.i]
+            const valid = id.is_not_zero && id != max_u32
+
+            if (valid && !s.pair.part.includes(id)) {
+                s.pair = [s.pair.value.push(id).value, s.pair.part.push(id).value]
+            }
+
+            s.i += 1
+        },
+        return: s => s.pair
+    })
+}

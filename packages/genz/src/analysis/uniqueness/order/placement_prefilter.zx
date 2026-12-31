@@ -15,7 +15,7 @@ import decodeCollectionKind from "@expr_decode/collection_kind"
 import decodeTransformKind from "@expr_decode/transform_kind"
 import decodeUnaryOperator from "@expr_decode/unary_operator"
 
-import isStackArrayList from "./placement/stack_array_list"
+import stackArrayElemBytes from "./placement/stack_array_list"
 import callEligible from "./placement_call"
 
 import type { Expressions } from "core/expression_table/model"
@@ -108,7 +108,11 @@ export default function (in: Input): Output {
 
             if (kind == ExpressionKind.Iteration) {
                 state.has_scope = true
-            } else if (kind == ExpressionKind.Index) {
+            } else if (kind == ExpressionKind.Index || kind == ExpressionKind.Length) {
+                state.has_read_consumer = true
+            } else if (kind == ExpressionKind.Field) {
+                state.has_read_consumer = true
+            } else if (kind == ExpressionKind.TupleField) {
                 state.has_read_consumer = true
             } else if (kind == ExpressionKind.Call) {
                 state.has_read_consumer = true
@@ -192,11 +196,19 @@ export default function (in: Input): Output {
                     }
                 }
             } else if (kind == ExpressionKind.List) {
-                const list_kind = in.types.kinds[state.expressions.types[state.row]]
-                const has_items = state.expressions.rhs[state.row].is_not_zero
+                const list_type = state.expressions.types[state.row]
+                const list_kind = in.types.kinds[list_type]
+                const item_count = state.expressions.rhs[state.row]
 
-                if (list_kind != kind_fixed_array && has_items) {
+                if (list_kind != kind_fixed_array && item_count.is_not_zero) {
                     state.has_candidate = true
+
+                    const list_elem_ok =
+                        stackArrayElemBytes(in.types, list_type).is_not_null
+
+                    if (item_count <= 128 && list_elem_ok) {
+                        state.has_array_alloc = true
+                    }
                 }
             } else if (kind == ExpressionKind.Unary) {
                 const op = decodeUnaryOperator(state.expressions.rhs[state.row])
@@ -213,9 +225,10 @@ export default function (in: Input): Output {
                     state.has_candidate = true
 
                     if (op == UnaryOperator.ArrayWithCapacity) {
-                        if (isStackArrayList(in.types, state.expressions.types[state.row])) {
-                            state.has_array_alloc = true
-                        }
+                        if (stackArrayElemBytes(in.types, state.expressions
+                            .types[state.row]).is_not_null) {
+                                state.has_array_alloc = true
+                            }
                     }
                 }
             } else if (kind == ExpressionKind.Binary) {
@@ -224,7 +237,10 @@ export default function (in: Input): Output {
                 if (bin_op == BinaryOperator.ArrayFilled) {
                     state.has_candidate = true
 
-                    if (isStackArrayList(in.types, state.expressions.types[state.row])) {
+                    if (stackArrayElemBytes(
+                        in.types,
+                        state.expressions.types[state.row]
+                    ).is_not_null) {
                         state.has_array_alloc = true
                     }
                 }

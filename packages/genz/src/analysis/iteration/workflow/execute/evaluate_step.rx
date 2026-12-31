@@ -30,17 +30,22 @@
 
     <Call
         fn="hoist_bounds"
-        in={$in[0].prepared.body.pick(
-            "emit",
-            "expressions",
-            "id",
-            "initial",
-            "condition",
-            "body",
-            "postcondition",
-            "ownership_facts",
-            "parameters"
-        )}
+        in={{
+            ...$in[0].prepared.body.pick(
+                "emit",
+                "expressions",
+                "id",
+                "type_id",
+                "initial",
+                "condition",
+                "body",
+                "postcondition",
+                "ownership_facts",
+                "parameters"
+            ),
+            name: $in[0].prepared.initial.name,
+            projection: $in[0].prepared.parameters.fields
+        }}
     />
 
     <Call

@@ -1,0 +1,220 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Role } from "../../model"
+import { Use } from "../../placement_observes"
+
+import type { Bfs, Index, Input as LaneInput } from "./model"
+
+export type Input = {
+    inp: LaneInput,
+    idx: Index,
+    pair: [u64, u32, u32],
+    owner: u32[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { inp, idx, pair, owner } = in
+    const [iter, init_obj, step_obj] = pair
+    const { expressions: exprs, types } = inp.placement.source
+    const { edges } = inp.placement.order.graph
+
+    const lhs: u64 = exprs.lhs[iter]
+
+    const syms: u64[] = [
+        exprs.extra[lhs + 1],
+        exprs.extra[lhs + 2]
+    ]
+
+    if (syms[0] >= idx.sym[0].length || syms[1] >= idx.sym[0].length) {
+        return false
+    }
+
+    const refs_ok = loop({ k: 0, ok: true }, {
+        while: s => s.ok && s.k < 2,
+        next: s => {
+            s.ok = loop({
+                rr: idx.sym[0][syms[s.k]],
+                ok: true
+            }, {
+                while: q => q.ok && q.rr != max_u32,
+                next: q => {
+                    q.ok = loop({
+                        e: idx.out[0][q.rr],
+                        ok: true
+                    }, {
+                        while: w => w.ok && w.e != max_u32,
+                        next: w => {
+                            const p = edges.parent[w.e]
+                            const is_fld = (
+                                - p != max_u32
+                                - and exprs.kinds[p] == ExpressionKind.Field
+                            )
+
+                            w.ok = is_fld && exprs.lhs[p] == q.rr
+                            w.e = idx.out[1][w.e]
+                        },
+                        return: w => w.ok
+                    })
+                    q.rr = idx.sym[1][q.rr]
+                },
+                return: q => q.ok
+            })
+            s.k += 1
+        },
+        return: s => s.ok
+    })
+
+    if (!refs_ok) {
+        return false
+    }
+
+    const fcount: u64 = types.second[exprs.types[iter]]
+    const empty: u32[] = []
+
+    return loop({ f: 0, ok: true }, {
+        while: fl => fl.ok && fl.f < fcount,
+        next: fl => {
+            const init_bfs: Bfs = { q: empty, v: empty, ok: true }
+            const seeded = loop({ k: 0, bfs: init_bfs }, {
+                while: s => s.bfs.ok && s.k < 2,
+                next: s => {
+                    s.bfs = loop({
+                        rr: idx.sym[0][syms[s.k]],
+                        bfs: s.bfs
+                    }, {
+                        while: r => r.bfs.ok && r.rr != max_u32,
+                        next: r => {
+                            r.bfs = pushList(r.bfs, {
+                                head: idx.out[0][r.rr],
+                                next: idx.out[1],
+                                vals: edges.parent,
+                                filter: exprs.rhs,
+                                want: integers.narrow(fl.f)
+                            })
+                            r.rr = idx.sym[1][r.rr]
+                        },
+                        return: r => r.bfs
+                    })
+                    s.k += 1
+                },
+                return: s => s.bfs
+            })
+
+            fl.ok = loop({ cur: 0, bfs: seeded }, {
+                while: b => b.bfs.ok && b.cur < b.bfs.q.length,
+                next: b => {
+                    const node = b.bfs.q[b.cur]
+
+                    b.cur += 1
+                    b.bfs = loop({
+                        e: idx.out[0][node],
+                        bfs: b.bfs
+                    }, {
+                        while: w => w.bfs.ok && w.e != max_u32,
+                        next: w => {
+                            const u = inp.uses[w.e]
+                            const role = edges.role[w.e]
+                            const p = edges.parent[w.e]
+
+                            if (u == Use.Escape) {
+                                w.bfs.ok = false
+                            } else if (role == Role.bind) {
+                                const sym: u64 = edges.index[w.e]
+
+                                if (sym >= idx.sym[0].length) {
+                                    w.bfs.ok = false
+                                } else {
+                                    w.bfs = pushList(w.bfs, {
+                                        head: idx.sym[0][sym],
+                                        next: idx.sym[1],
+                                        vals: empty,
+                                        filter: empty,
+                                        want: max_u32
+                                    })
+                                }
+                            } else if (u != Use.Read) {
+                                const bad = p == max_u32 || p == init_obj || p == iter
+
+                                if (bad) {
+                                    w.bfs.ok = false
+                                } else if (p == step_obj && role == Role.member) {
+                                    w.bfs.ok = edges.index[w.e] == fl.f
+                                } else {
+                                    const is_lane = (
+                                        - owner[p] != max_u32
+                                        - or inp.field_only[p]
+                                    )
+
+                                    if (role == Role.member && is_lane) {
+                                        const tgt: u64 = match {
+                                            owner[p] != max_u32 => owner[p],
+                                            _ => p
+                                        }
+
+                                        w.bfs = pushList(w.bfs, {
+                                            head: idx.proj[0][tgt],
+                                            next: idx.proj[1],
+                                            vals: empty,
+                                            filter: exprs.rhs,
+                                            want: edges.index[w.e]
+                                        })
+                                    } else {
+                                        w.bfs = pushId(w.bfs, p)
+                                    }
+                                }
+                            }
+
+                            w.e = idx.out[1][w.e]
+                        },
+                        return: w => w.bfs
+                    })
+                },
+                return: b => b.bfs.ok
+            })
+            fl.f += 1
+        },
+        return: fl => fl.ok
+    })
+}
+
+function pushList(
+    bfs: Bfs,
+    arg: {
+        head: u32,
+        next: u32[],
+        vals: u32[],
+        filter: u32[],
+        want: u32
+    }
+): Bfs {
+    return loop({ cur: arg.head, bfs }, {
+        while: s => s.bfs.ok && s.cur != max_u32,
+        next: s => {
+            const id = arg.vals.is_empty ? s.cur : arg.vals[s.cur]
+            const match_f = arg.filter.is_empty || arg.filter[id] == arg.want
+
+            if (match_f) {
+                s.bfs = pushId(s.bfs, id)
+            }
+
+            s.cur = arg.next[s.cur]
+        },
+        return: s => s.bfs
+    })
+}
+
+function pushId(bfs: Bfs, id: u32): Bfs {
+    if (bfs.v.includes(id)) {
+        return bfs
+    }
+
+    if (bfs.v.length >= 128) {
+        return { q: bfs.q, v: bfs.v, ok: false }
+    }
+
+    return { q: bfs.q.push(id).value, v: bfs.v.push(id).value, ok: true }
+}

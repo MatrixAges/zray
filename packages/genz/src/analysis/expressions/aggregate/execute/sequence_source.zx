@@ -7,6 +7,7 @@ import type { Expressions } from "../../evaluate/state/model"
 export { Result } from "@/analysis/aggregate/sequence"
 
 export type Sequence = {
+    id: u32,
     type_id: u32,
     expression_types: u32[],
     expression_kinds: ExpressionKind[],
@@ -36,13 +37,13 @@ export type SequenceColumns = Expressions.Pick(
 
 export type Input =
     Sequence.Pick(
+        "id",
         "type_id",
         "types",
         "kind",
         "scratch"
     ) & {
         expressions: SequenceColumns,
-        id: u32,
         active: bool,
         selected: bool[],
         unboxed: bool[]
@@ -80,6 +81,7 @@ export default function (in: Input): Output {
 
     return {
         ...in.pick(
+            "id",
             "type_id",
             "types",
             "kind",

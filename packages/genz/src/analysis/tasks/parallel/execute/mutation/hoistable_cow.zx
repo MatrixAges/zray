@@ -8,111 +8,197 @@ import {
     UnaryOperator
 } from "core/expression_table/kinds"
 
-import { children, unwrapMutRef } from "@/analysis/ir"
+import { unwrapMutRef } from "@/analysis/ir"
+import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
 import decodeBinaryOperator from "@expr_decode/binary_operator"
 import decodeCollectionKind from "@expr_decode/collection_kind"
 import decodeUnaryOperator from "@expr_decode/unary_operator"
 
-import type { Expressions } from "core/expression_table/model"
+import cowCall from "./hoistable_cow_call"
+import { CowQuery } from "./hoistable_cow_call"
 
-export type Input = { table: Expressions, sym: u32, field_pos?: u32 }
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+
+export type Input = {
+    table: Expressions,
+    sym: u32,
+    field_pos?: u32,
+    control?: Control,
+    functions?: Functions
+}
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { table, sym, field_pos } = in
+    const zero: u32 = 0
+    const none: u32? = null
+    const init_q: [u32?, u32, u32?][] = [[none, in.sym, in.field_pos]]
+    const init_d: u32[] = [0]
 
-    const kinds = table.kinds
-    const n = kinds.length
+    const res = loop({
+        queue: init_q,
+        depths: init_d,
+        ok: true,
+        writes: 0,
+        first: zero
+    }, {
+        while: s => s.ok && s.queue.is_not_empty,
+        next: s => {
+            const [fn_id, sym, field_pos] = s.queue[s.queue.length - 1]
+            const depth = s.depths[s.depths.length - 1]
 
-    if (kinds.includes(ExpressionKind.Capture)) {
+            s.queue = s.queue.pop().value
+            s.depths = s.depths.pop().value
+
+            const is_fn = fn_id.is_not_null && in.functions.is_not_null
+
+            const table = match {
+                is_fn => in.functions.expressions[fn_id],
+                _ => in.table
+            }
+
+            const ctrl: Control? = match {
+                is_fn => in.functions.control[fn_id],
+                _ => in.control
+            }
+
+            const next = scanBody(
+                { table, ctrl, functions: in.functions },
+                [sym, field_pos, depth],
+                [s.queue, s.depths]
+            )
+
+            s.ok = next[0]
+            s.queue = next[2]
+            s.depths = next[3]
+
+            if (fn_id.is_null) {
+                s.writes = next[1]
+                s.first = next[4]
+            }
+        },
+        return: s => s
+    })
+
+    if (!res.ok || res.writes.is_zero) {
         return false
     }
 
-    const has_mut_ref = kinds.includes(ExpressionKind.MutRef)
-    const empty_bools: bool[] = []
-    const skipped_refs = has_mut_ref ? markSkippedRefs(table, n) : empty_bools
-    const zero_u32: u32 = 0
+    if (res.writes >= 2) {
+        return true
+    }
 
-    const scan = loop({
+    if (!in.table.kinds.includes(ExpressionKind.Iteration)) {
+        return false
+    }
+
+    return irLookup(LookupQuery.InsideIterBody({ table: in.table, target: res.first })).ok
+}
+
+function scanBody(
+    env: { table: Expressions, ctrl: Control?, functions: Functions? },
+    target: [u32, u32?, u32],
+    work: [[u32?, u32, u32?][], u32[]]
+): [
+    bool,
+    u64,
+    [u32?, u32, u32?][],
+    u32[],
+    u32
+] {
+    const { table, ctrl, functions } = env
+    const [sym, field_pos, depth] = target
+
+    const kinds = table.kinds
+    const n = kinds.length
+    const zero: u32 = 0
+
+    if (kinds.includes(ExpressionKind.Capture)) {
+        return [
+            false,
+            0,
+            work.value,
+            work.part,
+            zero
+        ]
+    }
+
+    const empty_b: bool[] = []
+
+    const skipped = match {
+        kinds.includes(ExpressionKind.MutRef) => markSkipped(table, n),
+        _ => empty_b
+    }
+
+    const res = loop({
         row: 0,
-        elem_writes: 0,
-        first_write: zero_u32,
-        ok: true
+        writes: 0,
+        first: zero,
+        ok: true,
+        queue: work.value,
+        depths: work.part
     }, {
         while: s => s.ok && s.row < n,
         next: s => {
             const k = kinds[s.row]
+            const is_ref = k == ExpressionKind.MutRef && !skipped[s.row]
+            const is_write = k == ExpressionKind.MutWrite
 
-            if (k == ExpressionKind.MutRef && !skipped_refs[s.row]) {
-                const inner = table.lhs[s.row]
-                const idx_node = peelToIndex(table, inner)
-
-                if (idx_node.is_not_null) {
-                    if (matchesTarget(
+            if (is_ref || is_write) {
+                const raw = match {
+                    is_ref => table.lhs[s.row],
+                    _ => unwrapMutRef({
                         table,
-                        table.lhs[idx_node],
-                        sym,
-                        field_pos
-                    )) {
-                        s.elem_writes += 1
+                        id: table.lhs[s.row]
+                    })
+                }
 
-                        if (s.elem_writes == 1) {
-                            s.first_write = integers.narrow(s.row)
+                const idx = peelToIndex(table, raw)
+
+                if (idx.is_not_null) {
+                    if (matches(table, table.lhs[idx], [sym, field_pos, false])) {
+                        s.writes += 1
+
+                        if (s.writes == 1) {
+                            s.first = integers.narrow(s.row)
                         }
                     }
-                } else if (matchesOrWhole(
-                    table,
-                    inner,
-                    sym,
-                    field_pos
-                )) {
-                    s.ok = false
+                } else if (matches(table, raw, [sym, field_pos, true])) {
+                    if (is_write) {
+                        s.ok = isExclusiveRhs(
+                            env,
+                            [
+                                table.rhs[s.row],
+                                sym,
+                                field_pos
+                            ],
+                            skipped
+                        )
+                    } else {
+                        const hit = cowCall(CowQuery.ResolveCall({
+                            table,
+                            functions,
+                            ref_row: integers.narrow(s.row),
+                            inner: raw,
+                            sym,
+                            field_pos,
+                            depth
+                        }))
+
+                        if (hit.callee.is_null) {
+                            s.ok = false
+                        } else {
+                            s.queue = s.queue.push(hit.callee).value
+                            s.depths = s.depths.push(hit.next_depth).value
+                        }
+                    }
                 }
             } else if (k == ExpressionKind.MutProject) {
-                if (matchesOrWhole(
-                    table,
-                    table.extra[table.lhs[s.row]],
-                    sym,
-                    field_pos
-                )) {
-                    s.ok = false
-                }
-            } else if (k == ExpressionKind.MutWrite) {
-                const dst = unwrapMutRef({
-                    table,
-                    id: table.lhs[s.row]
-                })
-                const idx_node = peelToIndex(table, dst)
+                const base = table.extra[table.lhs[s.row]]
 
-                if (idx_node.is_not_null) {
-                    if (matchesTarget(
-                        table,
-                        table.lhs[idx_node],
-                        sym,
-                        field_pos
-                    )) {
-                        s.elem_writes += 1
-
-                        if (s.elem_writes == 1) {
-                            s.first_write = integers.narrow(s.row)
-                        }
-                    }
-                } else if (matchesOrWhole(
-                    table,
-                    dst,
-                    sym,
-                    field_pos
-                )) {
-                    if (!isExclusiveRhs(
-                        table,
-                        table.rhs[s.row],
-                        sym,
-                        field_pos
-                    )) {
-                        s.ok = false
-                    }
-                }
+                s.ok = !matches(table, base, [sym, field_pos, true])
             }
 
             s.row += 1
@@ -120,19 +206,13 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    if (!scan.ok || scan.elem_writes.is_zero) {
-        return false
-    }
-
-    if (scan.elem_writes >= 2) {
-        return true
-    }
-
-    if (!kinds.includes(ExpressionKind.Iteration)) {
-        return false
-    }
-
-    return isRowInIteration(table, n, scan.first_write)
+    return [
+        res.ok,
+        res.writes,
+        res.queue,
+        res.depths,
+        res.first
+    ]
 }
 
 function peelToIndex(table: Expressions, id: u32): u32? {
@@ -152,16 +232,18 @@ function peelToIndex(table: Expressions, id: u32): u32? {
     return table.kinds[res] == ExpressionKind.Index ? res : null
 }
 
-function matchesTarget(
-    table: Expressions,
-    raw_id: u32,
-    sym: u32,
-    field_pos: u32?
-): bool {
+function matches(table: Expressions, raw_id: u32, spec: [u32, u32?, bool]): bool {
+    const [sym, field_pos, whole] = spec
+
     const id = unwrapMutRef({ table, id: raw_id })
+    const is_ref = table.kinds[id] == ExpressionKind.Reference && table.lhs[id] == sym
 
     if (field_pos.is_null) {
-        return table.kinds[id] == ExpressionKind.Reference && table.lhs[id] == sym
+        return is_ref
+    }
+
+    if (whole && is_ref) {
+        return true
     }
 
     if (table.kinds[id] != ExpressionKind.Field || table.rhs[id] != field_pos) {
@@ -176,159 +258,65 @@ function matchesTarget(
     return table.kinds[owner] == ExpressionKind.Reference && table.lhs[owner] == sym
 }
 
-function matchesOrWhole(
-    table: Expressions,
-    raw_id: u32,
-    sym: u32,
-    field_pos: u32?
+function isExclusiveRhs(
+    env: { table: Expressions, ctrl: Control?, functions: Functions? },
+    rhs_spec: [u32, u32, u32?],
+    skipped: bool[]
 ): bool {
-    if (matchesTarget(
+    const { table, ctrl } = env
+    const [rhs, sym, field_pos] = rhs_spec
+
+    const cur = cowCall(CowQuery.PeelValue({
         table,
-        raw_id,
-        sym,
-        field_pos
-    )) {
-        return true
+        ctrl,
+        skipped,
+        raw_id: rhs
+    })).value
+
+    if (cur >= table.kinds.length) {
+        return false
     }
 
-    const id = unwrapMutRef({ table, id: raw_id })
-
-    return (
-        - field_pos.is_not_null
-        - and table.kinds[id] == ExpressionKind.Reference
-        - and table.lhs[id] == sym
-    )
-}
-
-function isExclusiveRhs(
-    table: Expressions,
-    rhs_id: u32,
-    sym: u32,
-    field_pos: u32?
-): bool {
-    const k = table.kinds[rhs_id]
+    const k = table.kinds[cur]
 
     if (k == ExpressionKind.Unary) {
-        return decodeUnaryOperator(table.rhs[rhs_id]) == UnaryOperator.ArrayWithCapacity
+        return decodeUnaryOperator(table.rhs[cur]) == UnaryOperator.ArrayWithCapacity
     }
 
     if (k == ExpressionKind.Binary) {
-        return decodeBinaryOperator(table.rhs[rhs_id]) == BinaryOperator.ArrayFilled
+        return decodeBinaryOperator(table.rhs[cur]) == BinaryOperator.ArrayFilled
     }
 
     if (k == ExpressionKind.List) {
-        return table.rhs[rhs_id].is_zero
+        return true
     }
 
     if (k == ExpressionKind.ListUpdate) {
-        return matchesTarget(
-            table,
-            table.rhs[rhs_id],
-            sym,
-            field_pos
-        )
+        return matches(table, table.rhs[cur], [sym, field_pos, false])
     }
 
     if (k != ExpressionKind.ListOperation) {
         return false
     }
 
-    const first: u64 = table.lhs[rhs_id]
-    const op = decodeCollectionKind(table.extra[first])
+    const first: u64 = table.lhs[cur]
 
-    const preserves = match op {
+    const preserves = match decodeCollectionKind(table.extra[first]) {
         CollectionKind.Push => true,
         CollectionKind.Pop => true,
         CollectionKind.Append => true,
         CollectionKind.Concat => true,
+        CollectionKind.Reverse => true,
+        CollectionKind.Sort => true,
         CollectionKind.AppendAssumeCapacity => true,
         CollectionKind.AppendSliceAssumeCapacity => true,
         _ => false
     }
 
-    if (!preserves) {
-        return false
-    }
-
-    return matchesTarget(
-        table,
-        table.extra[first + 1],
-        sym,
-        field_pos
-    )
+    return preserves && matches(table, table.extra[first + 1], [sym, field_pos, false])
 }
 
-function isRowInIteration(table: Expressions, n: u64, target: u32): bool {
-    const in_iter: bool[] = Array.filled(n, false)
-    const stack: u32[] = []
-
-    const seeded = loop({
-        r: 0,
-        in_iter,
-        stack,
-        found: false
-    }, {
-        while: s => !s.found && s.r < n,
-        next: s => {
-            if (table.kinds[s.r] == ExpressionKind.Iteration) {
-                const body = table.extra[table.lhs[s.r] + 5]
-
-                if (body == target) {
-                    s.found = true
-                } else if (!s.in_iter[body]) {
-                    s.in_iter[body] = true
-                    s.stack = s.stack.push(body).value
-                }
-            }
-
-            s.r += 1
-        },
-        return: s => s
-    })
-
-    if (seeded.found) {
-        return true
-    }
-
-    return loop({ in_iter: seeded.in_iter, stack: seeded.stack, found: false }, {
-        while: s => !s.found && s.stack.is_not_empty,
-        next: s => {
-            const cur = s.stack[s.stack.length - 1]
-
-            s.stack = s.stack.pop().value
-            const kids = children({ table, id: cur })
-
-            const pushed = loop({
-                i: 0,
-                in_iter: s.in_iter,
-                stack: s.stack,
-                found: false
-            }, {
-                while: a => !a.found && a.i < kids.length,
-                next: a => {
-                    const kid = kids[a.i]
-
-                    if (kid == target) {
-                        a.found = true
-                    } else if (!a.in_iter[kid]) {
-                        a.in_iter[kid] = true
-                        a.stack = a.stack.push(kid).value
-                    }
-
-                    a.i += 1
-                },
-                return: a => ({ in_iter: a.in_iter, stack: a.stack, found: a.found })
-            })
-
-            s.in_iter = pushed.in_iter
-            s.stack = pushed.stack
-            s.found = pushed.found
-        },
-        return: s => s.found
-    })
-}
-
-function markSkippedRefs(table: Expressions, n: u64): bool[] {
+function markSkipped(table: Expressions, n: u64): bool[] {
     const flags: bool[] = Array.filled(n, false)
 
     return loop({ r: 0, flags }, {
@@ -336,9 +324,18 @@ function markSkippedRefs(table: Expressions, n: u64): bool[] {
         next: s => {
             const k = table.kinds[s.r]
             const lhs = table.lhs[s.r]
-            const hit = k == ExpressionKind.Index || k == ExpressionKind.MutWrite
 
-            if (hit && table.kinds[lhs] == ExpressionKind.MutRef) {
+            const hit = match k {
+                ExpressionKind.Index => true,
+                ExpressionKind.MutWrite => true,
+                ExpressionKind.Field => true,
+                ExpressionKind.TupleField => true,
+                _ => false
+            }
+
+            const is_ref_lhs = lhs < n && table.kinds[lhs] == ExpressionKind.MutRef
+
+            if (hit && is_ref_lhs) {
                 s.flags[lhs] = true
             }
 

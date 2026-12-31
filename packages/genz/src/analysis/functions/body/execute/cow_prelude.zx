@@ -32,6 +32,7 @@ export type Input = {
     context: AstContext,
     guards: HoistedCowGuard[],
     names: u8[][],
+    val_origins: u8[][],
     shared_types: bool
 }
 
@@ -45,10 +46,16 @@ export default function (in: Input): Output {
         next: s => {
             const guard = in.guards[s.pos]
             const base = s.state.source.statement_base
-            const ident = identifier({
-                state: s.state,
-                name: in.names[guard.sym]
-            })
+
+            const use_origin = (
+                - guard.field_name.is_empty
+                - and guard.sym < in.val_origins.length
+                - and in.val_origins[guard.sym].is_not_empty
+            )
+
+            const raw_name = use_origin ? in.val_origins[guard.sym] : in.names[guard.sym]
+
+            const ident = identifier({ state: s.state, name: raw_name })
 
             const target: Node = match {
                 guard.field_name.is_empty =>

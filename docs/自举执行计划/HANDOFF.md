@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-707.md](waves/wave-707.md)：完成 `KIT-6F` + `DX-116..117`（合并只读/透传 `mut` BFS 与 `iteration/hoist` 平行辅助，落地 3 位 `taint_agg_buf` + 多点绑定 `ExtraBind[]` + `zx.Arena.initExec`/小阶旧块驱逐/`>=64KiB` 1.5× 扩容 + 2 条单测；`15.70 MiB`、`smoke_stage1=11.86s/273MB PASS` `norm_vs_w706: -0.2%`、**43/43** 规则单测、**81/81** `test-cz1`、**7/7** kit 单测与 **37/37** 基准全绿；`symspell_lookup` `1.00× B` RSS `5.41 MiB` `1.39× B`、`persistent_vec_trie` RSS `5.66 MiB` `1.47× B`，**37/37 项 >1.50× RSS 离群项清零 `0/37`**）。
+- [wave-708.md](waves/wave-708.md)：完成 `KIT-6G` + `DX-118`（`mut T[]` 寄存器别名 + 归纳 `hoistable_cow`、栈上动态列表字面量 + 闭合 `Set<K>` 迭代区域收口、嵌套 `Scope`/多步状态切片 preheader 越界外提、`run_kit_bench.py` `RSS/B` 自动统计；`15.75 MiB`、`smoke_stage1=12.52s/274MB PASS`、**44/44** 规则单测、**84/84** `test-cz1`、**7/7** kit 单测与 **37/37** 基准全绿，**`rss_over_1.50x=0 []` 实测真正清零**，`inverted_index_gallop` `2.78 MiB` `1.20× B`、`graph_csr_algos` `0.225 ms`、`matrix_ikj_mul` `1.02× Z`）。
 
 ## Next Queue
 
-1. **`KIT-6G`（`plan-708.md`）**：第一性原理攻克剩余 `> 1.06×` 延迟项（非逃逸列表字面量 `[e0..ek]` 栈上零分配切片、`mut` 切片循环指针缓存与 `noalias` 解锁 `matrix_ikj_mul` 2× SIMD、小高频 `mut`/纯辅助内联与非 `mut` 独占参数容量保真消除 `pageRank`/`persistent_stack`/`segment_tree`/`interval_tree` 冗余开销）。
+1. **`DX-119` + `KIT-6H`（`plan-709.md`）**：统一复用 `types/reachability` `fail-closed` 类型图 BFS 与 `bounds/unwrap_scopes` 别名剥壳、为 `hoistable_cow_call` 建单次调用点索引回落 `emit` 耗时、澄清/消除 `hasInlineMultiply` 启发式，并继续从第一性原理收敛剩余 `lat_over_1.06x` 延迟项。
 2. **`KIT-7` / `GS-1..4` / `DX-97..101, DX-105, DX-107..110, DX-112` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

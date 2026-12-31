@@ -2,20 +2,24 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { analyze, emit as emitHoisted } from "../../hoist"
 
+import type { LoopProjection } from "lowering_host"
 import type { EmitState } from "@lower_state/emit"
 import type { Body } from "./model"
 
-export type Input = Body.Pick(
-    "emit",
-    "expressions",
-    "id",
-    "initial",
-    "condition",
-    "body",
-    "postcondition",
-    "ownership_facts",
-    "parameters"
-)
+export type Input =
+    Body.Pick(
+        "emit",
+        "expressions",
+        "id",
+        "type_id",
+        "name",
+        "initial",
+        "condition",
+        "body",
+        "postcondition",
+        "ownership_facts",
+        "parameters"
+    ) & { projection?: LoopProjection }
 
 export type Output = { emit: EmitState, span: u64 }
 
@@ -35,8 +39,12 @@ export default function (in: Input): Output {
     const types = in.ownership_facts.types
     const names = mergeNames(in.parameters.names, in.emit.lower.names)
 
+    const borrowed_fields: bool[]? =
+        in.projection.is_not_null ? in.projection.borrowed : null
+
     const plan = analyze({
         expressions,
+        control: in.emit.lower.env.active_control,
         types,
         spec: {
             iter_id: in.id,
@@ -45,7 +53,10 @@ export default function (in: Input): Output {
             body: in.body,
             cond_sym,
             step_sym,
-            postcondition: in.postcondition
+            postcondition: in.postcondition,
+            state_type_id: in.type_id,
+            state_name: in.name,
+            borrowed_fields
         },
         facts: {
             proven_bounds: in.emit.lower.placement.proven_bounds,

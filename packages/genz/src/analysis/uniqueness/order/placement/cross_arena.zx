@@ -11,6 +11,7 @@ import { Definition } from "../model"
 import { func_escape, func_local } from "../placement_const"
 import { Use } from "../placement_observes"
 import storageFree from "../placement_storage_free"
+import { capSetLive } from "./iter_lanes"
 import isScalarStringSafeCall from "./scalar_call_safe"
 
 import type { Expressions } from "core/expression_table/model"
@@ -84,7 +85,7 @@ export default function (in: Input): Output {
     const aliases = prep.aliases
 
     if (!prep.any_escape) {
-        return { live: prep.live, block_scratch: [] }
+        return capSetLive({ placement: in.placement, live: prep.live, block_scratch: [] })
     }
 
     const empty_u8: u8[] = []
@@ -273,7 +274,11 @@ export default function (in: Input): Output {
             state.call_safe = pass.call_safe
             state.changed = pass.changed
         },
-        return: state => ({ live: state.live, block_scratch: state.block })
+        return: state => capSetLive({
+            placement: in.placement,
+            live: state.live,
+            block_scratch: state.block
+        })
     })
 }
 

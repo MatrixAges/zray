@@ -273,6 +273,41 @@ def fmt_rss(entry: dict | None) -> str:
     return f"{entry['rss_mib']:.2f}"
 
 
+def fmt_rss_ratio(rf: dict | None, rb: dict | None) -> str:
+    if not (rf and rb and rf.get("ok") and rb.get("ok")):
+        return "-"
+    return f"{rf['rss_mib'] / max(rb['rss_mib'], 0.1):.2f}x"
+
+
+def summarize_outliers(results: dict, selected: list[str]) -> tuple[list[str], list[str]]:
+    rss_over: list[str] = []
+    lat_over: list[str] = []
+    rows = results.get("rows", {})
+    for row in selected:
+        rmap = rows.get(row, {})
+        rf = rmap.get("zray_fast")
+        if not (rf and rf.get("ok")):
+            continue
+        rb = rmap.get("blood")
+        if rb and rb.get("ok"):
+            rss_r = rf["rss_mib"] / max(rb["rss_mib"], 0.1)
+            if rss_r > 1.50:
+                rss_over.append(f"{row}({rss_r:.2f}x)")
+        worst_opp = None
+        worst_r = 0.0
+        for opp in ("blood", "zig", "rust"):
+            ro = rmap.get(opp)
+            if not (ro and ro.get("ok")):
+                continue
+            lat_r = rf["median_ms"] / max(ro["median_ms"], 1e-6)
+            if lat_r > 1.06 and lat_r > worst_r:
+                worst_r = lat_r
+                worst_opp = opp
+        if worst_opp is not None:
+            lat_over.append(f"{row}({worst_r:.2f}x/{worst_opp})")
+    return rss_over, lat_over
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--scratch-dir", default=DEFAULT_SCRATCH)
@@ -349,9 +384,9 @@ def main() -> int:
 
     print(
         "\n| Workload | zray fast (ms) | zray safe (ms) | Blood (ms) | Zig (ms) | Rust (ms) | "
-        "vs Blood | vs Zig | vs Rust | fast RSS | Blood RSS | Checksum |"
+        "vs Blood | vs Zig | vs Rust | fast RSS | Blood RSS | RSS/B | Checksum |"
     )
-    print("| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |")
+    print("| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |")
     for row in selected:
         rmap = results["rows"][row]
         rf = rmap.get("zray_fast")
@@ -368,12 +403,15 @@ def main() -> int:
         print(
             f"| `{row}` | {fmt_ms(rf)} | {fmt_ms(rs)} | {fmt_ms(rb)} | {fmt_ms(rz)} | {fmt_ms(rr)} | "
             f"{fmt_ratio(rf, rb)} | {fmt_ratio(rf, rz)} | {fmt_ratio(rf, rr)} | "
-            f"{fmt_rss(rf)} | {fmt_rss(rb)} | {ck_str} |"
+            f"{fmt_rss(rf)} | {fmt_rss(rb)} | {fmt_rss_ratio(rf, rb)} | {ck_str} |"
         )
 
+    rss_over, lat_over = summarize_outliers(results, selected)
     print(
         f"\nfailures={len(results['failures'])} "
         f"checksum_mismatches={len(results['checksum_mismatches'])} "
+        f"rss_over_1.50x={len(rss_over)} [{', '.join(rss_over)}] "
+        f"lat_over_1.06x={len(lat_over)} [{', '.join(lat_over)}] "
         f"results={out_path}"
     )
 

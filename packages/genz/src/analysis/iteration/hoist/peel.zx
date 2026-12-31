@@ -1,6 +1,8 @@
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
+import peelFieldOwner from "./peel_field_owner"
+
 import type { Expressions } from "core/expression_table/model"
 import type { Alias } from "./model"
 
@@ -79,19 +81,18 @@ function foldAggregateMember(
     member_id: u32,
     limit: u64
 ): Output? {
-    const owner = peelOwner(
-        expressions,
-        aliases,
-        expressions.lhs[member_id],
-        limit
-    )
-
     const member_pos = expressions.rhs[member_id]
-    const owner_kind = expressions.kinds[owner.id]
     const is_tuple = expressions.kinds[member_id] == ExpressionKind.TupleField
 
     if (is_tuple) {
-        if (owner_kind != ExpressionKind.Tuple) {
+        const owner = peelOwner(
+            expressions,
+            aliases,
+            expressions.lhs[member_id],
+            limit
+        )
+
+        if (expressions.kinds[owner.id] != ExpressionKind.Tuple) {
             return null
         }
 
@@ -110,32 +111,19 @@ function foldAggregateMember(
         }
     }
 
-    if (owner_kind != ExpressionKind.Object) {
-        return null
-    }
-
-    const first: u64 = expressions.lhs[owner.id]
-    const count: u64 = expressions.rhs[owner.id]
-    const zero_u32: u32 = 0
-
-    const hit = loop({ i: 0, val: zero_u32, found: false }, {
-        while: s => !s.found && s.i < count,
-        next: s => {
-            if (expressions.extra[first + 1 + s.i] == member_pos) {
-                s.val = expressions.extra[first + 1 + count + s.i]
-                s.found = true
-            }
-
-            s.i += 1
-        },
-        return: s => s
+    const res = peelFieldOwner({
+        expressions,
+        aliases,
+        raw_owner: expressions.lhs[member_id],
+        limit,
+        field_pos: member_pos
     })
 
-    if (!hit.found) {
-        return null
+    if (res.value.is_not_null) {
+        return { id: res.value, limit: res.limit }
     }
 
-    return { id: hit.val, limit: owner.limit }
+    return null
 }
 
 function peelOwner(

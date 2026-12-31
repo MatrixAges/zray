@@ -7,13 +7,16 @@ import isLoopIdx from "./loop_idx"
 import parseOuterPath from "./path"
 import peelExpr from "./peel"
 import resolveInit from "./resolve_init"
+import resolveLimit from "./resolve_limit"
 import isBodySafe from "./safety"
+import collectInvStateFields from "./state_fields"
 import isStepPlusOne from "./step_plus_one"
 import walkScopes from "./walk_scopes"
 
+import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
-import type { Alias, Env, PathExpr, Plan } from "./model"
+import type { Alias, Env, Plan } from "./model"
 
 export type LoopSpec = {
     iter_id: u32,
@@ -22,7 +25,10 @@ export type LoopSpec = {
     body: u32,
     cond_sym: u32,
     step_sym: u32,
-    postcondition: bool
+    postcondition: bool,
+    state_type_id: u32,
+    state_name: u8[],
+    borrowed_fields?: bool[]
 }
 
 export type LowerFacts = {
@@ -37,6 +43,7 @@ export type LowerFacts = {
 
 export type Input = {
     expressions: Expressions,
+    control?: Control,
     types: Table,
     spec: LoopSpec,
     facts: LowerFacts
@@ -45,7 +52,7 @@ export type Input = {
 export type Output = Plan?
 
 export default function (in: Input): Output {
-    const { expressions, types, spec, facts } = in
+    const { expressions, control, types, spec, facts } = in
 
     const count = expressions.kinds.length
 
@@ -85,34 +92,39 @@ export default function (in: Input): Output {
 
     const cond_expr = cond_res.id
     const cond_op = decodeBinaryOperator(expressions.rhs[cond_expr])
+    const is_inclusive = cond_op == BinaryOperator.LessEqual
 
-    if (
+    const bad_cond_op = (
         - expressions.kinds[cond_expr] != ExpressionKind.Binary
-        - or cond_op != BinaryOperator.Less
-    ) {
+        - or (cond_op != BinaryOperator.Less && !is_inclusive)
+    )
+
+    if (bad_cond_op) {
         return null
     }
 
     const cond_first: u64 = expressions.lhs[cond_expr]
     const cond_lhs = expressions.extra[cond_first]
     const cond_rhs = expressions.extra[cond_first + 1]
-    const lhs_ty = expressions.types[cond_lhs]
-    const rhs_ty = expressions.types[cond_rhs]
 
     const unsigned_cond = (
-        - isUnsigned(lhs_ty)
-        - and isUnsigned(rhs_ty)
+        - isUnsigned(expressions.types[cond_lhs])
+        - and isUnsigned(expressions.types[cond_rhs])
     )
 
     if (!unsigned_cond) {
         return null
     }
 
+    const empty_fields: u32[] = []
+
     const base_env: Env = {
         expressions,
         types,
         cond_sym: spec.cond_sym,
         step_sym: spec.step_sym,
+        state_type_id: spec.state_type_id,
+        inv_state_fields: empty_fields,
         bound_syms: [],
         aliases: [],
         ...facts.omit("proven_bounds")
@@ -148,33 +160,9 @@ export default function (in: Input): Output {
         return null
     }
 
-    const body_bound = scope_walk.bound_syms.concat(safety.inner_syms).value
-
-    const full_env: Env = {
-        ...base_env,
-        bound_syms: body_bound,
-        aliases: scope_walk.aliases
-    }
-
-    const next_idx = findObjectField(expressions, body_res.id, idx_field)
-
-    if (next_idx.is_null) {
-        return null
-    }
-
-    const step_ok = isStepPlusOne({
-        env: full_env,
-        raw_id: next_idx,
-        idx_field,
-        alias_limit: body_res.limit
-    })
-
-    if (!step_ok) {
-        return null
-    }
-
     const resolved_init = resolveInit({
         expressions,
+        control,
         iter_id: spec.iter_id,
         raw_init: spec.initial
     })
@@ -193,6 +181,42 @@ export default function (in: Input): Output {
         allow_widen: false
     })
 
+    const body_bound = scope_walk.bound_syms.concat(safety.inner_syms).value
+
+    const fields_info = collectInvStateFields({
+        env: base_env,
+        aliases: scope_walk.aliases,
+        init_aliases: init_scope.aliases,
+        body_id: body_res.id,
+        init_id: init_res.id,
+        idx_field,
+        borrowed_fields: spec.borrowed_fields,
+        limit: body_res.limit,
+        init_limit: init_res.limit
+    })
+
+    if (fields_info.next_idx.is_null || fields_info.init_idx.is_null) {
+        return null
+    }
+
+    const full_env: Env = {
+        ...base_env,
+        inv_state_fields: fields_info.inv_fields,
+        bound_syms: body_bound,
+        aliases: scope_walk.aliases
+    }
+
+    const step_ok = isStepPlusOne({
+        env: full_env,
+        raw_id: fields_info.next_idx,
+        idx_field,
+        alias_limit: fields_info.next_idx_limit
+    })
+
+    if (!step_ok) {
+        return null
+    }
+
     const init_env: Env = {
         ...base_env,
         bound_syms: init_scope.bound_syms,
@@ -206,25 +230,28 @@ export default function (in: Input): Output {
 
     const cond_env: Env = {
         ...base_env,
+        inv_state_fields: fields_info.inv_fields,
         bound_syms: cond_bound,
         aliases: cond_walk.aliases
     }
 
-    const init_val = extractInitVal(
-        init_env,
-        init_res.id,
-        idx_field,
-        init_res.limit
-    )
+    const init_val = parseOuterPath({
+        env: init_env,
+        id: fields_info.init_idx,
+        alias_limit: fields_info.init_idx_limit,
+        want_list: false
+    })
 
-    const limit = parseOuterPath({
+    const raw_limit = parseOuterPath({
         env: cond_env,
         id: cond_rhs,
         alias_limit: cond_res.limit,
         want_list: false
     })
 
-    if (init_val.is_null || limit.is_null) {
+    const resolved_lim = resolveLimit({ raw_limit, is_inclusive })
+
+    if (init_val.is_null || resolved_lim.is_null) {
         return null
     }
 
@@ -246,7 +273,9 @@ export default function (in: Input): Output {
 
     return {
         init_val,
-        limit,
+        limit: resolved_lim.limit,
+        inclusive: resolved_lim.inclusive,
+        state_name: spec.state_name,
         checks: collected.checks,
         proven_rows: collected.proven_rows
     }
@@ -303,47 +332,4 @@ function matchCondIdxField(
     }
 
     return field_pos
-}
-
-function findObjectField(expressions: Expressions, obj: u32, field_pos: u32): u32? {
-    const first: u64 = expressions.lhs[obj]
-    const count: u64 = expressions.rhs[obj]
-    const zero_u32: u32 = 0
-
-    return loop({ i: 0, hit: zero_u32, found: false }, {
-        while: s => !s.found && s.i < count,
-        next: s => {
-            if (expressions.extra[first + 1 + s.i] == field_pos) {
-                s.hit = expressions.extra[first + 1 + count + s.i]
-                s.found = true
-            }
-
-            s.i += 1
-        },
-        return: s => (s.found ? s.hit : null)
-    })
-}
-
-function extractInitVal(
-    env: Env,
-    init_expr: u32,
-    idx_field: u32,
-    alias_limit: u64
-): PathExpr? {
-    if (env.expressions.kinds[init_expr] != ExpressionKind.Object) {
-        return null
-    }
-
-    const init_idx = findObjectField(env.expressions, init_expr, idx_field)
-
-    if (init_idx.is_null) {
-        return null
-    }
-
-    return parseOuterPath({
-        env,
-        id: init_idx,
-        alias_limit,
-        want_list: false
-    })
 }

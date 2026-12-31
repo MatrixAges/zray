@@ -1,0 +1,162 @@
+import { publishAst as publish } from "@/analysis/collections/workflow"
+import { recordTplBuf } from "@/analysis/lower_state"
+import { head } from "@/analysis/state/list"
+import { assignment as bodyAssignment, block } from "@/ast/body"
+import {
+    address,
+    array,
+    builtin,
+    constSlice,
+    identifier,
+    initialize,
+    integer
+} from "@/ast/context"
+import { empty as emptyFields } from "@/ast/fields"
+import { ExpressionsBuiltinName as F } from "@/printer/model"
+import { integer as formatInteger } from "@/printer/text"
+import { Representation } from "@ast/builder/types"
+import { emitMaterialize, emitOrigin } from "@lower_state/emit"
+
+import type { Body } from "@/ast/body"
+import type { State } from "@/ast/context"
+import type { Columns } from "@/ast/fields"
+import type { EmitState } from "@lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    row: u32,
+    type_id: u32,
+    selected: bool,
+    element: u32,
+    values: u32[]
+}
+
+export type Output = { emit: EmitState, value?: u32 }
+
+export default function (in: Input): Output {
+    const idx: u64 = in.row
+    const sa = in.emit.lower.placement.stack_templates
+    const raw: u32 = idx < sa.length ? sa[idx] : 0
+    const cap_mask: u32 = 2147483647
+    const cap: u32 = raw & cap_mask
+    const cap_u64: u64 = cap
+
+    if (cap.is_zero || cap_u64 != in.values.length) {
+        return { emit: in.emit, value: null }
+    }
+
+    const resolved = match {
+        in.selected => materializeLayout(in.emit, in.type_id),
+        _ => ({ emit: in.emit, layout: 0 })
+    }
+
+    const next_emit = resolved.emit
+    const layout = resolved.layout
+
+    const buf_emit: EmitState = {
+        log: next_emit.log,
+        cache: next_emit.cache,
+        lower: recordTplBuf({
+            state: next_emit.lower,
+            buf: { row: in.row, cap, element: in.element }
+        })
+    }
+
+    const bases = emitOrigin(buf_emit)
+    const context = initialize(bases)
+    const empty_body: Body = { tags: [], offsets: [] }
+    const buf_name = formatInteger({ output: copy("zx_arr_buf_".bytes), value: idx })
+    const lhs_buf = identifier({ state: context, name: copy(buf_name) })
+
+    const arr_lit = array({
+        state: lhs_buf.state,
+        element: in.element,
+        values: in.values
+    })
+
+    const assigned = bodyAssignment({
+        state: { context: arr_lit.state, body: empty_body },
+        target: lhs_buf.id,
+        value: arr_lit.id
+    })
+
+    const rhs_buf = identifier({ state: assigned.context, name: buf_name })
+    const buf_ptr = address({ state: rhs_buf.state, value: rhs_buf.id })
+
+    const result = buildExactResult({
+        context: buf_ptr.state,
+        first: bases.field_base,
+        layout,
+        selected: in.selected,
+        raw_id: buf_ptr.id,
+        element: in.element,
+        cap: cap_u64
+    })
+
+    const blk = block({
+        state: { context: result.context, body: assigned.body },
+        value: result.root
+    })
+
+    const published = publish({
+        emit: buf_emit,
+        output: {
+            state: { context: blk.state, body: empty_body },
+            fields: result.fields,
+            root: blk.id,
+            serial: blk.state.serial,
+            uses_allocator: false,
+            valid: blk.state.valid
+        }
+    })
+
+    return { emit: published.emit, value: published.root }
+}
+
+function materializeLayout(
+    emit: EmitState,
+    type_id: u32
+): { emit: EmitState, layout: u32 } {
+    const materialized = emitMaterialize({
+        state: emit,
+        type_id,
+        representation: Representation.StateType
+    })
+
+    return { emit: materialized.state, layout: materialized.id }
+}
+
+function buildExactResult(arg: {
+    context: State,
+    first: u32,
+    layout: u32,
+    selected: bool,
+    raw_id: u32,
+    element: u32,
+    cap: u64
+}): { context: State, fields: Columns, root: u32 } {
+    if (arg.selected) {
+        const length = integer({ state: arg.context, value: arg.cap })
+        const used = integer({ state: length.state, value: arg.cap })
+
+        return head({
+            context: used.state,
+            fields: emptyFields({}),
+            first: arg.first,
+            layout: arg.layout,
+            ptr: arg.raw_id,
+            len: used.id,
+            cap: length.id
+        })
+    }
+
+    const cs = constSlice({ state: arg.context, value: arg.element })
+
+    const as_slice = builtin({
+        state: cs.state,
+        name: F.As,
+        arguments: [cs.id, arg.raw_id]
+    })
+
+    return { context: as_slice.state, fields: emptyFields({}), root: as_slice.id }
+}

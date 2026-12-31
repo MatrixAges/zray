@@ -1,3 +1,5 @@
+import type { Control } from "core/control_table/model"
+import type { Table as Functions } from "core/function_table/model"
 import type { Index as MemberIndex } from "core/integer/index/model"
 import type { Table as AuxiliaryTable } from "@ast/declarations/table"
 import type { CallerIndex } from "../bounds/caller_index"
@@ -95,6 +97,7 @@ export type SymbolTables = {
     mutable_symbols: bool[],
     mut_pointer_symbols: bool[],
     mut_entry_shadows: u8[][],
+    mut_val_origins: u8[][],
     mutated_const_symbols: bool[],
     unpacked_params: u32[],
     project_symbols: u32[],
@@ -106,7 +109,9 @@ export type ProgramEnv = {
     queries: Query[],
     expression_types: u32[],
     has_construct: bool,
-    caller_index?: CallerIndex
+    caller_index?: CallerIndex,
+    functions?: Functions,
+    active_control?: Control
 }
 
 export type LowerState = {

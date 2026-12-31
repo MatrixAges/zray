@@ -63,6 +63,11 @@ export default function (in: Input): Output {
     const indirect = lower.symbols.mut_pointer_symbols[sym]
     const shadow = lower.symbols.mut_entry_shadows[sym]
 
+    const has_val_origin = (
+        - sym < lower.symbols.mut_val_origins.length
+        - and lower.symbols.mut_val_origins[sym].is_not_empty
+    )
+
     const is_param = match {
         lower.symbols.unpacked_params.is_not_empty =>
             lower.symbols.unpacked_params.includes(sym),
@@ -140,8 +145,10 @@ export default function (in: Input): Output {
                     - and table.lhs[parent] == root.id
                 )
 
+                const ptr_or_val = indirect || (has_val_origin && is_direct)
+
                 const simple_mut = (
-                    - indirect
+                    - ptr_or_val
                     - and is_param
                     - and shadow.is_empty
                     - and (is_direct || is_single_field)
@@ -174,8 +181,15 @@ export default function (in: Input): Output {
 
                 const hoist_cow = match {
                     !list || !simple_mut => false,
+                    has_val_origin && is_direct => true,
                     already_hoisted => true,
-                    _ => hoistableCow({ table, sym, field_pos })
+                    _ => hoistableCow({
+                        table,
+                        sym,
+                        field_pos,
+                        control: item.state.lower.env.active_control,
+                        functions: item.state.lower.env.functions
+                    })
                 }
 
                 const next_lower = match {

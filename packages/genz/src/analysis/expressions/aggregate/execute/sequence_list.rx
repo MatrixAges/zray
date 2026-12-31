@@ -1,11 +1,11 @@
 <Module>
     <Type from="sequence_run_model" as="Sequence" />
-    <Type from="@/analysis/aggregate/execute/finish_spans" as="Finished" />
+    <Type from="publish_sequence_list" as="Finished" />
 
     <Args in={Sequence.NextInput} out={Finished.Output} />
 
     <Call
-        fn="@/analysis/state/list/emit/select_type"
+        fn="@/analysis/state/list/emit.selectType"
         in={{
             type_id: $in.cursor.source.type_id,
             state_active: $in.cursor.source.state_active,
@@ -15,20 +15,20 @@
     />
 
     <If on={$in.cursor.values.is_empty && $in.cursor.spans.is_empty}>
-        <If on={$ctx.select_type}>
+        <If on={$ctx.selectType}>
             <Call
-                fn="@/analysis/state/list/emit/emit_empty"
+                fn="@/analysis/state/list/emit.emitEmpty"
                 in={{ state: $in.emit, type_id: $in.cursor.source.type_id }}
             />
 
             <Return
-                value={{ emit: $ctx.emit_empty.state, value: $ctx.emit_empty.root }}
+                value={{ emit: $ctx.emitEmpty.state, value: $ctx.emitEmpty.root }}
             />
         </If>
     </If>
 
     <Call
-        fn="@/analysis/state/elements/materialize_type"
+        fn="@/analysis/state/elements.materializeType"
         in={{
             state: $in.emit,
             source: {
@@ -44,15 +44,40 @@
         }}
     />
 
-    <Call fn="@/analysis/lower_state/emit/origin" in={$ctx.materialize_type.state} />
+    <Call
+        fn="emit_stack_list"
+        in={{
+            emit: $ctx.materializeType.state,
+            row: $in.cursor.source.id,
+            type_id: $in.cursor.source.type_id,
+            selected: $ctx.selectType,
+            element: $ctx.materializeType.id,
+            values: $in.cursor.values
+        }}
+    />
+
+    <If on={$ctx.emit_stack_list.value.is_not_null}>
+        <Call
+            fn="@/analysis/aggregate/execute.finishSpans"
+            in={{
+                emit: $ctx.emit_stack_list.emit,
+                value: $ctx.emit_stack_list.value,
+                spans: $in.cursor.spans
+            }}
+        />
+
+        <Return value={$ctx.finishSpans} />
+    </If>
+
+    <Call fn="@/analysis/lower_state/emit.emitOrigin" in={$ctx.emit_stack_list.emit} />
 
     <Call
         module="@/analysis/aggregate/list/build"
         in={{
             values: $in.cursor.values,
-            element: $ctx.materialize_type.id,
-            base: $ctx.origin.expression_base,
-            capture: $ctx.origin.capture,
+            element: $ctx.materializeType.id,
+            base: $ctx.emitOrigin.expression_base,
+            capture: $ctx.emitOrigin.capture,
             scratch: $in.cursor.source.scratch
         }}
     />
@@ -60,15 +85,15 @@
     <Call
         fn="publish_sequence_list"
         in={{
-            emit: $ctx.materialize_type.state,
-            base: $ctx.origin.expression_base,
+            emit: $ctx.emit_stack_list.emit,
+            base: $ctx.emitOrigin.expression_base,
             rows: $ctx.build
         }}
     />
 
-    <If on={!$ctx.select_type}>
+    <If on={!$ctx.selectType}>
         <Call
-            fn="@/analysis/aggregate/execute/finish_spans"
+            fn="@/analysis/aggregate/execute.finishSpans"
             in={{
                 emit: $ctx.publish_sequence_list.emit,
                 value: $ctx.publish_sequence_list.value,
@@ -76,12 +101,12 @@
             }}
         />
 
-        <Return value={$ctx.finish_spans} />
+        <Return value={$ctx.finishSpans} />
     </If>
 
     <If on={$in.cursor.source.scratch.is_null}>
         <Call
-            fn="@/analysis/state/list/emit/emit_owned"
+            fn="@/analysis/state/list/emit.emitOwned"
             in={{
                 state: $ctx.publish_sequence_list.emit,
                 type_id: $in.cursor.source.type_id,
@@ -91,19 +116,19 @@
         />
 
         <Call
-            fn="@/analysis/aggregate/execute/finish_spans"
+            fn="@/analysis/aggregate/execute.finishSpans"
             in={{
-                emit: $ctx.emit_owned.state,
-                value: $ctx.emit_owned.root,
+                emit: $ctx.emitOwned.state,
+                value: $ctx.emitOwned.root,
                 spans: $in.cursor.spans
             }}
         />
 
-        <Return value={$ctx.finish_spans} />
+        <Return value={$ctx.finishSpans} />
     </If>
 
     <Call
-        fn="@/analysis/state/list/emit/emit_borrowed"
+        fn="@/analysis/state/list/emit.emitBorrowed"
         in={{
             state: $ctx.publish_sequence_list.emit,
             type_id: $in.cursor.source.type_id,
@@ -112,13 +137,13 @@
     />
 
     <Call
-        fn="@/analysis/aggregate/execute/finish_spans"
+        fn="@/analysis/aggregate/execute.finishSpans"
         in={{
-            emit: $ctx.emit_borrowed.state,
-            value: $ctx.emit_borrowed.root,
+            emit: $ctx.emitBorrowed.state,
+            value: $ctx.emitBorrowed.root,
             spans: $in.cursor.spans
         }}
     />
 
-    <Return value={$ctx.finish_spans} />
+    <Return value={$ctx.finishSpans} />
 </Module>
