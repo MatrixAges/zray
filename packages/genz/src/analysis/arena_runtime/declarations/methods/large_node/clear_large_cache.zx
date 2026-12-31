@@ -2,6 +2,7 @@ import { stmtPos } from "@/analysis/runtime_ast"
 import {
     assignment,
     binary,
+    branch,
     expressionStatement,
     field,
     identifier,
@@ -69,8 +70,15 @@ export default function clearLargeCache(mut s: RuntimeState, env: Env): void {
 
     assignment(s.context, cls, next_class)
 
+    const bytes_nz = binary(
+        s.context,
+        O.NotEqual,
+        bytes,
+        sym.zero
+    )
+
     const class_count = stmtPos(s) - class_start
-    const body_start = stmtPos(s)
+    const active_start = stmtPos(s)
 
     variable(s.context, { name: "cls", type_expr: sym.usize_prim, value: sym.zero })
 
@@ -80,6 +88,17 @@ export default function clearLargeCache(mut s: RuntimeState, env: Env): void {
     )
 
     assignment(s.context, bytes, sym.zero)
+
+    const active_count = stmtPos(s) - active_start
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: bytes_nz,
+        yes_start: active_start,
+        yes_count: active_count,
+        no_start: 0,
+        no_count: 0
+    })
 
     const body_count = stmtPos(s) - body_start
 

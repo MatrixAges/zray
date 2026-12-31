@@ -16,7 +16,12 @@ import {
 import { stdPath } from "@runtime_ast/mut"
 
 import caught from "./caught"
-import { minimum_byte_capacity, minimum_capacity } from "./const"
+import {
+    dword_bytes,
+    minimum_byte_capacity,
+    minimum_capacity,
+    minimum_slot_bytes
+} from "./const"
 import { binding, finish, open, result } from "./stmt"
 
 import type { GrowthState, Symbols } from "./model"
@@ -78,6 +83,11 @@ export default function reserveCapacity(
 
     const checked_sum = caught(s, sum, failure)
 
+    const cap_byte = integer(s.context, minimum_byte_capacity)
+    const slot_floor = integer(s.context, minimum_slot_bytes)
+    const four = integer(s.context, dword_bytes)
+    const minimum = integer(s.context, minimum_capacity)
+
     const is_byte = binary(
         s.context,
         B.Equal,
@@ -85,12 +95,30 @@ export default function reserveCapacity(
         syms.one
     )
 
-    const cap_byte = integer(s.context, minimum_byte_capacity)
-    const minimum = integer(s.context, minimum_capacity)
+    const elem_lt_four = binary(
+        s.context,
+        B.Less,
+        spec.elem_size,
+        four
+    )
+
+    const sub_dword = binary(
+        s.context,
+        B.LogicalAnd,
+        elem_nz,
+        elem_lt_four
+    )
+
+    const slot_cap = builtin(s.context, F.DivTrunc, [slot_floor, spec.elem_size])
+
+    const non_byte_min = conditional(
+        s.context,
+        { condition: sub_dword, yes: slot_cap, no: minimum }
+    )
 
     const min_expr = conditional(
         s.context,
-        { condition: is_byte, yes: cap_byte, no: minimum }
+        { condition: is_byte, yes: cap_byte, no: non_byte_min }
     )
 
     const min_name = "min_cap"

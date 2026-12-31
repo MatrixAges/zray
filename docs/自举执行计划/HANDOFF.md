@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-718.md](waves/wave-718.md)：收口 `[x] DX-123` + `KIT-6P`（统一 `entry/{const,inlined}.zx` 语义内联安全性判据并补齐 `thinCalleeSafe` 与 `mut` 零分配调用传播、`origins.zx` 统一复用 `unwrapScopes` 支持多层 `Reference` 穿透与仅反向边重扫、`Arena.resize` 单次 `sizeClass` 去重；37 类基准 `linked_list_churn 0.754ms (-49.6%, 0.81x B)`、`deque_window 0.99x B / 1.03x Z`、`vp_tree_metric 1.04x Z`、`matrix_ikj_mul 1.06x Z`、`ordered_map_btree 1.06x B`、`18/37 <= 1.06x Zig`、`rss_over_1.50x=0`；`smoke_stage1` `12.04s / 273MB / 15.87MB (+0 B) PASS`（`emit 7952ms`），**92/92** `cz1` + **23/23** `bt17` + **35/35** `mut` + **166/166** `ownership` + **7/7** `test-kit-*` 全绿）。
+- [wave-719.md](waves/wave-719.md)：完成 `KIT-6Q` 并收口 `[x] KIT-6`（`recordResult` 支持 `Kind.Tuple` 与零分配 `MutProject` 循环内联、移除 `maximum_inline_helper_calls`、跨 `Scope` 与 `const` 绑定透传 `*const` 借用指针消除 `.*` 大结构体值拷贝、`Arena` `large_cache` 惰性初始化与未触碰 `deinit`/`first == null` `rewindRetainingCapacity` 零写快路径及 `32B` 窄元素容量下界；37 项基准 `segment_tree_lazy 13.554ms (-9.1%, 0.84x B)`、`trie_map_lookup 0.841ms (-13.4%, 1.02x B)`、`fuzzy_map_myers 4.221ms (-5.7%)`、`matrix_ikj_mul 1.00x Z`、`rss_over_1.50x=0`；`smoke_stage1` `12.08s / 274MB / 15.87MB (+0 B) PASS`，**93/93** `cz1` + **24/24x2** `bt17` + **36/36** `mut` + **166/166** `ownership` + **43/43** `bounds` + **7/7** `test-kit-*` 全绿）。
 
 ## Next Queue
 
-1. **`KIT-6Q` 剩余延迟离群项第一性原理攻坚（`plan-719.md`）**：导出生成 `.zig` 深挖 `interval_tree_stab`、`ordered_set_rank`、`trie_radix_prefix` / `trie_map_lookup`、`inverted_index_gallop`、`persistent_vec_trie` / `history_time_travel` 根因，在 `genz`/`compiler` 继续消减跨模块/结构体返回拷贝、间接下标边界检查与临时切片开销。
-2. **余下 `KIT-6` 收口 → `KIT-7` → `GS-1..4` → `DX-93, DX-96..103, DX-105, DX-107..110, DX-112` → `AR-1..3, AR-8` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。
+1. **`KIT-7` `Tape` 随机属性差分对拍、时间旅行不变量与零泄漏验证及四方基准回执闭环（`plan-720.md`，2 轨并发）**：轨 A 落地 `packages/test/tests/kit/property/`（37 类结构随机增删 + `beginBatch`/`commitBatch` + `undo`/`redo`/`jumpTo` 还原与池零泄漏、图最短路/SCC 对拍，`SCRUB+GUARD` + `CountingAllocator` + `FailingAllocator` OOM 全绿）；轨 B 生成 `benchmarks/receipts/kit_4way_baseline.json`、校验全包 `format`/`lint`/`unref == 0` 并同步 `SKILL.md` 索引，勾选 `[x] KIT-7` 与父项 `KIT-1..7`。
+2. **`GS-1..4` 存量 `.zx` 分批瘦身简化 → `DX-93, DX-96..103, DX-105, DX-107..110, DX-112` → `AR-1..3, AR-8, AR-24, AR-28` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

@@ -2756,3 +2756,203 @@ test "DX-123: zero-alloc mut helper calling another zero-alloc mut helper emits 
 
     try expectRun(tmp.dir, "{\"a\":30,\"b\":20,\"c\":10}", [3]u64{ 10, 20, 30 }, null);
 }
+
+fn checkKit6Q(bundle: *const Bundle) !void {
+    var inlined_count: usize = 0;
+    var outlined_count: usize = 0;
+
+    for (bundle.modules) |mod| {
+        const is_inlined = contains(mod.source, "pub inline fn callValue(");
+        const is_outlined = contains(mod.source, "pub fn callValue(");
+
+        if (is_inlined) {
+            inlined_count += 1;
+        } else if (is_outlined) {
+            outlined_count += 1;
+
+            try testing.expect(contains(mod.source, "*zx_abi.val_"));
+        }
+    }
+
+    try testing.expectEqual(@as(usize, 3), inlined_count);
+    try testing.expectEqual(@as(usize, 1), outlined_count);
+    try testing.expect(contains(bundle.entry.source, "while (!s0.done)"));
+    try testing.expect(contains(bundle.entry.source, "while (s1.lo<s1.hi)"));
+}
+
+test "KIT-6Q: zero-alloc MutProject loop kernel, 4-call mut helper, and tuple loop helper inline" {
+    var tmp = try compileProject(&.{
+        .{
+            .path = "model.zx",
+            .source =
+            \\export type Node = { count: u32 }
+            \\
+            \\export type Pool = { nodes: Node[], items: u32[] }
+            ,
+        },
+        .{
+            .path = "step.zx",
+            .source =
+            \\import type { Node } from "./model"
+            \\
+            \\export default function addSlot(mut nodes: Node[], idx: u64, delta: u32): void {
+            \\    mut slot = nodes[idx]
+            \\
+            \\    slot.count += delta
+            \\}
+            ,
+        },
+        .{
+            .path = "quad.zx",
+            .source =
+            \\import addSlot from "./step"
+            \\
+            \\import type { Node } from "./model"
+            \\
+            \\export default function quad(mut nodes: Node[], delta: u32): void {
+            \\    addSlot(mut nodes, 0, delta)
+            \\    addSlot(mut nodes, 1, delta)
+            \\    addSlot(mut nodes, 2, delta)
+            \\    addSlot(mut nodes, 3, delta)
+            \\}
+            ,
+        },
+        .{
+            .path = "sweep.zx",
+            .source =
+            \\import type { Pool } from "./model"
+            \\
+            \\export default function sweep(mut pool: Pool, delta: u32): void {
+            \\    loop({ i: 0 }, {
+            \\        while: s => s.i < pool.nodes.length,
+            \\        next: s => {
+            \\            mut slot = pool.nodes[s.i]
+            \\
+            \\            slot.count += delta
+            \\            s.i += 1
+            \\        }
+            \\    })
+            \\}
+            ,
+        },
+        .{
+            .path = "pair_find.zx",
+            .source =
+            \\export default function pairFind(xs: u32[], start: u64, target: u32): [bool, u64] {
+            \\    const n = xs.length
+            \\
+            \\    if (start >= n) {
+            \\        return [false, n]
+            \\    }
+            \\
+            \\    const gallop = loop({ lo: start, step: 1, done: false }, {
+            \\        while: s => !s.done,
+            \\        next: s => {
+            \\            if (s.lo + s.step >= n || xs[s.lo + s.step] >= target) {
+            \\                s.done = true
+            \\            } else {
+            \\                s.lo += s.step
+            \\                s.step <<= 1
+            \\            }
+            \\        }
+            \\    })
+            \\
+            \\    const hi_lim = gallop.lo + gallop.step + 1
+            \\    const hi = hi_lim < n ? hi_lim : n
+            \\
+            \\    const idx = loop({ lo: gallop.lo, hi }, {
+            \\        while: s => s.lo < s.hi,
+            \\        next: s => {
+            \\            const mid = s.lo + ((s.hi - s.lo) >> 1)
+            \\
+            \\            if (xs[mid] < target) {
+            \\                s.lo = mid + 1
+            \\            } else {
+            \\                s.hi = mid
+            \\            }
+            \\        },
+            \\        return: s => s.lo
+            \\    })
+            \\
+            \\    return [idx < n && xs[idx] == target, idx]
+            \\}
+            ,
+        },
+        .{
+            .path = "alloc_mut.zx",
+            .source =
+            \\import type { Pool } from "./model"
+            \\
+            \\export default function allocMut(mut pool: Pool, value: u32): void {
+            \\    pool.items = pool.items.push(value).value
+            \\}
+            ,
+        },
+        .{
+            .path = "main.zx",
+            .source =
+            \\import allocMut from "./alloc_mut"
+            \\import pairFind from "./pair_find"
+            \\import quad from "./quad"
+            \\import sweep from "./sweep"
+            \\
+            \\import type { Node, Pool } from "./model"
+            \\
+            \\export type Input = { delta: u32, target: u32 }
+            \\
+            \\export type Output = {
+            \\    found: bool,
+            \\    index: u64,
+            \\    first: u32,
+            \\    last: u32,
+            \\    items_len: u64
+            \\}
+            \\
+            \\export default function (in: Input): Output {
+            \\    const empty_nodes: Node[] = Array.withCapacity(4)
+            \\
+            \\    const nodes = empty_nodes
+            \\        .appendAssumeCapacity({ count: 1 })
+            \\        .appendAssumeCapacity({ count: 2 })
+            \\        .appendAssumeCapacity({ count: 3 })
+            \\        .appendAssumeCapacity({ count: 4 })
+            \\
+            \\    const pool: Pool = { nodes, items: [] }
+            \\
+            \\    quad(mut pool.nodes, in.delta)
+            \\    sweep(mut pool, 1)
+            \\    allocMut(mut pool, in.target)
+            \\
+            \\    const xs: u32[] = [10, 20, 30, 40]
+            \\    const [found, index] = pairFind(xs, 0, in.target)
+            \\
+            \\    return {
+            \\        found,
+            \\        index,
+            \\        first: pool.nodes[0].count,
+            \\        last: pool.nodes[3].count,
+            \\        items_len: pool.items.length
+            \\    }
+            \\}
+            ,
+        },
+    }, checkKit6Q);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        found: bool,
+        index: u64,
+        first: u32,
+        last: u32,
+        items_len: u64,
+    };
+
+    try expectRun(tmp.dir, "{\"delta\":5,\"target\":30}", Result{
+        .found = true,
+        .index = 2,
+        .first = 7,
+        .last = 10,
+        .items_len = 1,
+    }, null);
+}

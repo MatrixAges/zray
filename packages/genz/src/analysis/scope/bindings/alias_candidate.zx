@@ -2,6 +2,8 @@ import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import get from "core/integer/index/get"
 
+import { unwrapScopes } from "@/analysis/ir"
+
 import { hasAtomic } from "../../types"
 import aliasTupleSource from "./alias_tuple_source"
 
@@ -46,8 +48,17 @@ export default function (in: Input): Output {
 
     const env = source.matching
     const sym = decodeOptional(source.selection.symbols[pos])
-    const val = source.selection.values[pos]
-    const row: u64 = val
+
+    const row: u64 = unwrapScopes({
+        table: source.expressions,
+        start: source.selection.values[pos],
+        empty_only: true
+    })
+
+    if (row >= source.expressions.kinds.length) {
+        return empty
+    }
+
     const is_ref = source.expressions.kinds[row] == ExpressionKind.Reference
 
     const is_tuple_field =
@@ -176,9 +187,11 @@ export default function (in: Input): Output {
         - or !source.mutable_symbols[sym_idx]
     )
 
+    const borrow_or_tuple = (src_borrowed || is_tuple_field) && immutable_sym
+
     const same_state = match {
         src_thread => true,
-        has_borrow || (is_tuple_field && immutable_sym) => sym_in_state == src_in_state,
+        has_borrow || borrow_or_tuple => sym_in_state == src_in_state,
         _ => !sym_in_state && !src_in_state
     }
 

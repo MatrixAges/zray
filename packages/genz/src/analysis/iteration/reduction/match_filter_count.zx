@@ -105,8 +105,9 @@ export default function matchFilterCount(in: Input): Output {
     }
 
     const slice_ok = elem_ok && isInvariantKey(check, read.slice, field)
+    const bound_ok = check.bound.slice.is_null ? read.proven : read.same_bound
 
-    if (!slice_ok || !read.proven) {
+    if (!slice_ok || !bound_ok) {
         return null
     }
 

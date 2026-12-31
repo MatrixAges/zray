@@ -143,12 +143,46 @@ export default function rewindAllocator(mut s: RuntimeState, env: Env): void {
         chunks_fast
     )
 
-    const yes_start = stmtPos(s)
+    const inline_nz = binary(
+        s.context,
+        O.NotEqual,
+        self_inline_end,
+        sym.zero
+    )
+
+    const clear_inline_start = stmtPos(s)
+
+    assignment(s.context, self_inline_end, sym.zero)
+
+    const clear_inline_count = stmtPos(s) - clear_inline_start
+    const inline_only_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: inline_nz,
+        yes_start: clear_inline_start,
+        yes_count: clear_inline_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const inline_only_count = stmtPos(s) - inline_only_start
+    const chunk_fast_start = stmtPos(s)
 
     assignment(s.context, self_free_heads, sym.free_heads_default)
     assignment(s.context, self_current, self_first)
     assignment(s.context, self_end, sym.zero)
     assignment(s.context, self_inline_end, sym.zero)
+
+    const chunk_fast_count = stmtPos(s) - chunk_fast_start
+    const yes_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: first_null,
+        yes_start: inline_only_start,
+        yes_count: inline_only_count,
+        no_start: chunk_fast_start,
+        no_count: chunk_fast_count
+    })
 
     const yes_count = stmtPos(s) - yes_start
     const no_start = stmtPos(s)

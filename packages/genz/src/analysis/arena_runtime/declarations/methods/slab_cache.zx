@@ -96,7 +96,27 @@ export default function cacheOrFree(
         total
     )
 
+    const bytes_zero = binary(
+        s.context,
+        O.Equal,
+        bytes,
+        sym.zero
+    )
+
+    const init_cache_start = stmtPos(s)
+
+    assignment(s.context, cache, sym.large_cache_default)
+
+    const init_cache_count = stmtPos(s) - init_cache_start
     const store_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: bytes_zero,
+        yes_start: init_cache_start,
+        yes_count: init_cache_count,
+        no_start: 0,
+        no_count: 0
+    })
 
     binding(s.context, { name: spec.class_name, value: class_expr })
     assignment(s.context, prev, sym.null_val)

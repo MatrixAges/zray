@@ -3,6 +3,7 @@ import {
     assignment,
     binary,
     binding,
+    branch,
     branchIf,
     expressionStatement,
     field,
@@ -36,7 +37,7 @@ export default function deinit(mut s: RuntimeState, env: Env): void {
     )
 
     const loop_count = stmtPos(s) - loop_start
-    const deinit_start = stmtPos(s)
+    const slow_start = stmtPos(s)
 
     branchIf(
         s.context,
@@ -96,6 +97,17 @@ export default function deinit(mut s: RuntimeState, env: Env): void {
     assignment(s.context, e.self_cur, sym.null_val)
     assignment(s.context, e.self_end, sym.zero)
     assignment(s.context, e.self_inline_end, sym.zero)
+
+    const slow_count = stmtPos(s) - slow_start
+    const deinit_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: e.touched,
+        yes_start: slow_start,
+        yes_count: slow_count,
+        no_start: 0,
+        no_count: 0
+    })
 
     const body_count = stmtPos(s) - deinit_start
 

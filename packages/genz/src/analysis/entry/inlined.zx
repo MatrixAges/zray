@@ -7,7 +7,6 @@ import body from "../calls/body"
 import { expressionAllocates } from "../uniqueness/order"
 import {
     maximum_body_expressions,
-    maximum_inline_helper_calls,
     maximum_leaf_expressions,
     maximum_loop_leaf_iterations,
     maximum_result_fields,
@@ -135,6 +134,7 @@ export default function (in: Input): Output {
             const is_mut = (
                 - expression == ExpressionKind.MutRef
                 - or expression == ExpressionKind.MutWrite
+                - or expression == ExpressionKind.MutProject
             )
 
             state.has_direct_alloc = state.has_direct_alloc || direct_alloc
@@ -158,7 +158,6 @@ export default function (in: Input): Output {
                 ExpressionKind.Transform => false,
                 ExpressionKind.Task => false,
                 ExpressionKind.Parallel => false,
-                ExpressionKind.MutProject => false,
                 _ => true
             }
 
@@ -173,18 +172,19 @@ export default function (in: Input): Output {
     const scalar_output = output_leaf.supported && !output_leaf.list
     const packed_loop_abi = input_kind == Kind.Tuple || wide
 
-    const helper_calls_ok = (
-        - !scan.has_call_alloc
-        - and scan.call_count <= maximum_inline_helper_calls
+    const helper_calls_ok = !scan.has_call_alloc
+
+    const loop_output_ok = (
+        - scalar_output
+        - or recordResult({ types: in.types, type_id: in.output_type })
     )
 
     const loop_leaf_ok = (
         - scan.iter_count.is_not_zero
-        - and packed_loop_abi
+        - and (packed_loop_abi || scan.has_mut)
         - and helper_calls_ok
         - and !scan.has_direct_alloc
-        - and !scan.has_mut
-        - and scalar_output
+        - and loop_output_ok
     )
 
     const iter_blocked = scan.iter_count.is_not_zero && !loop_leaf_ok

@@ -61,10 +61,14 @@ export default function (in: Input): Output {
         next: state => {
             const pos = state.index
             const sym = decodeOptional(symbols[pos])
-            const val = values[pos]
-            const expr_kind = kinds[val]
-            const is_ref = expr_kind == ExpressionKind.Reference
-            const is_tup = expr_kind == ExpressionKind.TupleField
+            const peeled: u64 = unwrapScopes({
+                table: source.expressions,
+                start: values[pos],
+                empty_only: true
+            })
+            const in_bounds = peeled < kinds.length
+            const is_ref = in_bounds && kinds[peeled] == ExpressionKind.Reference
+            const is_tup = in_bounds && kinds[peeled] == ExpressionKind.TupleField
             const is_candidate_kind = is_ref || is_tup
 
             if (sym.is_not_null && is_candidate_kind) {
@@ -104,7 +108,7 @@ export default function (in: Input): Output {
                     if (want_ok) {
                         const tref: u64 = unwrapScopes({
                             table: source.expressions,
-                            start: source.expressions.lhs[val],
+                            start: source.expressions.lhs[peeled],
                             empty_only: true
                         })
                         const is_tref = (

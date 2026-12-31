@@ -1917,3 +1917,93 @@ test "KIT-6O: zx.Arena chunk bump-tip realloc and remap grow 64B..4096B in-place
         \\}
     );
 }
+
+fn checkCacheLineMinCap(bundle: *const compiler.zig.ModuleBundle) !void {
+    errdefer std.debug.print("--- types ---\n{s}\n", .{bundle.types});
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "@divTrunc(32, elem_size)") != null);
+}
+
+test "KIT-6Q: Arena untouched deinit/rewind, lazy large_cache reuse, and 32B sizeClass-0 u16 min_cap" {
+    const main_src =
+        \\export type Input = void
+        \\
+        \\export type Output = u16[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init_xs: u16[] = []
+        \\
+        \\    return loop({ i: 0, xs: init_xs }, {
+        \\        while: s => s.i < 16,
+        \\        next: s => {
+        \\            s.xs = s.xs.push(s.i.trunc_u16).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.xs
+        \\    })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkCacheLineMinCap, "const std = @import(\"std\");\nconst zxc_abi = @import(\"zxc_abi\");\n" ++ counting_allocator_src ++
+        \\test "KIT-6Q runtime checks" {
+        \\    const debug_rt = (std.c.getenv("ZXC_RT_SCRUB") != null) or (std.c.getenv("ZXC_RT_GUARD") != null);
+        \\
+        \\    var c0: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        const res = try entry.callRawValue(c0.allocator());
+        \\        defer c0.allocator().free(res);
+        \\        try std.testing.expectEqual(@as(usize, 16), res.len);
+        \\        try std.testing.expectEqual(@as(u16, 15), res[15]);
+        \\        try std.testing.expectEqual(@as(usize, 1), c0.alloc_count);
+        \\        try std.testing.expectEqual(@as(usize, 32), c0.total_alloc_bytes);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), c0.live_bytes);
+        \\
+        \\    var c1: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    var a0 = zxc_abi.zx.Arena.init(c1.allocator());
+        \\    a0.rewindRetainingCapacity();
+        \\    a0.deinit();
+        \\    try std.testing.expectEqual(@as(usize, 0), c1.alloc_count);
+        \\    try std.testing.expectEqual(@as(usize, 0), c1.free_count);
+        \\    try std.testing.expectEqual(@as(usize, 0), c1.live_bytes);
+        \\
+        \\    var c2: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var a1 = zxc_abi.zx.Arena.init(c2.allocator());
+        \\        defer a1.deinit();
+        \\        const alloc1 = a1.allocator();
+        \\        for (0..100) |iter| {
+        \\            const buf = try alloc1.alloc(u8, 256);
+        \\            buf[0] = @truncate(iter);
+        \\            buf[255] = 0x5a;
+        \\            std.mem.doNotOptimizeAway(buf);
+        \\            a1.rewindRetainingCapacity();
+        \\        }
+        \\    }
+        \\    if (!debug_rt) {
+        \\        try std.testing.expectEqual(@as(usize, 0), c2.alloc_count);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), c2.live_bytes);
+        \\
+        \\    var c3: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var a2 = zxc_abi.zx.Arena.init(c3.allocator());
+        \\        defer a2.deinit();
+        \\        const alloc2 = a2.allocator();
+        \\        for (0..10) |iter| {
+        \\            const buf = try alloc2.alloc(u8, 32768);
+        \\            buf[0] = @truncate(iter);
+        \\            buf[32767] = 0x3c;
+        \\            std.mem.doNotOptimizeAway(buf);
+        \\            alloc2.free(buf);
+        \\        }
+        \\        if (!debug_rt) {
+        \\            try std.testing.expectEqual(@as(usize, 1), c3.alloc_count);
+        \\        }
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), c3.live_bytes);
+        \\}
+    );
+}

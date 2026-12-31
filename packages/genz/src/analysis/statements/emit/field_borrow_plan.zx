@@ -1,6 +1,7 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 import { kind_object, kind_tuple } from "core/type_table/const"
 
+import { unwrapScopes } from "@/analysis/ir"
 import { integer as decimal } from "@/printer/text"
 
 import type { EmitState } from "@lower_state/emit"
@@ -62,7 +63,14 @@ export default function (in: Input): Output {
     }, {
         while: s => s.ok && s.walking,
         next: s => {
-            const cur_row: u64 = s.cur
+            const peeled = unwrapScopes({
+                table: expressions,
+                start: s.cur,
+                empty_only: true
+            })
+            const cur_row: u64 = peeled
+
+            s.cur = peeled
 
             if (cur_row >= expr_count || s.steps >= expr_count) {
                 s.ok = false
@@ -125,11 +133,15 @@ export default function (in: Input): Output {
         )
     })
 
-    if (!walked.ok || walked.fields.is_empty) {
+    if (!walked.ok) {
         return null
     }
 
-    const root_expr: u64 = walked.cur
+    const root_expr: u64 = unwrapScopes({
+        table: expressions,
+        start: walked.cur,
+        empty_only: true
+    })
 
     if (root_expr >= expr_count) {
         return null
@@ -141,6 +153,20 @@ export default function (in: Input): Output {
 
     const root_sym = expressions.lhs[root_expr]
     const root_idx: u64 = root_sym
+
+    if (walked.fields.is_empty) {
+        const direct_ptr_ok = (
+            - root_sym.is_not_zero
+            - and root_idx < symbols.borrowed_symbols.length
+            - and symbols.borrowed_symbols[root_idx]
+            - and !symbols.unpacked_params.includes(root_sym)
+        )
+
+        if (!direct_ptr_ok) {
+            return null
+        }
+    }
+
     const names = in.emit.lower.names
 
     if (root_idx >= names.length || names[root_idx].is_empty) {

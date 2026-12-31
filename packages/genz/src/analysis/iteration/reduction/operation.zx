@@ -113,8 +113,9 @@ function matchBinary(check: Check, id: u32, field: u32): Match? {
         }
 
         const pop_ok = unsigned && isInvariantKey(check, read.slice, field)
+        const bound_ok = check.bound.slice.is_null ? read.proven : read.same_bound
 
-        if (!pop_ok || !read.proven) {
+        if (!pop_ok || !bound_ok) {
             return null
         }
 
@@ -161,8 +162,9 @@ function matchBinary(check: Check, id: u32, field: u32): Match? {
     }
 
     const acc_ok = accumulator.is_not_zero && expressions.types[id] == accumulator
+    const bound_ok = check.bound.slice.is_null ? read.proven : read.same_bound
 
-    if (!acc_ok || !read.proven) {
+    if (!acc_ok || !bound_ok) {
         return null
     }
 

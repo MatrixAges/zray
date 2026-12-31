@@ -3334,14 +3334,22 @@ test "std:integer.parseDecimalU64 accepts only one to twenty digits within u64 w
 fn findHelperContaining(source: []const u8, needle: []const u8) ![]const u8 {
     var pos: usize = 0;
 
-    while (std.mem.indexOfPos(u8, source, pos, "fn function_")) |start| {
-        pos = start + "fn function_".len;
+    while (std.mem.indexOfPos(u8, source, pos, "fn function_")) |fn_pos| {
+        pos = fn_pos + "fn function_".len;
+        const inline_kw = "inline ";
+
+        const has_inline = fn_pos >= inline_kw.len and
+            std.mem.eql(u8, source[fn_pos - inline_kw.len .. fn_pos], inline_kw);
+
+        const start = if (has_inline) fn_pos - inline_kw.len else fn_pos;
 
         if (start > 0 and source[start - 1] != '\n') continue;
 
         const next_priv = std.mem.indexOfPos(u8, source, pos, "\nfn ") orelse source.len;
+        const next_inl = std.mem.indexOfPos(u8, source, pos, "\ninline fn ") orelse source.len;
         const next_pub = std.mem.indexOfPos(u8, source, pos, "\npub fn ") orelse source.len;
-        const end = @min(next_priv, next_pub);
+        const next_pub_inl = std.mem.indexOfPos(u8, source, pos, "\npub inline fn ") orelse source.len;
+        const end = @min(@min(next_priv, next_inl), @min(next_pub, next_pub_inl));
 
         if (std.mem.indexOf(u8, source[start..end], needle) != null) {
             return source[start..end];
@@ -5271,6 +5279,182 @@ test "DX-123: multi-hop tuple reference and deep private helper chain propagate 
         \\        .ys = &ys,
         \\        .n = xs.len,
         \\    }), 1e-12);
+        \\}
+    );
+}
+
+test "KIT-6Q: borrowed multi-slice struct propagates through inlined helper scope and const alias without dereference copy" {
+    const model_source =
+        \\export type WideTree = {
+        \\    lows: f64[],
+        \\    highs: f64[],
+        \\    max_highs: f64[],
+        \\    lefts: u32[],
+        \\    rights: u32[],
+        \\    values: u64[],
+        \\    root: u32,
+        \\    size: u64
+        \\}
+    ;
+
+    const stab_source =
+        \\import type { WideTree } from "./model"
+        \\
+        \\export default function stab(tree: WideTree, point: f64): u64[] {
+        \\    const alias_tree = tree
+        \\    const indices = stabIndices(tree, point)
+        \\    const out0: u64[] = Array.withCapacity(indices.length)
+        \\
+        \\    return loop({ i: 0, out: out0 }, {
+        \\        while: s => s.i < indices.length,
+        \\        next: s => {
+        \\            const idx: u64 = indices[s.i]
+        \\
+        \\            s.out = s.out.appendAssumeCapacity(alias_tree.values[idx])
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\}
+        \\
+        \\function stabIndices(t: WideTree, p: f64): u32[] {
+        \\    if (t.root == u32.max || t.size.is_zero) {
+        \\        return []
+        \\    }
+        \\
+        \\    const start: u32[] = [t.root]
+        \\    const hits0: u32[] = []
+        \\
+        \\    return loop({ stack: start, hits: hits0 }, {
+        \\        while: s => s.stack.is_not_empty,
+        \\        next: s => {
+        \\            const [rest, popped] = s.stack.pop()
+        \\
+        \\            s.stack = rest
+        \\
+        \\            if (popped.is_not_null) {
+        \\                const idx: u64 = popped
+        \\
+        \\                if (p <= t.max_highs[idx]) {
+        \\                    if (t.lows[idx] <= p && p <= t.highs[idx]) {
+        \\                        s.hits = s.hits.push(popped).value
+        \\                    }
+        \\
+        \\                    const left = t.lefts[idx]
+        \\                    const right = t.rights[idx]
+        \\
+        \\                    if (left != u32.max) {
+        \\                        s.stack = s.stack.push(left).value
+        \\                    }
+        \\
+        \\                    if (right != u32.max) {
+        \\                        s.stack = s.stack.push(right).value
+        \\                    }
+        \\                }
+        \\            }
+        \\        },
+        \\        return: s => s.hits
+        \\    })
+        \\}
+    ;
+
+    const main_source =
+        \\import stab from "./stab"
+        \\
+        \\import type { WideTree } from "./model"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const none = u32.max
+        \\    const vals0: u64[] = Array.withCapacity(3)
+        \\    const values = vals0
+        \\        .appendAssumeCapacity(100 + in)
+        \\        .appendAssumeCapacity(20)
+        \\        .appendAssumeCapacity(3)
+        \\
+        \\    const tree: WideTree = {
+        \\        lows: [4.0, 1.0, 7.0],
+        \\        highs: [6.0, 5.5, 10.0],
+        \\        max_highs: [10.0, 5.5, 10.0],
+        \\        lefts: [1, none, none],
+        \\        rights: [2, none, none],
+        \\        values,
+        \\        root: 0,
+        \\        size: 3
+        \\    }
+        \\
+        \\    const matched = stab(tree, 5.0)
+        \\
+        \\    return loop({ i: 0, total: in }, {
+        \\        while: s => s.i < matched.length,
+        \\        next: s => {
+        \\            s.total += matched[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    ;
+
+    var analysis = try compiler.project.analyze(testing.allocator, &.{
+        .{ .path = "model.zx", .source = model_source },
+        .{ .path = "stab.zx", .source = stab_source },
+        .{ .path = "main.zx", .source = main_source },
+    }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer analysis.deinit();
+
+    if (analysis.value == .diagnostic) {
+        std.debug.print("diagnostic ({s}): {s}\n", .{ @tagName(analysis.value.diagnostic.code), analysis.value.diagnostic.message });
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    const flat = try compiler.zig.emitBundle(testing.allocator, analysis.value.ir);
+
+    defer flat.deinit(testing.allocator);
+
+    var bundle = try compiler.zig.emitModules(testing.allocator, &analysis);
+
+    defer bundle.deinit();
+
+    var found_stab = false;
+
+    for (bundle.modules) |mod| {
+        const is_stab = std.mem.indexOf(u8, mod.source, "max_highs") != null or
+            std.mem.indexOf(u8, mod.source, "lows") != null;
+
+        if (!is_stab) continue;
+
+        found_stab = true;
+
+        errdefer std.debug.print("generated stab module:\n{s}\n", .{mod.source});
+
+        try testing.expect(std.mem.indexOf(u8, mod.source, "&in.@\"0\"") != null);
+        try testing.expect(std.mem.indexOf(u8, mod.source, ".*") == null);
+    }
+
+    try testing.expect(found_stab);
+
+    const imports =
+        \\const std = @import("std");
+        \\const testing = std.testing;
+        \\const gen = @import("gen.zig");
+        \\const abi = @import("zxc_abi");
+        \\const zx = abi.zx;
+        \\
+        \\
+    ;
+
+    try runGeneratedLoop(flat.source, flat.types, imports ++
+        \\test "stab matches intervals through aliased borrowed tree" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try testing.expectEqual(@as(u64, 120), try gen.executeIn(arena.allocator(), 0));
         \\}
     );
 }

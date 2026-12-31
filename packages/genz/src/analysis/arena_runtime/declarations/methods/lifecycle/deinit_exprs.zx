@@ -19,6 +19,7 @@ export type DeinitExprs = {
     next_id: u32,
     chunk_next: u32,
     next_ne_null: u32,
+    touched: u32,
     unwrap_next: u32,
     cast_raw: u32,
     free_call: u32
@@ -39,7 +40,73 @@ export default function deinitExprs(mut ctx: Context, sym: Symbols): DeinitExprs
     const self_cur = field(ctx, sym.self_id, "current")
     const self_end = field(ctx, sym.self_id, "end")
     const self_inline_end = field(ctx, sym.self_id, "inline_end")
+    const self_mapped = field(ctx, sym.self_id, "mapped_head")
+    const self_direct = field(ctx, sym.self_id, "direct_head")
+    const self_cached_bytes = field(ctx, sym.self_id, "large_cached_bytes")
     const self_child = field(ctx, sym.self_id, "child")
+
+    const counters_or1 = binary(
+        ctx,
+        O.BitOr,
+        self_inline_end,
+        sym.slab_gen
+    )
+
+    const counters_or2 = binary(
+        ctx,
+        O.BitOr,
+        counters_or1,
+        self_cached_bytes
+    )
+
+    const counters_nz = binary(
+        ctx,
+        O.NotEqual,
+        counters_or2,
+        sym.zero
+    )
+
+    const first_nz = binary(
+        ctx,
+        O.NotEqual,
+        self_first,
+        sym.null_val
+    )
+
+    const mapped_nz = binary(
+        ctx,
+        O.NotEqual,
+        self_mapped,
+        sym.null_val
+    )
+
+    const direct_nz = binary(
+        ctx,
+        O.NotEqual,
+        self_direct,
+        sym.null_val
+    )
+
+    const touched_a = binary(
+        ctx,
+        O.LogicalOr,
+        counters_nz,
+        first_nz
+    )
+
+    const touched_b = binary(
+        ctx,
+        O.LogicalOr,
+        mapped_nz,
+        direct_nz
+    )
+
+    const touched = binary(
+        ctx,
+        O.LogicalOr,
+        touched_a,
+        touched_b
+    )
 
     const next_id = identifier(ctx, "next")
     const chunk_var = identifier(ctx, "chunk")
@@ -84,6 +151,7 @@ export default function deinitExprs(mut ctx: Context, sym: Symbols): DeinitExprs
         next_id,
         chunk_next,
         next_ne_null,
+        touched,
         unwrap_next,
         cast_raw,
         free_call

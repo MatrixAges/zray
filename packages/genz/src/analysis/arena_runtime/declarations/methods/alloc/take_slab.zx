@@ -167,11 +167,15 @@ export default function takeSlab(mut s: RuntimeState, env: Env, ids: Ids): Outpu
 
     assignment(s.context, evict_cls, next_evict_cls)
 
-    const evict_cls_count = stmtPos(s) - evict_cls_start
-    const start = stmtPos(s)
+    const bytes_nz = binary(
+        s.context,
+        O.NotEqual,
+        bytes,
+        sym.zero
+    )
 
-    binding(s.context, { name: "cache_owner", value: owner })
-    binding(s.context, { name: "lcls", value: class_expr })
+    const evict_cls_count = stmtPos(s) - evict_cls_start
+    const lookup_start = stmtPos(s)
 
     branch(s.context, {
         condition: head,
@@ -192,6 +196,20 @@ export default function takeSlab(mut s: RuntimeState, env: Env, ids: Ids): Outpu
             body_count: evict_cls_count
         }
     )
+
+    const lookup_count = stmtPos(s) - lookup_start
+    const start = stmtPos(s)
+
+    binding(s.context, { name: "cache_owner", value: owner })
+    binding(s.context, { name: "lcls", value: class_expr })
+
+    branch(s.context, {
+        condition: bytes_nz,
+        yes_start: lookup_start,
+        yes_count: lookup_count,
+        no_start: 0,
+        no_count: 0
+    })
 
     assignment(s.context, ids.alloc_total_id, slot_total)
 

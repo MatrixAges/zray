@@ -45,12 +45,46 @@ export default function (in: Input): Output {
         }
     })
 
-    requireAllocation(plan.fields.length <= max_u32 - ref_published.state.log.expr_count)
+    const resolved = match {
+        plan.fields.is_empty => ({ emit: ref_published.state, value: ref_root }),
+        _ => resolveFieldAddress({
+            emit: ref_published.state,
+            ref_root,
+            fields: plan.fields,
+            owned_flags: plan.owned_flags
+        })
+    }
+
+    const rows = emitBinding({
+        kind: StatementsKind.Constant,
+        name: plan.name,
+        synthetic: constant_local,
+        type_expr: null,
+        value: resolved.value
+    })
+
+    const published = publishBinding({ emit: resolved.emit, rows })
+
+    const with_used = markUsed({
+        state: { ...published.emit.lower, used: copy(published.emit.lower.used) },
+        index: plan.root_idx
+    })
+
+    return { emit: { ...published.emit, lower: with_used }, span: published.span }
+}
+
+function resolveFieldAddress(spec: {
+    emit: EmitState,
+    ref_root: u32,
+    fields: u8[][],
+    owned_flags: bool[]
+}): { emit: EmitState, value: u32 } {
+    requireAllocation(spec.fields.length <= max_u32 - spec.emit.log.expr_count)
 
     const path = loop({
-        emit: ref_published.state,
-        value: ref_root,
-        remaining: plan.fields.length
+        emit: spec.emit,
+        value: spec.ref_root,
+        remaining: spec.fields.length
     }, {
         while: s => s.remaining.is_not_zero,
         next: s => {
@@ -59,8 +93,8 @@ export default function (in: Input): Output {
             const step = emitField({
                 emit: s.emit,
                 target: s.value,
-                name: plan.fields[s.remaining],
-                owned_name: plan.owned_flags[s.remaining]
+                name: spec.fields[s.remaining],
+                owned_name: spec.owned_flags[s.remaining]
             })
 
             s.emit = step.emit
@@ -92,20 +126,5 @@ export default function (in: Input): Output {
         }
     })
 
-    const rows = emitBinding({
-        kind: StatementsKind.Constant,
-        name: plan.name,
-        synthetic: constant_local,
-        type_expr: null,
-        value: addr_root
-    })
-
-    const published = publishBinding({ emit: addr_published.state, rows })
-
-    const with_used = markUsed({
-        state: { ...published.emit.lower, used: copy(published.emit.lower.used) },
-        index: plan.root_idx
-    })
-
-    return { emit: { ...published.emit, lower: with_used }, span: published.span }
+    return { emit: addr_published.state, value: addr_root }
 }
