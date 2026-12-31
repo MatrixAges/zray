@@ -2,8 +2,9 @@ import integers from "std:integer"
 import { collectionKind } from "core/expression_table/decode"
 import { CollectionKind, ExpressionKind as Kind } from "core/expression_table/kinds"
 
-import { unwrapMutRef } from "@/analysis/ir"
-import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
+import { irLookup, LookupQuery } from "./lookup"
+import unwrapMutRef from "./unwrap_mut_ref"
+import unwrapScopes from "./unwrap_scopes"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
@@ -48,8 +49,10 @@ export default function irPeel(in: Input): Output {
     }
 
     return match in {
-        PeelQuery.ScopeResult(q) =>
-            { ...base, node: peelScopeResult(q.table, q.raw_id) },
+        PeelQuery.ScopeResult(q) => {
+            ...base,
+            node: unwrapScopes({ table: q.table, start: q.raw_id, limit: 8 })
+        },
         PeelQuery.CaptureRef(q) =>
             { ...base, node: resolveCaptureRef(q.table, q.ctrl, q.raw_id) },
         PeelQuery.FieldChain(q) => {
@@ -79,22 +82,6 @@ export default function irPeel(in: Input): Output {
     }
 }
 
-function peelScopeResult(table: Expressions, raw_id: u32): u32 {
-    return loop({ cur: raw_id, hops: 0 }, {
-        while: s => (
-            - s.hops < 8
-            - and s.cur < table.kinds.length
-            - and table.kinds[s.cur] == Kind.Scope
-            - and table.lhs[s.cur] < table.extra.length
-        ),
-        next: s => {
-            s.cur = table.extra[table.lhs[s.cur]]
-            s.hops += 1
-        },
-        return: s => s.cur
-    })
-}
-
 function resolveCaptureRef(table: Expressions, ctrl: Control?, raw_id: u32): u32 {
     const tk = table.kinds
 
@@ -105,14 +92,18 @@ function resolveCaptureRef(table: Expressions, ctrl: Control?, raw_id: u32): u32
                 s.cur < tk.length => unwrapMutRef({ table, id: s.cur }),
                 _ => s.cur
             }
-            const w1 = peelScopeResult(table, w0)
+            const w1 = unwrapScopes({ table, start: w0, limit: 8 })
             const u = match {
                 w1 < tk.length => unwrapMutRef({ table, id: w1 }),
                 _ => w1
             }
 
             if (u < tk.length && tk[u] == Kind.TupleField) {
-                const base = peelScopeResult(table, table.lhs[u])
+                const base = unwrapScopes({
+                    table,
+                    start: table.lhs[u],
+                    limit: 8
+                })
                 const slot: u64 = table.rhs[u]
                 const is_ref = base < tk.length && tk[base] == Kind.Reference
                 const rhs: u32? = match is_ref {
@@ -126,7 +117,7 @@ function resolveCaptureRef(table: Expressions, ctrl: Control?, raw_id: u32): u32
                 }
 
                 if (rhs.is_not_null) {
-                    const ru = peelScopeResult(table, rhs)
+                    const ru = unwrapScopes({ table, start: rhs, limit: 8 })
                     const is_tup = ru < tk.length && tk[ru] == Kind.Tuple
                     const t_idx: u64 = is_tup ? table.lhs[ru] + slot : 0
                     const ok_slot = is_tup && slot < table.rhs[ru]

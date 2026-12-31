@@ -2159,3 +2159,129 @@ test "DX-86: nested synchronous loops directly mutate and Scale-A forward outer 
     try expectRun(tmp.dir, "1", Result{ .first = 15, .last = 15 }, 2);
     try expectRun(tmp.dir, "32", Result{ .first = 15, .last = 198 }, 2);
 }
+
+fn checkNoReserveExclusive(bundle: *const Bundle) !void {
+    try testing.expect(!contains(bundle.entry.source, "reserveExclusive"));
+
+    for (bundle.modules) |mod| {
+        try testing.expect(!contains(mod.source, "reserveExclusive"));
+    }
+}
+
+test "KIT-6K: 5-level mut call chain, loop return captured slices, field-SROA loop reassignment, and dead sibling callers emit zero reserveExclusive" {
+    var tmp = try compileProject(&.{
+        .{
+            .path = "box/model.zx",
+            .source =
+            \\export type Box = { a: u32[], b: u32[], total: u64 }
+            ,
+        },
+        .{
+            .path = "box/step5.zx",
+            .source =
+            \\import type { Box } from "./model"
+            \\
+            \\export default function step5(mut bx: Box, v: u32): void {
+            \\    bx.a[0] += v
+            \\    bx.b[0] += v * 2
+            \\}
+            ,
+        },
+        .{
+            .path = "box/dead_caller.zx",
+            .source =
+            \\import step5 from "./step5"
+            \\import type { Box } from "./model"
+            \\
+            \\export default function unusedDeadCaller(mut bx: Box): void {
+            \\    step5(bx, 99)
+            \\}
+            ,
+        },
+        .{
+            .path = "box/index.zx",
+            .source =
+            \\export { default as step5 } from "./step5"
+            \\export { default as unusedDeadCaller } from "./dead_caller"
+            \\export type { Box } from "./model"
+            ,
+        },
+        .{
+            .path = "main.zx",
+            .source =
+            \\import { step5 } from "./box"
+            \\import type { Box } from "./box"
+            \\
+            \\export type Input = { n: u64, delta: u32 }
+            \\
+            \\export type Output = Box
+            \\
+            \\export default function (in: Input): Output {
+            \\    const bx = makeBox(in.n)
+            \\
+            \\    growBox(mut bx)
+            \\    step1(mut bx, in.delta)
+            \\
+            \\    return bx
+            \\}
+            \\
+            \\function makeBox(n: u64): Box {
+            \\    const a0: u32[] = Array.filled(n, 0)
+            \\    const b: u32[] = Array.filled(n, 2)
+            \\
+            \\    return loop({ i: 0, a: a0 }, {
+            \\        while: s => s.i < n,
+            \\        next: s => {
+            \\            s.a[s.i] = s.i.trunc_u32
+            \\            s.i += 1
+            \\        },
+            \\        return: s => ({ a: s.a, b, total: n })
+            \\    })
+            \\}
+            \\
+            \\function growBox(mut bx: Box): void {
+            \\    const next_a: u32[] = Array.filled(bx.a.length * 2, 0)
+            \\
+            \\    bx.a = loop({ i: 0, buf: next_a }, {
+            \\        while: s => s.i < bx.a.length,
+            \\        next: s => {
+            \\            s.buf[s.i] = bx.a[s.i]
+            \\            s.i += 1
+            \\        },
+            \\        return: s => s.buf
+            \\    })
+            \\}
+            \\
+            \\function step1(mut bx: Box, v: u32): void {
+            \\    step2(bx, v)
+            \\}
+            \\
+            \\function step2(mut bx: Box, v: u32): void {
+            \\    step3(bx, v)
+            \\}
+            \\
+            \\function step3(mut bx: Box, v: u32): void {
+            \\    step4(bx, v)
+            \\}
+            \\
+            \\function step4(mut bx: Box, v: u32): void {
+            \\    step5(bx, v)
+            \\}
+            ,
+        },
+    }, checkNoReserveExclusive);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        a: []const u32,
+        b: []const u32,
+        total: u64,
+    };
+
+    try expectRun(tmp.dir, "{\"n\":4,\"delta\":5}", Result{
+        .a = &.{ 5, 1, 2, 3, 0, 0, 0, 0 },
+        .b = &.{ 12, 2, 2, 2 },
+        .total = 4,
+    }, null);
+}

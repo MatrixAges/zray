@@ -5,11 +5,11 @@ import {
     UnaryOperator
 } from "core/expression_table/kinds"
 
+import { irPeel, PeelQuery } from "@/analysis/ir"
+
 import hoistableCow from "./hoistable_cow"
 import cowCall from "./hoistable_cow_call"
 import { CowQuery } from "./hoistable_cow_call"
-import irPeel from "./ir_peel"
-import { PeelQuery } from "./ir_peel"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
@@ -38,15 +38,8 @@ export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
     const [owner, d] = c.site
     const { expr, path, same_sym: ssym, same_path: spath } = c
 
-    const t: Expressions? = match {
-        owner.is_not_null => fns.expressions[owner],
-        _ => entry.value
-    }
-
-    const ctrl: Control? = match {
-        owner.is_not_null => fns.control[owner],
-        _ => entry.part
-    }
+    const t: Expressions? = owner.is_not_null ? fns.expressions[owner] : entry.value
+    const ctrl: Control? = owner.is_not_null ? fns.control[owner] : entry.part
 
     const bad: Frame[]? = null
 
@@ -61,7 +54,8 @@ export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
         return bad
     }
 
-    const u = irPeel(PeelQuery.ScopeResult({ table: t, raw_id: expr })).node
+    const u0 = irPeel(PeelQuery.ScopeResult({ table: t, raw_id: expr })).node
+    const u = irPeel(PeelQuery.CaptureRef({ table: t, ctrl, raw_id: u0 })).node
 
     if (u >= n) {
         return bad

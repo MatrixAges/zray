@@ -5,10 +5,10 @@ import {
     UnaryOperator
 } from "core/expression_table/kinds"
 
+import { irPeel, PeelQuery } from "@/analysis/ir"
+
 import cowCall from "./hoistable_cow_call"
 import { CowQuery } from "./hoistable_cow_call"
-import irPeel from "./ir_peel"
-import { PeelQuery } from "./ir_peel"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
@@ -115,7 +115,6 @@ function checkDirect(ctx: PeelCtx, rhs: u32, target: [u32, u32[]]): DirectRes {
 
 function isDirectLeaf(ctx: PeelCtx, cur: u32, target: [u32, u32[]]): bool {
     const [sym, path] = target
-
     const [table, ctrl] = ctx.body
 
     const k = table.kinds[cur]
@@ -141,11 +140,8 @@ function isDirectLeaf(ctx: PeelCtx, cur: u32, target: [u32, u32[]]): bool {
         target: tgt
     }
 
-    const hit_mp = match k {
-        Kind.ListUpdate => irPeel(PeelQuery.MatchPrefix(mp)).opt_u32.is_not_null,
-        Kind.ListOperation => irPeel(PeelQuery.MatchPrefix(mp)).opt_u32.is_not_null,
-        _ => false
-    }
+    const is_l = k == Kind.ListUpdate || k == Kind.ListOperation
+    const hit_mp = is_l && irPeel(PeelQuery.MatchPrefix(mp)).opt_u32.is_not_null
 
     return match k {
         Kind.Unary => unaryOperator(r) == UnaryOperator.ArrayWithCapacity,
@@ -227,7 +223,6 @@ function checkIterBody(ctx: PeelCtx, body_spec: [u32, u32], iter_path: u32[]): b
 
 function stepBodyNode(ctx: PeelCtx, item: BodyItem, spec: [u32, u32[]]): BodyItem[]? {
     const [ip, iter_path] = spec
-
     const [table, ctrl] = ctx.body
 
     const e = peelId(ctx, item.expr)
@@ -247,17 +242,16 @@ function stepBodyNode(ctx: PeelCtx, item: BodyItem, spec: [u32, u32[]]): BodyIte
             return bad
         }
 
-        const br0: BodyItem = {
-            expr: table.extra[lf],
-            rem: copy(rp)
-        }
-
-        const br1: BodyItem = {
-            expr: table.extra[lf + 1],
-            rem: rp
-        }
-
-        return [br0, br1]
+        return [
+            {
+                expr: table.extra[lf],
+                rem: copy(rp)
+            },
+            {
+                expr: table.extra[lf + 1],
+                rem: rp
+            }
+        ]
     }
 
     if (rp.is_not_empty) {
@@ -273,6 +267,13 @@ function stepBodyNode(ctx: PeelCtx, item: BodyItem, spec: [u32, u32[]]): BodyIte
 
         if (irPeel(PeelQuery.MatchPrefix(mp)).opt_u32.is_not_null) {
             return ok_done
+        }
+
+        if (k == Kind.Field && rp.length < 3) {
+            return [{
+                expr: table.lhs[e],
+                rem: [table.rhs[e]].concat(rp).value
+            }]
         }
 
         if (k != Kind.Object) {
@@ -310,6 +311,13 @@ function stepBodyNode(ctx: PeelCtx, item: BodyItem, spec: [u32, u32[]]): BodyIte
 
     if (irPeel(PeelQuery.MatchPrefix(mp_full)).opt_u32.is_not_null) {
         return ok_done
+    }
+
+    if (k == Kind.Field) {
+        return [{
+            expr: table.lhs[e],
+            rem: [table.rhs[e]]
+        }]
     }
 
     const r = table.rhs[e]

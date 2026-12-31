@@ -9,6 +9,8 @@ import {
     systemOpKind as decodeSystemOpKind
 } from "core/expression_table/decode"
 
+import { unwrapScopes } from "@/analysis/ir"
+
 import type { Expressions } from "core/expression_table"
 import type { Request } from "./model"
 
@@ -19,15 +21,16 @@ export type Input = {
     sym_id: u32
 }
 
-export type Output = { ok: bool, reach: bool[] }
+export type Output = { ok: bool, order: u32[] }
 
 export default function (in: Input): Output {
     const expressions = in.source.expressions
     const n = expressions.kinds.length
     const reach: bool[] = Array.filled(n, false)
+    const empty_order: u32[] = []
 
     if (in.source.result >= n) {
-        return { ok: false, reach }
+        return { ok: false, order: empty_order }
     }
 
     const values = in.source.selection.values
@@ -55,12 +58,17 @@ export default function (in: Input): Output {
     })
 
     if (!seeded.ok) {
-        return { ok: false, reach }
+        return { ok: false, order: empty_order }
     }
 
     const syms = { src: in.src, sym_id: in.sym_id }
 
-    return loop({ work: seeded.work, reach, ok: true }, {
+    return loop({
+        work: seeded.work,
+        reach,
+        order: empty_order,
+        ok: true
+    }, {
         while: s => s.ok && s.work.is_not_empty,
         next: s => {
             const top = s.work[s.work.length - 1]
@@ -71,6 +79,7 @@ export default function (in: Input): Output {
                 s.ok = false
             } else if (!s.reach[top]) {
                 s.reach[top] = true
+                s.order = s.order.push(top).value
 
                 if (!rowSafe(expressions, top, syms)) {
                     s.ok = false
@@ -96,7 +105,7 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: s => ({ ok: s.ok, reach: s.reach })
+        return: s => ({ ok: s.ok, order: s.order })
     })
 }
 
@@ -232,17 +241,20 @@ function mutPlaceSafe(
             if (peelable) {
                 s.cur = expressions.lhs[s.cur]
                 s.depth += 1
-            } else if (ck == ExpressionKind.Scope && expressions.rhs[s.cur].is_zero) {
-                const so: u64 = expressions.lhs[s.cur]
+            } else {
+                const next_cur = unwrapScopes({
+                    table: expressions,
+                    start: s.cur,
+                    limit: 1,
+                    empty_only: true
+                })
 
-                if (so < extra_len) {
-                    s.cur = extra[so]
+                if (next_cur != s.cur) {
+                    s.cur = next_cur
                     s.depth += 1
                 } else {
                     s.active = false
                 }
-            } else {
-                s.active = false
             }
         },
         return: s => s.cur

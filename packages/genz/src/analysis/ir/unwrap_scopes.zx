@@ -2,7 +2,12 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = { table: Expressions, start: u32, limit?: u64 }
+export type Input = {
+    table: Expressions,
+    start: u32,
+    limit?: u64,
+    empty_only?: bool
+}
 
 export type Output = u32
 
@@ -10,12 +15,17 @@ export default function (in: Input): Output {
     const { table } = in
 
     const max_depth = in.limit ?? 16
+    const empty_only = in.empty_only.or_false
+    const expr_count = table.kinds.length
+    const extra_len = table.extra.length
 
     return loop({ cur: in.start, depth: 0 }, {
         while: s => (
             - s.depth < max_depth
-            - and s.cur < table.kinds.length
+            - and s.cur < expr_count
             - and table.kinds[s.cur] == ExpressionKind.Scope
+            - and (!empty_only || table.rhs[s.cur].is_zero)
+            - and table.lhs[s.cur] < extra_len
         ),
         next: s => {
             s.cur = table.extra[table.lhs[s.cur]]

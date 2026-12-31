@@ -1,6 +1,8 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import callerLive from "./caller_live"
+
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
 
@@ -25,7 +27,9 @@ export default function (in: Input): Output {
 
     const fn_count = functions.expressions.length
 
-    if (fn_count.is_zero || internal_functions.is_null) {
+    const invalid_count = fn_count.is_zero || fn_count > 2048
+
+    if (invalid_count || internal_functions.is_null) {
         return null
     }
 
@@ -51,7 +55,9 @@ export default function (in: Input): Output {
         }
     }
 
-    if (totalExpressions(functions, entry_expressions) > 65536) {
+    const live = callerLive({ functions, entry_expressions, internal })
+
+    if (!withinExpressionBudget(functions, entry_expressions, live)) {
         return null
     }
 
@@ -96,7 +102,13 @@ export default function (in: Input): Output {
     }, {
         while: s => s.fn_pos < fn_count,
         next: s => {
-            if (s.fn_pos < externals_len && functions.externals[s.fn_pos].is_null) {
+            const is_live_body = (
+                - live[s.fn_pos]
+                - and s.fn_pos < externals_len
+                - and functions.externals[s.fn_pos].is_null
+            )
+
+            if (is_live_body) {
                 const epoch: u32 = integers.narrow(s.fn_pos + 1)
                 const caller_u32: u32 = integers.narrow(s.fn_pos)
                 const exprs = functions.expressions[s.fn_pos]
@@ -218,7 +230,18 @@ function buildSingleTarget(req: {
         return null
     }
 
-    if (totalExpressions(functions, entry_expressions) > 65536) {
+    const live = callerLive({ functions, entry_expressions, internal })
+
+    if (!live[target_u64]) {
+        return {
+            single_target: target,
+            entry_calls: [],
+            offsets: [],
+            callers: []
+        }
+    }
+
+    if (!withinExpressionBudget(functions, entry_expressions, live)) {
         return null
     }
 
@@ -239,7 +262,13 @@ function buildSingleTarget(req: {
         next: s => {
             const is_other = s.fn_pos != target_u64 && s.fn_pos < externals_len
 
-            if (is_other && functions.externals[s.fn_pos].is_null) {
+            const is_live_other = (
+                - live[s.fn_pos]
+                - and is_other
+                - and functions.externals[s.fn_pos].is_null
+            )
+
+            if (is_live_other) {
                 if (hasCallTo(functions.expressions[s.fn_pos], target)) {
                     s.out = s.out.push(integers.narrow(s.fn_pos)).value
                 }
@@ -276,15 +305,25 @@ function hasCallTo(exprs: Expressions, target: u32): bool {
     })
 }
 
-function totalExpressions(functions: Functions, entry: Expressions?): u64 {
+function withinExpressionBudget(
+    functions: Functions,
+    entry: Expressions?,
+    live: bool[]
+): bool {
+    const max_exprs: u64 = 262144
     const base = entry.is_not_null ? entry.kinds.length : 0
 
-    return loop({ pos: 0, total: base }, {
-        while: s => s.pos < functions.expressions.length && s.total <= 65536,
+    const total = loop({ pos: 0, total: base }, {
+        while: s => s.pos < functions.expressions.length && s.total <= max_exprs,
         next: s => {
-            s.total += functions.expressions[s.pos].kinds.length
+            if (s.pos < live.length && live[s.pos]) {
+                s.total += functions.expressions[s.pos].kinds.length
+            }
+
             s.pos += 1
         },
         return: s => s.total
     })
+
+    return total <= max_exprs
 }

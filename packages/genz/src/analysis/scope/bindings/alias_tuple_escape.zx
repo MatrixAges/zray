@@ -11,13 +11,13 @@ export type Input = {
     source: Request,
     pos: u64,
     sym_id: u32,
-    reach: bool[]
+    order: u32[]
 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { source, pos, sym_id, reach } = in
+    const { source, pos, sym_id, order } = in
 
     const expressions = source.expressions
     const types = source.types
@@ -26,7 +26,7 @@ export default function (in: Input): Output {
     const fix = computeSymView({
         expressions,
         types,
-        reach,
+        order,
         sym_id
     })
 
@@ -63,19 +63,16 @@ export default function (in: Input): Output {
         return false
     }
 
-    return loop({ p: 0, ok: true }, {
-        while: s => s.ok && s.p < n,
+    return loop({ idx: 0, ok: true }, {
+        while: s => s.ok && s.idx < order.length,
         next: s => {
-            if (reach[s.p]) {
-                s.ok = consumerSafe({
-                    expressions,
-                    types,
-                    sym_view,
-                    row: s.p
-                })
-            }
-
-            s.p += 1
+            s.ok = consumerSafe({
+                expressions,
+                types,
+                sym_view,
+                row: order[s.idx]
+            })
+            s.idx += 1
         },
         return: s => s.ok
     })
@@ -84,31 +81,33 @@ export default function (in: Input): Output {
 function computeSymView(req: {
     expressions: Expressions,
     types: Table,
-    reach: bool[],
+    order: u32[],
     sym_id: u32
 }): { converged: bool, sym_view: bool[] } {
-    const { expressions, types, reach, sym_id } = req
+    const { expressions, types, order, sym_id } = req
 
     const n = expressions.kinds.length
 
     return loop({ pass: 0, sym_view: Array.filled(n, false), converged: false }, {
         while: st => !st.converged && st.pass < 6,
         next: st => {
-            const step = loop({ r: 0, sym_view: st.sym_view, changed: false }, {
-                while: it => it.r < n,
+            const step = loop({ idx: 0, sym_view: st.sym_view, changed: false }, {
+                while: it => it.idx < order.length,
                 next: it => {
-                    if (reach[it.r] && !it.sym_view[it.r]) {
-                        const rk = expressions.kinds[it.r]
+                    const row: u64 = order[it.idx]
+
+                    if (!it.sym_view[row]) {
+                        const rk = expressions.kinds[row]
 
                         const non_scalar = match {
-                            it.r < expressions.types.length =>
-                                !isScalarRow(types, expressions.types[it.r]),
+                            row < expressions.types.length =>
+                                !isScalarRow(types, expressions.types[row]),
                             _ => true
                         }
 
                         const is_target_ref = (
                             - rk == ExpressionKind.Reference
-                            - and expressions.lhs[it.r] == sym_id
+                            - and expressions.lhs[row] == sym_id
                             - and non_scalar
                         )
 
@@ -117,7 +116,7 @@ function computeSymView(req: {
                             - or rk == ExpressionKind.TupleField
                         )
 
-                        const base: u64 = expressions.lhs[it.r]
+                        const base: u64 = expressions.lhs[row]
 
                         const is_view_proj = (
                             - is_proj
@@ -127,12 +126,12 @@ function computeSymView(req: {
                         )
 
                         if (is_target_ref || is_view_proj) {
-                            it.sym_view[it.r] = true
+                            it.sym_view[row] = true
                             it.changed = true
                         }
                     }
 
-                    it.r += 1
+                    it.idx += 1
                 },
                 return: it => it
             })

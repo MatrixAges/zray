@@ -1,14 +1,12 @@
 import integers from "std:integer"
 import { ExpressionKind as Kind } from "core/expression_table/kinds"
 
-import { unwrapMutRef } from "@/analysis/ir"
+import { irPeel, PeelQuery, unwrapMutRef } from "@/analysis/ir"
 import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
 
 import cowCall from "./hoistable_cow_call"
 import { CowQuery } from "./hoistable_cow_call"
 import cowRhs from "./hoistable_cow_rhs"
-import irPeel from "./ir_peel"
-import { PeelQuery } from "./ir_peel"
 import mutMemo from "./mut_memo"
 import { MemoQuery } from "./mut_memo"
 
@@ -67,16 +65,17 @@ export default function hoistableCow(mut memo: BodyMemo, req: Input): Output {
     }
 
     const zero: u32 = 0
-    const none: u32? = null
-    const init_q: CowTarget[] = [{ fn_id: none, sym, path: copy(path) }]
+    const init_q: CowTarget[] = [{ fn_id: null, sym, path: copy(path) }]
     const init_d: u32[] = [0]
     const init_m: u8[] = [1]
+    const init_v: CowTarget[] = []
     const init_il: u32 = 16
 
     const res = loop({
         queue: init_q,
         depths: init_d,
         modes: init_m,
+        visited: init_v,
         iter_left: init_il,
         ok: true,
         writes: 0,
@@ -96,16 +95,23 @@ export default function hoistableCow(mut memo: BodyMemo, req: Input): Output {
 
             if (missing_top || mode.is_null) {
                 s.ok = false
+            } else if (mode != 1 && hasVisited(s.visited, top)) {
+                s.ok = true
+            } else if (mode != 1 && s.visited.length >= 48) {
+                s.ok = false
             } else {
-                const fn_id = top.fn_id
+                const { fn_id, sym: ts, path: tp } = top
                 const is_root = mode == 1
-                const is_iter = mode == 2
+
+                if (!is_root) {
+                    s.visited = s.visited.push({ fn_id, sym: ts, path: copy(tp) }).value
+                }
+
                 const is_fn = fn_id.is_not_null && req.functions.is_not_null
                 const table = is_fn ? req.functions.expressions[fn_id] : req.table
-                const ctrl: Control? =
-                    match { is_fn => req.functions.control[fn_id], _ => req.control }
-                const cur_owner: u32? = match { is_fn => fn_id, _ => req.owner }
-                const ic = is_iter || req.ignore_capture.or_false
+                const ctrl: Control? = is_fn ? req.functions.control[fn_id] : req.control
+                const cur_owner: u32? = is_fn ? fn_id : req.owner
+                const ic = mode == 2 || req.ignore_capture.or_false
                 const env: BodyEnv = [[table, ctrl], [req.functions, ic, cur_owner]]
                 const cur_w: WorkState = {
                     queue: s.queue,
@@ -115,7 +121,7 @@ export default function hoistableCow(mut memo: BodyMemo, req: Input): Output {
                 }
                 const [ok, meta, next_w] = scanBody(
                     mut s.memo,
-                    [env, [top.sym, top.path, depth]],
+                    [env, [ts, tp, depth]],
                     cur_w
                 )
 
@@ -158,16 +164,14 @@ function scanBody(
     work: WorkState
 ): [bool, [u64, u32], WorkState] {
     const [env, target] = req
-    const [body, cfg] = env
-    const [table, ctrl] = body
-    const [functions, ignore_capture, cur_owner] = cfg
+    const [table, ctrl] = env.value
+    const [functions, ignore_capture, cur_owner] = env.part
     const [sym, path, depth] = target
 
     const kinds = table.kinds
     const n = kinds.length
     const zero: u32 = 0
     const zmeta: [u64, u32] = [0, zero]
-    const mode_callee: u8 = 0
 
     if (!ignore_capture && kinds.includes(Kind.Capture)) {
         return [false, zmeta, work]
@@ -226,8 +230,8 @@ function scanBody(
                             const exact_w: u64 = ml
                             const rhs = table.rhs[s.row]
                             const ms_q = MemoQuery.GetMutSyms({ owner: cur_owner, table })
-                            const pre_ms = mutMemo(mut s.memo, ms_q).mut_syms
-                            const pctx = { body, skipped, pre_mut_syms: pre_ms }
+                            const pre_mut_syms = mutMemo(mut s.memo, ms_q).mut_syms
+                            const pctx = { body: env.value, skipped, pre_mut_syms }
                             const excl = cowRhs({ ctx: pctx, rhs, target: [sym, path] })
                             const bad_w = exact_w != path.length || !excl.ok
 
@@ -280,7 +284,7 @@ function scanBody(
                             } else {
                                 s.queue = s.queue.push(hit.callee).value
                                 s.depths = s.depths.push(hit.next_depth).value
-                                s.modes = s.modes.push(mode_callee).value
+                                s.modes = s.modes.push(0).value
                             }
                         }
                     }
@@ -338,4 +342,12 @@ function peelToIndex(table: Expressions, id: u32): u32? {
     })
 
     return table.kinds[res] == Kind.Index ? res : null
+}
+
+function hasVisited(visited: CowTarget[], item: CowTarget): bool {
+    return visited.some(v => {
+        const eq = cowCall(CowQuery.SamePath({ a: v.path, b: item.path })).same
+
+        return v.fn_id == item.fn_id && v.sym == item.sym && eq
+    })
 }

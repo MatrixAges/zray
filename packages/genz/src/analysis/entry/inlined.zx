@@ -12,7 +12,8 @@ import {
     maximum_body_expressions,
     maximum_result_fields,
     maximum_scalar_expressions,
-    maximum_scalar_input_fields
+    maximum_scalar_input_fields,
+    maximum_mut_leaf_expressions
 } from "./const"
 import leafType from "./leaf_type"
 import recordResult from "./record_result"
@@ -159,9 +160,11 @@ export default function (in: Input): Output {
         }
     })
 
+    const large_mut_leaf = in.expressions.kinds.length > maximum_mut_leaf_expressions
+
     const mut_blocked = (
         - scan.has_mut
-        - and (scan.has_call || in.expressions.kinds.length > 64)
+        - and (scan.has_call || large_mut_leaf)
     )
 
     const scan_rejected = (

@@ -6,7 +6,7 @@ import { hasAtomic } from "../../types"
 import aliasTupleSource from "./alias_tuple_source"
 
 import type { Active } from "../reuse/model"
-import type { Output as TupleInfo } from "./alias_tuple_source"
+import type { Output as TupleInfo, TupleScopeIndex } from "./alias_tuple_source"
 import type { Request } from "./model"
 
 export type Candidate = {
@@ -25,6 +25,7 @@ export type Input = {
     aliases?: Active,
     names: u8[][],
     borrowed_symbols: bool[],
+    tuple_index: TupleScopeIndex,
     pos: u64
 }
 
@@ -97,6 +98,7 @@ export default function (in: Input): Output {
     const tuple_info = match {
         is_tuple_field => aliasTupleSource({
             source,
+            scope_index: in.tuple_index,
             row,
             pos,
             sym_id

@@ -2,10 +2,7 @@ import integers from "std:integer"
 import { ExpressionKind as Kind } from "core/expression_table/kinds"
 import { mut_max_params, mut_multi_param_bit } from "core/function_table/const"
 
-import { unwrapMutRef } from "@/analysis/ir"
-
-import irPeel from "./ir_peel"
-import { PeelQuery } from "./ir_peel"
+import { irPeel, PeelQuery, unwrapMutRef } from "@/analysis/ir"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
@@ -167,7 +164,7 @@ function collectMutatedSyms(table: Expressions, skipped: bool[]): u32[] {
 function resolveCall(q: ResolveReq, base: Output): Output {
     const { table, functions, call_rows, ref_row, depth } = q
 
-    if (depth + 1 >= 4 || functions.is_null) {
+    if (depth + 1 >= 12 || functions.is_null) {
         return base
     }
 
@@ -288,7 +285,8 @@ function peelValue(q: PeelReq, base: Output): u32 {
     return loop({ cur: q.raw_id, hops: 0, peeled_tuple: false }, {
         while: s => s.hops < 8 && s.cur < tk.length,
         next: s => {
-            const u = irPeel(PeelQuery.ScopeResult({ table, raw_id: s.cur })).node
+            const u0 = irPeel(PeelQuery.ScopeResult({ table, raw_id: s.cur })).node
+            const u = irPeel(PeelQuery.CaptureRef({ table, ctrl, raw_id: u0 })).node
 
             if (u != s.cur) {
                 s.cur = u
