@@ -21,6 +21,7 @@ import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import emitCowBodies from "./cow_prelude"
 
+import type { HoistedCowGuard } from "@/analysis/lower_state"
 import type { State as AstContext } from "@/ast/context"
 import type { EmitState } from "@lower_state/emit"
 import type { CowBranch } from "./cow_prelude"
@@ -31,7 +32,9 @@ export type Output = { emit: EmitState, span: u64 }
 
 export default function (in: Input): Output {
     const bufs = in.lower.placement.used_tpl_bufs
-    const guards = in.lower.placement.hoisted_cows
+    const mc = in.lower.placement.mut_cache
+    const empty_guards: HoistedCowGuard[] = []
+    const guards = mc.is_not_empty ? mc[0].cows : empty_guards
     const origins = in.lower.symbols.mut_val_origins
     const has_origins = origins.some(o => o.is_not_empty)
 

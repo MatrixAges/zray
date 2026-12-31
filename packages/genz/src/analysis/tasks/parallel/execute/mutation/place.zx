@@ -10,11 +10,22 @@ import { materializeType } from "@state_analysis/elements"
 
 import exclusiveMutParam from "./exclusive_mut_param"
 import hoistableCow from "./hoistable_cow"
+import cowCall from "./hoistable_cow_call"
+import { CowQuery } from "./hoistable_cow_call"
 import indexAddress from "./index_address"
 
+import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type {
+    HoistedCowGuard,
+    MutDecision,
+    MutPlacement,
+    ProgramExtra
+} from "@/analysis/lower_state"
 import type { Node } from "@/ast/context"
 import type { EmitState } from "@lower_state/emit"
+import type { BodyMemo } from "./mut_memo"
 
 export type Input = {
     emit: EmitState,
@@ -69,11 +80,8 @@ export default function (in: Input): Output {
         - and lower.symbols.mut_val_origins[sym].is_not_empty
     )
 
-    const is_param = match {
-        lower.symbols.unpacked_params.is_not_empty =>
-            lower.symbols.unpacked_params.includes(sym),
-        _ => sym.is_zero
-    }
+    const up = lower.symbols.unpacked_params
+    const is_param = up.is_not_empty ? up.includes(sym) : sym.is_zero
 
     const name = lower.names[sym]
     const first = identifier({ state: initialize(emitOrigin(emit)), name })
@@ -88,13 +96,18 @@ export default function (in: Input): Output {
         context: first.state
     })
 
+    const mc_init = lower.placement.mut_cache
+    const empty_memo: BodyMemo = { bodies: [], outcomes: [] }
+    const init_memo: BodyMemo = mc_init.is_not_empty ? mc_init[0].memo : empty_memo
+
     const target = loop({
         emit: base,
         value: first.id,
         indirect,
         has_index: false,
         offset: in.offset,
-        i: root.path.length
+        i: root.path.length,
+        memo: init_memo
     }, {
         while: s => s.i.is_positive,
         next: s => {
@@ -103,7 +116,6 @@ export default function (in: Input): Output {
             const parent = table.lhs[step]
             const types = s.emit.cache.types
             const type_id = table.types[parent]
-            const start = types.first[type_id]
 
             if (table.kinds[step] == ExpressionKind.Index) {
                 s.has_index = true
@@ -161,17 +173,33 @@ export default function (in: Input): Output {
                     _ => empty_path
                 }
 
+                const mc0 = item.state.lower.placement.mut_cache
+                const empty_decs: MutDecision[] = []
+                const empty_cows: HoistedCowGuard[] = []
+                const prev_decs = mc0.is_not_empty ? mc0[0].decisions : empty_decs
+                const prev_dec: MutDecision? = match {
+                    list && simple_mut => prev_decs.find(d => {
+                        const eq = cowCall(
+                            CowQuery.SamePath({ a: d.field_path, b: field_path })
+                        )
+
+                        return d.sym == sym && eq.same
+                    }),
+                    _ => null
+                }
+
                 const excl_param = match {
-                    list && simple_mut => exclusiveMutParam({
+                    !list || !simple_mut => false,
+                    prev_dec.is_not_null => prev_dec.excl,
+                    _ => exclusiveMutParam(mut s.memo, {
                         env: item.state.lower.env,
                         table,
                         sym,
                         field_path
-                    }),
-                    _ => false
+                    })
                 }
 
-                const existing_cows = item.state.lower.placement.hoisted_cows
+                const existing_cows = mc0.is_not_empty ? mc0[0].cows : empty_cows
 
                 const candidate_field: u8[] = match {
                     list && simple_mut && is_single_field => memberName({
@@ -191,23 +219,40 @@ export default function (in: Input): Output {
                     _ => false
                 }
 
+                const ext: ProgramExtra[] = item.state.lower.env.extra
+                const no_ctrl: Control? = null
+                const no_fns: Functions? = null
+                const no_owner: u32? = null
+                const has_ext = ext.is_not_empty
+                const ex_ctrl = has_ext ? ext[0].active_control : no_ctrl
+                const ex_fns = has_ext ? ext[0].functions : no_fns
+                const ex_owner = has_ext ? ext[0].active_function : no_owner
+
                 const hoist_cow = match {
                     !list || !simple_mut => false,
+                    prev_dec.is_not_null => prev_dec.hoist,
                     excl_param => false,
                     has_val_origin && is_direct => true,
                     already_hoisted => true,
-                    _ => hoistableCow({
+                    _ => hoistableCow(mut s.memo, {
                         table,
                         sym,
                         field_path,
-                        control: item.state.lower.env.active_control,
-                        functions: item.state.lower.env.functions,
-                        allow_single_write:
-                            item.state.lower.env.active_function.is_not_null
+                        control: ex_ctrl,
+                        functions: ex_fns,
+                        owner: ex_owner,
+                        allow_single_write: ex_owner.is_not_null
                     })
                 }
 
-                const next_lower = match {
+                const should_cache = (
+                    - list
+                    - and simple_mut
+                    - and prev_dec.is_null
+                    - and prev_decs.length < 64
+                )
+
+                const cow_lower = match {
                     hoist_cow && !already_hoisted => recordHoistedCow({
                         state: item.state.lower,
                         guard: {
@@ -218,6 +263,27 @@ export default function (in: Input): Output {
                         }
                     }),
                     _ => item.state.lower
+                }
+
+                const mc1 = cow_lower.placement.mut_cache
+                const cows1 = mc1.is_not_empty ? mc1[0].cows : empty_cows
+                const decs1 = mc1.is_not_empty ? mc1[0].decisions : empty_decs
+                const new_dec: MutDecision = {
+                    sym,
+                    field_path: copy(field_path),
+                    excl: excl_param,
+                    hoist: hoist_cow
+                }
+                const next_decs = match should_cache {
+                    true => copy(decs1).push(new_dec).value,
+                    _ => decs1
+                }
+                const next_mc: MutPlacement[] =
+                    [{ cows: cows1, decisions: next_decs, memo: s.memo }]
+                const save_mc = should_cache || mc1.is_not_empty
+                const next_lower = match save_mc {
+                    true => { ...cow_lower, placement.mut_cache: next_mc },
+                    _ => cow_lower
                 }
 
                 const elem_emit: EmitState = { ...item.state, lower: next_lower }
@@ -235,11 +301,8 @@ export default function (in: Input): Output {
                 })
 
                 s.emit = publishContext({ emit: elem_emit, context: elem.state })
-                const needs_alloc = list && !excl_param
-                s.emit.lower.flags.uses_allocator = (
-                    - s.emit.lower.flags.uses_allocator
-                    - or needs_alloc
-                )
+                const alloc = s.emit.lower.flags.uses_allocator || (list && !excl_param)
+                s.emit.lower.flags.uses_allocator = alloc
                 s.value = elem.id
                 s.indirect = true
                 s.offset += 1
@@ -248,22 +311,15 @@ export default function (in: Input): Output {
 
                 const in_state = s.emit.lower.flags.state_active
 
-                const is_selected = (
-                    - type_id < selected.length
-                    - and selected[type_id]
-                )
-
-                const has_unboxed = (
-                    - type_id < in.unboxed.length
-                    - and in.unboxed[type_id]
-                )
+                const is_selected = type_id < selected.length && selected[type_id]
+                const has_unboxed = type_id < in.unboxed.length && in.unboxed[type_id]
 
                 const is_unboxed = in_state && is_selected && has_unboxed
 
                 if (!is_unboxed) {
                     const member = memberName({
                         names: types.field_names,
-                        first: start,
+                        first: types.first[type_id],
                         position: table.rhs[step],
                         tuple: table.kinds[step] == ExpressionKind.TupleField
                     })

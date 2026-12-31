@@ -123,28 +123,21 @@ fn runFacts(comptime Result: type, allocator: std.mem.Allocator, program: *const
 
     if (Result == Summary) return toSummary(retained);
 
-    return .{
-        .value = toSummary(retained),
-        .entry_flags = columns.view(Analysis.Entry.Flags, retained.entry_flags),
-        .io = retained.io,
-        .process = retained.process,
-        .tasks = retained.tasks,
-        .callee_allocates = retained.callee_allocates,
-        .callee_drop_safe = retained.callee_drop_safe,
-        .opaque_types = retained.opaque_types,
-        .internal_functions = retained.internal_functions,
-        .errors = retained.errors,
-        .return_allocations = retained.return_allocations,
-        .layout_types = columns.slice(@FieldType(Analysis, "layout_types"), retained.layout_types),
-        .identity_free = retained.identity_free,
-        .fresh_outputs = retained.fresh_outputs,
-        .constructed_outputs = retained.constructed_outputs,
-        .heap_first = retained.heap_first,
-        .heap_flags = retained.heap_flags,
-        .grows = retained.grows,
-        .uniqueness = undefined,
-        .basis = undefined,
-    };
+    var out: Analysis = undefined;
+
+    inline for (@typeInfo(Analysis).@"struct".field_names) |name| {
+        if (comptime std.mem.eql(u8, name, "value")) {
+            out.value = toSummary(retained);
+        } else if (comptime std.mem.eql(u8, name, "entry_flags")) {
+            out.entry_flags = columns.view(Analysis.Entry.Flags, retained.entry_flags);
+        } else if (comptime std.mem.eql(u8, name, "layout_types")) {
+            out.layout_types = columns.slice(@FieldType(Analysis, "layout_types"), retained.layout_types);
+        } else if (comptime !std.mem.eql(u8, name, "uniqueness") and !std.mem.eql(u8, name, "basis")) {
+            @field(out, name) = @field(retained, name);
+        }
+    }
+
+    return out;
 }
 
 const Part = struct {
@@ -221,6 +214,9 @@ fn collectParts(allocator: std.mem.Allocator, input: Input) Error!Analysis {
         .callee_allocates = (try parts[5].out).Allocates,
         .internal_functions = errs.internal_functions,
         .return_allocations = errs.return_allocations,
+        .caller_entry_calls = errs.caller_entry_calls,
+        .caller_offsets = errs.caller_offsets,
+        .caller_ids = errs.caller_ids,
     }, .{});
 
     const kept = try columns.own(allocator, core, .{});

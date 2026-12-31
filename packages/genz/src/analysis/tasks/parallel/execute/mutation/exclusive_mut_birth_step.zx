@@ -19,6 +19,7 @@ import { CowQuery } from "./hoistable_cow_call"
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
+import type { BodyMemo } from "./mut_memo"
 
 export type Frame = {
     site: [u32?, u32],
@@ -34,10 +35,10 @@ export type Input = { graph: Graph, frame: Frame }
 
 export type Output = Frame[]?
 
-export default function (in: Input): Output {
-    const [fns, entry] = in.graph
+export default function stepFrame(mut memo: BodyMemo, req: Input): Output {
+    const [fns, entry] = req.graph
 
-    const c = in.frame
+    const c = req.frame
 
     const [owner, d] = c.site
     const { expr, path, same_sym: ssym, same_path: spath } = c
@@ -84,6 +85,7 @@ export default function (in: Input): Output {
         table: t,
         control: ctrl,
         functions: fns,
+        owner,
         allow_zero_writes: true,
         ignore_capture: true
     }
@@ -97,12 +99,13 @@ export default function (in: Input): Output {
     }
 
     if (k == ExpressionKind.Reference) {
-        if (!hoistableCow({ ...hc_ctx, sym: lhs, field_path: path })) {
+        if (!hoistableCow(mut memo, { ...hc_ctx, sym: lhs, field_path: path })) {
             return bad
         }
 
-        const q = CowQuery.LookupBinding({ table: t, ctrl, sym: lhs })
-        const rhs = cowCall(q).found_expr
+        const rhs = cowCall(
+            CowQuery.LookupBinding({ table: t, ctrl, sym: lhs })
+        ).found_expr
 
         if (rhs.is_not_null) {
             return [mkFrame(ns, rhs, keep_info)]
@@ -123,15 +126,15 @@ export default function (in: Input): Output {
         const ii = t.extra[ib]
         const ip = t.extra[ib + 2]
         const bd = t.extra[ib + 5]
-        const keep = hoistableCow({ ...hc_ctx, sym: ip, field_path: path })
 
-        return match keep {
-            true => [
-                mkFrame(step_site, ii, [path, none, ep]),
-                mkFrame(step_site, bd, [path, ip, path])
-            ],
-            _ => bad
+        if (!hoistableCow(mut memo, { ...hc_ctx, sym: ip, field_path: path })) {
+            return bad
         }
+
+        return [
+            mkFrame(step_site, ii, [path, none, ep]),
+            mkFrame(step_site, bd, [path, ip, path])
+        ]
     }
 
     if (k == ExpressionKind.Call) {
@@ -154,9 +157,7 @@ export default function (in: Input): Output {
                 if (rv.is_null) {
                     r.ok = false
                 } else {
-                    const f = mkFrame([co, d + 1], rv, [path, none, ep])
-
-                    r.out = r.out.push(f).value
+                    r.out = r.out.push(mkFrame([co, d + 1], rv, [path, none, ep])).value
                 }
 
                 r.j += 1

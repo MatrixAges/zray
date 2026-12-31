@@ -113,10 +113,6 @@ pub fn nativeFunctionWith(allocator: std.mem.Allocator, backing: std.mem.Allocat
     return render.renderPureOpRenderedWith(allocator, backing, op, input, compact);
 }
 
-fn lowerTypeOnly(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: ?Names, facts: Analysis, members: []const PublicMember) render.Error!render.Rendered {
-    return lowerTypeOnlyWith(allocator, backing, program, names, facts, members, true);
-}
-
 fn lowerTypeOnlyWith(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: ?Names, facts: Analysis, members: []const PublicMember, compact: bool) render.Error!render.Rendered {
     const op = zx.facade.Operation(facade_gen, "LowerTypeOnlyEntry", "lower_type_only_entry");
     const Input = zx.facade.DerefOne(op.Input);
@@ -235,7 +231,7 @@ fn lowerDriver(comptime op: type, comptime kind: DriverKind, allocator: std.mem.
         .shard_functions = if (names) |n| n.shard_functions else false,
         .type_names = if (names) |n| n.types else null, .function_modules = if (names) |n| n.functions else null, .c_exports = if (program.c_exports.len != 0) zx.facade.ref(@FieldType(Program, "c_exports"), &c_exports_val) else null, .public_exports = if (members.len != 0) zx.facade.ref(@FieldType(Program, "public_exports"), &pub_exports) else null,
         .state_plan = zx.facade.ref(@FieldType(Program, "state_plan"), &state_plan_val), .layout_types = zx.columns.slice(@FieldType(Program, "layout_types"), facts.layout_types), .slot_counts = facts.basis.slots.counts,
-        .growth_functions = facts.grows, .io_functions = facts.io, .process_functions = facts.process, .task_functions = facts.tasks, .value_functions = facts.value.values, .pure_functions = facts.value.pure, .identity_free_functions = facts.identity_free, .local_functions = facts.value.local, .callee_allocates = facts.callee_allocates, .callee_drop_safe = facts.callee_drop_safe, .opaque_types = facts.opaque_types, .internal_functions = facts.internal_functions, .fresh_outputs = facts.fresh_outputs, .constructed_outputs = facts.constructed_outputs, .heap_first = facts.heap_first, .heap_flags = facts.heap_flags,
+        .growth_functions = facts.grows, .io_functions = facts.io, .process_functions = facts.process, .task_functions = facts.tasks, .value_functions = facts.value.values, .pure_functions = facts.value.pure, .identity_free_functions = facts.identity_free, .local_functions = facts.value.local, .callee_allocates = facts.callee_allocates, .callee_drop_safe = facts.callee_drop_safe, .opaque_types = facts.opaque_types, .internal_functions = facts.internal_functions, .caller_entry_calls = facts.caller_entry_calls, .caller_offsets = facts.caller_offsets, .caller_ids = facts.caller_ids, .fresh_outputs = facts.fresh_outputs, .constructed_outputs = facts.constructed_outputs, .heap_first = facts.heap_first, .heap_flags = facts.heap_flags,
         .function_errors = if (facts.errors.len == program.functions.count()) facts.errors else null, .entry_plan = zx.facade.ref(@FieldType(Program, "entry_plan"), &entry_plan_val), .function_plans = fn_plans,
         .target_symbol = if (kind == .function) zx.facade.ref(@FieldType(Program, "target_symbol"), &target_sym) else null, .target_plan = if (kind == .function) zx.facade.ref(@FieldType(Program, "target_plan"), &target_plan) else null,
     };

@@ -142,9 +142,8 @@ export default function (in: Input): Output {
     }
 
     const scope_walk = walkScopes({ expressions, root: spec.body })
-    const safety = isBodySafe({ expressions, root: spec.body })
 
-    if (scope_walk.is_null || !safety.safe) {
+    if (scope_walk.is_null) {
         return null
     }
 
@@ -157,6 +156,12 @@ export default function (in: Input): Output {
     })
 
     if (expressions.kinds[body_res.id] != ExpressionKind.Object) {
+        return null
+    }
+
+    const safety = isBodySafe({ expressions, root: spec.body })
+
+    if (!safety.safe) {
         return null
     }
 

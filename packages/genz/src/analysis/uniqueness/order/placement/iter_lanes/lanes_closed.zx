@@ -74,11 +74,19 @@ export default function (in: Input): Output {
 
     const fcount: u64 = types.second[exprs.types[iter]]
     const empty: u32[] = []
+    const init_seen: u32[] = Array.filled(exprs.kinds.length, 0)
 
-    return loop({ f: 0, ok: true }, {
+    return loop({ f: 0, seen: init_seen, ok: true }, {
         while: fl => fl.ok && fl.f < fcount,
         next: fl => {
-            const init_bfs: Bfs = { q: empty, v: empty, ok: true }
+            const epoch: u32 = integers.narrow(fl.f + 1)
+            const init_bfs: Bfs = {
+                q: empty,
+                seen: fl.seen,
+                epoch,
+                count: 0,
+                ok: true
+            }
             const seeded = loop({ k: 0, bfs: init_bfs }, {
                 while: s => s.bfs.ok && s.k < 2,
                 next: s => {
@@ -104,7 +112,7 @@ export default function (in: Input): Output {
                 return: s => s.bfs
             })
 
-            fl.ok = loop({ cur: 0, bfs: seeded }, {
+            const finished = loop({ cur: 0, bfs: seeded }, {
                 while: b => b.bfs.ok && b.cur < b.bfs.q.length,
                 next: b => {
                     const node = b.bfs.q[b.cur]
@@ -173,8 +181,11 @@ export default function (in: Input): Output {
                         return: w => w.bfs
                     })
                 },
-                return: b => b.bfs.ok
+                return: b => ({ seen: b.bfs.seen, ok: b.bfs.ok })
             })
+
+            fl.seen = finished.seen
+            fl.ok = finished.ok
             fl.f += 1
         },
         return: fl => fl.ok
@@ -208,13 +219,37 @@ function pushList(
 }
 
 function pushId(bfs: Bfs, id: u32): Bfs {
-    if (bfs.v.includes(id)) {
+    const idx: u64 = id
+
+    if (idx >= bfs.seen.length) {
+        return {
+            q: bfs.q,
+            seen: bfs.seen,
+            epoch: bfs.epoch,
+            count: bfs.count,
+            ok: false
+        }
+    }
+
+    if (bfs.seen[idx] == bfs.epoch) {
         return bfs
     }
 
-    if (bfs.v.length >= 128) {
-        return { q: bfs.q, v: bfs.v, ok: false }
+    if (bfs.count >= 128) {
+        return {
+            q: bfs.q,
+            seen: bfs.seen,
+            epoch: bfs.epoch,
+            count: bfs.count,
+            ok: false
+        }
     }
 
-    return { q: bfs.q.push(id).value, v: bfs.v.push(id).value, ok: true }
+    return {
+        q: bfs.q.push(id).value,
+        seen: bfs.seen.with(idx, bfs.epoch),
+        epoch: bfs.epoch,
+        count: bfs.count + 1,
+        ok: true
+    }
 }

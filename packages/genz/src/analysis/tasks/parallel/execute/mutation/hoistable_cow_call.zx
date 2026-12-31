@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { ExpressionKind } from "core/expression_table/kinds"
+import { ExpressionKind as Kind } from "core/expression_table/kinds"
 import { mut_max_params, mut_multi_param_bit } from "core/function_table/const"
 
 import { unwrapMutRef, unwrapScopes } from "@/analysis/ir"
@@ -26,11 +26,14 @@ export type PeelReq = {
     table: Expressions,
     ctrl?: Control,
     skipped: bool[],
-    raw_id: u32
+    raw_id: u32,
+    pre_mut_syms?: u32[]
 }
 
 export enum CowQuery {
     BuildSummary({ table: Expressions }),
+    CollectMutSyms({ table: Expressions, skipped: bool[] }),
+    SamePath({ a: u32[], b: u32[] }),
     ResolveCall(ResolveReq),
     PeelValue(PeelReq),
     LookupBinding({ table: Expressions, ctrl?: Control, sym: u32 })
@@ -43,6 +46,8 @@ export type Output = {
     next_depth: u32,
     value: u32,
     summary?: BodySummary,
+    mut_syms: u32[],
+    same: bool,
     found_expr?: u32,
     is_tuple_zero: bool
 }
@@ -53,20 +58,23 @@ export default function (in: Input): Output {
         next_depth: 0,
         value: 0,
         summary: null,
+        mut_syms: [],
+        same: false,
         found_expr: null,
         is_tuple_zero: false
     }
 
-    const [found_expr, is_tuple_zero] = match in {
-        CowQuery.LookupBinding(q) => lookupBinding(q.table, q.ctrl, q.sym),
-        _ => [null, false]
-    }
-
     return match in {
         CowQuery.BuildSummary(q) => { ...base, summary: buildSummary(q.table) },
+        CowQuery.CollectMutSyms(q) =>
+            { ...base, mut_syms: collectMutatedSyms(q.table, q.skipped) },
+        CowQuery.SamePath(q) => {
+            ...base,
+            same: q.a.length == q.b.length && q.a.every((x, i) => x == q.b[i])
+        },
         CowQuery.ResolveCall(q) => resolveCall(q, base),
-        CowQuery.PeelValue(q) => { ...base, value: peelValue(q) },
-        CowQuery.LookupBinding(_) => { ...base, found_expr, is_tuple_zero }
+        CowQuery.PeelValue(q) => { ...base, value: peelValue(q, base) },
+        CowQuery.LookupBinding(q) => lookupBinding(q, base)
     }
 }
 
@@ -74,7 +82,7 @@ function buildSummary(table: Expressions): BodySummary {
     const kinds = table.kinds
     const n = kinds.length
 
-    if (!kinds.includes(ExpressionKind.MutRef)) {
+    if (!kinds.includes(Kind.MutRef)) {
         return { skipped: [], call_rows: [] }
     }
 
@@ -83,18 +91,14 @@ function buildSummary(table: Expressions): BodySummary {
         next: s => {
             const k = kinds[s.r]
 
-            if (k == ExpressionKind.Call) {
+            if (k == Kind.Call) {
                 s.call_rows = s.call_rows.push(integers.narrow(s.r)).value
             } else {
                 const lhs = table.lhs[s.r]
-                const hit = match k {
-                    ExpressionKind.Index => true,
-                    ExpressionKind.MutWrite => true,
-                    ExpressionKind.Field => true,
-                    ExpressionKind.TupleField => true,
-                    _ => false
-                }
-                const hit_ref = lhs < n && kinds[lhs] == ExpressionKind.MutRef
+                const hit_rw = k == Kind.Index || k == Kind.MutWrite
+                const hit_f = k == Kind.Field || k == Kind.TupleField
+                const hit = hit_rw || hit_f
+                const hit_ref = lhs < n && kinds[lhs] == Kind.MutRef
 
                 if (hit && hit_ref) {
                     s.skipped[lhs] = true
@@ -117,11 +121,11 @@ function collectMutatedSyms(table: Expressions, skipped: bool[]): u32[] {
         next: s => {
             const k = kinds[s.r]
             const lhs = table.lhs[s.r]
-            const raw_ref = k == ExpressionKind.MutRef && s.r < skipped.length
+            const raw_ref = k == Kind.MutRef && s.r < skipped.length
             const unskipped = raw_ref && !skipped[s.r]
             const dst: u32? = match {
-                k == ExpressionKind.MutWrite => unwrapMutRef({ table, id: lhs }),
-                k == ExpressionKind.MutProject => table.extra[lhs],
+                k == Kind.MutWrite => unwrapMutRef({ table, id: lhs }),
+                k == Kind.MutProject => table.extra[lhs],
                 unskipped => lhs,
                 _ => null
             }
@@ -130,13 +134,10 @@ function collectMutatedSyms(table: Expressions, skipped: bool[]): u32[] {
                 const root = loop({ cur: dst, done: false }, {
                     while: p => !p.done && p.cur < n,
                     next: p => {
-                        const step = match kinds[p.cur] {
-                            ExpressionKind.Field => true,
-                            ExpressionKind.TupleField => true,
-                            ExpressionKind.Index => true,
-                            ExpressionKind.MutRef => true,
-                            _ => false
-                        }
+                        const sk = kinds[p.cur]
+                        const s_f = sk == Kind.Field || sk == Kind.TupleField
+                        const s_im = sk == Kind.Index || sk == Kind.MutRef
+                        const step = s_f || s_im
 
                         p.cur = step ? table.lhs[p.cur] : p.cur
                         p.done = !step
@@ -144,7 +145,7 @@ function collectMutatedSyms(table: Expressions, skipped: bool[]): u32[] {
                     return: p => p.cur
                 })
 
-                if (root < n && kinds[root] == ExpressionKind.Reference) {
+                if (root < n && kinds[root] == Kind.Reference) {
                     const rs = table.lhs[root]
 
                     if (!s.syms.includes(rs)) {
@@ -178,21 +179,19 @@ function resolveCall(q: ResolveReq, base: Output): Output {
             const callee = table.extra[first]
             const arg = table.extra[first + 1]
 
+            const is_tup = arg < tk.length && tk[arg] == Kind.Tuple
+
             if (arg == ref_row) {
                 s.hits += 1
                 s.hit = [callee, 0, true]
                 s.pos = [i + 1, 0]
-            } else if (arg < tk.length && tk[arg] == ExpressionKind.Tuple) {
-                if (j < table.rhs[arg]) {
-                    if (table.extra[table.lhs[arg] + j] == ref_row) {
-                        s.hits += 1
-                        s.hit = [callee, integers.narrow(j), false]
-                    }
-
-                    s.pos = [i, j + 1]
-                } else {
-                    s.pos = [i + 1, 0]
+            } else if (is_tup && j < table.rhs[arg]) {
+                if (table.extra[table.lhs[arg] + j] == ref_row) {
+                    s.hits += 1
+                    s.hit = [callee, integers.narrow(j), false]
                 }
+
+                s.pos = [i, j + 1]
             } else {
                 s.pos = [i + 1, 0]
             }
@@ -215,14 +214,13 @@ function resolveCall(q: ResolveReq, base: Output): Output {
         return base
     }
 
-    const mask = functions.mut_masks[callee]
+    const mask = f.mut_masks[callee]
     const none: u32? = null
-    const zero_u32: u32 = 0
     const single_ok = direct && idx.is_zero && mask.is_odd
     const multi_ok = !direct && idx < mut_max_params && (mask >> idx).is_odd
 
     const callee_sym: u32? = match {
-        mask < mut_multi_param_bit && single_ok => zero_u32,
+        mask < mut_multi_param_bit && single_ok => 0,
         mask < mut_multi_param_bit => none,
         multi_ok => findParamSym(f.expressions[callee], f.control[callee], idx),
         _ => none
@@ -245,11 +243,11 @@ function findParamSym(table: Expressions, ctrl: Control, param_idx: u32): u32? {
         next: s => {
             const v = ctrl.constant_values[s.i]
 
-            if (v < table.kinds.length && table.kinds[v] == ExpressionKind.TupleField) {
+            if (v < table.kinds.length && table.kinds[v] == Kind.TupleField) {
                 const base = table.lhs[v]
                 const tk = table.kinds
                 const is_p = table.rhs[v] == param_idx && base < tk.length
-                const is_r = is_p && tk[base] == ExpressionKind.Reference
+                const is_r = is_p && tk[base] == Kind.Reference
 
                 if (is_r && table.lhs[base].is_zero) {
                     s.count += 1
@@ -263,7 +261,12 @@ function findParamSym(table: Expressions, ctrl: Control, param_idx: u32): u32? {
     })
 }
 
-function lookupBinding(table: Expressions, ctrl: Control?, sym: u32): [u32?, bool] {
+function lookupBinding(
+    q: { table: Expressions, ctrl?: Control, sym: u32 },
+    base: Output
+): Output {
+    const { table, ctrl, sym } = q
+
     const none: u32? = null
 
     const scope_rhs = irLookup(LookupQuery.ScopeBindingRhs({
@@ -274,30 +277,29 @@ function lookupBinding(table: Expressions, ctrl: Control?, sym: u32): [u32?, boo
     })).expr
 
     if (scope_rhs.is_not_null) {
-        return [scope_rhs, false]
+        return { ...base, found_expr: scope_rhs, is_tuple_zero: false }
     }
 
     if (ctrl.is_null) {
-        return [none, false]
+        return base
     }
 
-    const c = ctrl
     const zero_pair: [u64, u64] = [0, 0]
 
     const hit = loop({ at: zero_pair, hits: 0, expr: none }, {
-        while: s => s.hits < 2 && s.at.value < c.destructure_values.length,
+        while: s => s.hits < 2 && s.at.value < ctrl.destructure_values.length,
         next: s => {
             const [stmt, pos] = s.at
-            const df: u64 = c.destructure_first[stmt]
-            const dc: u64 = c.destructure_count[stmt]
+            const df: u64 = ctrl.destructure_first[stmt]
+            const dc: u64 = ctrl.destructure_count[stmt]
 
-            if (pos >= dc || df + dc > c.destructure_symbols.length) {
+            if (pos >= dc || df + dc > ctrl.destructure_symbols.length) {
                 s.at = [stmt + 1, 0]
             } else {
-                const ds = c.destructure_symbols[df + pos]
+                const ds = ctrl.destructure_symbols[df + pos]
 
                 if (ds.is_not_null && ds == sym) {
-                    const dv: u32? = c.destructure_values[stmt]
+                    const dv: u32? = ctrl.destructure_values[stmt]
 
                     s.hits += 1
                     s.expr = pos.is_zero ? dv : none
@@ -309,15 +311,14 @@ function lookupBinding(table: Expressions, ctrl: Control?, sym: u32): [u32?, boo
         return: s => s.hits == 1 ? s.expr : none
     })
 
-    return [hit, hit.is_not_null]
+    return { ...base, found_expr: hit, is_tuple_zero: hit.is_not_null }
 }
 
-function peelValue(q: PeelReq): u32 {
+function peelValue(q: PeelReq, base: Output): u32 {
     const { table, ctrl, skipped } = q
 
-    const mutated_syms = collectMutatedSyms(table, skipped)
+    const mutated_syms = q.pre_mut_syms ?? collectMutatedSyms(table, skipped)
     const tk = table.kinds
-    const no_hit: [u32?, bool] = [null, false]
 
     return loop({ cur: q.raw_id, hops: 0, peeled_tuple: false }, {
         while: s => s.hops < 8 && s.cur < tk.length,
@@ -327,25 +328,25 @@ function peelValue(q: PeelReq): u32 {
             if (u != s.cur) {
                 s.cur = u
                 s.hops += 1
-            } else if (tk[u] == ExpressionKind.Reference) {
+            } else if (tk[u] == Kind.Reference) {
                 const ref_sym = table.lhs[u]
-                const [next_expr, is_tz] = match {
-                    mutated_syms.includes(ref_sym) => no_hit,
-                    _ => lookupBinding(table, ctrl, ref_sym)
+                const found = match {
+                    mutated_syms.includes(ref_sym) => base,
+                    _ => lookupBinding({ table, ctrl, sym: ref_sym }, base)
                 }
 
-                if (next_expr.is_null) {
+                if (found.found_expr.is_null) {
                     s.hops = 8
-                } else if (is_tz) {
-                    s.cur = s.peeled_tuple ? s.cur : next_expr
+                } else if (found.is_tuple_zero) {
+                    s.cur = s.peeled_tuple ? s.cur : found.found_expr
                     s.hops = s.peeled_tuple ? 8 : 0
                     s.peeled_tuple = true
                 } else {
-                    s.cur = next_expr
+                    s.cur = found.found_expr
                     s.hops += 1
                 }
             } else {
-                const is_tf = !s.peeled_tuple && tk[u] == ExpressionKind.TupleField
+                const is_tf = !s.peeled_tuple && tk[u] == Kind.TupleField
                 const is_t0 = is_tf && table.rhs[u].is_zero
 
                 s.peeled_tuple = is_t0 ? true : s.peeled_tuple

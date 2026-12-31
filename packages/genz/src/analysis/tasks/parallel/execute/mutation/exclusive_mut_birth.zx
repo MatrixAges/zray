@@ -1,11 +1,14 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import stepFrame from "./exclusive_mut_birth_step"
+import cowCall from "./hoistable_cow_call"
+import { CowQuery } from "./hoistable_cow_call"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
 import type { Frame, Graph } from "./exclusive_mut_birth_step"
+import type { BodyMemo } from "./mut_memo"
 
 export type Input = {
     functions: Functions,
@@ -19,14 +22,14 @@ export type Input = {
 
 export type Output = bool
 
-export default function (in: Input): Output {
-    const { functions: fns, owner, bound, iter_sym, field_path } = in
+export default function exclusiveMutBirth(mut memo: BodyMemo, req: Input): Output {
+    const { functions: fns, owner, bound, iter_sym, field_path } = req
 
     if (field_path.length > 3) {
         return false
     }
 
-    const entry: [Expressions?, Control?] = [in.entry_expressions, in.entry_control]
+    const entry: [Expressions?, Control?] = [req.entry_expressions, req.entry_control]
     const graph: Graph = [fns, entry]
     const none: u32? = null
     const empty_path: u32[] = []
@@ -48,11 +51,12 @@ export default function (in: Input): Output {
 
     const empty_seen: Frame[] = []
 
-    return loop({
+    const res = loop({
         items: init_frames,
         seen: empty_seen,
         ok: true,
-        steps: 0
+        steps: 0,
+        memo
     }, {
         while: s => s.ok && s.items.is_not_empty,
         next: s => {
@@ -64,18 +68,27 @@ export default function (in: Input): Output {
                 s.ok = false
             } else {
                 const cur = top
-                const seen_hit = s.seen.some(v => (
-                    - v.site.first == cur.site.first
-                    - and v.expr == cur.expr
-                    - and v.same_sym == cur.same_sym
-                    - and samePath(v.path, cur.path)
-                    - and samePath(v.same_path, cur.same_path)
-                ))
+                const seen_hit = s.seen.some(v => {
+                    const same_p = cowCall(
+                        CowQuery.SamePath({ a: v.path, b: cur.path })
+                    ).same
+                    const same_sp = cowCall(
+                        CowQuery.SamePath({ a: v.same_path, b: cur.same_path })
+                    ).same
+
+                    return (
+                        - v.site.first == cur.site.first
+                        - and v.expr == cur.expr
+                        - and v.same_sym == cur.same_sym
+                        - and same_p
+                        - and same_sp
+                    )
+                })
 
                 if (!seen_hit) {
                     const next = match {
                         s.steps >= 256 => null,
-                        _ => stepFrame({ graph, frame: cur })
+                        _ => stepFrame(mut s.memo, { graph, frame: cur })
                     }
 
                     s.seen = s.seen.push({
@@ -95,12 +108,12 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: s => s.ok
+        return: s => s
     })
-}
 
-function samePath(a: u32[], b: u32[]): bool {
-    return a.length == b.length && a.every((x, i) => x == b[i])
+    memo = res.memo
+
+    return res.ok
 }
 
 function findIterPair(graph: Graph, cfn: u32?, target: [u32, u32[]]): Frame[] {

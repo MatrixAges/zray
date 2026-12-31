@@ -1,13 +1,23 @@
 import bytes from "std:bytes"
 
-import type { HoistedCowGuard, LowerState } from "../model"
+import type {
+    BodyMemo,
+    HoistedCowGuard,
+    LowerState,
+    MutDecision,
+    MutPlacement
+} from "../model"
 
 export type Input = { state: LowerState, guard: HoistedCowGuard }
 
 export type Output = LowerState
 
 export default function (in: Input): Output {
-    const existing = in.state.placement.hoisted_cows
+    const cache = in.state.placement.mut_cache
+    const empty_cows: HoistedCowGuard[] = []
+    const empty_decs: MutDecision[] = []
+    const empty_memo: BodyMemo = { bodies: [], outcomes: [] }
+    const existing = cache.is_not_empty ? cache[0].cows : empty_cows
 
     if (
         existing.some(item => (
@@ -18,5 +28,10 @@ export default function (in: Input): Output {
         return in.state
     }
 
-    return { ...in.state, placement.hoisted_cows: copy(existing).push(in.guard).value }
+    const decs = cache.is_not_empty ? cache[0].decisions : empty_decs
+    const memo = cache.is_not_empty ? cache[0].memo : empty_memo
+    const next_cows = copy(existing).push(in.guard).value
+    const next_cache: MutPlacement[] = [{ cows: next_cows, decisions: decs, memo }]
+
+    return { ...in.state, placement.mut_cache: next_cache }
 }

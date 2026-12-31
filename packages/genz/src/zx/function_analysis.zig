@@ -64,6 +64,9 @@ callee_allocates: []const bool = &.{},
 callee_drop_safe: []const bool = &.{},
 opaque_types: []const bool = &.{},
 internal_functions: []const bool = &.{},
+caller_entry_calls: []const bool = &.{},
+caller_offsets: []const u32 = &.{},
+caller_ids: []const u32 = &.{},
 /// The errors each function raises, null where unknown.
 errors: []const ?[]const []const u8 = &.{},
 return_allocations: []const bool,
@@ -193,7 +196,7 @@ fn profileBasis(value: *const Self, basis: *const Uniqueness.Basis, owned_arena:
 
     inline for (.{
         value.layout_types, value.heap_first, value.heap_flags, value.grows, value.io, value.process, value.tasks,
-        value.callee_allocates, value.callee_drop_safe, value.opaque_types, value.internal_functions, value.return_allocations,
+        value.callee_allocates, value.callee_drop_safe, value.opaque_types, value.internal_functions, value.caller_entry_calls, value.caller_offsets, value.caller_ids, value.return_allocations,
         value.identity_free, value.fresh_outputs, value.constructed_outputs, value.value.pure, value.value.local, value.value.values,
         state.element_storage, state.state_elements, state.selected, state.borrowed, state.unboxed,
         state.val_aliases_abi, state.view_aliases_abi, state.keys, state.queries,

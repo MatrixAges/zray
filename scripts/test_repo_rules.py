@@ -696,6 +696,28 @@ class SmokeWallCurveTests(unittest.TestCase):
         self.assertIsNotNone(breach)
         self.assertIn("wall_curve_monotonic_climb", breach)
 
+    def test_wall_curve_flags_two_step_cumulative_climb_beyond_norm_low(self):
+        history = [
+            (707, 11.86, 12157, 7138),
+            (708, 12.52, 12171, 7138),
+        ]
+        _, breach = smoke_stage1.evaluate_wall_curve(
+            13.06, 12175, 7139, history, profile="release-small-mono"
+        )
+        self.assertIsNotNone(breach)
+        self.assertIn("wall_curve_cumulative_climb", breach)
+
+    def test_wall_curve_allows_cumulative_wall_matching_module_growth(self):
+        history = [
+            (1, 10.0, 10000, 6000),
+            (2, 10.8, 10800, 6480),
+        ]
+        summary, breach = smoke_stage1.evaluate_wall_curve(
+            11.8, 11800, 7080, history, profile="release-small-mono"
+        )
+        self.assertIsNone(breach)
+        self.assertIn("15w_norm_low=11.80s@w1 (+0.0%)", summary)
+
     def test_comma_triple_without_profile_label(self):
         record = (
             "- **Metrics**：`smoke_stage1=11.92s, 273MB, 15.81MB, "

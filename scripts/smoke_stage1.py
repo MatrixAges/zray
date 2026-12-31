@@ -455,11 +455,33 @@ def evaluate_wall_curve(
         excess_pct = delta_pct
         norm_note = ""
 
+    window = history[-15:]
+    norm_candidates: list[tuple[int, float]] = []
+    if modules and modules > 0:
+        for wid_h, w_h, m_h, _ in window:
+            if w_h > 0 and m_h and m_h > 0:
+                norm_candidates.append((wid_h, w_h * (modules / m_h)))
+    if not norm_candidates:
+        for wid_h, w_h, _, _ in window:
+            if w_h > 0:
+                norm_candidates.append((wid_h, w_h))
+
+    low_note = ""
+    low_wid = 0
+    low_proj = 0.0
+    cum_s = 0.0
+    cum_pct = 0.0
+    if norm_candidates:
+        low_wid, low_proj = min(norm_candidates, key=lambda item: item[1])
+        cum_s = wall_s - low_proj
+        cum_pct = (cum_s / low_proj * 100.0) if low_proj > 0 else 0.0
+        low_note = f", 15w_norm_low={low_proj:.2f}s@w{low_wid} ({cum_pct:+.1f}%)"
+
     trail = "->".join(f"{item[1]:.2f}" for item in [*history[-5:], (0, wall_s, modules, funcs)])
     prefix = f"[smoke_stage1] wall_curve[{profile}]: " if profile else "[smoke_stage1] wall_curve: "
     summary = (
         f"{prefix}{trail}s "
-        f"(vs w{prev_wid}: {delta_s:+.2f}s/{delta_pct:+.1f}%{norm_note})"
+        f"(vs w{prev_wid}: {delta_s:+.2f}s/{delta_pct:+.1f}%{norm_note}{low_note})"
     )
 
     if excess_s > 1.2 and excess_pct > 12.0:
@@ -487,6 +509,12 @@ def evaluate_wall_curve(
             return summary, (
                 f"wall_curve_monotonic_climb({growths[0]:+.1f}%->{growths[1]:+.1f}%->{growths[2]:+.1f}%)"
             )
+
+    if norm_candidates and len(window) >= 2 and cum_s > 0.9 and cum_pct > 8.0:
+        return summary, (
+            f"wall_curve_cumulative_climb({wall_s:.2f}s vs 15w_norm_low={low_proj:.2f}s@w{low_wid}, "
+            f"{cum_s:+.2f}s/{cum_pct:+.1f}%)"
+        )
 
     return summary, None
 

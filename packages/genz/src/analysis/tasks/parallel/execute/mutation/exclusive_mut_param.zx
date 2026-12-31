@@ -1,4 +1,4 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import { ExpressionKind as Kind } from "core/expression_table/kinds"
 import { mut_max_params, mut_multi_param_bit } from "core/function_table/const"
 
 import { unwrapMutRef } from "@/analysis/ir"
@@ -6,14 +6,21 @@ import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
 
 import exclusiveMutBirth from "./exclusive_mut_birth"
 import hoistableCow from "./hoistable_cow"
+import cowCall from "./hoistable_cow_call"
+import { CowQuery } from "./hoistable_cow_call"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
 import type { ProgramEnv } from "@/analysis/lower_state"
 import type { Graph } from "./exclusive_mut_birth_step"
+import type { BodyMemo } from "./mut_memo"
 
 export type ParamWork = { fn_id: u32, param: u32, path: u32[] }
+
+export type SiteReq = [Graph, ParamWork, u32?]
+
+export type OrigReq = [u32?, u32, u32[]]
 
 export type Input = {
     env: ProgramEnv,
@@ -24,34 +31,41 @@ export type Input = {
 
 export type Output = bool
 
-export default function (in: Input): Output {
-    const { env, table, sym, field_path } = in
+export default function exclusiveMutParam(mut memo: BodyMemo, req: Input): Output {
+    const { env, table, sym, field_path } = req
 
-    const ok_env = env.active_function.is_not_null && env.active_control.is_not_null
-    const ok_fns = env.functions.is_not_null && env.internal_functions.is_not_null
-    const ok_idx = env.caller_index.is_not_null && env.caller_index.single_target.is_null
-    const ready0 = ok_env && ok_fns && ok_idx
-
-    if (!ready0 || field_path.length > 3) {
+    if (env.extra.is_empty || field_path.length > 3) {
         return false
     }
 
-    const fn_id = env.active_function
-    const fns = env.functions
+    const ex = env.extra[0]
+    const ok_env = ex.active_function.is_not_null && ex.active_control.is_not_null
+    const ok_fns = ex.functions.is_not_null && ex.internal_functions.is_not_null
+    const ok_idx = env.caller_index.is_not_null && env.caller_index.single_target.is_null
+    const ready0 = ok_env && ok_fns && ok_idx
+
+    if (!ready0) {
+        return false
+    }
+
+    const fn_id = ex.active_function
+    const ctrl0 = ex.active_control
+    const fns = ex.functions
     const c_idx = env.caller_index
-    const internal = env.internal_functions
-    const p0 = symToParam(fns, [table, env.active_control], [fn_id, sym])
+    const internal = ex.internal_functions
+    const p0 = paramOf(fns, [table, ctrl0], [fn_id, sym])
 
     if (p0.is_null) {
         return false
     }
 
-    const hoisted = hoistableCow({
+    const hoisted = hoistableCow(mut memo, {
         table,
         sym,
         field_path,
-        control: env.active_control,
+        control: ctrl0,
         functions: fns,
+        owner: fn_id,
         allow_single_write: true,
         ignore_capture: true
     })
@@ -62,18 +76,19 @@ export default function (in: Input): Output {
 
     const start: ParamWork = { fn_id, param: p0, path: copy(field_path) }
     const init_visited: ParamWork[] = [{ fn_id, param: p0, path: copy(field_path) }]
-    const entry: [Expressions?, Control?] = [env.entry_expressions, env.entry_control]
+    const entry: [Expressions?, Control?] = [ex.entry_expressions, ex.entry_control]
     const g: Graph = [fns, entry]
+    const init_st = { work: [start], visited: init_visited, ok: true }
 
-    return loop({ work: [start], visited: init_visited, ok: true }, {
-        while: s => s.ok && s.work.is_not_empty,
+    const done = loop({ st: init_st, memo }, {
+        while: s => s.st.ok && s.st.work.is_not_empty,
         next: s => {
-            const [rest_w, w] = s.work.pop()
+            const [rest_w, w] = s.st.work.pop()
 
-            s.work = rest_w
+            s.st.work = rest_w
 
             if (w.is_null) {
-                s.ok = false
+                s.st.ok = false
             } else {
                 const wi: u64 = w.fn_id
                 const ext = fns.externals
@@ -89,81 +104,74 @@ export default function (in: Input): Output {
                 const ready = live && has_caller && !need_entry
                 const empty_w: ParamWork[] = []
                 const sr = match {
-                    ready => checkSite(g, w, w.fn_id),
+                    ready => checkSite(mut s.memo, [g, w, w.fn_id]),
                     _ => [false, 0, empty_w]
                 }
                 const er = match {
                     !ready || !sr.first => [false, 0, empty_w],
-                    has_entry => checkSite(g, w, null),
+                    has_entry => checkSite(mut s.memo, [g, w, null]),
                     _ => [true, 1, empty_w]
                 }
 
                 if (!er.first || er.second.is_zero) {
-                    s.ok = false
+                    s.st.ok = false
                 } else {
-                    const res = loop({
-                        ci: es,
-                        ok: sr.first,
-                        work: s.work,
-                        visited: s.visited,
-                        q: sr.third
-                    }, {
-                        while: c => c.ok && (c.ci < ee || c.q.is_not_empty),
+                    const c_st = { work: s.st.work, visited: s.st.visited, q: sr.third }
+                    const c_run = { ci: es, ok: sr.first }
+                    const res = loop({ run: c_run, st: c_st, memo: s.memo }, {
+                        while: c => c.run.ok && (c.run.ci < ee || c.st.q.is_not_empty),
                         next: c => {
-                            if (c.q.is_not_empty) {
-                                const [rest_q, it] = c.q.pop()
+                            if (c.st.q.is_not_empty) {
+                                const [rest_q, it] = c.st.q.pop()
 
-                                c.q = rest_q
+                                c.st.q = rest_q
 
                                 if (it.is_null) {
-                                    c.ok = false
-                                } else {
-                                    const item = it
-                                    const seen = c.visited.some(v => (
-                                        - v.fn_id == item.fn_id
-                                        - and v.param == item.param
-                                        - and samePath(v.path, item.path)
-                                    ))
+                                    c.run.ok = false
+                                } else if (!hasSeen(c.st.visited, it)) {
+                                    if (c.st.visited.length >= 32) {
+                                        c.run.ok = false
+                                    } else {
+                                        const dup = { ...it, path: copy(it.path) }
 
-                                    if (!seen && c.visited.length >= 32) {
-                                        c.ok = false
-                                    } else if (!seen) {
-                                        const dup = { ...item, path: copy(item.path) }
-
-                                        c.visited = c.visited.push(dup).value
-                                        c.work = c.work.push(item).value
+                                        c.st.visited = c.st.visited.push(dup).value
+                                        c.st.work = c.st.work.push(it).value
                                     }
                                 }
                             } else {
-                                const cr = checkSite(g, w, c_idx.callers[c.ci])
+                                const ci_fn = c_idx.callers[c.run.ci]
+                                const cr = checkSite(mut c.memo, [g, w, ci_fn])
 
-                                c.ok = cr.first
-                                c.q = cr.third
-                                c.ci += 1
+                                c.run.ok = cr.first
+                                c.st.q = cr.third
+                                c.run.ci += 1
                             }
                         },
                         return: c => c
                     })
 
-                    s.ok = res.ok
-                    s.work = res.work
-                    s.visited = res.visited
+                    s.st = { work: res.st.work, visited: res.st.visited, ok: res.run.ok }
+                    s.memo = res.memo
                 }
             }
         },
-        return: s => s.ok
+        return: s => s
+    })
+
+    memo = done.memo
+
+    return done.st.ok
+}
+
+function hasSeen(visited: ParamWork[], item: ParamWork): bool {
+    return visited.some(v => {
+        const eq = cowCall(CowQuery.SamePath({ a: v.path, b: item.path })).same
+
+        return v.fn_id == item.fn_id && v.param == item.param && eq
     })
 }
 
-function samePath(a: u32[], b: u32[]): bool {
-    return a.length == b.length && a.every((x, i) => x == b[i])
-}
-
-function symToParam(
-    fns: Functions,
-    body: [Expressions, Control?],
-    who: [u32?, u32]
-): u32? {
+function paramOf(fns: Functions, body: [Expressions, Control?], who: [u32?, u32]): u32? {
     const [fn_id, sym] = who
     const [t, ctrl] = body
 
@@ -180,21 +188,20 @@ function symToParam(
     }
 
     const mask = fns.mut_masks[fn_id]
-    const c = ctrl
 
     if (mask < mut_multi_param_bit) {
         return sym.is_zero && mask.is_odd ? zero_opt : none
     }
 
     return loop({ i: 0, n: 0, hit: none }, {
-        while: s => s.n < 2 && s.i < c.constant_symbols.length,
+        while: s => s.n < 2 && s.i < ctrl.constant_symbols.length,
         next: s => {
-            const v = c.constant_values[s.i]
-            const hit_s = c.constant_symbols[s.i] == sym
-            const is_tf = hit_s && v < tk.length && tk[v] == ExpressionKind.TupleField
+            const v = ctrl.constant_values[s.i]
+            const hit_s = ctrl.constant_symbols[s.i] == sym
+            const is_tf = hit_s && v < tk.length && tk[v] == Kind.TupleField
             const b: u32 = is_tf ? t.lhs[v] : 0
             const k: u32 = is_tf ? t.rhs[v] : 31
-            const ok_b = is_tf && b < tk.length && tk[b] == ExpressionKind.Reference
+            const ok_b = is_tf && b < tk.length && tk[b] == Kind.Reference
             const ok_k = ok_b && t.lhs[b].is_zero && k < mut_max_params
 
             if (ok_k && (mask >> k).is_odd) {
@@ -208,13 +215,11 @@ function symToParam(
     })
 }
 
-function checkSite(g: Graph, w: ParamWork, cfn: u32?): [bool, u64, ParamWork[]] {
+function checkSite(mut memo: BodyMemo, req: SiteReq): [bool, u64, ParamWork[]] {
+    const [g, w, cfn] = req
     const [fns, entry] = g
 
-    const t: Expressions? = match {
-        cfn.is_not_null => fns.expressions[cfn],
-        _ => entry.value
-    }
+    const t: Expressions? = cfn.is_not_null ? fns.expressions[cfn] : entry.value
 
     const empty: ParamWork[] = []
 
@@ -222,27 +227,27 @@ function checkSite(g: Graph, w: ParamWork, cfn: u32?): [bool, u64, ParamWork[]] 
         return [false, 0, empty]
     }
 
-    const tbl = t
-    const tk = tbl.kinds
-    const ex = tbl.extra
+    const tk = t.kinds
+    const ex = t.extra
     const n = tk.length
     const wid = w.fn_id
     const mask = fns.mut_masks[wid]
     const init_out: [u64, ParamWork[]] = [0, empty]
+    const init_st: [bool, [u64, ParamWork[]]] = [true, init_out]
 
-    return loop({ row: 0, ok: true, out: init_out }, {
-        while: s => s.ok && s.row < n,
+    const res = loop({ row: 0, st: init_st, memo }, {
+        while: s => s.st.value && s.row < n,
         next: s => {
-            const f: u64 = tbl.lhs[s.row]
+            const f: u64 = t.lhs[s.row]
             const k = tk[s.row]
-            const is_c = k == ExpressionKind.Call && f + 1 < ex.length && ex[f] == wid
+            const is_c = k == Kind.Call && f + 1 < ex.length && ex[f] == wid
 
             if (is_c) {
-                s.out = [s.out.value + 1, s.out.part]
+                s.st.part = [s.st.part.value + 1, s.st.part.part]
                 const carg = ex[f + 1]
-                const tup = carg < n && tk[carg] == ExpressionKind.Tuple
-                const tf_ok = tup && w.param < tbl.rhs[carg]
-                const tf_idx: u64 = tf_ok ? tbl.lhs[carg] + w.param : 0
+                const tup = carg < n && tk[carg] == Kind.Tuple
+                const tf_ok = tup && w.param < t.rhs[carg]
+                const tf_idx: u64 = tf_ok ? t.lhs[carg] + w.param : 0
                 const raw: u32? = match {
                     mask < mut_multi_param_bit && w.param.is_zero => carg,
                     mask < mut_multi_param_bit => null,
@@ -250,30 +255,26 @@ function checkSite(g: Graph, w: ParamWork, cfn: u32?): [bool, u64, ParamWork[]] 
                     _ => null
                 }
                 const u = match {
-                    raw.is_not_null => unwrapMutRef({ table: tbl, id: raw }),
+                    raw.is_not_null => unwrapMutRef({ table: t, id: raw }),
                     _ => n.trunc_u32
                 }
                 const empty_f: u32[] = []
                 const peeled = loop({ cur: u, rev: empty_f }, {
-                    while: p => (
-                        - p.cur < n
-                        - and tk[p.cur] == ExpressionKind.Field
-                        - and p.rev.length <= 3
-                    ),
+                    while: p => p.cur < n && tk[p.cur] == Kind.Field && p.rev.length <= 3,
                     next: p => {
-                        const next = tbl.lhs[p.cur]
+                        const next = t.lhs[p.cur]
 
-                        p.rev = p.rev.push(tbl.rhs[p.cur]).value
-                        p.cur = unwrapMutRef({ table: tbl, id: next })
+                        p.rev = p.rev.push(t.rhs[p.cur]).value
+                        p.cur = unwrapMutRef({ table: t, id: next })
                     },
                     return: p => p
                 })
-                const ok_r = peeled.cur < n && tk[peeled.cur] == ExpressionKind.Reference
+                const ok_r = peeled.cur < n && tk[peeled.cur] == Kind.Reference
 
                 if (!ok_r || peeled.rev.length + w.path.length > 3) {
-                    s.ok = false
+                    s.st.value = false
                 } else {
-                    const asym = tbl.lhs[peeled.cur]
+                    const asym = t.lhs[peeled.cur]
                     const full_path = loop({ i: peeled.rev.length, out: empty_f }, {
                         while: p => p.i.is_positive,
                         next: p => {
@@ -282,48 +283,48 @@ function checkSite(g: Graph, w: ParamWork, cfn: u32?): [bool, u64, ParamWork[]] 
                         },
                         return: p => p.out.concat(w.path).value
                     })
-                    const [orig_ok, orig_next] = checkOrigin(g, [cfn, asym], full_path)
+                    const [ok_o, nw] = checkOrigin(mut s.memo, g, [cfn, asym, full_path])
 
-                    if (!orig_ok) {
-                        s.ok = false
-                    } else if (orig_next.is_not_null) {
-                        s.out = [s.out.value, s.out.part.push(orig_next).value]
+                    if (!ok_o) {
+                        s.st.value = false
+                    } else if (nw.is_not_null) {
+                        const next_q = s.st.part.part.push(nw).value
+
+                        s.st.part = [s.st.part.value, next_q]
                     }
                 }
             }
 
             s.row += 1
         },
-        return: s => [s.ok, s.out.value, s.out.part]
+        return: s => s
     })
+
+    memo = res.memo
+
+    return [res.st.value, res.st.part.value, res.st.part.part]
 }
 
-function checkOrigin(g: Graph, who: [u32?, u32], full_path: u32[]): [bool, ParamWork?] {
+function checkOrigin(mut memo: BodyMemo, g: Graph, target: OrigReq): [bool, ParamWork?] {
     const [fns, entry] = g
-    const [cfn, asym] = who
+    const [cfn, asym, full_path] = target
 
-    const t: Expressions? = match {
-        cfn.is_not_null => fns.expressions[cfn],
-        _ => entry.value
-    }
+    const t: Expressions? = cfn.is_not_null ? fns.expressions[cfn] : entry.value
 
-    const ctrl: Control? = match {
-        cfn.is_not_null => fns.control[cfn],
-        _ => entry.part
-    }
-
+    const ctrl: Control? = match { cfn.is_not_null => fns.control[cfn], _ => entry.part }
     const no_w: ParamWork? = null
 
     if (t.is_null) {
         return [false, no_w]
     }
 
-    const keep = hoistableCow({
+    const keep = hoistableCow(mut memo, {
         table: t,
         sym: asym,
         field_path: full_path,
         control: ctrl,
         functions: fns,
+        owner: cfn,
         allow_zero_writes: true,
         ignore_capture: true
     })
@@ -332,7 +333,7 @@ function checkOrigin(g: Graph, who: [u32?, u32], full_path: u32[]): [bool, Param
         return [false, no_w]
     }
 
-    const pp = symToParam(fns, [t, ctrl], [cfn, asym])
+    const pp = paramOf(fns, [t, ctrl], [cfn, asym])
 
     if (pp.is_not_null && cfn.is_not_null) {
         return [true, { fn_id: cfn, param: pp, path: copy(full_path) }]
@@ -345,7 +346,7 @@ function checkOrigin(g: Graph, who: [u32?, u32], full_path: u32[]): [bool, Param
         cross_iteration: true
     })).expr
 
-    const ok = exclusiveMutBirth({
+    const ok = exclusiveMutBirth(mut memo, {
         functions: fns,
         entry_expressions: entry.value,
         entry_control: entry.part,

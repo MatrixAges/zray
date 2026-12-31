@@ -1,3 +1,5 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
 import { Names } from "@/analysis/binding/scope/model"
 import { reserveContext } from "@/analysis/functions/body/execute/driver"
 
@@ -18,11 +20,22 @@ export default function (in: Input): Output {
     const req_count = entryRequestCount(in.program)
     const body = buildEntryBody(in.program)
 
+    const entry_mut_idx = (
+        - in.program.entry_mut_mask.is_not_zero
+        - and body.expressions.kinds.includes(ExpressionKind.Index)
+    )
+
+    const inline_fn_mut = (
+        - !in.program.shard_functions
+        - and in.program.functions.mut_masks.some(m => m.is_not_zero)
+    )
+
     const raw_emit = initEmit({
         program: in.program,
         function_count: req_count,
         build_caller_index: !in.program.shard_functions,
-        caller_target: null
+        caller_target: null,
+        include_mut_env: entry_mut_idx || inline_fn_mut
     })
 
     const has_c_exports = match {

@@ -2,6 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { analyze, emit as emitHoisted } from "../../hoist"
 
+import type { Control } from "core/control_table/model"
 import type { LoopProjection } from "lowering_host"
 import type { EmitState } from "@lower_state/emit"
 import type { Body } from "./model"
@@ -29,7 +30,17 @@ export default function (in: Input): Output {
     const row: u64 = in.id
     const out_of_range = row >= expressions.kinds.length
 
-    if (out_of_range || expressions.kinds[row] != ExpressionKind.Iteration) {
+    const skip = (
+        - out_of_range
+        - or in.postcondition
+        - or expressions.kinds[row] != ExpressionKind.Iteration
+    )
+
+    if (skip) {
+        return { emit: in.emit, span: 0 }
+    }
+
+    if (!hasUnprovenAccess(expressions.kinds, in.emit.lower.placement.proven_bounds)) {
         return { emit: in.emit, span: 0 }
     }
 
@@ -42,9 +53,13 @@ export default function (in: Input): Output {
     const borrowed_fields: bool[]? =
         in.projection.is_not_null ? in.projection.borrowed : null
 
+    const ext = in.emit.lower.env.extra
+    const no_ctrl: Control? = null
+    const active_ctrl: Control? = ext.is_not_empty ? ext[0].active_control : no_ctrl
+
     const plan = analyze({
         expressions,
-        control: in.emit.lower.env.active_control,
+        control: active_ctrl,
         types,
         spec: {
             iter_id: in.id,
@@ -105,5 +120,23 @@ function mergeNames(primary: u8[][], fallback: u8[][]): u8[][] {
             s.i += 1
         },
         return: s => s.out
+    })
+}
+
+function hasUnprovenAccess(kinds: ExpressionKind[], proven: bool[]): bool {
+    return loop({ r: 0, found: false }, {
+        while: s => !s.found && s.r < kinds.length,
+        next: s => {
+            const k = kinds[s.r]
+            const is_target = k == ExpressionKind.Index || k == ExpressionKind.ListUpdate
+            const already = s.r < proven.length && proven[s.r]
+
+            if (is_target && !already) {
+                s.found = true
+            }
+
+            s.r += 1
+        },
+        return: s => s.found
     })
 }

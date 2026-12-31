@@ -7,7 +7,7 @@ import {
 import {
     BinaryOperator,
     CollectionKind,
-    ExpressionKind,
+    ExpressionKind as Kind,
     UnaryOperator
 } from "core/expression_table/kinds"
 
@@ -16,11 +16,14 @@ import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
 
 import cowCall from "./hoistable_cow_call"
 import { CowQuery } from "./hoistable_cow_call"
+import mutMemo from "./mut_memo"
+import { MemoQuery } from "./mut_memo"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
 import type { CowTarget } from "./hoistable_cow_call"
+import type { BodyMemo } from "./mut_memo"
 
 export type Input = {
     table: Expressions,
@@ -28,23 +31,44 @@ export type Input = {
     field_path: u32[],
     control?: Control,
     functions?: Functions,
+    owner?: u32,
     allow_single_write?: bool,
     allow_zero_writes?: bool,
     ignore_capture?: bool
 }
 
-export type BodyEnv = [[Expressions, Control?], [Functions?, bool]]
+export type BodyEnv = [[Expressions, Control?], [Functions?, bool, u32?]]
 
 export type Output = bool
 
-export default function (in: Input): Output {
-    if (in.field_path.length > 3) {
+export default function hoistableCow(mut memo: BodyMemo, req: Input): Output {
+    const { owner, sym, field_path: path } = req
+
+    if (path.length > 3) {
         return false
+    }
+
+    const f0: u8 = req.allow_single_write.or_false ? 1 : 0
+    const f1: u8 = req.allow_zero_writes.or_false ? 2 : 0
+    const f2: u8 = req.ignore_capture.or_false ? 4 : 0
+    const flags: u8 = f0 | f1 | f2
+
+    const key = {
+        owner,
+        sym,
+        path,
+        flags
+    }
+
+    const cached = mutMemo(mut memo, MemoQuery.LookupOutcome(key)).hit
+
+    if (cached.is_not_null) {
+        return cached
     }
 
     const zero: u32 = 0
     const none: u32? = null
-    const init_q: CowTarget[] = [{ fn_id: none, sym: in.sym, path: copy(in.field_path) }]
+    const init_q: CowTarget[] = [{ fn_id: none, sym, path: copy(path) }]
     const init_d: u32[] = [0]
 
     const res = loop({
@@ -52,7 +76,8 @@ export default function (in: Input): Output {
         depths: init_d,
         ok: true,
         writes: 0,
-        first: zero
+        first: zero,
+        memo
     }, {
         while: s => s.ok && s.queue.is_not_empty,
         next: s => {
@@ -66,19 +91,16 @@ export default function (in: Input): Output {
                 s.ok = false
             } else {
                 const fn_id = top.fn_id
-                const is_fn = fn_id.is_not_null && in.functions.is_not_null
-                const table = match {
-                    is_fn => in.functions.expressions[fn_id],
-                    _ => in.table
-                }
-                const ctrl: Control? = match {
-                    is_fn => in.functions.control[fn_id],
-                    _ => in.control
-                }
-                const ic = in.ignore_capture.or_false
+                const is_fn = fn_id.is_not_null && req.functions.is_not_null
+                const table = is_fn ? req.functions.expressions[fn_id] : req.table
+                const ctrl: Control? =
+                    match { is_fn => req.functions.control[fn_id], _ => req.control }
+                const cur_owner: u32? = match { is_fn => fn_id, _ => req.owner }
+                const ic = req.ignore_capture.or_false
+                const env: BodyEnv = [[table, ctrl], [req.functions, ic, cur_owner]]
                 const [ok, meta, next_work] = scanBody(
-                    [[table, ctrl], [in.functions, ic]],
-                    [top.sym, top.path, depth],
+                    mut s.memo,
+                    [env, [top.sym, top.path, depth]],
                     [s.queue, s.depths]
                 )
 
@@ -95,37 +117,33 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    if (!res.ok) {
-        return false
+    memo = res.memo
+
+    const has_iter = req.table.kinds.includes(Kind.Iteration)
+
+    const final_ok: bool = match {
+        !res.ok => false,
+        req.allow_zero_writes.or_false => true,
+        res.writes.is_zero => false,
+        req.allow_single_write.or_false || res.writes >= 2 => true,
+        !has_iter => false,
+        _ => irLookup(
+            LookupQuery.InsideIterBody({ table: req.table, target: res.first })
+        ).ok
     }
 
-    if (in.allow_zero_writes.or_false) {
-        return true
-    }
-
-    if (res.writes.is_zero) {
-        return false
-    }
-
-    if (in.allow_single_write.or_false || res.writes >= 2) {
-        return true
-    }
-
-    if (!in.table.kinds.includes(ExpressionKind.Iteration)) {
-        return false
-    }
-
-    return irLookup(LookupQuery.InsideIterBody({ table: in.table, target: res.first })).ok
+    return mutMemo(mut memo, MemoQuery.StoreOutcome({ ...key, ok: final_ok })).same
 }
 
 function scanBody(
-    env: BodyEnv,
-    target: [u32, u32[], u32],
+    mut memo: BodyMemo,
+    req: [BodyEnv, [u32, u32[], u32]],
     work: [CowTarget[], u32[]]
 ): [bool, [u64, u32], [CowTarget[], u32[]]] {
+    const [env, target] = req
     const [body, cfg] = env
     const [table, ctrl] = body
-    const [functions, ignore_capture] = cfg
+    const [functions, ignore_capture, cur_owner] = cfg
     const [sym, path, depth] = target
 
     const kinds = table.kinds
@@ -133,27 +151,20 @@ function scanBody(
     const zero: u32 = 0
     const zmeta: [u64, u32] = [0, zero]
 
-    if (!ignore_capture && kinds.includes(ExpressionKind.Capture)) {
+    if (!ignore_capture && kinds.includes(Kind.Capture)) {
         return [false, zmeta, work]
     }
 
-    const has_any_mut = (
-        - kinds.includes(ExpressionKind.MutRef)
-        - or kinds.includes(ExpressionKind.MutWrite)
-        - or kinds.includes(ExpressionKind.MutProject)
-    )
+    const has_mw = kinds.includes(Kind.MutRef) || kinds.includes(Kind.MutWrite)
+    const has_any_mut = has_mw || kinds.includes(Kind.MutProject)
 
     if (!has_any_mut) {
         return [true, zmeta, work]
     }
 
-    const summary = cowCall(CowQuery.BuildSummary({ table })).summary
+    const sum_q = MemoQuery.GetSummary({ owner: cur_owner, table })
 
-    if (summary.is_null) {
-        return [false, zmeta, work]
-    }
-
-    const { skipped, call_rows } = summary
+    const { skipped, call_rows } = mutMemo(mut memo, sum_q).summary
 
     const res = loop({
         row: 0,
@@ -161,20 +172,18 @@ function scanBody(
         first: zero,
         ok: true,
         queue: work.value,
-        depths: work.part
+        depths: work.part,
+        memo
     }, {
         while: s => s.ok && s.row < n,
         next: s => {
             const k = kinds[s.row]
-            const is_ref = k == ExpressionKind.MutRef && !skipped[s.row]
-            const is_write = k == ExpressionKind.MutWrite
+            const is_ref = k == Kind.MutRef && !skipped[s.row]
+            const is_write = k == Kind.MutWrite
 
             if (is_ref || is_write) {
                 const lhs = table.lhs[s.row]
-                const raw = match {
-                    is_ref => lhs,
-                    _ => unwrapMutRef({ table, id: lhs })
-                }
+                const raw = match { is_ref => lhs, _ => unwrapMutRef({ table, id: lhs }) }
                 const idx = peelToIndex(table, raw)
 
                 if (idx.is_not_null) {
@@ -196,9 +205,9 @@ function scanBody(
                             const exact_w: u64 = ml
                             const rhs = table.rhs[s.row]
                             const excl = isExclusiveRhs(
-                                [table, ctrl],
-                                [rhs, sym, path],
-                                skipped
+                                mut s.memo,
+                                [table, ctrl, cur_owner],
+                                [skipped, [rhs, sym, path]]
                             )
 
                             s.ok = exact_w == path.length && excl
@@ -223,7 +232,7 @@ function scanBody(
                         }
                     }
                 }
-            } else if (k == ExpressionKind.MutProject) {
+            } else if (k == Kind.MutProject) {
                 const base = table.extra[table.lhs[s.row]]
 
                 s.ok = matchPrefixLen(table, base, [sym, path, true]).is_null
@@ -234,15 +243,17 @@ function scanBody(
         return: s => s
     })
 
+    memo = res.memo
+
     return [res.ok, [res.writes, res.first], [res.queue, res.depths]]
 }
 
 function peelToIndex(table: Expressions, id: u32): u32? {
     const res = loop({ cur: id }, {
         while: s => match table.kinds[s.cur] {
-            ExpressionKind.MutRef => true,
-            ExpressionKind.Field => true,
-            ExpressionKind.TupleField => true,
+            Kind.MutRef => true,
+            Kind.Field => true,
+            Kind.TupleField => true,
             _ => false
         },
         next: s => {
@@ -251,7 +262,7 @@ function peelToIndex(table: Expressions, id: u32): u32? {
         return: s => s.cur
     })
 
-    return table.kinds[res] == ExpressionKind.Index ? res : null
+    return table.kinds[res] == Kind.Index ? res : null
 }
 
 function matchPrefixLen(table: Expressions, raw_id: u32, spec: [u32, u32[], bool]): u32? {
@@ -263,7 +274,7 @@ function matchPrefixLen(table: Expressions, raw_id: u32, spec: [u32, u32[], bool
     const walked = loop({ cur: unwrapMutRef({ table, id: raw_id }), steps: empty_steps }, {
         while: s => (
             - s.cur < kinds.length
-            - and kinds[s.cur] == ExpressionKind.Field
+            - and kinds[s.cur] == Kind.Field
             - and s.steps.length <= 4
         ),
         next: s => {
@@ -275,10 +286,7 @@ function matchPrefixLen(table: Expressions, raw_id: u32, spec: [u32, u32[], bool
         return: s => s
     })
 
-    const ok_root = (
-        - walked.cur < kinds.length
-        - and kinds[walked.cur] == ExpressionKind.Reference
-    )
+    const ok_root = walked.cur < kinds.length && kinds[walked.cur] == Kind.Reference
 
     const ok_sym = ok_root && table.lhs[walked.cur] == sym
     const slen = walked.steps.length
@@ -294,21 +302,24 @@ function matchPrefixLen(table: Expressions, raw_id: u32, spec: [u32, u32[], bool
 }
 
 function isExclusiveRhs(
-    body: [Expressions, Control?],
-    rhs_spec: [u32, u32, u32[]],
-    skipped: bool[]
+    mut memo: BodyMemo,
+    ctx: [Expressions, Control?, u32?],
+    spec: [bool[], [u32, u32, u32[]]]
 ): bool {
-    const [table, ctrl] = body
+    const [table, ctrl, cur_owner] = ctx
+    const [skipped, rhs_spec] = spec
     const [rhs, sym, path] = rhs_spec
 
-    const pv = CowQuery.PeelValue({
+    const ms_q = MemoQuery.GetMutSyms({ owner: cur_owner, table })
+    const pre_ms = mutMemo(mut memo, ms_q).mut_syms
+
+    const cur = cowCall(CowQuery.PeelValue({
         table,
         ctrl,
         skipped,
-        raw_id: rhs
-    })
-
-    const cur = cowCall(pv).value
+        raw_id: rhs,
+        pre_mut_syms: pre_ms
+    })).value
 
     if (cur >= table.kinds.length) {
         return false
@@ -316,7 +327,7 @@ function isExclusiveRhs(
 
     const k = table.kinds[cur]
     const r = table.rhs[cur]
-    const is_lo = k == ExpressionKind.ListOperation
+    const is_lo = k == Kind.ListOperation
     const first: u64 = is_lo ? table.lhs[cur] : 0
     const recv: u32 = is_lo ? table.extra[first + 1] : 0
     const raw_op: u32 = is_lo ? table.extra[first] : 0
@@ -337,12 +348,11 @@ function isExclusiveRhs(
     const ok_recv = is_lo && matchPrefixLen(table, recv, [sym, path, false]).is_not_null
 
     return match k {
-        ExpressionKind.Unary => unaryOperator(r) == UnaryOperator.ArrayWithCapacity,
-        ExpressionKind.Binary => binaryOperator(r) == BinaryOperator.ArrayFilled,
-        ExpressionKind.List => true,
-        ExpressionKind.ListUpdate =>
-            matchPrefixLen(table, r, [sym, path, false]).is_not_null,
-        ExpressionKind.ListOperation => preserves && ok_recv,
+        Kind.Unary => unaryOperator(r) == UnaryOperator.ArrayWithCapacity,
+        Kind.Binary => binaryOperator(r) == BinaryOperator.ArrayFilled,
+        Kind.List => true,
+        Kind.ListUpdate => matchPrefixLen(table, r, [sym, path, false]).is_not_null,
+        Kind.ListOperation => preserves && ok_recv,
         _ => false
     }
 }

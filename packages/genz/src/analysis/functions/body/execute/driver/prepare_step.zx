@@ -10,8 +10,9 @@ import fillU64s from "./fill_u64s"
 import mutationSymbols from "./mutation_symbols"
 import saveSymbols from "./save_symbols"
 
+import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
-import type { ActiveBody, LowerState } from "@/analysis/lower_state"
+import type { ActiveBody, LowerState, ProgramExtra } from "@/analysis/lower_state"
 import type { EmitState } from "@lower_state/emit"
 import type { Preparation } from "../phase"
 import type { SavedSymbols } from "./model"
@@ -67,6 +68,33 @@ export default function (in: Input): Output {
         count: lower.used.length
     })
 
+    const kinds = in.body.expressions.kinds
+    const has_iter = kinds.includes(ExpressionKind.Iteration)
+    const has_index = has_iter && kinds.includes(ExpressionKind.Index)
+    const has_update = has_iter && kinds.includes(ExpressionKind.ListUpdate)
+    const has_indexed_iter = has_index || has_update
+    const need_ctrl = in.body.mut_mask.is_not_zero || has_indexed_iter
+    const no_ctrl: Control? = null
+    const prev_extra = lower.env.extra
+    const empty_extra: ProgramExtra[] = []
+
+    const next_extra: ProgramExtra[] = match {
+        prev_extra.is_not_empty => [{
+            ...prev_extra[0],
+            active_control: need_ctrl ? in.body.control : no_ctrl,
+            active_function: in.body.self_function
+        }],
+        need_ctrl => [{
+            functions: null,
+            active_control: in.body.control,
+            active_function: in.body.self_function,
+            internal_functions: null,
+            entry_expressions: null,
+            entry_control: null
+        }],
+        _ => empty_extra
+    }
+
     const prepared: LowerState = {
         ...lower,
         names: mutation.names,
@@ -80,7 +108,7 @@ export default function (in: Input): Output {
             proven_bounds: prep.proven_bounds,
             stack_templates: prep.placement.stack_templates,
             used_tpl_bufs: [],
-            hoisted_cows: [],
+            mut_cache: [],
             used: 0
         },
         symbols: {
@@ -96,8 +124,7 @@ export default function (in: Input): Output {
         },
         flags.borrow_input: prep.borrow_input,
         flags.allows_allocation: prep.allows_allocation,
-        env.active_control: in.body.control,
-        env.active_function: in.body.self_function
+        env.extra: next_extra
     }
 
     const next_lower = loop({ i: 0, state: prepared }, {

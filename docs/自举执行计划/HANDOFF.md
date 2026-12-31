@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-710.md](waves/wave-710.md)：完成 `KIT-6I`（多层 `field_path: u32[]` 独占 `mut` 形参证明与 `control.destructure_*` 首项剥壳、`256` 项定长栈数组 + 不逃逸 `grow_seed_bit` 初始栈种子 `cap = 16` 预置、多捕获只读循环元组拆包；`15.78 MiB (+0 B)`、`smoke_stage1=13.04s/276MB PASS`、**44/44** 规则单测、**89/89** `test-cz1`、**166/166** `test-ownership-contracts`、**7/7** kit 单测与 **37/37** 基准全绿，`rss_over_1.50x=0 []`，`fuzzy_map_myers` `4.705 ms` `-10.7%`、`matrix_ikj_mul` `0.949 ms` `0.97× Z`、`fenwick_prefix` `2.490 ms` `1.01× Z`、`persistent_map_hamt` `1.351 ms` `1.05× Z`）。
+- [wave-711.md](waves/wave-711.md)：完成 `DX-120`（`EmitState` 低频字段下沉按需单元素切片内联瘦身 `-1,088 B`、程序级共享 `caller_index` `O(1)` 复用、跨 `Index` 位点持久化的 `BodyMemo`/`MutDecision` 记忆化与统一 `SamePath`、`iter_lanes` 零分配预筛 + `O(1)` 纪元戳查重、`unwrap_scopes` 只读零分配快路径与 `hoist_bounds` 未证明访问前置短路、`smoke_stage1.py` 15 波按模块数归一化累积爬坡检查；`smoke_stage1` `emit` `8,944 -> 8,013ms` `-931ms`、`wall` `13.04 -> 12.06s` `-7.5%` 相对 `15w_norm_low` `+1.5%`、`276 -> 273MB` `PASS`，**46/46** 规则单测与 **387/387** 核心回归测试全绿，`PROD_ZIG=-5`）。
 
 ## Next Queue
 
-1. **`DX-120`（`plan-711.md`，最高优先纠偏）**：复用 `facts/collect_errors.rx` 已构建的程序级共享 `caller_index` 消除 `function_init.zx`/`entry_init.zx` 逐函数重建，为 `hoistableCow`/`buildSummary`/`collectMutatedSyms` 与 `exclusiveMutParam` 增加函数级记忆化并抽取共享 `samePath`，在 `iter_lanes/run.zx` 先筛候选再懒建 7 表索引并消除线性查重，在 `scripts/smoke_stage1.py` 补齐相对近期低点窗口的归一化累积爬坡检查与单测，把 `smoke_stage1` `emit` 压回 `~7.8–8.0s`。
-2. **`KIT-6` 剩余热点 / `KIT-7` / `GS-1..4` / `DX-97..101, DX-105, DX-107..110, DX-112` / `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。
+1. **`KIT-6` 剩余延迟热点收敛（`plan-712.md`，严守 `AR-31` 与 `15w_norm_low` `emit` 曲线守卫）**：围绕 `vp_tree_metric`、`segment_tree_lazy`、`interval_tree_stab`、`persistent_stack_share`、`graph_csr_algos` 等剩余 `> 1.06x` 项从 `genz` 第一性原理继续收敛机器码质量，保持 `37/37` `rss_over_1.50x=0` 且 `EmitState` 零热结构膨胀。
+2. **`KIT-7` → `GS-1..4` → `DX-97..103, DX-105, DX-107..110, DX-112` → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

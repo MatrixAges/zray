@@ -77,6 +77,38 @@ export type HoistedCowGuard = {
     element: u32
 }
 
+export type MutDecision = {
+    sym: u32,
+    field_path: u32[],
+    excl: bool,
+    hoist: bool
+}
+
+export type MutBodySummary = { skipped: bool[], call_rows: u32[] }
+
+export type BodyEntry = {
+    owner: u32,
+    summary: MutBodySummary,
+    has_mut_syms: bool,
+    mut_syms: u32[]
+}
+
+export type CowOutcome = {
+    owner: u32,
+    sym: u32,
+    path: u32[],
+    flags: u8,
+    ok: bool
+}
+
+export type BodyMemo = { bodies: BodyEntry[], outcomes: CowOutcome[] }
+
+export type MutPlacement = {
+    cows: HoistedCowGuard[],
+    decisions: MutDecision[],
+    memo: BodyMemo
+}
+
 export type PlacementState = {
     scratch_sites: bool?[],
     scratch_loops: u32[],
@@ -85,7 +117,7 @@ export type PlacementState = {
     proven_bounds: bool[],
     stack_templates: u32[],
     used_tpl_bufs: TplStackBuf[],
-    hoisted_cows: HoistedCowGuard[],
+    mut_cache: MutPlacement[],
     used: u32
 }
 
@@ -106,17 +138,21 @@ export type SymbolTables = {
     void_mutation?: u32
 }
 
-export type ProgramEnv = {
-    queries: Query[],
-    expression_types: u32[],
-    has_construct: bool,
-    caller_index?: CallerIndex,
+export type ProgramExtra = {
     functions?: Functions,
     active_control?: Control,
     active_function?: u32,
     internal_functions?: bool[],
     entry_expressions?: Expressions,
     entry_control?: Control
+}
+
+export type ProgramEnv = {
+    queries: Query[],
+    expression_types: u32[],
+    has_construct: bool,
+    caller_index?: CallerIndex,
+    extra: ProgramExtra[]
 }
 
 export type LowerState = {
